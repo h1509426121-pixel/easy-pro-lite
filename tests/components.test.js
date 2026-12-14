@@ -10,7 +10,7 @@ import PickerSheet from '../src/components/PickerSheet.jsx'
 import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
 import SetSheet, { draftError } from '../src/components/SetSheet.jsx'
 import SportSheet, { sportError } from '../src/components/SportSheet.jsx'
-import { weekdayNumber } from '../src/core/date.js'
+import { localDate, weekdayNumber } from '../src/core/date.js'
 import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
 import { makeBodyStat, makeSet, makeSport, newDeviceDocument, withBodyStat, withSet, withSport } from '../src/core/schema.js'
 import { saveDocument } from '../src/core/store.js'
@@ -165,6 +165,40 @@ describe('数据页', () => {
     expect(html).not.toContain('class="track"')
   })
 
+  it('训练历史与身体指标的日期用中文写法：今年不带年份，跨年补上', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    document = withBodyStat(document, makeBodyStat({ profileId, day: '2025-11-20', weight: 69 }))
+    const openAll = { open: noop, close: noop, isOpen: () => true }
+    const html = render(h(DataSheets, { layers: openAll, chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), document)
+    const year = localDate().slice(0, 4)
+    expect(html).toContain('2025年11月20日')
+    expect(html).not.toContain('>2025-11-20<')
+    expect(html).not.toContain(`>${year}-12-10<`)
+  })
+
+  it('趋势图只画打开那条记录的计重方式，并说明其余的没画', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    document = withSet(document, makeSet({ profileId, day: '2026-12-12', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-28', mode: 'plates', weight: 20, reps: 12 }))
+    const openAll = { open: noop, close: noop, isOpen: () => true }
+    const chart = { set: { id: 's1', movementId: 'preset:bench-press', mode: 'total', day: '2026-12-10' } }
+    const html = render(h(DataSheets, { layers: openAll, chart, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), document)
+    expect(html).toContain('只画了计重方式为「重量」的记录，另有 1 组没画')
+  })
+
+  it('近期进步默认只列最近 5 条，其余折叠', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    for (const [index, movementId] of ['preset:lat-pulldown', 'preset:leg-press', 'preset:pec-deck-fly', 'preset:barbell-curl', 'preset:seated-leg-curl'].entries()) {
+      document = withSet(document, makeSet({ profileId, day: '2026-12-01', movementId, movementName: movementId, equipmentId: 'eq-29', mode: 'total', weight: 40, reps: 12 }))
+      document = withSet(document, makeSet({ profileId, day: '2026-12-14', movementId, movementName: movementId, equipmentId: 'eq-29', mode: 'total', weight: 40 + (index + 1) * 2.5, reps: 12 }))
+    }
+    const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
+    expect(html).toContain('展开全部 6 条')
+    expect(html.match(/class="record"/g)).toHaveLength(5)
+  })
+
   it('数据页空状态：不重复说「0 周 0 天 0 组」，空文案不与标题里的「近 30 天」重复', () => {
     const html = render(h(DataPage, { layers, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), newDeviceDocument())
     expect(html).toContain('还没有新纪录')
@@ -282,15 +316,18 @@ describe('弹层', () => {
     expect(html).toContain('检查安全杠高度')
   })
 
-  it('器械详情卡：多动作器械按最近练过排序，只有最近那个是主按钮，要点也跟着它走', () => {
+  it('器械详情卡：多动作器械按最近练过排序，主按钮钉在底部，其余动作只写名字', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
     document = withSet(document, makeSet({ profileId, day: '2026-12-12', movementId: 'preset:dumbbell-curl', movementName: '哑铃弯举', equipmentId: 'eq-31', mode: 'dumbbell', weight: 12, reps: 10 }))
     const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-31'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), document)
-    const buttons = [...html.matchAll(/class="btn (btn-primary|btn-ghost)">开始记组 · ([^<]+)</g)].map((match) => ({ kind: match[1], name: match[2] }))
-    expect(buttons).toHaveLength(10)
-    expect(buttons[0]).toEqual({ kind: 'btn-primary', name: '哑铃弯举' })
-    expect(buttons.filter((button) => button.kind === 'btn-primary')).toHaveLength(1)
+    // 主按钮在卡片底部（eq-card-foot），其余 9 个动作是只写动作名的小胶囊
+    const foot = html.slice(html.indexOf('eq-card-foot'))
+    expect(foot).toContain('class="btn btn-primary">开始记组 · 哑铃弯举</button>')
+    const chips = [...html.matchAll(/class="btn btn-sm btn-ghost"[^>]*>([^<]+)</g)].map((match) => match[1])
+    expect(chips).toHaveLength(9)
+    expect(chips).not.toContain('哑铃弯举')
+    expect(html.match(/开始记组 · /g)).toHaveLength(10)
     // 要点换成主动作自己的（哑铃弯举），不再是器械第一个动作（坐姿哑铃推肩）的
     expect(html).toContain('保持上臂稳定，弯肘提起再控制下降。')
     expect(html).not.toContain('调稳靠背，脚踩地')

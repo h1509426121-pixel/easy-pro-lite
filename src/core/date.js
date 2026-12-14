@@ -40,4 +40,16 @@ export function shortDate(iso) {
   return `${m}月${d}日`
 }
 
+/** 带年份的中文日期。 */
+export function fullDate(iso) {
+  if (typeof iso !== 'string') return ''
+  const [y, m, d] = iso.split('-').map(Number)
+  return `${y}年${m}月${d}日`
+}
+
+/** 列表里的日期：今年的不带年份，跨年的补上——只写「12月15日」分不清是哪一年，一整列都写年份又太长。 */
+export function listDate(iso, today = localDate()) {
+  return typeof iso === 'string' && iso.slice(0, 4) === today.slice(0, 4) ? shortDate(iso) : fullDate(iso)
+}
+
 export const isoNow = () => new Date().toISOString()

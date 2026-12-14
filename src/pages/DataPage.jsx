@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import { BODY_FIELDS } from '../components/BodySheet.jsx'
 import Icon from '../components/Icon.jsx'
@@ -12,6 +12,8 @@ import { useStore } from '../state/StoreContext.jsx'
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
 const DIMENSION = { weight: '同次数重量提升', reps: '同重量次数提升', duration: '时长提升', assistance: '助力减少' }
 const deltaOf = (entry) => `${entry.type === 'assistance' ? '−' : '+'}${entry.delta}${entry.unit}`
+// 进步清单默认只列最近 5 条：记录多时一屏全是「+1 次」，身体数据和训练历史会被挤出首屏。
+const GROWTH_PREVIEW = 5
 
 /** 「数据」页首屏：坚持度、近期进步、身体数据概览、训练历史入口。三个弹层由 App 在轨道外渲染。 */
 export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, onOpenChart }) {
@@ -29,7 +31,9 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
     () => document.bodyStats.filter((stat) => stat.profileId === profile.id).sort((a, b) => b.day.localeCompare(a.day)),
     [document.bodyStats, profile.id],
   )
-  const dimensions = [...new Set(growth.map((entry) => DIMENSION[entry.type]).filter(Boolean))].join(' · ')
+  const [showAll, setShowAll] = useState(false)
+  const visibleGrowth = showAll ? growth : growth.slice(0, GROWTH_PREVIEW)
+  const dimensions = [...new Set(visibleGrowth.map((entry) => DIMENSION[entry.type]).filter(Boolean))].join(' · ')
 
   return (
     <div className="page-inner stack">
@@ -54,7 +58,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
         ) : (
           <>
             <ul className="record-list">
-              {growth.map((entry) => (
+              {visibleGrowth.map((entry) => (
                 <li key={`${entry.set.id}-${entry.type}`}>
                   <button type="button" className="record" onClick={() => onOpenChart(entry)}>
                     <span className="list-main">
@@ -67,6 +71,9 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
                 </li>
               ))}
             </ul>
+            {growth.length > GROWTH_PREVIEW && (
+              <button type="button" className="text-btn growth-more" onClick={() => setShowAll((open) => !open)}>{showAll ? '收起' : `展开全部 ${growth.length} 条`}</button>
+            )}
             {dimensions && <p className="t-sub stat-line">{dimensions}</p>}
           </>
         )}

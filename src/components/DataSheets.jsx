@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 
-import { shortDate } from '../core/date.js'
+import { listDate, shortDate } from '../core/date.js'
 import { movementSeries } from '../core/growth.js'
-import { describeSet, isTimed, movementName } from '../core/movements.js'
+import { canonicalMovementId, describeSet, isTimed, modeLabel, movementName } from '../core/movements.js'
 import { withoutRecord } from '../core/schema.js'
 import { historyDays } from '../core/stats.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
@@ -47,13 +47,18 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
 
   const timed = chart ? isTimed(chart.set.movementId) : false
   const chartKey = timed ? 'reps' : weightMetric
+  // 只画打开这条记录的计重方式：同一动作换了计重方式就是另一条曲线（杠铃 60 kg 与哑铃 20 kg/只混画会像暴跌）。
+  const chartMode = chart?.set.mode || ''
   const chartPoints = chart
-    ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, metric: chartKey }).map((point) => ({
+    ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey }).map((point) => ({
         label: shortDate(point.day),
         value: point.value,
         unmarked: point.unmarked,
       }))
     : []
+  const otherModeCount = chart
+    ? sets.filter((set) => canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && chartMode && set.mode !== chartMode).length
+    : 0
 
   const removeBody = (id) => {
     if (confirmId !== id) {
@@ -91,7 +96,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
                   {bodyStats.map((stat) => (
                     <li key={stat.id}>
                       <button type="button" className="record" onClick={() => onOpenBody({ id: stat.id, day: stat.day })}>
-                        <span>{stat.day}</span>
+                        <span>{listDate(stat.day)}</span>
                         <span className="t-sub record-values">{bodyText(stat) || '未填数值'}</span>
                       </button>
                       <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体指标`}>{confirmId === stat.id ? '确认' : <Icon name="close" size={18} />}</button>
@@ -122,7 +127,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
                   <details className="day" key={entry.day} open={index < 2}>
                     <summary>
                       <Icon name="chevron" size={16} />
-                      <strong>{entry.day}</strong>
+                      <strong>{listDate(entry.day)}</strong>
                       <span className="t-sub">{entry.sets.length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其它运动` : ''}</span>
                     </summary>
                     <ul className="record-list">
@@ -168,6 +173,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
               <LineChart points={chartPoints} unit={chartKey === 'weight' ? ' kg' : timed ? ' 秒' : ' 次'} emptyText="没有可画的记录" />
               {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
               {chartPoints.some((point) => point.unmarked) && <p className="t-sub">空心点是未标器械的历史记录，只作参考，不参与进步对比。</p>}
+              {otherModeCount > 0 && <p className="t-sub">只画了计重方式为「{modeLabel(chartMode)}」的记录，另有 {otherModeCount} 组没画。</p>}
             </div>
           </section>
         </div>

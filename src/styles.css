@@ -344,6 +344,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .hero-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .hero-dot { color: var(--ink-3); }
 .stat-line { margin-top: 6px; }
+.growth-more { margin-top: 4px; }
 .metric-latest { display: flex; align-items: baseline; gap: 4px; margin-top: 10px; }
 .metric-latest .t-sub { margin-left: 6px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0 4px; color: var(--ink-2); font-size: var(--fs-sub); text-align: center; }
@@ -454,12 +455,17 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .floorplan-hit .station.is-dim { fill: var(--bg); fill-opacity: 0.78; }
 .floorplan-hit .station.is-selected { fill: var(--map-pick); fill-opacity: 0.4; stroke: var(--map-pick); stroke-width: 6; }
 
-.eq-card { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; max-height: 46%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
+/* 详情卡：主按钮钉在底部（要点再长也不用滚动就能开记），所以卡片可以比原来高一点，给内容留出位置。 */
+.eq-card { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; max-height: 52%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
 .eq-card-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); }
 .eq-card-head h3 { flex: 1; }
-.eq-card-body { padding: 10px 12px; overflow-y: auto; overscroll-behavior: contain; }
-.hints { margin: 6px 0; padding-left: 18px; list-style: disc; color: var(--ink-2); font-size: var(--fs-sub); }
-.last-line { margin: 6px 0; font-size: var(--fs-sub); font-weight: 600; }
+.eq-card-body { padding: 8px 12px; overflow-y: auto; overscroll-behavior: contain; }
+.eq-card-foot { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.eq-card-foot .btn { width: 100%; }
+/* 其余动作：只写动作名的小胶囊，一行最多三个；行距 10px 正好让上下相邻的热区不重叠。 */
+.eq-moves { display: flex; flex-wrap: wrap; gap: 10px 6px; margin-top: 8px; }
+.hints { margin: 4px 0; padding-left: 18px; list-style: disc; color: var(--ink-2); font-size: var(--fs-sub); }
+.last-line { margin: 4px 0; font-size: var(--fs-sub); font-weight: 600; }
 
 /* 今日动作行：标题 + 次数 + 进度 ｜ 定位图标 + 记一组 + 更多 */
 .move-icons { display: flex; flex: none; align-items: center; gap: 2px; }

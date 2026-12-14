@@ -225,7 +225,7 @@ export default function WeekPlanView({ openPicker }) {
                         inputMode="numeric"
                         min="1"
                         max="99"
-                        value={move.targetSets ?? ''}
+                        value={targetSets(move) ?? ''}
                         aria-label={`${move.name} 目标组数`}
                         placeholder="组数"
                         onChange={(event) => patchMove(index, withTargetSets(move, Number.parseInt(event.target.value, 10) || 0))}

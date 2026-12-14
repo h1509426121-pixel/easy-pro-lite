@@ -78,15 +78,16 @@ export default function App() {
     open('picker')
   }
 
+  // 带上正在看的那一天：补录历史时从地图设的替换器械要记到那一天，不能悄悄记到今天。
   const locate = (equipmentId, moveId = '') => {
-    setMapFocus({ equipmentId, moveId, nonce: Date.now() })
+    setMapFocus({ equipmentId, moveId, day, nonce: Date.now() })
     setScreen(2)
   }
 
   const useAsReplacement = (equipmentId) => {
     const moveId = mapFocus?.moveId
     if (!moveId) return
-    updateDevice({ subs: rememberSubstitution(device, profile.id, localDate(), moveId, equipmentId) })
+    updateDevice({ subs: rememberSubstitution(device, profile.id, mapFocus.day || localDate(), moveId, equipmentId) })
     setMapFocus(null)
     close('equipment')
     setScreen(0)
