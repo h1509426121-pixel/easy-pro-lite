@@ -1,0 +1,234 @@
+{
+  "sportPresets": [
+    "羽毛球",
+    "网球",
+    "普拉提",
+    "跑步",
+    "游泳",
+    "瑜伽",
+    "骑行",
+    "爬坡"
+  ],
+  "weightTypes": {
+    "total": {
+      "name": "重量",
+      "field": "重量（kg）",
+      "increment": 2.5
+    },
+    "plates": {
+      "name": "单侧挂片",
+      "field": "每侧（kg）",
+      "increment": 2.5
+    },
+    "dumbbell": {
+      "name": "每只哑铃",
+      "field": "每只（kg）",
+      "increment": 1
+    },
+    "assisted": {
+      "name": "助力重量",
+      "field": "助力（kg）",
+      "increment": 2.5
+    },
+    "bar": {
+      "name": "空杆"
+    },
+    "body": {
+      "name": "自重"
+    }
+  },
+  "presets": [
+    {
+      "id": "preset:bench-press",
+      "name": "平板杠铃卧推"
+    },
+    {
+      "id": "preset:chest-supported-row",
+      "name": "胸托划船"
+    },
+    {
+      "id": "preset:machine-chest-press",
+      "name": "坐姿器械推胸"
+    },
+    {
+      "id": "preset:machine-curl",
+      "name": "器械弯举"
+    },
+    {
+      "id": "preset:machine-lateral-raise",
+      "name": "器械侧平举"
+    },
+    {
+      "id": "preset:leg-press",
+      "name": "倒蹬"
+    },
+    {
+      "id": "preset:barbell-curl",
+      "name": "杠铃弯举"
+    },
+    {
+      "id": "preset:hammer-curl",
+      "name": "哑铃锤式弯举",
+      "mode": "dumbbell"
+    },
+    {
+      "id": "preset:dumbbell-extension",
+      "name": "哑铃颈后臂屈伸",
+      "mode": "dumbbell"
+    },
+    {
+      "id": "preset:dumbbell-shoulder-press",
+      "name": "坐姿哑铃推肩",
+      "mode": "dumbbell"
+    },
+    {
+      "id": "preset:dumbbell-curl",
+      "name": "哑铃弯举",
+      "mode": "dumbbell"
+    },
+    {
+      "id": "preset:dumbbell-bench-press",
+      "name": "平板哑铃卧推",
+      "mode": "dumbbell"
+    },
+    {
+      "id": "preset:dumbbell-incline-press",
+      "name": "上斜哑铃卧推",
+      "mode": "dumbbell"
+    },
+    {
+      "id": "preset:dumbbell-row",
+      "name": "单臂哑铃划船",
+      "mode": "dumbbell",
+      "perSide": true
+    },
+    {
+      "id": "preset:dumbbell-lateral-raise",
+      "name": "哑铃侧平举",
+      "mode": "dumbbell"
+    },
+    {
+      "id": "preset:goblet-squat",
+      "name": "哑铃高脚杯深蹲",
+      "mode": "dumbbell"
+    },
+    {
+      "id": "preset:dumbbell-romanian-deadlift",
+      "name": "哑铃罗马尼亚硬拉",
+      "mode": "dumbbell"
+    },
+    {
+      "id": "preset:leg-extension",
+      "name": "坐姿腿屈伸",
+      "mode": "total"
+    },
+    {
+      "id": "preset:seated-leg-curl",
+      "name": "坐姿腿弯举",
+      "mode": "total"
+    },
+    {
+      "id": "preset:pec-deck-fly",
+      "name": "器械夹胸",
+      "mode": "total"
+    },
+    {
+      "id": "preset:machine-reverse-fly",
+      "name": "反向飞鸟",
+      "mode": "total"
+    },
+    {
+      "id": "preset:barbell-row",
+      "name": "杠铃俯身划船"
+    },
+    {
+      "id": "preset:barbell-overhead-press",
+      "name": "杠铃推举"
+    },
+    {
+      "id": "preset:cable-fly",
+      "name": "飞鸟夹胸"
+    },
+    {
+      "id": "preset:lat-pulldown",
+      "name": "高位下拉"
+    },
+    {
+      "id": "preset:seated-cable-row",
+      "name": "坐姿绳索划船"
+    },
+    {
+      "id": "preset:cable-lateral-raise",
+      "name": "绳索侧平举"
+    },
+    {
+      "id": "preset:triceps-pushdown",
+      "name": "绳索下压"
+    },
+    {
+      "id": "preset:face-pull",
+      "name": "绳索面拉"
+    },
+    {
+      "id": "preset:pull-up",
+      "name": "引体向上",
+      "mode": "body"
+    },
+    {
+      "id": "preset:assisted-pull-up",
+      "name": "辅助引体向上",
+      "mode": "assisted"
+    },
+    {
+      "id": "preset:assisted-dip",
+      "name": "辅助双杠臂屈伸",
+      "mode": "assisted"
+    },
+    {
+      "id": "preset:hip-adduction",
+      "name": "坐姿髋内收"
+    },
+    {
+      "id": "preset:hip-abduction",
+      "name": "坐姿髋外展"
+    },
+    {
+      "id": "preset:smith-squat",
+      "name": "史密斯深蹲",
+      "mode": "plates"
+    },
+    {
+      "id": "preset:smith-bench-press",
+      "name": "史密斯卧推",
+      "mode": "plates"
+    },
+    {
+      "id": "preset:smith-romanian-deadlift",
+      "name": "史密斯罗马尼亚硬拉",
+      "mode": "plates"
+    },
+    {
+      "id": "preset:dead-bug",
+      "name": "死虫式",
+      "mode": "body",
+      "perSide": true
+    },
+    {
+      "id": "preset:plank",
+      "name": "平板支撑",
+      "mode": "body",
+      "timed": true
+    },
+    {
+      "id": "preset:bird-dog",
+      "name": "鸟狗式",
+      "mode": "body",
+      "perSide": true
+    },
+    {
+      "id": "preset:core-training",
+      "name": "核心训练",
+      "mode": "body"
+    }
+  ]
+}

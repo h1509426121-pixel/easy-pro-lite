@@ -1,0 +1,1478 @@
+{
+  "version": "V13.0-export / A–G",
+  "floor": 2,
+  "viewBox": [
+    0,
+    0,
+    1920,
+    1145
+  ],
+  "note": "源于聊天V13.0示意坐标和A–G编号方案，非实测。少量重叠修正。训练肌群为一般用途参考，不是厂家验证。",
+  "equipment": [
+    {
+      "id": "eq-09",
+      "displayCode": "A01",
+      "legacyCodes": [
+        "09"
+      ],
+      "name": "腹部举腿机",
+      "actionName": "器械举腿",
+      "primaryMuscles": [
+        "腹直肌",
+        "髋屈肌"
+      ],
+      "muscleNote": "腹直肌、髋屈肌",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 57.5,
+        "y": 155,
+        "width": 105,
+        "height": 110
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-08",
+      "displayCode": "A02",
+      "legacyCodes": [
+        "08"
+      ],
+      "name": "胸托划船机",
+      "actionName": "胸托划船",
+      "primaryMuscles": [
+        "背阔肌",
+        "中背部"
+      ],
+      "muscleNote": "背阔肌、中背部",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "待核",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 360,
+        "y": 155,
+        "width": 100,
+        "height": 110
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-07",
+      "displayCode": "A03",
+      "legacyCodes": [
+        "07"
+      ],
+      "name": "二头弯举机",
+      "actionName": "器械弯举",
+      "primaryMuscles": [
+        "肱二头肌"
+      ],
+      "muscleNote": "肱二头肌",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 482.5,
+        "y": 155,
+        "width": 95,
+        "height": 110
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-10",
+      "displayCode": "A04",
+      "legacyCodes": [
+        "10"
+      ],
+      "name": "红色推胸机",
+      "actionName": "坐姿器械推胸",
+      "primaryMuscles": [
+        "胸大肌",
+        "肱三头肌"
+      ],
+      "muscleNote": "胸大肌、肱三头肌",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 55,
+        "y": 300,
+        "width": 110,
+        "height": 110
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-10b",
+      "displayCode": "A05",
+      "legacyCodes": [
+        "10B"
+      ],
+      "name": "红色挂片式胸托划船机",
+      "actionName": "胸托划船",
+      "primaryMuscles": [
+        "背阔肌",
+        "菱形肌",
+        "斜方肌中部"
+      ],
+      "muscleNote": "中上背（背阔肌、菱形肌、斜方肌中部）",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "根据照片识别",
+      "modelStatus": "疑似 Panatta Super Power Row（1FW102），铭牌待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 255,
+        "y": 300,
+        "width": 110,
+        "height": 110
+      },
+      "parentId": null,
+      "photoPaths": [],
+      "weightMode": "plates"
+    },
+    {
+      "id": "eq-11",
+      "displayCode": "A06",
+      "legacyCodes": [
+        "11"
+      ],
+      "name": "推肩机",
+      "actionName": "器械推肩",
+      "primaryMuscles": [
+        "三角肌",
+        "肱三头肌（暂定）"
+      ],
+      "muscleNote": "三角肌、肱三头肌（暂定）",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "待核",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 377.5,
+        "y": 300,
+        "width": 105,
+        "height": 110
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-41",
+      "displayCode": "A07",
+      "legacyCodes": [
+        "41"
+      ],
+      "name": "俯卧腿弯举机",
+      "actionName": "俯卧腿弯举",
+      "primaryMuscles": [
+        "腘绳肌"
+      ],
+      "muscleNote": "腘绳肌",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 55,
+        "y": 450,
+        "width": 110,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-42",
+      "displayCode": "A08",
+      "legacyCodes": [
+        "42"
+      ],
+      "name": "胸托划船机",
+      "actionName": "胸托划船",
+      "primaryMuscles": [
+        "背阔肌",
+        "中背部"
+      ],
+      "muscleNote": "背阔肌、中背部",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 257.5,
+        "y": 450,
+        "width": 105,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-43",
+      "displayCode": "A09",
+      "legacyCodes": [
+        "43"
+      ],
+      "name": "坐姿推胸机",
+      "actionName": "坐姿器械推胸",
+      "primaryMuscles": [
+        "胸大肌",
+        "肱三头肌"
+      ],
+      "muscleNote": "胸大肌、肱三头肌",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 377.5,
+        "y": 450,
+        "width": 105,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-02",
+      "displayCode": "A10",
+      "legacyCodes": [
+        "02"
+      ],
+      "name": "过顶臂屈伸机",
+      "actionName": "器械过顶臂屈伸",
+      "primaryMuscles": [
+        "肱三头肌"
+      ],
+      "muscleNote": "肱三头肌",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 500,
+        "y": 450,
+        "width": 80,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-12",
+      "displayCode": "B01",
+      "legacyCodes": [
+        "12"
+      ],
+      "name": "提踵机",
+      "weightMode": "plates",
+      "actionName": "器械提踵",
+      "primaryMuscles": [
+        "小腿肌群（暂定）"
+      ],
+      "muscleNote": "小腿肌群（暂定）",
+      "floor": 2,
+      "zone": "B",
+      "category": "machine",
+      "nameStatus": "待核",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 630,
+        "y": 155,
+        "width": 90,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-03",
+      "displayCode": "B02",
+      "legacyCodes": [
+        "03"
+      ],
+      "name": "综合训练器",
+      "suggestedMoves": [
+        "lat-pulldown",
+        "seated-cable-row",
+        "cable-lateral-raise",
+        "pull-up"
+      ],
+      "primaryMuscles": [
+        "多肌群"
+      ],
+      "muscleNote": "多肌群",
+      "floor": 2,
+      "zone": "B",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 627,
+        "y": 450,
+        "width": 306,
+        "height": 155
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-03b",
+      "displayCode": "B02-1",
+      "legacyCodes": [
+        "03B"
+      ],
+      "name": "坐姿绳索划船",
+      "suggestedMoves": [
+        "seated-cable-row"
+      ],
+      "primaryMuscles": [
+        "背阔肌",
+        "中背部"
+      ],
+      "muscleNote": "背阔肌、中背部",
+      "floor": 2,
+      "zone": "B",
+      "category": "station",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 633,
+        "y": 480,
+        "width": 76,
+        "height": 43
+      },
+      "parentId": "eq-03",
+      "photoPaths": []
+    },
+    {
+      "id": "eq-03a-1",
+      "displayCode": "B02-2",
+      "legacyCodes": [
+        "03A-1"
+      ],
+      "name": "高位下拉（楼梯侧）",
+      "suggestedMoves": [
+        "lat-pulldown"
+      ],
+      "primaryMuscles": [
+        "背阔肌",
+        "肱二头肌"
+      ],
+      "muscleNote": "背阔肌、肱二头肌",
+      "floor": 2,
+      "zone": "B",
+      "category": "station",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 715,
+        "y": 550,
+        "width": 84,
+        "height": 43
+      },
+      "parentId": "eq-03",
+      "photoPaths": []
+    },
+    {
+      "id": "eq-03a-2",
+      "displayCode": "B02-3",
+      "legacyCodes": [
+        "03A-2"
+      ],
+      "name": "高位下拉（③柱侧）",
+      "suggestedMoves": [
+        "lat-pulldown"
+      ],
+      "primaryMuscles": [
+        "背阔肌",
+        "肱二头肌"
+      ],
+      "muscleNote": "背阔肌、肱二头肌",
+      "floor": 2,
+      "zone": "B",
+      "category": "station",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 822.5,
+        "y": 480,
+        "width": 103,
+        "height": 43
+      },
+      "parentId": "eq-03",
+      "photoPaths": []
+    },
+    {
+      "id": "eq-03d",
+      "displayCode": "B02-4",
+      "legacyCodes": [
+        "03D"
+      ],
+      "name": "双端绳索及引体向上",
+      "suggestedMoves": [
+        "cable-fly",
+        "cable-lateral-raise",
+        "pull-up",
+        "triceps-pushdown"
+      ],
+      "primaryMuscles": [
+        "多肌群"
+      ],
+      "muscleNote": "多肌群",
+      "floor": 2,
+      "zone": "B",
+      "category": "station",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 738,
+        "y": 155,
+        "width": 38,
+        "height": 292
+      },
+      "parentId": "eq-03",
+      "photoPaths": []
+    },
+    {
+      "id": "eq-13",
+      "displayCode": "B03",
+      "legacyCodes": [
+        "13"
+      ],
+      "name": "胸托划船机",
+      "actionName": "胸托划船",
+      "primaryMuscles": [
+        "背阔肌",
+        "中背部"
+      ],
+      "muscleNote": "背阔肌、中背部",
+      "floor": 2,
+      "zone": "B",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 782.5,
+        "y": 155,
+        "width": 85,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-14",
+      "displayCode": "B04",
+      "legacyCodes": [
+        "14"
+      ],
+      "name": "辅助引体向上机",
+      "suggestedMoves": [
+        "assisted-pull-up",
+        "assisted-dip"
+      ],
+      "weightMode": "assisted",
+      "primaryMuscles": [
+        "背阔肌",
+        "肱二头肌",
+        "胸大肌",
+        "肱三头肌"
+      ],
+      "muscleNote": "背阔肌、肱二头肌（辅助引体）；胸大肌、肱三头肌（臂屈伸）",
+      "floor": 2,
+      "zone": "B",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 878,
+        "y": 155,
+        "width": 80,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-15",
+      "displayCode": "B05",
+      "legacyCodes": [
+        "15"
+      ],
+      "name": "坐姿腿弯举机",
+      "suggestedMoves": [
+        "seated-leg-curl"
+      ],
+      "primaryMuscles": [
+        "腘绳肌"
+      ],
+      "muscleNote": "腘绳肌",
+      "floor": 2,
+      "zone": "B",
+      "category": "machine",
+      "nameStatus": "现场确认",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1005,
+        "y": 155,
+        "width": 110,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-17",
+      "displayCode": "B06",
+      "legacyCodes": [
+        "17"
+      ],
+      "name": "坐姿推胸机",
+      "actionName": "坐姿器械推胸",
+      "primaryMuscles": [
+        "胸大肌",
+        "肱三头肌"
+      ],
+      "muscleNote": "胸大肌、肱三头肌",
+      "floor": 2,
+      "zone": "B",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1127.5,
+        "y": 155,
+        "width": 105,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-21",
+      "displayCode": "B07",
+      "legacyCodes": [
+        "21"
+      ],
+      "name": "髋内收外展机",
+      "suggestedMoves": [
+        "hip-adduction",
+        "hip-abduction"
+      ],
+      "primaryMuscles": [
+        "髋内收肌",
+        "臀中肌"
+      ],
+      "muscleNote": "髋内收肌、臀中肌",
+      "floor": 2,
+      "zone": "B",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1243,
+        "y": 155,
+        "width": 90,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-22",
+      "displayCode": "C01",
+      "legacyCodes": [
+        "22"
+      ],
+      "name": "分动下拉机",
+      "suggestedMoves": [
+        "lat-pulldown"
+      ],
+      "primaryMuscles": [
+        "背阔肌",
+        "肱二头肌"
+      ],
+      "muscleNote": "背阔肌、肱二头肌",
+      "floor": 2,
+      "zone": "C",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1347.5,
+        "y": 155,
+        "width": 125,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-24",
+      "displayCode": "C02",
+      "legacyCodes": [
+        "24"
+      ],
+      "name": "宽握下拉机",
+      "actionName": "宽握高位下拉",
+      "primaryMuscles": [
+        "背阔肌",
+        "肱二头肌"
+      ],
+      "muscleNote": "背阔肌、肱二头肌",
+      "floor": 2,
+      "zone": "C",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1562.5,
+        "y": 155,
+        "width": 125,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-25",
+      "displayCode": "C03",
+      "legacyCodes": [
+        "25"
+      ],
+      "name": "T杠划船机",
+      "actionName": "T 杠划船",
+      "primaryMuscles": [
+        "背阔肌",
+        "中背部"
+      ],
+      "muscleNote": "背阔肌、中背部",
+      "floor": 2,
+      "zone": "C",
+      "category": "machine",
+      "nameStatus": "待核",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1750,
+        "y": 155,
+        "width": 100,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": [],
+      "weightMode": "plates"
+    },
+    {
+      "id": "eq-23",
+      "displayCode": "C04",
+      "legacyCodes": [
+        "23"
+      ],
+      "name": "前置下拉机",
+      "suggestedMoves": [
+        "lat-pulldown"
+      ],
+      "primaryMuscles": [
+        "背阔肌",
+        "肱二头肌"
+      ],
+      "muscleNote": "背阔肌、肱二头肌",
+      "floor": 2,
+      "zone": "C",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1347.5,
+        "y": 450,
+        "width": 125,
+        "height": 125
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-26",
+      "displayCode": "C05",
+      "legacyCodes": [
+        "26"
+      ],
+      "name": "臀部推蹬机",
+      "actionName": "器械臀部推蹬",
+      "primaryMuscles": [
+        "臀大肌",
+        "股四头肌"
+      ],
+      "muscleNote": "臀大肌、股四头肌",
+      "floor": 2,
+      "zone": "C",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1547.5,
+        "y": 420,
+        "width": 155,
+        "height": 155
+      },
+      "parentId": null,
+      "photoPaths": [],
+      "weightMode": "plates"
+    },
+    {
+      "id": "eq-27",
+      "displayCode": "C06",
+      "legacyCodes": [
+        "27"
+      ],
+      "name": "绳索划船机",
+      "suggestedMoves": [
+        "seated-cable-row"
+      ],
+      "primaryMuscles": [
+        "背阔肌",
+        "中背部"
+      ],
+      "muscleNote": "背阔肌、中背部",
+      "floor": 2,
+      "zone": "C",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1745,
+        "y": 410,
+        "width": 110,
+        "height": 165
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-20",
+      "displayCode": "D01",
+      "legacyCodes": [
+        "20"
+      ],
+      "name": "独立龙门架",
+      "suggestedMoves": [
+        "cable-fly",
+        "cable-lateral-raise",
+        "triceps-pushdown",
+        "face-pull"
+      ],
+      "primaryMuscles": [
+        "多肌群"
+      ],
+      "muscleNote": "多肌群",
+      "floor": 2,
+      "zone": "D",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 255,
+        "y": 680,
+        "width": 110,
+        "height": 120
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-01",
+      "displayCode": "D02",
+      "legacyCodes": [
+        "01"
+      ],
+      "name": "分动下拉机",
+      "suggestedMoves": [
+        "lat-pulldown"
+      ],
+      "primaryMuscles": [
+        "背阔肌",
+        "肱二头肌"
+      ],
+      "muscleNote": "背阔肌、肱二头肌",
+      "floor": 2,
+      "zone": "D",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 380,
+        "y": 680,
+        "width": 100,
+        "height": 120
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-04",
+      "displayCode": "D03",
+      "legacyCodes": [
+        "04"
+      ],
+      "name": "站姿侧平举机",
+      "actionName": "器械侧平举",
+      "primaryMuscles": [
+        "三角肌中束"
+      ],
+      "muscleNote": "三角肌中束",
+      "floor": 2,
+      "zone": "D",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 502.5,
+        "y": 680,
+        "width": 115,
+        "height": 120
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-05",
+      "displayCode": "D04",
+      "legacyCodes": [
+        "05"
+      ],
+      "name": "蝴蝶夹胸／反向飞鸟机",
+      "suggestedMoves": [
+        "pec-deck-fly",
+        "machine-reverse-fly"
+      ],
+      "primaryMuscles": [
+        "胸大肌",
+        "三角肌后束"
+      ],
+      "muscleNote": "胸大肌、三角肌后束",
+      "floor": 2,
+      "zone": "D",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 630,
+        "y": 680,
+        "width": 120,
+        "height": 120
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-06",
+      "displayCode": "D05",
+      "legacyCodes": [
+        "06"
+      ],
+      "name": "坐姿侧平举机",
+      "actionName": "器械侧平举",
+      "primaryMuscles": [
+        "三角肌中束"
+      ],
+      "muscleNote": "三角肌中束",
+      "floor": 2,
+      "zone": "D",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 767.5,
+        "y": 680,
+        "width": 115,
+        "height": 120
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-38",
+      "displayCode": "E01",
+      "legacyCodes": [
+        "38"
+      ],
+      "name": "腰带深蹲机",
+      "actionName": "腰带深蹲",
+      "primaryMuscles": [
+        "股四头肌",
+        "臀大肌"
+      ],
+      "muscleNote": "股四头肌、臀大肌",
+      "floor": 2,
+      "zone": "E",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 917.5,
+        "y": 625,
+        "width": 85,
+        "height": 165
+      },
+      "parentId": null,
+      "photoPaths": [],
+      "weightMode": "plates"
+    },
+    {
+      "id": "eq-16",
+      "displayCode": "E02",
+      "legacyCodes": [
+        "16"
+      ],
+      "name": "臀桥机",
+      "actionName": "器械臀桥",
+      "primaryMuscles": [
+        "臀大肌"
+      ],
+      "muscleNote": "臀大肌",
+      "floor": 2,
+      "zone": "E",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 995,
+        "y": 450,
+        "width": 130,
+        "height": 120
+      },
+      "parentId": null,
+      "photoPaths": [],
+      "weightMode": "plates"
+    },
+    {
+      "id": "eq-18",
+      "displayCode": "E03",
+      "legacyCodes": [
+        "18"
+      ],
+      "name": "臀部深蹲机",
+      "actionName": "臀部深蹲",
+      "primaryMuscles": [
+        "臀大肌"
+      ],
+      "muscleNote": "臀大肌为主，股四头肌协同",
+      "floor": 2,
+      "zone": "E",
+      "category": "machine",
+      "nameStatus": "已确认",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1137.5,
+        "y": 450,
+        "width": 105,
+        "height": 120
+      },
+      "parentId": null,
+      "photoPaths": [],
+      "weightMode": "plates"
+    },
+    {
+      "id": "eq-37",
+      "displayCode": "E04",
+      "legacyCodes": [
+        "37"
+      ],
+      "name": "哈克深蹲机",
+      "actionName": "哈克深蹲",
+      "primaryMuscles": [
+        "股四头肌",
+        "臀大肌（暂定）"
+      ],
+      "muscleNote": "股四头肌、臀大肌（暂定）",
+      "floor": 2,
+      "zone": "E",
+      "category": "machine",
+      "nameStatus": "待核",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1007.5,
+        "y": 625,
+        "width": 105,
+        "height": 145
+      },
+      "parentId": null,
+      "photoPaths": [],
+      "weightMode": "plates"
+    },
+    {
+      "id": "eq-35",
+      "displayCode": "E05",
+      "legacyCodes": [
+        "35"
+      ],
+      "name": "挂片夹胸机",
+      "suggestedMoves": [
+        "pec-deck-fly"
+      ],
+      "primaryMuscles": [
+        "胸大肌（暂定）"
+      ],
+      "muscleNote": "胸大肌（暂定）",
+      "floor": 2,
+      "zone": "E",
+      "category": "machine",
+      "nameStatus": "待核",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1135,
+        "y": 625,
+        "width": 110,
+        "height": 130
+      },
+      "parentId": null,
+      "photoPaths": [],
+      "weightMode": "plates"
+    },
+    {
+      "id": "eq-34",
+      "displayCode": "E06",
+      "legacyCodes": [
+        "34"
+      ],
+      "name": "坐姿推胸机",
+      "actionName": "坐姿器械推胸",
+      "primaryMuscles": [
+        "胸大肌",
+        "肱三头肌"
+      ],
+      "muscleNote": "胸大肌、肱三头肌",
+      "floor": 2,
+      "zone": "E",
+      "category": "machine",
+      "nameStatus": "已确认",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1265,
+        "y": 625,
+        "width": 110,
+        "height": 130
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-29",
+      "displayCode": "F01",
+      "legacyCodes": [
+        "29"
+      ],
+      "name": "室内侧杠铃卧推架",
+      "actionName": "平板杠铃卧推",
+      "primaryMuscles": [
+        "胸大肌",
+        "肱三头肌"
+      ],
+      "muscleNote": "胸大肌、肱三头肌",
+      "floor": 2,
+      "zone": "F",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1407.5,
+        "y": 625,
+        "width": 165,
+        "height": 140
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-28",
+      "displayCode": "F02",
+      "legacyCodes": [
+        "28"
+      ],
+      "name": "靠墙侧杠铃卧推架",
+      "actionName": "平板杠铃卧推",
+      "primaryMuscles": [
+        "胸大肌",
+        "肱三头肌"
+      ],
+      "muscleNote": "胸大肌、肱三头肌",
+      "floor": 2,
+      "zone": "F",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1677.5,
+        "y": 625,
+        "width": 165,
+        "height": 140
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-r01",
+      "displayCode": "F03",
+      "legacyCodes": [
+        "R01"
+      ],
+      "name": "竖式杠铃杆收纳架",
+      "primaryMuscles": [],
+      "muscleNote": "不适用",
+      "floor": 2,
+      "zone": "F",
+      "category": "storage",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1598,
+        "y": 648,
+        "width": 54,
+        "height": 95
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-36",
+      "displayCode": "G01",
+      "legacyCodes": [
+        "36"
+      ],
+      "name": "坐姿二头弯举机",
+      "actionName": "器械弯举",
+      "primaryMuscles": [
+        "肱二头肌"
+      ],
+      "muscleNote": "肱二头肌",
+      "floor": 2,
+      "zone": "G",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 916,
+        "y": 949,
+        "width": 108,
+        "height": 115
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-31",
+      "displayCode": "G02",
+      "legacyCodes": [
+        "31"
+      ],
+      "name": "哑铃区（两组）",
+      "primaryMuscles": [
+        "胸大肌",
+        "三角肌",
+        "背阔肌",
+        "肱二头肌",
+        "肱三头肌",
+        "股四头肌",
+        "腘绳肌"
+      ],
+      "muscleNote": "全身多肌群（胸、肩、背、臂、腿、臀）",
+      "suggestedMoves": [
+        "dumbbell-shoulder-press",
+        "dumbbell-curl",
+        "hammer-curl",
+        "dumbbell-extension",
+        "dumbbell-bench-press",
+        "dumbbell-incline-press",
+        "dumbbell-row",
+        "dumbbell-lateral-raise",
+        "goblet-squat",
+        "dumbbell-romanian-deadlift"
+      ],
+      "floor": 2,
+      "zone": "G",
+      "category": "free_weight_station",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1038,
+        "y": 985,
+        "width": 371,
+        "height": 79
+      },
+      "parentId": null,
+      "photoPaths": [],
+      "quantity": 2,
+      "subBounds": [
+        {
+          "x": 1038,
+          "y": 985,
+          "width": 182,
+          "height": 79
+        },
+        {
+          "x": 1227,
+          "y": 985,
+          "width": 182,
+          "height": 79
+        }
+      ]
+    },
+    {
+      "id": "eq-33a",
+      "displayCode": "G03",
+      "legacyCodes": [
+        "33A"
+      ],
+      "name": "平板训练凳",
+      "primaryMuscles": [
+        "胸大肌",
+        "肱三头肌"
+      ],
+      "muscleNote": "胸大肌为主（配合哑铃卧推等）",
+      "suggestedMoves": [
+        "dumbbell-bench-press"
+      ],
+      "floor": 2,
+      "zone": "G",
+      "category": "movable_bench",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1052,
+        "y": 828,
+        "width": 76,
+        "height": 120
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-33b",
+      "displayCode": "G04",
+      "legacyCodes": [
+        "33B"
+      ],
+      "name": "牧师凳",
+      "actionName": "牧师凳弯举",
+      "primaryMuscles": [
+        "肱二头肌（暂定）"
+      ],
+      "muscleNote": "肱二头肌（暂定）",
+      "floor": 2,
+      "zone": "G",
+      "category": "movable_bench",
+      "nameStatus": "待核",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1172,
+        "y": 828,
+        "width": 76,
+        "height": 120
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-33c",
+      "displayCode": "G05",
+      "legacyCodes": [
+        "33C"
+      ],
+      "name": "可调节训练凳",
+      "primaryMuscles": [
+        "胸大肌",
+        "三角肌"
+      ],
+      "muscleNote": "胸大肌、三角肌（配合上斜卧推、坐姿推肩等）",
+      "suggestedMoves": [
+        "dumbbell-shoulder-press",
+        "dumbbell-bench-press",
+        "dumbbell-incline-press"
+      ],
+      "floor": 2,
+      "zone": "G",
+      "category": "movable_bench",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1292,
+        "y": 828,
+        "width": 76,
+        "height": 120
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-32",
+      "displayCode": "G06",
+      "legacyCodes": [
+        "32"
+      ],
+      "name": "固定重量杠铃区",
+      "primaryMuscles": [
+        "肱二头肌",
+        "背阔肌",
+        "三角肌"
+      ],
+      "muscleNote": "多肌群（臂、背、肩）",
+      "suggestedMoves": [
+        "barbell-curl",
+        "barbell-row",
+        "barbell-overhead-press"
+      ],
+      "floor": 2,
+      "zone": "G",
+      "category": "free_weight_station",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1422,
+        "y": 969,
+        "width": 69,
+        "height": 95
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-30b",
+      "displayCode": "G07",
+      "legacyCodes": [
+        "30B"
+      ],
+      "name": "史密斯综合训练架",
+      "suggestedMoves": [
+        "smith-squat",
+        "smith-bench-press",
+        "smith-romanian-deadlift"
+      ],
+      "primaryMuscles": [
+        "多肌群"
+      ],
+      "muscleNote": "多肌群",
+      "floor": 2,
+      "zone": "G",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1505,
+        "y": 920,
+        "width": 165,
+        "height": 144
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-30a",
+      "displayCode": "G08",
+      "legacyCodes": [
+        "30A"
+      ],
+      "name": "史密斯综合训练架",
+      "suggestedMoves": [
+        "smith-squat",
+        "smith-bench-press",
+        "smith-romanian-deadlift"
+      ],
+      "primaryMuscles": [
+        "多肌群"
+      ],
+      "muscleNote": "多肌群",
+      "floor": 2,
+      "zone": "G",
+      "category": "machine",
+      "nameStatus": "沿用此前识别",
+      "modelStatus": "待核",
+      "locationStatus": "示意位置，未实测",
+      "bounds": {
+        "x": 1685,
+        "y": 920,
+        "width": 165,
+        "height": 144
+      },
+      "parentId": null,
+      "photoPaths": []
+    }
+  ],
+  "pending": [
+    {
+      "legacyCode": "19",
+      "note": "可能与18重复，保留待核记录，不单独绘制。"
+    },
+    {
+      "note": "早期记录其余未定位柱体，不虚构坐标。"
+    }
+  ]
+}

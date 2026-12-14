@@ -1,0 +1,164 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+import { canonicalMovementId } from '../src/core/movements.js'
+import { compareToAligned, preferredMode, setReference } from '../src/core/setReference.js'
+
+const set = (id, day, weight, reps, extra = {}) => ({
+  id,
+  profileId: 'p1',
+  day,
+  movementId: 'preset:bench-press',
+  equipmentId: 'eq-29',
+  mode: 'total',
+  weight,
+  reps,
+  perSide: false,
+  ...extra,
+})
+
+const ctx = (extra = {}) => ({ profileId: 'p1', movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total', perSide: false, day: '2026-12-12', ...extra })
+
+describe('第 N 组对齐上次第 N 组', () => {
+  const history = [
+    set('a1', '2026-12-08', 40, 12),
+    set('a2', '2026-12-08', 45, 10),
+    set('a3', '2026-12-08', 50, 8),
+    set('b1', '2026-12-10', 42.5, 12),
+    set('b2', '2026-12-10', 47.5, 10),
+  ]
+
+  it('今天第 1 组对齐上一次的第 1 组', () => {
+    const ref = setReference(history, ctx())
+    expect(ref.ordinal).toBe(1)
+    expect(ref.lastDay).toBe('2026-12-10')
+    expect(ref.rows.map((s) => s.id)).toEqual(['b1', 'b2'])
+    expect(ref.aligned.id).toBe('b1')
+    expect(ref.exact).toBe(true)
+  })
+
+  it('今天第 2 组对齐上一次的第 2 组', () => {
+    const withToday = [...history, set('c1', '2026-12-12', 42.5, 12)]
+    const ref = setReference(withToday, ctx())
+    expect(ref.ordinal).toBe(2)
+    expect(ref.aligned.id).toBe('b2')
+    expect(ref.exact).toBe(true)
+  })
+
+  it('今天组数超过上次总组数时顺延沿用上一组', () => {
+    const withToday = [...history, set('c1', '2026-12-12', 42.5, 12), set('c2', '2026-12-12', 47.5, 10)]
+    const ref = setReference(withToday, ctx())
+    expect(ref.ordinal).toBe(3)
+    expect(ref.aligned.id).toBe('b2')
+    expect(ref.exact).toBe(false)
+  })
+
+  it('参考只取记录日之前的历史，不会被今天的组干扰', () => {
+    const withToday = [...history, set('c1', '2026-12-12', 60, 12)]
+    const ref = setReference(withToday, ctx())
+    expect(ref.lastDay).toBe('2026-12-10')
+    expect(ref.rows.map((s) => s.id)).toEqual(['b1', 'b2'])
+    expect(ref.aligned.id).toBe('b2')
+  })
+
+  it('改组时排除自身，组序不变', () => {
+    const withToday = [...history, set('c1', '2026-12-12', 42.5, 12)]
+    const ref = setReference(withToday, ctx({ excludeId: 'c1' }))
+    expect(ref.ordinal).toBe(1)
+    expect(ref.aligned.id).toBe('b1')
+  })
+
+  it('计重方式不同就是不同的对齐序列', () => {
+    const mixed = [...history, set('m1', '2026-12-10', null, 12, { mode: 'bar' })]
+    const ref = setReference(mixed, ctx())
+    expect(ref.rows).toHaveLength(2)
+    const barRef = setReference(mixed, ctx({ mode: 'bar' }))
+    expect(barRef.rows.map((s) => s.id)).toEqual(['m1'])
+    expect(barRef.aligned.weight).toBeNull()
+  })
+
+  it('器械不同就是不同的对齐序列', () => {
+    const other = [...history, set('o1', '2026-12-11', 30, 12, { equipmentId: 'eq-28' })]
+    expect(setReference(other, ctx()).rows.map((s) => s.id)).toEqual(['b1', 'b2'])
+    expect(setReference(other, ctx({ equipmentId: 'eq-28' })).rows.map((s) => s.id)).toEqual(['o1'])
+  })
+
+  it('equipment:eq-XX 与归一化后的 preset:* 视为同一动作', () => {
+    expect(canonicalMovementId('equipment:eq-08')).toBe('preset:chest-supported-row')
+    const rows = [
+      set('x1', '2026-12-10', 30, 12, { movementId: 'equipment:eq-08', equipmentId: 'eq-08' }),
+      set('x2', '2026-12-10', 35, 12, { movementId: 'preset:chest-supported-row', equipmentId: 'eq-08' }),
+    ]
+    const ref = setReference(rows, { profileId: 'p1', movementId: 'preset:chest-supported-row', equipmentId: 'eq-08', mode: 'total', day: '2026-12-11' })
+    expect(ref.rows).toHaveLength(2)
+  })
+
+  it('当前器械无历史时，给出未标器械旧记录的只读参考', () => {
+    const rows = [set('u1', '2026-12-01', 20, 12, { equipmentId: '' }), set('u2', '2026-12-01', 25, 12, { equipmentId: '' })]
+    const ref = setReference(rows, ctx())
+    expect(ref.aligned).toBeNull()
+    expect(ref.unmarked.day).toBe('2026-12-01')
+    expect(ref.unmarked.rows.map((s) => s.id)).toEqual(['u1', 'u2'])
+  })
+
+  it('未标器械参考只在当前器械有历史或本身未标器械时不给', () => {
+    const rows = [set('u1', '2026-12-01', 20, 12, { equipmentId: '' }), set('b1', '2026-12-10', 40, 12)]
+    expect(setReference(rows, ctx()).unmarked).toBeNull()
+    expect(setReference(rows, ctx({ equipmentId: '' })).unmarked).toBeNull()
+  })
+
+  it('没有历史时不预填', () => {
+    const ref = setReference([], ctx())
+    expect(ref.aligned).toBeNull()
+    expect(ref.rows).toEqual([])
+    expect(ref.unmarked).toBeNull()
+  })
+})
+
+describe('默认计重方式与差值', () => {
+  it('取该人该动作该器械最近用过的计重方式', () => {
+    const rows = [set('a', '2026-12-01', 40, 12), set('b', '2026-12-10', 20, 12, { mode: 'plates' }), set('c', '2026-12-20', 30, 12, { mode: 'total' })]
+    expect(preferredMode(rows, { profileId: 'p1', movementId: 'preset:bench-press', equipmentId: 'eq-29' })).toBe('total')
+    expect(preferredMode(rows, { profileId: 'p1', movementId: 'preset:bench-press', equipmentId: 'eq-29', day: '2026-12-12' })).toBe('plates')
+    expect(preferredMode(rows, { profileId: 'p1', movementId: 'preset:leg-press', equipmentId: 'eq-29' })).toBe('')
+  })
+
+  it('与对齐组比较重量与次数', () => {
+    expect(compareToAligned(set('a', '2026-12-10', 40, 12), { weight: 42.5, reps: 12 })).toEqual({ weight: 2.5, reps: 0 })
+    expect(compareToAligned(set('a', '2026-12-10', null, 12), { weight: 42.5, reps: 12 })).toEqual({ weight: null, reps: 0 })
+    expect(compareToAligned(null, { weight: 1, reps: 1 })).toBeNull()
+  })
+})
+
+const REAL_BACKUP = new URL('../ref-assets/training-schema1-2026-12-14.json', import.meta.url)
+
+describe.skipIf(!existsSync(REAL_BACKUP))('真实数据下的对齐', () => {
+  const doc = JSON.parse(readFileSync(REAL_BACKUP, 'utf8'))
+  const he = doc.profiles.find((p) => p.name === '何')
+
+  it('何 · 器械臀桥 · 单侧挂片：上次 12-10 的第 1 组是 20 kg × 12', () => {
+    const ref = setReference(doc.sets, {
+      profileId: he.id,
+      movementId: 'equipment:eq-16',
+      equipmentId: 'eq-16',
+      mode: 'plates',
+      day: '2026-12-12',
+    })
+    expect(ref.lastDay).toBe('2026-12-10')
+    expect(ref.rows.map((s) => s.weight)).toEqual([20, 5, 20, 30])
+    expect(ref.aligned.weight).toBe(20)
+    expect(ref.aligned.reps).toBe(12)
+  })
+
+  it('同一动作换计重方式就对不到挂片的历史', () => {
+    const ref = setReference(doc.sets, {
+      profileId: he.id,
+      movementId: 'equipment:eq-16',
+      equipmentId: 'eq-16',
+      mode: 'total',
+      day: '2026-12-12',
+    })
+    expect(ref.rows).toEqual([])
+    expect(ref.aligned).toBeNull()
+  })
+})

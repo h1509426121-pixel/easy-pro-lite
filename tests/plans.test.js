@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+
+import { TEMPLATES } from '../src/data/planTemplates.js'
+import { newDeviceDocument, withSet, makeSet } from '../src/core/schema.js'
+import { activateScheme, addScheme, dayOfWeek, dayPlan, deleteScheme, moveProgress, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../src/core/plans.js'
+
+const profileId = () => newDeviceDocument().profiles[0].id
+
+describe('多套周计划方案', () => {
+  it('新档案默认带一套当前方案', () => {
+    const doc = newDeviceDocument()
+    expect(schemesOf(doc, doc.profiles[0].id)).toHaveLength(1)
+    expect(doc.plans[0].entryType).toBe('planScheme')
+  })
+
+  it('可从任一内置模板新建，并一键切换当前方案', () => {
+    const doc = newDeviceDocument()
+    const id = doc.profiles[0].id
+    for (const key of ['he', 'yu', 'balanced', 'blank', 'joint']) {
+      const { document: next, scheme } = addScheme(doc, id, key)
+      expect(scheme.source).toBe(key)
+      expect(scheme.days[1]).toBeTruthy()
+      expect(scheme.days[7]).toBeTruthy()
+      const switched = activateScheme(next, scheme.id)
+      expect(switched.plans.filter((p) => p.profileId === id && p.active)).toHaveLength(1)
+      expect(switched.plans.find((p) => p.id === scheme.id).active).toBe(true)
+    }
+  })
+
+  it('模板数据互不串改', () => {
+    const doc = newDeviceDocument()
+    const { document: next, scheme } = addScheme(doc, doc.profiles[0].id, 'he')
+    const edited = saveSchemeDay(next, scheme.id, 1, { ...dayOfWeek(scheme, 1), title: '改过的标题' })
+    expect(edited.plans.find((p) => p.id === scheme.id).days[1].title).toBe('改过的标题')
+    expect(TEMPLATES.he.days[1].title).toBe('下肢A：臀腿＋核心')
+  })
+
+  it('删除当前方案后自动启用另一套并写墓碑', () => {
+    const doc = newDeviceDocument()
+    const id = doc.profiles[0].id
+    const first = doc.plans[0].id
+    const { document: withSecond, scheme } = addScheme(doc, id, 'he')
+    const active = activateScheme(withSecond, scheme.id)
+    const removed = deleteScheme(active, scheme.id)
+    expect(removed.plans.some((p) => p.id === scheme.id)).toBe(false)
+    expect(removed.plans.find((p) => p.id === first).active).toBe(true)
+    expect(removed._tombstones[scheme.id]).toMatchObject({ kind: 'scheme', deleted: true })
+  })
+
+  it('重命名方案', () => {
+    const doc = newDeviceDocument()
+    const renamed = renameScheme(doc, doc.plans[0].id, '我的计划')
+    expect(renamed.plans[0].name).toBe('我的计划')
+    expect(renameScheme(doc, doc.plans[0].id, '   ').plans[0].name).toBe('通用周计划')
+  })
+
+  it('五套内置模板都齐备', () => {
+    expect(Object.keys(TEMPLATES).sort()).toEqual(['balanced', 'blank', 'he', 'joint', 'yu'])
+    expect(TEMPLATES.joint.days[2].moves[0].pointId).toBe('eq-29')
+    expect(TEMPLATES.yu.days[4].moves.some((m) => m.id === 'preset:hip-abduction')).toBe(true)
+    expect(TEMPLATES.he.days[2].moves[0].altId).toBe('preset:machine-chest-press')
+  })
+})
+
+describe('目标组数与完成度', () => {
+  it('优先 targetSets，其次从文本解析', () => {
+    expect(targetSets({ targetSets: 4, target: '3 组 × 10 次' })).toBe(4)
+    expect(targetSets({ target: '3 组 × 8–12 次（保留约 3 次余力）' })).toBe(3)
+    expect(targetSets({ target: '每侧 10 次' })).toBeNull()
+    expect(targetSets({})).toBeNull()
+  })
+
+  it('完成组数按归一化动作计，替代动作同样计入', () => {
+    const id = profileId()
+    const move = { id: 'preset:bench-press', altId: 'preset:machine-chest-press', target: '3 组 × 8–12 次' }
+    let doc = newDeviceDocument()
+    doc = withSet(doc, makeSet({ profileId: id, day: '2026-12-14', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'plates', weight: 20, reps: 12 }))
+    doc = withSet(doc, makeSet({ profileId: id, day: '2026-12-14', movementId: 'preset:machine-chest-press', movementName: '坐姿器械推胸', equipmentId: 'eq-43', mode: 'total', weight: 30, reps: 12 }))
+    doc = withSet(doc, makeSet({ profileId: id, day: '2026-12-13', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'plates', weight: 20, reps: 12 }))
+    expect(moveProgress(doc.sets, { profileId: id, day: '2026-12-14', move })).toEqual({ done: 2, target: 3 })
+  })
+
+  it('今日计划按星期取对应日', () => {
+    const doc = newDeviceDocument()
+    const id = doc.profiles[0].id
+    const plan = dayPlan(doc, id, '2026-12-14')
+    expect(plan.weekday).toBe(1)
+    expect(plan.dayName).toBe('周一')
+    expect(plan.day.isFreeDay).toBe(false)
+    expect(plan.moves.length).toBeGreaterThan(0)
+    expect(dayPlan(doc, id, '2026-12-16').day.isFreeDay).toBe(true)
+  })
+})

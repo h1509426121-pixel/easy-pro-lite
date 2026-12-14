@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.*
+*.local
+# 个人真实训练记录备份，严禁提交到 Git 仓库
+ref-assets/training-schema1-2026-12-14.json
+*backup*.json
+android/app/build/
+android/.gradle/

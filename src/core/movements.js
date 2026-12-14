@@ -1,0 +1,116 @@
+// 动作归一化：preset:* / equipment:eq-XX / custom:* 的解析、别名与默认计重方式。
+// 别名规则：某台器械唯一对应一个预设动作时，equipment:eq-XX 归一化为该 preset:*，
+// 使「从周计划点动作」与「从地图点器械」进入时，历史与完成状态口径一致。
+
+import { GROUPS } from '../data/catalog.js'
+import equipmentData from '../data/equipment.json'
+import presetsData from '../data/presets.json'
+
+export const EQUIPMENT = equipmentData.equipment
+export const EQUIPMENT_BY_ID = Object.fromEntries(EQUIPMENT.map((item) => [item.id, item]))
+export const FLOORPLAN_VIEWBOX = equipmentData.viewBox
+
+export const PRESETS = presetsData.presets
+export const PRESET_BY_ID = Object.fromEntries(PRESETS.map((preset) => [preset.id, preset]))
+export const PRESET_ID_BY_NAME = Object.fromEntries(PRESETS.map((preset) => [preset.name, preset.id]))
+
+export const WEIGHT_TYPES = presetsData.weightTypes
+export const SPORT_PRESETS = presetsData.sportPresets
+export const MODE_ORDER = ['total', 'plates', 'dumbbell', 'assisted', 'bar', 'body']
+export const WEIGHTED_MODES = new Set(['total', 'plates', 'dumbbell', 'assisted'])
+
+/** 某台器械可做的动作（preset:* 列表）；actionName 命中预设名时排在最前。 */
+export function equipmentMoves(equipmentId) {
+  const item = EQUIPMENT_BY_ID[equipmentId]
+  if (!item) return []
+  const ids = []
+  const byName = item.actionName ? PRESET_ID_BY_NAME[item.actionName] : ''
+  if (byName) ids.push(byName)
+  for (const slug of item.suggestedMoves || []) {
+    const id = `preset:${slug}`
+    if (PRESET_BY_ID[id] && !ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
+
+const ALIAS = Object.fromEntries(
+  EQUIPMENT.map((item) => {
+    const moves = equipmentMoves(item.id)
+    return moves.length === 1 ? [`equipment:${item.id}`, moves[0]] : null
+  }).filter(Boolean),
+)
+
+/** equipment:eq-XX → preset:*（唯一对应时），其余原样返回。 */
+export const equipmentAlias = (movementId) => ALIAS[movementId] || ''
+export const canonicalMovementId = (movementId) => (typeof movementId === 'string' ? ALIAS[movementId] || movementId : movementId)
+
+export function movementName(movementId, customMovements = []) {
+  if (typeof movementId !== 'string' || !movementId) return ''
+  if (movementId.startsWith('preset:')) return PRESET_BY_ID[movementId]?.name || movementId.slice(7)
+  if (movementId.startsWith('equipment:')) {
+    const item = EQUIPMENT_BY_ID[movementId.slice(10)]
+    return item?.actionName || item?.name || movementId
+  }
+  if (movementId.startsWith('custom:')) {
+    return customMovements.find((m) => m.id === movementId)?.name || '自定义动作'
+  }
+  return movementId
+}
+
+export const isTimed = (movementId) => Boolean(PRESET_BY_ID[canonicalMovementId(movementId)]?.timed)
+export const isPerSide = (movementId) => Boolean(PRESET_BY_ID[canonicalMovementId(movementId)]?.perSide)
+
+/** 预设自带计重方式 > 器械标注 > 总重量。 */
+export function defaultMode(movementId, equipmentId = '') {
+  const preset = PRESET_BY_ID[canonicalMovementId(movementId)]
+  if (preset?.mode) return preset.mode
+  const item = EQUIPMENT_BY_ID[equipmentId]
+  if (item?.weightMode) return item.weightMode
+  return 'total'
+}
+
+export const isWeightedMode = (mode) => WEIGHTED_MODES.has(mode)
+export const modeLabel = (mode) => WEIGHT_TYPES[mode]?.name || mode
+export const weightFieldLabel = (mode) => WEIGHT_TYPES[mode]?.field || ''
+export const weightIncrement = (mode) => WEIGHT_TYPES[mode]?.increment || 2.5
+
+/** 从地图点器械进入时应当记录的动作；多动作器械由调用方先让用户选。 */
+export function movementForEquipment(equipmentId, chosenMovementId = '') {
+  if (chosenMovementId) return chosenMovementId
+  const moves = equipmentMoves(equipmentId)
+  if (moves.length) return moves[0]
+  return `equipment:${equipmentId}`
+}
+
+/** 只有器械自身动作、没有对应预设的动作（用于周计划动作选择器）；收纳设施不算动作。 */
+export function equipmentOnlyMovements() {
+  const storage = new Set(GROUPS['收纳'] || [])
+  return EQUIPMENT.filter((item) => !storage.has(item.displayCode) && equipmentMoves(item.id).length === 0).map((item) => ({
+    id: `equipment:${item.id}`,
+    name: item.actionName || item.name,
+  }))
+}
+
+/** 一组记录的展示文本，如「40 kg × 12 次」「空杆 × 12 次」「自重 × 45 秒」。 */
+export function describeSet(set) {
+  const timed = isTimed(set.movementId)
+  const parts = []
+  if (set.mode === 'bar') parts.push('空杆')
+  else if (set.mode === 'body') parts.push('自重')
+  else if (Number.isFinite(set.weight)) {
+    const unit = set.mode === 'plates' ? ' kg/侧' : set.mode === 'dumbbell' ? ' kg/只' : ' kg'
+    parts.push(`${set.mode === 'assisted' ? '助力 ' : ''}${set.weight}${unit}`)
+  } else parts.push('重量未填')
+  if (Number.isInteger(set.reps)) parts.push(timed ? `${set.reps} 秒` : set.perSide ? `每侧 ${set.reps} 次` : `${set.reps} 次`)
+  else parts.push(timed ? '时长未填' : '次数未填')
+  return parts.join(' × ')
+}
+
+/** 周计划动作选择器的全部可选项。 */
+export function movementOptions(customMovements = []) {
+  return [
+    ...PRESETS.map((preset) => ({ id: preset.id, name: preset.name })),
+    ...equipmentOnlyMovements(),
+    ...customMovements.map((m) => ({ id: m.id, name: m.name })),
+  ]
+}

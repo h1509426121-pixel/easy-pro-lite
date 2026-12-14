@@ -1,0 +1,91 @@
+// 多套周计划方案：存放在 schema-1 的 plans 数组里（entryType: 'planScheme'）。
+// 当前生效方案用方案自身的 active 标记表示，不改动 profiles，保持导入原样。
+
+import { FREE_DAY, TEMPLATES, cloneTemplateDays } from '../data/planTemplates.js'
+import { DAY_NAMES, isoNow, weekdayNumber } from './date.js'
+import { canonicalMovementId } from './movements.js'
+import { makeScheme } from './schema.js'
+
+export const isScheme = (entry) => Boolean(entry && entry.entryType === 'planScheme')
+
+export const schemesOf = (document, profileId) => document.plans.filter((entry) => isScheme(entry) && entry.profileId === profileId)
+
+export function activeScheme(document, profileId) {
+  const schemes = schemesOf(document, profileId)
+  return schemes.find((scheme) => scheme.active) || schemes[0] || null
+}
+
+export function addScheme(document, profileId, templateKey, name = '') {
+  const template = TEMPLATES[templateKey] || TEMPLATES.balanced
+  const scheme = makeScheme({
+    profileId,
+    name: name || template.name,
+    days: cloneTemplateDays(template.key),
+    source: template.key,
+    active: false,
+  })
+  return { document: { ...document, plans: [...document.plans, scheme] }, scheme }
+}
+
+export function activateScheme(document, schemeId) {
+  const target = document.plans.find((entry) => isScheme(entry) && entry.id === schemeId)
+  if (!target) return document
+  const plans = document.plans.map((entry) =>
+    isScheme(entry) && entry.profileId === target.profileId ? { ...entry, active: entry.id === schemeId } : entry,
+  )
+  return { ...document, plans }
+}
+
+export function renameScheme(document, schemeId, name) {
+  const text = String(name ?? '').trim()
+  if (!text) return document
+  const plans = document.plans.map((entry) => (entry.id === schemeId ? { ...entry, name: text, updatedAt: isoNow() } : entry))
+  return { ...document, plans }
+}
+
+export function saveSchemeDay(document, schemeId, weekday, day) {
+  const plans = document.plans.map((entry) =>
+    isScheme(entry) && entry.id === schemeId ? { ...entry, days: { ...entry.days, [weekday]: day }, updatedAt: isoNow() } : entry,
+  )
+  return { ...document, plans }
+}
+
+export function deleteScheme(document, schemeId) {
+  const target = document.plans.find((entry) => isScheme(entry) && entry.id === schemeId)
+  if (!target) return document
+  let plans = document.plans.filter((entry) => entry.id !== schemeId)
+  if (target.active) {
+    const rest = plans.filter((entry) => isScheme(entry) && entry.profileId === target.profileId)
+    if (rest.length) plans = plans.map((entry) => (entry.id === rest[0].id ? { ...entry, active: true } : entry))
+  }
+  const tombstones = { ...(document._tombstones ?? {}), [schemeId]: { kind: 'scheme', deleted: true, updatedAt: isoNow() } }
+  return { ...document, plans, _tombstones: tombstones }
+}
+
+export function dayOfWeek(scheme, weekday) {
+  const day = scheme?.days?.[weekday]
+  return day ? day : { ...FREE_DAY, moves: [] }
+}
+
+/** 目标组数：优先 targetSets，其次从「N 组…」文本解析。 */
+export function targetSets(move) {
+  const explicit = move?.targetSets
+  if (Number.isInteger(explicit) && explicit > 0 && explicit <= 99) return explicit
+  const matched = String(move?.target ?? '').match(/^(\d+)\s*组/)
+  return matched && Number(matched[1]) > 0 && Number(matched[1]) <= 99 ? Number(matched[1]) : null
+}
+
+/** 今日完成组数：按归一化动作计，不限器械；替代动作同样计入。 */
+export function moveProgress(sets, { profileId, day, move }) {
+  const ids = new Set([canonicalMovementId(move.id), move.altId ? canonicalMovementId(move.altId) : ''])
+  const done = sets.filter((set) => set.profileId === profileId && set.day === day && ids.has(canonicalMovementId(set.movementId))).length
+  return { done, target: targetSets(move) }
+}
+
+export function dayPlan(document, profileId, dayIso) {
+  const weekday = weekdayNumber(dayIso)
+  const scheme = activeScheme(document, profileId)
+  const day = scheme ? dayOfWeek(scheme, weekday) : { ...FREE_DAY, moves: [] }
+  const moves = (day.moves || []).map((move) => ({ move, ...moveProgress(document.sets, { profileId, day: dayIso, move }) }))
+  return { weekday, dayName: DAY_NAMES[weekday], scheme, day, moves }
+}

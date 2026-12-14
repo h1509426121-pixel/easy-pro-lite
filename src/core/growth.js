@@ -1,0 +1,132 @@
+// 同条件进步对比。口径沿用旧版：必须标了器械、备注不含「估计/待确认/待核/重量待补」，
+// 且重量与次数都是有效数值；对比键 = 人 + 动作（归一化）+ 器械 + 计重方式 + perSide。
+
+import { canonicalMovementId } from './movements.js'
+
+const NOTE_BLOCK = /估计|待确认|待核|重量待补/
+const WEIGHTED = ['total', 'plates', 'dumbbell', 'assisted']
+
+export function growthEligible(set, { timed = false } = {}) {
+  return Boolean(
+    set?.profileId &&
+      set.movementId &&
+      (set.equipmentId || (timed && set.mode === 'body')) &&
+      set.setType !== 'warmup' &&
+      !NOTE_BLOCK.test(set.note || '') &&
+      Number.isInteger(set.reps) &&
+      set.reps > 0 &&
+      set.reps <= 999 &&
+      (timed || (WEIGHTED.includes(set.mode) && Number.isFinite(set.weight) && set.weight >= 0)),
+  )
+}
+
+export const growthKey = (set) =>
+  JSON.stringify([set.profileId, canonicalMovementId(set.movementId), set.equipmentId || null, set.mode, Boolean(set.perSide)])
+
+export function growthDimensions(set, timed = false) {
+  if (timed) return [{ type: 'duration', metric: 'reps', basis: null, unit: ' 秒', lower: false }]
+  const lower = set.mode === 'assisted'
+  const unit = set.mode === 'plates' ? ' kg/侧' : set.mode === 'dumbbell' ? ' kg/只' : ' kg'
+  return [
+    { type: lower ? 'assistance' : 'weight', metric: 'weight', basis: set.reps, unit, lower },
+    { type: 'reps', metric: 'reps', basis: set.weight, unit: ' 次', lower: false },
+  ]
+}
+
+const better = (dimension, x, y) => (dimension.lower ? x < y : x > y)
+
+function describeGrowth(dimension, from, to) {
+  const delta = Math.round(Math.abs(to - from) * 100) / 100
+  const label =
+    dimension.type === 'assistance'
+      ? '新纪录 · 助力 −'
+      : dimension.type === 'duration'
+        ? '新纪录 · 时长 +'
+        : dimension.type === 'reps'
+          ? '新纪录 · 同重量次数 +'
+          : '新纪录 · 同次数重量 +'
+  return { from, to, delta, type: dimension.type, unit: dimension.unit, basis: dimension.basis, message: label + delta + dimension.unit }
+}
+
+/** 单组写入时即时判断是否刷新了同条件纪录。 */
+export function growthDelta(set, history, { timed = false } = {}) {
+  if (!growthEligible(set, { timed })) return null
+  const key = growthKey(set)
+  const rows = history.filter((s) => s.id !== set.id && s.day <= set.day && growthEligible(s, { timed }) && growthKey(s) === key)
+  for (const dimension of growthDimensions(set, timed)) {
+    const same = (s) => dimension.type === 'duration' || (dimension.metric === 'weight' ? s.reps : s.weight) === dimension.basis
+    const candidates = rows.filter(same)
+    if (!candidates.some((s) => s.day < set.day)) continue
+    const prior = candidates.reduce((value, s) => (better(dimension, s[dimension.metric], value) ? s[dimension.metric] : value), candidates[0][dimension.metric])
+    if (better(dimension, set[dimension.metric], prior)) {
+      const result = describeGrowth(dimension, prior, set[dimension.metric])
+      if (result.delta > 0) return result
+    }
+  }
+  return null
+}
+
+/** 近期进步列表：每个对比键每个维度只留一条，必须有更早一天的真实基线。 */
+export function growthSummary(rows, { start, end, isTimed = () => false } = {}) {
+  const groups = new Map()
+  for (const set of rows) {
+    if (!set.day || set.day > end) continue
+    const timed = isTimed(set)
+    if (!growthEligible(set, { timed })) continue
+    const group = growthKey(set)
+    for (const dimension of growthDimensions(set, timed)) {
+      const key = JSON.stringify([group, dimension.type, dimension.basis])
+      let bucket = groups.get(key)
+      if (!bucket) {
+        bucket = { group, dimension, days: new Map() }
+        groups.set(key, bucket)
+      }
+      const prior = bucket.days.get(set.day)
+      if (!prior || better(dimension, set[dimension.metric], prior[dimension.metric])) bucket.days.set(set.day, set)
+    }
+  }
+  const unique = new Map()
+  for (const { group, dimension, days } of groups.values()) {
+    let best = null
+    let from = null
+    let latest = null
+    for (const [, set] of [...days].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const value = set[dimension.metric]
+      if (best === null) {
+        best = value
+        continue
+      }
+      if (!better(dimension, value, best)) continue
+      if (set.day >= start) {
+        if (from === null) from = best
+        latest = set
+      }
+      best = value
+    }
+    if (!latest || from === null) continue
+    const result = { ...describeGrowth(dimension, from, latest[dimension.metric]), set: latest }
+    if (!result.delta) continue
+    const key = JSON.stringify([group, dimension.type])
+    const old = unique.get(key)
+    if (!old || result.delta > old.delta || (result.delta === old.delta && result.set.day > old.set.day)) unique.set(key, result)
+  }
+  return [...unique.values()].sort((a, b) => b.set.day.localeCompare(a.set.day) || a.type.localeCompare(b.type))
+}
+
+/**
+ * 单动作历史序列：包含未标器械的记录点（unmarked），供折线图标注「未标器械」。
+ * metric: 'weight' | 'reps'
+ */
+export function movementSeries(sets, { profileId, movementId, mode = '', metric = 'weight' }) {
+  const target = canonicalMovementId(movementId)
+  const points = []
+  sets.forEach((set, index) => {
+    if (set.profileId !== profileId || canonicalMovementId(set.movementId) !== target) return
+    if (mode && set.mode !== mode) return
+    const value = metric === 'weight' ? set.weight : set.reps
+    const usable = metric === 'weight' ? Number.isFinite(value) : Number.isInteger(value) && value > 0
+    if (!usable) return
+    points.push({ index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !set.equipmentId, setId: set.id })
+  })
+  return points.sort((a, b) => a.day.localeCompare(b.day) || a.index - b.index)
+}
