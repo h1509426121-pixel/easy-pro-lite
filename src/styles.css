@@ -274,7 +274,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .record-list li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
 .record-list li:last-child { border-bottom: 0; }
 .record { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; min-height: var(--tap); padding: 4px 2px; background: none; border: 0; text-align: left; }
-.record > span:first-child { flex: none; white-space: nowrap; }
+.record > span:first-child { flex: none; font-weight: 500; white-space: nowrap; }
 /* 记录行：右侧的重量 / 次数是主角，加粗墨黑；左侧标签退为次级。 */
 .record .t-sub { color: var(--ink); font-weight: 600; text-align: right; }
 .record-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 6px; }
@@ -322,7 +322,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .plan-rows { display: flex; flex-direction: column; margin-top: 6px; }
 .plan-row { padding: 8px 0; }
 .plan-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.plan-name { min-width: 0; }
+.plan-name { min-width: 0; font-weight: 600; }
 .plan-meta { flex: none; font-size: var(--fs-sub); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .plan-note { margin-top: 2px; }
 .plan-moves li { padding: 10px 0; border-bottom: 1px solid var(--line); }

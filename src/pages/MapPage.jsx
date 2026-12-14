@@ -138,6 +138,15 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     setTimeout(() => centerAboveCard(id, zoom), 60)
   }
 
+  // 缩放按钮围绕「详情卡上方」的可见区中心缩放，器械不会被卡片挤走。
+  const zoomAroundVisible = (factor) => {
+    const node = viewportRef.current
+    const card = node?.parentElement?.querySelector('.eq-card')
+    const cardHeight = card ? card.getBoundingClientRect().height : 0
+    const visible = Math.max(size.height * 0.4, size.height - cardHeight - 12)
+    apply(factor, 0, 0, size.width / 2, visible / 2)
+  }
+
   useEffect(() => {
     const node = viewportRef.current
     if (!node) return undefined
@@ -287,8 +296,8 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
           </div>
         </div>
         <div className="map-buttons">
-          <button type="button" className="icon-btn" aria-label="放大" onClick={() => apply(1.25, 0, 0, size.width / 2, size.height / 2)}><Icon name="plus" /></button>
-          <button type="button" className="icon-btn" aria-label="缩小" onClick={() => apply(0.8, 0, 0, size.width / 2, size.height / 2)}><Icon name="minus" /></button>
+          <button type="button" className="icon-btn" aria-label="放大" disabled={transform.scale >= maxScale * 0.99} onClick={() => zoomAroundVisible(1.25)}><Icon name="plus" /></button>
+          <button type="button" className="icon-btn" aria-label="缩小" disabled={transform.scale <= fitScale * 1.01} onClick={() => zoomAroundVisible(0.8)}><Icon name="minus" /></button>
           <button type="button" className="icon-btn" aria-label="复位" onClick={fit}><Icon name="fit" /></button>
         </div>
         {selected && (

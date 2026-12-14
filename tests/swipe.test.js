@@ -61,4 +61,14 @@ describe('横向轨道手势', () => {
     gesture(api, 200, 180)
     expect(api.onIndex).not.toHaveBeenCalled()
   })
+
+  it('第二根手指落下时放弃切页，把手势让给捏合缩放', () => {
+    const api = mount(0)
+    const base = { pointerId: 1, pointerType: 'touch', button: 0, target, currentTarget: api.ref.current }
+    api.handlers.onPointerDown({ ...base, clientX: 300, clientY: 400, isPrimary: true })
+    api.handlers.onPointerMove({ ...base, clientX: 200, clientY: 400, isPrimary: true })
+    api.handlers.onPointerDown({ ...base, pointerId: 2, clientX: 100, clientY: 300, isPrimary: false })
+    api.handlers.onPointerUp({ ...base, clientX: 200, clientY: 400, isPrimary: true })
+    expect(api.onIndex).not.toHaveBeenCalled()
+  })
 })

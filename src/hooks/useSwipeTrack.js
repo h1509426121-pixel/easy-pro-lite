@@ -34,6 +34,11 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
 
   const onPointerDown = useCallback((event) => {
     if (!ref.current || latest.current.locked) return
+    // 第二根手指落下（捏合缩放）时立刻放弃切页，把手势让给地图。
+    if (event.pointerType === 'touch' && event.isPrimary === false) {
+      reset()
+      return
+    }
     // 上一次手势若没收到抬起（被系统抢断），先清掉，别让轨道永久失去响应。
     if (drag.current) reset()
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -46,6 +51,7 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
     const state = drag.current
     const node = ref.current
     if (!state || !node || event.pointerId !== state.id) return
+    if (event.pointerType === 'touch' && event.isPrimary === false) return
     const dx = event.clientX - state.x
     const dy = event.clientY - state.y
     state.lastX = event.clientX
