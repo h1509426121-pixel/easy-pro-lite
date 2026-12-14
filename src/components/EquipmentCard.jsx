@@ -1,4 +1,5 @@
 import { shortDate } from '../core/date.js'
+import Icon from './Icon.jsx'
 import { categoryLabel, categoryOf, displayName, hintsFor, lastRecordOn, locationText } from '../core/equipment.js'
 import { describeSet, equipmentMoves, movementForEquipment, movementName } from '../core/movements.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -16,7 +17,7 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
       <header className="eq-card-head">
         <span className="code">{item.displayCode}</span>
         <h3>{displayName(item)}</h3>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">✕</button>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
       <div className="eq-card-body">
         <p className="muted">{[categoryLabel(hints.category), item.muscleNote, locationText(item)].filter(Boolean).join(' · ')}</p>

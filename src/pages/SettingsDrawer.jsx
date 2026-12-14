@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { version } from '../../package.json'
+import Icon from '../components/Icon.jsx'
 import { localDate } from '../core/date.js'
 import { countProfileRecords, exportBackup, parseBackup, summarize, withProfile, withoutProfile } from '../core/schema.js'
 import { addProfile } from '../state/session.js'
@@ -93,7 +94,7 @@ export default function SettingsDrawer({ onClose }) {
       <aside className="drawer" role="dialog" aria-modal="true" aria-label="设置">
         <header className="sheet-head">
           <h2>设置</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">✕</button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="drawer-body stack">
           <section className="card">

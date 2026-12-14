@@ -91,18 +91,27 @@ end;
 $fn$;
 
 -- 按条拉取：只返回 rev 游标之后的增量，单页上限 1000 行（客户端到上限会继续翻页）。
+-- 口令校验与 easy_lite_push 完全一致；报错要用 plpgsql，而 PostgreSQL 不允许 create or replace 改函数语言，所以先删后建。
+drop function if exists public.easy_lite_pull(text, bigint);
+
 create or replace function public.easy_lite_pull(p_room_key text, p_rev bigint default 0)
 returns table (kind text, item_id text, payload jsonb, deleted boolean, updated_at text, rev bigint)
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public, pg_temp
 as $fn$
+begin
+  if p_room_key is null or length(p_room_key) < 8 then
+    raise exception 'room_key 无效';
+  end if;
+  return query
   select i.kind, i.item_id, i.payload, i.deleted, i.updated_at, i.rev
   from public.easy_lite_items i
   where i.room_key = p_room_key and i.rev > coalesce(p_rev, 0)
   order by i.rev
   limit 1000;
+end;
 $fn$;
 
 -- 表本身不对外开放（不开任何 RLS 策略），只有上面两个 security definer 的 RPC 能读写。

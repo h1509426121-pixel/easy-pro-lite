@@ -1,0 +1,47 @@
+// 极简线性图标：统一 24 网格、1.8 线宽、currentColor 描边；全部是纯矢量路径，不用任何 Emoji。
+
+const ICONS = {
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  chevron: <path d="M9 6l6 6-6 6" />,
+  pin: (
+    <>
+      <path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 1 1 13 0C18.5 15.4 12 21 12 21z" />
+      <circle cx="12" cy="10.5" r="2.4" />
+    </>
+  ),
+  gear: (
+    <>
+      <circle cx="12" cy="12" r="6.2" />
+      <circle cx="12" cy="12" r="2.4" />
+      <path d="M12 2.6v3.2M12 18.2v3.2M2.6 12h3.2M18.2 12h3.2M5.35 5.35l2.27 2.27M18.65 18.65l-2.27-2.27M5.35 18.65l2.27-2.27M18.65 5.35l-2.27 2.27" />
+    </>
+  ),
+  dumbbell: <path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12" />,
+  chart: <path d="M5 20v-9M12 20V5M19 20v-6" />,
+  fit: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
+}
+
+/** 纯装饰图标：自身不占读屏焦点，含义由外层按钮的文字或 aria-label 承担。 */
+export default function Icon({ name, size = 20, className = '' }) {
+  const shape = ICONS[name]
+  if (!shape) return null
+  return (
+    <svg
+      className={className ? `icon ${className}` : 'icon'}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {shape}
+    </svg>
+  )
+}

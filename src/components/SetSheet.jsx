@@ -19,6 +19,7 @@ import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, preferredMode, setReference } from '../core/setReference.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import { useStore } from '../state/StoreContext.jsx'
+import Icon from './Icon.jsx'
 
 const toWeight = (text) => {
   const value = Number(text)
@@ -29,7 +30,17 @@ const toReps = (text) => {
   return text !== '' && Number.isInteger(value) ? value : null
 }
 const signed = (value, unit) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${Math.abs(value)}${unit}`
-const keepVisible = (event) => event.target.scrollIntoView?.({ block: 'center' })
+// 只让输入框跟着键盘上移；点步进按钮不滚动，单手连点时弹层不会乱跳。
+const keepVisible = (event) => {
+  if (event.target.matches?.('input, select')) event.target.scrollIntoView?.({ block: 'center' })
+}
+
+/** 步进：空值按 0 起算，最低到 0；四舍五入到两位小数，避免 0.1 + 0.2 这类浮点尾巴。 */
+const stepped = (text, delta) => {
+  const current = Number(text)
+  const base = text !== '' && Number.isFinite(current) ? current : 0
+  return String(Math.max(0, Math.round((base + delta) * 100) / 100))
+}
 
 /** 记组与修改：不区分热身组与正式组；今天第 N 组严格对齐上一次的第 N 组。 */
 export default function SetSheet({ ctx, onClose, onReplace }) {
@@ -94,6 +105,13 @@ export default function SetSheet({ ctx, onClose, onReplace }) {
       ? `上次第 ${ref.ordinal} 组：${describeSet(ref.aligned)}`
       : `上次共 ${ref.rows.length} 组，沿用第 ${ref.rows.length} 组：${describeSet(ref.aligned)}`
 
+  // 首屏只留重量与次数：两侧是大号步进按钮，单手点按就能改，不用每次弹键盘。
+  const weightStep = weightIncrement(draft.mode)
+  const weightLabel = weightFieldLabel(draft.mode)
+  const repsLabel = timed ? '时长（秒）' : draft.perSide ? '每侧次数' : '次数'
+  const stepWeight = (direction) => patch({ weight: stepped(draft.weight, direction * weightStep) })
+  const stepReps = (direction) => patch({ reps: stepped(draft.reps, direction) })
+
   const save = () => {
     if (weight === null && reps === null) {
       setError('请至少填写重量或次数')
@@ -128,7 +146,7 @@ export default function SetSheet({ ctx, onClose, onReplace }) {
       <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label="记组">
         <header className="sheet-head">
           <h2>{name} · 第 {ref.ordinal} 组</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">✕</button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body" onFocusCapture={keepVisible}>
           <p className="ref-line">
@@ -141,39 +159,39 @@ export default function SetSheet({ ctx, onClose, onReplace }) {
               {diff.reps !== null && <span className={diff.reps > 0 ? 'pill is-up' : 'pill'}>{diff.reps === 0 ? '次数持平' : `次数 ${signed(diff.reps, ' 次')}`}</span>}
             </p>
           )}
-          <label className="field">
-            <span>日期</span>
-            <input className="input" type="date" value={draft.day} onChange={(event) => retarget({ day: event.target.value })} />
-          </label>
-          <label className="field">
-            <span>计重方式</span>
-            <select className="input" value={draft.mode} onChange={(event) => retarget({ mode: event.target.value })}>
-              {MODE_ORDER.map((mode) => <option key={mode} value={mode}>{modeLabel(mode)}</option>)}
-            </select>
-          </label>
           {weighted && (
-            <label className="field">
-              <span>{weightFieldLabel(draft.mode)}</span>
+            <div className="field">
+              <span>{weightLabel}</span>
+              <div className="stepper">
+                <button type="button" className="step-btn" aria-label={`减少${weightLabel}`} onClick={() => stepWeight(-1)}><Icon name="minus" /></button>
+                <input
+                  className="input step-input"
+                  type="number"
+                  inputMode="decimal"
+                  step={weightStep}
+                  value={draft.weight}
+                  aria-label={weightLabel}
+                  onChange={(event) => patch({ weight: event.target.value })}
+                />
+                <button type="button" className="step-btn" aria-label={`增加${weightLabel}`} onClick={() => stepWeight(1)}><Icon name="plus" /></button>
+              </div>
+            </div>
+          )}
+          <div className="field">
+            <span>{repsLabel}</span>
+            <div className="stepper">
+              <button type="button" className="step-btn" aria-label={`减少${repsLabel}`} onClick={() => stepReps(-1)}><Icon name="minus" /></button>
               <input
-                className="input"
+                className="input step-input"
                 type="number"
-                inputMode="decimal"
-                step={weightIncrement(draft.mode)}
-                value={draft.weight}
-                onChange={(event) => patch({ weight: event.target.value })}
+                inputMode="numeric"
+                value={draft.reps}
+                aria-label={repsLabel}
+                onChange={(event) => patch({ reps: event.target.value })}
               />
-            </label>
-          )}
-          <label className="field">
-            <span>{timed ? '时长（秒）' : draft.perSide ? '每侧次数' : '次数'}</span>
-            <input className="input" type="number" inputMode="numeric" value={draft.reps} onChange={(event) => patch({ reps: event.target.value })} />
-          </label>
-          {!timed && (
-            <label className="check">
-              <input type="checkbox" checked={draft.perSide} onChange={(event) => retarget({ perSide: event.target.checked })} />
-              每侧分别计数
-            </label>
-          )}
+              <button type="button" className="step-btn" aria-label={`增加${repsLabel}`} onClick={() => stepReps(1)}><Icon name="plus" /></button>
+            </div>
+          </div>
           <div className="field">
             <span>器械</span>
             <div className="row">
@@ -181,10 +199,29 @@ export default function SetSheet({ ctx, onClose, onReplace }) {
               <button type="button" className="btn btn-ghost" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name })}>换器械</button>
             </div>
           </div>
-          <label className="field">
-            <span>备注</span>
-            <input className="input" type="text" value={draft.note} onChange={(event) => patch({ note: event.target.value })} placeholder="可不填" />
-          </label>
+          <details className="more">
+            <summary><Icon name="chevron" size={16} /> 更多选项</summary>
+            <label className="field">
+              <span>日期</span>
+              <input className="input" type="date" value={draft.day} onChange={(event) => retarget({ day: event.target.value })} />
+            </label>
+            <label className="field">
+              <span>计重方式</span>
+              <select className="input" value={draft.mode} onChange={(event) => retarget({ mode: event.target.value })}>
+                {MODE_ORDER.map((mode) => <option key={mode} value={mode}>{modeLabel(mode)}</option>)}
+              </select>
+            </label>
+            {!timed && (
+              <label className="check">
+                <input type="checkbox" checked={draft.perSide} onChange={(event) => retarget({ perSide: event.target.checked })} />
+                每侧分别计数
+              </label>
+            )}
+            <label className="field">
+              <span>备注</span>
+              <input className="input" type="text" value={draft.note} onChange={(event) => patch({ note: event.target.value })} placeholder="可不填" />
+            </label>
+          </details>
           {ref.unmarked && (
             <p className="hint">未标器械旧记录参考：{shortDate(ref.unmarked.day)} {ref.unmarked.rows.map(describeSet).join('；')}</p>
           )}

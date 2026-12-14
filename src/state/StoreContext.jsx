@@ -7,10 +7,15 @@ import { commitDevice, commitDocument, openSession, replaceDocument, resolveProf
 const StoreContext = createContext(null)
 const ENV = import.meta.env || {}
 
+// 公开连接默认值：项目地址与 publishable key 本来就随页面公开（浏览器里人人可见），预置后手机端只需填同步口令。
+// 同步口令绝不写进代码，也不进包；不填口令的设备依然完全不联网。
+const PUBLIC_ENDPOINT = 'https://imamiqvdqyhhxbzabnao.supabase.co'
+const PUBLIC_ANON_KEY = 'sb_publishable_fHXqlbBUM2WFbl2mHdja6w_AqmoT0bW'
+
 const withEnvDefaults = (cloud) => ({
   ...cloud,
-  endpoint: cloud.endpoint || ENV.VITE_SUPABASE_URL || '',
-  anonKey: cloud.anonKey || ENV.VITE_SUPABASE_ANON_KEY || '',
+  endpoint: cloud.endpoint || ENV.VITE_SUPABASE_URL || PUBLIC_ENDPOINT,
+  anonKey: cloud.anonKey || ENV.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY,
 })
 
 const keepProfile = (document, { profileId, device }) =>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { isoNow } from '../core/date.js'
+import Icon from './Icon.jsx'
 import { SPORT_PRESETS } from '../core/movements.js'
 import { makeSport, withoutRecord, withSport } from '../core/schema.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
@@ -50,7 +51,7 @@ export default function SportSheet({ ctx, onClose }) {
       <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label="记其它运动">
         <header className="sheet-head">
           <h2>{editing ? '修改其它运动' : '记其它运动'}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">✕</button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
           <div className="chips">

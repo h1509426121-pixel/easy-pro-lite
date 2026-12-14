@@ -1,9 +1,10 @@
 import { useStore } from '../state/StoreContext.jsx'
+import Icon from './Icon.jsx'
 
 const TABS = [
-  { id: 'training', label: '训练', icon: '🏋️' },
-  { id: 'map', label: '地图', icon: '📍' },
-  { id: 'data', label: '数据', icon: '📊' },
+  { id: 'training', label: '训练', icon: 'dumbbell' },
+  { id: 'map', label: '地图', icon: 'pin' },
+  { id: 'data', label: '数据', icon: 'chart' },
 ]
 
 const SYNC_LABEL = { off: '本机', idle: '待同步', syncing: '同步中', ok: '已同步', error: '同步失败' }
@@ -26,7 +27,7 @@ export default function Chrome({ tab, onTab, onOpenSettings, children }) {
           </span>
         </button>
         <span className={`sync sync-${sync.status}`} title={sync.message}>{SYNC_LABEL[sync.status]}</span>
-        <button type="button" className="btn btn-ghost topbar-settings" onClick={onOpenSettings}>⚙ 设置</button>
+        <button type="button" className="btn btn-ghost topbar-settings" onClick={onOpenSettings}><Icon name="gear" size={18} /> 设置</button>
       </header>
       {message && (
         <div className="banner" role="status">
@@ -44,7 +45,7 @@ export default function Chrome({ tab, onTab, onOpenSettings, children }) {
             aria-current={item.id === tab ? 'page' : undefined}
             onClick={() => onTab(item.id)}
           >
-            <span aria-hidden="true">{item.icon}</span>
+            <Icon name={item.icon} size={22} />
             {item.label}
           </button>
         ))}

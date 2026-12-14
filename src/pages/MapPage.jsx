@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import floorplanSvg from '../assets/floorplan.svg?raw'
 import EquipmentCard from '../components/EquipmentCard.jsx'
+import Icon from '../components/Icon.jsx'
 import { displayName, equipmentCategories, filterEquipment } from '../core/equipment.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, FLOORPLAN_VIEWBOX } from '../core/movements.js'
 import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presentationType, stationLines, symbolPath } from '../data/portraitMap.js'
@@ -259,9 +260,9 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
           </div>
         </div>
         <div className="map-buttons">
-          <button type="button" className="icon-btn" aria-label="放大" onClick={() => apply(1.25, 0, 0, size.width / 2, size.height / 2)}>＋</button>
-          <button type="button" className="icon-btn" aria-label="缩小" onClick={() => apply(0.8, 0, 0, size.width / 2, size.height / 2)}>－</button>
-          <button type="button" className="icon-btn" aria-label="复位" onClick={fit}>⟲</button>
+          <button type="button" className="icon-btn" aria-label="放大" onClick={() => apply(1.25, 0, 0, size.width / 2, size.height / 2)}><Icon name="plus" /></button>
+          <button type="button" className="icon-btn" aria-label="缩小" onClick={() => apply(0.8, 0, 0, size.width / 2, size.height / 2)}><Icon name="minus" /></button>
+          <button type="button" className="icon-btn" aria-label="复位" onClick={fit}><Icon name="fit" /></button>
         </div>
         {selected && (
           <EquipmentCard

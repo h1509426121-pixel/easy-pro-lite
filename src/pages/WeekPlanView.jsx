@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 
+import Icon from '../components/Icon.jsx'
 import { DAY_NAMES } from '../core/date.js'
 import { movementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf } from '../core/plans.js'
@@ -133,7 +134,7 @@ export default function WeekPlanView() {
                         onChange={(event) => patchMove(index, withTargetSets(move, Number.parseInt(event.target.value, 10) || 0))}
                       />
                       <input className="input" value={move.target ?? ''} aria-label={`${move.name} 目标说明`} placeholder="目标说明" onChange={(event) => patchMove(index, { target: event.target.value })} />
-                      <button type="button" className="icon-btn" onClick={() => dropMove(index)} aria-label={`删除 ${move.name}`}>✕</button>
+                      <button type="button" className="icon-btn" onClick={() => dropMove(index)} aria-label={`删除 ${move.name}`}><Icon name="close" size={18} /></button>
                     </div>
                   </li>
                 ))}

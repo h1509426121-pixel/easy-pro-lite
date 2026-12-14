@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import { BODY_FIELDS } from '../components/BodySheet.jsx'
+import Icon from '../components/Icon.jsx'
 import LineChart from '../components/LineChart.jsx'
 import { addDays, localDate, shortDate } from '../core/date.js'
 import { growthSummary, movementSeries } from '../core/growth.js'
@@ -102,7 +103,7 @@ export default function DataPage({ layers, onOpenSet, onOpenSport, onOpenBody })
       <section className="card">
         <div className="card-head">
           <h3>身体指标</h3>
-          <button type="button" className="btn btn-ghost" onClick={() => onOpenBody({ day: today })}>＋ 记录</button>
+          <button type="button" className="btn btn-ghost" onClick={() => onOpenBody({ day: today })}><Icon name="plus" size={16} /> 记录</button>
         </div>
         <div className="chips">
           {BODY_FIELDS.map((field) => (
@@ -118,7 +119,7 @@ export default function DataPage({ layers, onOpenSet, onOpenSport, onOpenBody })
                   <span>{stat.day}</span>
                   <span className="muted">{bodyText(stat) || '未填数值'}</span>
                 </button>
-                <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger' : 'icon-btn'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体指标`}>{confirmId === stat.id ? '确认' : '✕'}</button>
+                <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger' : 'icon-btn'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体指标`}>{confirmId === stat.id ? '确认' : <Icon name="close" size={18} />}</button>
               </li>
             ))}
           </ul>
@@ -133,6 +134,7 @@ export default function DataPage({ layers, onOpenSet, onOpenSport, onOpenBody })
           days.map((entry, index) => (
             <details className="day" key={entry.day} open={index < 2}>
               <summary>
+                <Icon name="chevron" size={16} />
                 <strong>{entry.day}</strong>
                 <span className="muted">{entry.sets.length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其它运动` : ''}</span>
               </summary>
@@ -164,7 +166,7 @@ export default function DataPage({ layers, onOpenSet, onOpenSport, onOpenBody })
           <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label={`${chart.name} 趋势`}>
             <header className="sheet-head">
               <h2>{chart.name}</h2>
-              <button type="button" className="icon-btn" onClick={() => close('chart')} aria-label="关闭">✕</button>
+              <button type="button" className="icon-btn" onClick={() => close('chart')} aria-label="关闭"><Icon name="close" size={18} /></button>
             </header>
             <div className="sheet-body">
               {!chart.timed && (

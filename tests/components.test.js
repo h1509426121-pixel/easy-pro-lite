@@ -51,9 +51,11 @@ const seeded = () => {
 describe('全局壳', () => {
   it('首次打开是干净的「我」档案，三个主 Tab 与设置入口齐备', () => {
     const html = render(h(App))
-    for (const text of ['我', '训练', '地图', '数据', '设置', '本机', '今日', '每周', '记一组', '📍 定位', '换器械', '自由加练', '记其它运动']) {
+    for (const text of ['我', '训练', '地图', '数据', '设置', '本机', '今日', '每周', '记一组', '定位', '换器械', '自由加练', '记其它运动']) {
       expect(html).toContain(text)
     }
+    // 定位入口已换成矢量图标，界面里不再出现 Emoji。
+    expect(html).not.toContain('📍')
     expect(html).not.toContain('点一下切到')
   })
 

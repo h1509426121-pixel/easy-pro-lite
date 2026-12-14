@@ -1,4 +1,5 @@
 import { shortDate } from '../core/date.js'
+import Icon from './Icon.jsx'
 import { alternatives, categoryLabel, categoryOf, displayName, locationText } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, describeSet, movementName } from '../core/movements.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
@@ -16,7 +17,7 @@ export default function ReplaceSheet({ ctx, onClose, onPick }) {
       <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label="换器械">
         <header className="sheet-head">
           <h2>换器械</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">✕</button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body">
           <p className="muted">

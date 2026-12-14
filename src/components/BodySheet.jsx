@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { makeBodyStat, withoutRecord, withBodyStat } from '../core/schema.js'
+import Icon from './Icon.jsx'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import { useStore } from '../state/StoreContext.jsx'
 
@@ -49,7 +50,7 @@ export default function BodySheet({ ctx, onClose }) {
       <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label="身体指标">
         <header className="sheet-head">
           <h2>{editing ? '修改身体指标' : '记录身体指标'}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">✕</button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
           <label className="field">
