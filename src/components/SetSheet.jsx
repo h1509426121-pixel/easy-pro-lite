@@ -217,7 +217,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
                 <span>计重方式</span>
                 <button type="button" className="picker-btn" onClick={pickMode} aria-label="计重方式">
                   <span className="picker-label">{modeLabel(draft.mode)}</span>
-                  <Icon name="chevron" size={16} />
+                  <Icon name="chevronDown" size={16} />
                 </button>
               </div>
               {!timed && (

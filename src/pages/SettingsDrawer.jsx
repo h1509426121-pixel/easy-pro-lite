@@ -131,7 +131,8 @@ export default function SettingsDrawer({ onClose, layers }) {
     <div className="drawer-backdrop">
       <aside className="drawer" role="dialog" aria-modal="true" aria-label="设置">
         <header className="sheet-head">
-          <h2 className="t-title">设置</h2>
+          {view !== 'main' && <button type="button" className="icon-btn is-back" onClick={back} aria-label="返回"><Icon name="back" size={20} /></button>}
+          <h2 className={view === 'main' ? 't-title' : 't-head'}>{view === 'main' ? '设置' : VIEWS[view]}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={20} /></button>
         </header>
         <div className="drawer-body stack">
@@ -158,13 +159,6 @@ export default function SettingsDrawer({ onClose, layers }) {
                 <ul className="list-group">{row('关于 Easy Pro', `v${version}`, 'about')}</ul>
               </section>
             </>
-          )}
-
-          {view !== 'main' && (
-            <div className="subview-head">
-              <button type="button" className="icon-btn" onClick={back} aria-label="返回"><Icon name="back" size={20} /></button>
-              <h3 className="t-head">{VIEWS[view]}</h3>
-            </div>
           )}
 
           {view === 'profiles' && (

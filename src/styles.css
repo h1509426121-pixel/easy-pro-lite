@@ -279,6 +279,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .more summary { display: flex; align-items: center; gap: 6px; min-height: var(--tap); color: var(--ink-2); font-size: var(--fs-sub); cursor: pointer; list-style: none; }
 .day summary { display: flex; align-items: center; gap: 8px; min-height: var(--tap); cursor: pointer; list-style: none; }
 .more summary::-webkit-details-marker, .day summary::-webkit-details-marker { display: none; }
+/* 个别安卓 WebView 会画出原生小三角，统一去掉，只留我们自己的箭头。 */
+.more summary::marker, .day summary::marker { content: ''; display: none; }
 .more summary .icon, .day summary .icon { color: var(--ink-3); transition: transform 160ms var(--ease); }
 .more[open] summary .icon, .day[open] summary .icon { transform: rotate(90deg); }
 
@@ -288,7 +290,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .day-line2 { align-items: baseline; }
 .day-date { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); margin: -10px 0; padding: 0; background: none; border: 0; color: var(--ink-2); font-size: var(--fs-sub); }
 .day-date .icon { color: var(--ink-3); transition: transform 160ms var(--ease); }
-.day-date[aria-expanded='true'] .icon { transform: rotate(90deg); }
+.day-date[aria-expanded='true'] .icon { transform: rotate(180deg); }
 .day-line1 .tag { margin-left: 0; }
 .day-count { flex: none; }
 .day-count.is-full { color: var(--ok); }
@@ -350,6 +352,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .sheet-foot .btn { flex: 1; }
 .drawer { display: flex; flex-direction: column; width: min(100%, 420px); height: 100%; background: var(--bg); animation: drawer-in 240ms var(--ease); }
 .drawer .sheet-head { padding: calc(8px + var(--safe-top)) 12px 6px var(--pad); border-bottom: 0; }
+.drawer .sheet-head h2 { flex: 1; min-width: 0; }
+.drawer .sheet-head .is-back { margin-left: -8px; }
 .drawer-body { flex: 1; min-height: 0; padding: 6px var(--pad) 16px; overflow-y: auto; }
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -464,8 +468,6 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .profile-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-align: left; }
 .profile-card .icon { margin-left: auto; color: var(--ink-3); }
 .avatar { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.subview-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
-
 /* 系统开了「减少动态效果」：弹层直接出现，按压不缩放。 */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

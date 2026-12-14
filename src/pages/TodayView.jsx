@@ -114,7 +114,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
         <div className="day-line1">
           <button type="button" className="day-date" aria-expanded={showDate} onClick={() => setShowDate((open) => !open)}>
             <span>{shortDate(day)} · {plan.dayName}</span>
-            <Icon name="chevron" size={14} />
+            <Icon name="chevronDown" size={14} />
           </button>
           <span className="tag">{plan.scheme?.name || '无方案'}</span>
         </div>
@@ -210,7 +210,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
         <div className="row">
           <button type="button" className="picker-btn" onClick={startFree}>
             <span className="picker-label picker-placeholder"><Icon name="plus" size={16} /> 选择自由加练动作</span>
-            <Icon name="chevron" size={16} />
+            <Icon name="chevronDown" size={16} />
           </button>
         </div>
       </section>

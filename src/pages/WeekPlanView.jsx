@@ -131,7 +131,7 @@ export default function WeekPlanView({ openPicker }) {
         <div className="card-head">
           <button type="button" className="day-date" onClick={pickScheme} aria-label="当前生效方案">
             <span className="t-head">{scheme?.name || '无方案'}</span>
-            <Icon name="chevron" size={14} />
+            <Icon name="chevronDown" size={14} />
           </button>
           <button type="button" className="icon-btn is-quiet" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
         </div>
@@ -209,7 +209,7 @@ export default function WeekPlanView({ openPicker }) {
               <div className="row">
                 <button type="button" className="picker-btn" onClick={pickMove} aria-label="添加动作">
                   <span className="picker-label picker-placeholder"><Icon name="plus" size={16} /> 添加动作</span>
-                  <Icon name="chevron" size={16} />
+                  <Icon name="chevronDown" size={16} />
                 </button>
               </div>
             </>
