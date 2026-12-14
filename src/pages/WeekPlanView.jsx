@@ -3,9 +3,9 @@ import { useMemo, useState } from 'react'
 import Icon from '../components/Icon.jsx'
 import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
-import { DAY_NAMES } from '../core/date.js'
+import { DAY_NAMES, localDate, shortDate, weekDates, weekdayNumber } from '../core/date.js'
 import { movementOptions } from '../core/movements.js'
-import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf } from '../core/plans.js'
+import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../core/plans.js'
 import { templateList } from '../data/planTemplates.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { removeScheme, switchScheme } from '../state/session.js'
@@ -20,16 +20,16 @@ function withTargetSets(move, count) {
   return { targetSets: count ?? undefined, target: next || (count ? `${count} 组` : '') }
 }
 
-/** 展示层轻量解析：「3 组 × 10–12 次（保留约 3 次余力）」→ { meta: '3组 · 10–12次', note: '保留约 3 次余力' }。 */
+/** 展示层轻量解析：「3 组 × 10–12 次（保留约 3 次余力）」→ { meta: '3 组 × 10–12 次', note: '保留约 3 次余力' }。 */
 function parseTarget(move) {
   const [main, ...rest] = String(move.target ?? '').split('（')
   const note = rest.join('（').replace(/）$/, '').trim()
-  const [sets, reps] = main.split('×').map((part) => part.trim().replace(/\s+/g, ''))
-  const fallback = Number.isInteger(move.targetSets) ? `${move.targetSets}组` : ''
-  return { meta: [sets || fallback, reps].filter(Boolean).join(' · '), note }
+  const [sets, reps] = main.split('×').map((part) => part.trim())
+  const count = sets || (Number.isInteger(move.targetSets) ? `${move.targetSets} 组` : '')
+  return { meta: [count, reps].filter(Boolean).join(' × '), note }
 }
 
-/** 每周计划：方案栏（切换 / 重命名 / 新建 / 删除）+ 7 天结构化动作行；点某天直接编辑。 */
+/** 每周计划：轻量方案头 + 7 天日历条 + 单日计划卡；点铅笔进入该日编辑（编辑时锁定横向切页）。 */
 export default function WeekPlanView({ openPicker }) {
   const { document, profile, commit } = useStore()
   const picker = usePicker(openPicker)
@@ -37,9 +37,16 @@ export default function WeekPlanView({ openPicker }) {
   const scheme = activeScheme(document, profile.id)
   const moveOptions = useMemo(() => movementOptions(document.movements), [document.movements])
   const addOptions = useMemo(() => movementPickerOptions(moveOptions), [moveOptions])
+  const today = localDate()
+  const week = useMemo(() => weekDates(today), [today])
+  const [weekday, setWeekday] = useState(() => weekdayNumber(today))
   const [editing, setEditing] = useState(null)
   const [nameDraft, setNameDraft] = useState(null)
   const [confirm, setConfirm] = useState(false)
+
+  const day = dayOfWeek(scheme, weekday)
+  const moves = day.moves || []
+  const groupTotal = moves.reduce((sum, move) => sum + (targetSets(move) || 0), 0)
 
   const reset = () => {
     setEditing(null)
@@ -63,10 +70,6 @@ export default function WeekPlanView({ openPicker }) {
   }
 
   const remove = () => {
-    if (!confirm) {
-      setConfirm(true)
-      return
-    }
     reset()
     commit(removeScheme(document, scheme.id))
   }
@@ -104,33 +107,67 @@ export default function WeekPlanView({ openPicker }) {
       searchPlaceholder: '搜索动作',
       onPick: addMove,
     })
+  // 低频管理操作全部收进「更多」菜单。
+  const openMenu = () => {
+    const options = [
+      { value: 'rename', label: '重命名方案' },
+      { value: 'new', label: '从模板新建方案' },
+    ]
+    if (schemes.length > 1) options.push({ value: 'delete', label: '删除方案', sub: '删除后无法恢复' })
+    picker.open({
+      title: '方案管理',
+      options,
+      onPick: (action) => {
+        if (action === 'rename') setNameDraft(scheme.name)
+        else if (action === 'new') pickTemplate()
+        else setConfirm(true)
+      },
+    })
+  }
 
   return (
     <div className="stack" data-editing={editing ? 'true' : undefined}>
       <section className="card">
-        <h3 className="t-head">当前方案</h3>
-        <div className="row">
-          <button type="button" className="picker-btn" onClick={pickScheme} aria-label="当前生效方案">
-            <span className="picker-label">{scheme?.name || '无方案'}</span>
-            <Icon name="chevron" size={16} />
+        <div className="card-head">
+          <button type="button" className="day-date" onClick={pickScheme} aria-label="当前生效方案">
+            <span className="t-head">{scheme?.name || '无方案'}</span>
+            <Icon name="chevron" size={14} />
           </button>
+          <button type="button" className="icon-btn is-quiet" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
         </div>
-        {nameDraft === null ? (
-          <div className="row wrap">
-            <button type="button" className="text-btn" onClick={() => setNameDraft(scheme.name)}>重命名</button>
-            <button type="button" className="text-btn" onClick={pickTemplate}>新建</button>
-            <button type="button" className={confirm ? 'text-btn is-confirm' : 'text-btn is-danger'} disabled={schemes.length < 2} onClick={remove}>{confirm ? '确认删除' : '删除方案'}</button>
-          </div>
-        ) : (
+        <p className="t-sub">{shortDate(week[1])} – {shortDate(week[7])}</p>
+        {nameDraft !== null && (
           <div className="row">
             <input className="input" value={nameDraft} aria-label="方案名称" onChange={(event) => setNameDraft(event.target.value)} />
             <button type="button" className="btn btn-sm btn-primary" onClick={saveName}>保存名称</button>
             <button type="button" className="text-btn" onClick={() => setNameDraft(null)}>取消</button>
           </div>
         )}
+        {confirm && (
+          <div className="row wrap">
+            <span className="t-sub">删除后无法恢复</span>
+            <button type="button" className="text-btn is-danger is-confirm" onClick={remove}>确认删除</button>
+            <button type="button" className="text-btn" onClick={() => setConfirm(false)}>取消</button>
+          </div>
+        )}
       </section>
 
-      {editing && (
+      <div className="week-strip" role="tablist" aria-label="本周">
+        {WEEKDAYS.map((index) => {
+          const iso = week[index]
+          const entry = dayOfWeek(scheme, index)
+          const classes = ['week-day', entry.isFreeDay ? 'is-rest' : '', index === weekday ? 'is-active' : '', iso === today ? 'is-today' : ''].filter(Boolean).join(' ')
+          return (
+            <button key={index} type="button" role="tab" aria-selected={index === weekday} className={classes} onClick={() => { setEditing(null); setWeekday(index) }}>
+              <span>{DAY_NAMES[index]}</span>
+              <strong>{Number(iso.slice(8))}</strong>
+              <i className="day-dot" aria-hidden="true" />
+            </button>
+          )
+        })}
+      </div>
+
+      {editing ? (
         <section className="card editor">
           <h3 className="t-head">{DAY_NAMES[editing.weekday]} · 编辑</h3>
           <label className="field">
@@ -182,42 +219,39 @@ export default function WeekPlanView({ openPicker }) {
             <button type="button" className="btn btn-primary" onClick={saveDay}>保存</button>
           </div>
         </section>
-      )}
-
-      {WEEKDAYS.map((weekday) => {
-        const day = dayOfWeek(scheme, weekday)
-        return (
-          <section className="card" key={weekday}>
-            <div className="card-head">
+      ) : (
+        <section className="card">
+          <div className="card-head">
+            <div>
               <h3 className="t-head">{DAY_NAMES[weekday]} · {day.isFreeDay ? '自由日' : day.title}</h3>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setConfirm(false); setNameDraft(null); setEditing({ weekday, day: structuredClone(day) }) }}>编辑</button>
+              <p className="day-meta">{day.isFreeDay ? '今天休息，想练就自由加练' : `${moves.length} 个动作 · ${groupTotal} 组`}</p>
             </div>
-            {day.isFreeDay ? (
-              <p className="t-sub">今天休息，想练就自由加练。</p>
-            ) : day.moves.length === 0 ? (
-              <p className="t-sub">还没有动作</p>
-            ) : (
-              <ul className="plan-rows">
-                {day.moves.map((move, index) => {
-                  const { meta, note } = parseTarget(move)
-                  return (
-                    <li key={`${move.id}-${index}`}>
-                      {index > 0 && <div className="line" aria-hidden="true" />}
-                      <div className="plan-row">
-                        <div className="plan-line">
-                          <span className="plan-name">{move.name}</span>
-                          {meta && <span className="plan-meta">{meta}</span>}
-                        </div>
-                        {note && <p className="t-cap plan-note">{note}</p>}
+            <button type="button" className="icon-btn is-quiet" onClick={() => setEditing({ weekday, day: structuredClone(day) })} aria-label={`编辑 ${DAY_NAMES[weekday]}`}>
+              <Icon name="edit" size={18} />
+            </button>
+          </div>
+          {!day.isFreeDay && moves.length === 0 && <p className="t-sub">还没有动作</p>}
+          {!day.isFreeDay && moves.length > 0 && (
+            <ul className="plan-rows">
+              {moves.map((move, index) => {
+                const { meta, note } = parseTarget(move)
+                return (
+                  <li key={`${move.id}-${index}`}>
+                    {index > 0 && <div className="line" aria-hidden="true" />}
+                    <div className="plan-row">
+                      <div className="plan-line">
+                        <span className="plan-name">{move.name}</span>
+                        <span className="plan-meta">{meta}</span>
                       </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </section>
-        )
-      })}
+                      {note && <p className="t-cap plan-note">{note}</p>}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      )}
 
       {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
     </div>

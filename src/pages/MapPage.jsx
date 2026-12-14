@@ -255,6 +255,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
+          onLostPointerCapture={onPointerUp}
         >
           <div className="map-content" style={{ width: content.width, height: content.height, transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}>
             {mode === 'real' ? <FloorPlan visibleIds={visibleIds} selectedId={selectedId} /> : <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />}

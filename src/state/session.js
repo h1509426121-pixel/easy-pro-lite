@@ -2,7 +2,7 @@
 
 import { isoNow } from '../core/date.js'
 import { activateScheme, addScheme, deleteScheme, isScheme } from '../core/plans.js'
-import { defaultTemplateKeyForName, importBackup, makeProfile, newDeviceDocument, withProfile } from '../core/schema.js'
+import { defaultTemplateKeyForName, importBackup, makeProfile, newDeviceDocument, normalizeSchemes, withProfile } from '../core/schema.js'
 import { loadDevice, loadDocument, saveDevice, saveDocument, snapshotDocument } from '../core/store.js'
 
 /** 本机默认进入人 > 上次停留的人 > 第一个档案。 */
@@ -17,8 +17,10 @@ export function resolveProfileId(document, device) {
 export function openSession(storage) {
   const device = loadDevice(storage)
   const { document: stored, warning } = loadDocument(storage)
-  const document = stored || newDeviceDocument()
-  if (!stored || warning) saveDocument(storage, document)
+  const raw = stored || newDeviceDocument()
+  // 读盘即规范化：重复 / 多套生效的方案在这里自愈，并把结果落盘。
+  const document = normalizeSchemes(raw)
+  if (!stored || warning || document.plans.length !== raw.plans.length) saveDocument(storage, document)
   snapshotDocument(storage)
   return { document, device, profileId: resolveProfileId(document, device), warning }
 }

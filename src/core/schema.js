@@ -105,9 +105,9 @@ export function makeBodyStat({ profileId, day, weight = null, bodyFat = null, sk
   }
 }
 
-export function makeScheme({ profileId, name, days, source = 'custom', active = false }) {
+export function makeScheme({ id = '', profileId, name, days, source = 'custom', active = false }) {
   return {
-    id: `scheme:${newId()}`,
+    id: id || `scheme:${newId()}`,
     entryType: 'planScheme',
     profileId,
     name: String(name ?? '').trim() || '周计划',
@@ -138,29 +138,64 @@ export function parseBackup(text) {
   return document
 }
 
-/** 每个档案保证有且只有一套当前方案；没有方案时按姓名建默认模板。 */
+/**
+ * 方案规范化与去重自愈（读盘、导入、云同步合并后统一执行）：
+ * 1) 同一档案同一时刻只保留一套 active（多套时取 updatedAt 最新者；一套都没有时取首套）；
+ * 2) 同一档案下名称、来源与 days 完全一致的重复副本只留最新一条，其余删除并写墓碑，避免云同步反复拉回。
+ */
+export function normalizeSchemes(document) {
+  const stamp = isoNow()
+  const tombstones = { ...(document._tombstones ?? {}) }
+  const byProfile = new Map()
+  for (const plan of document.plans) {
+    if (!isObject(plan) || plan.entryType !== 'planScheme' || typeof plan.profileId !== 'string') continue
+    if (!byProfile.has(plan.profileId)) byProfile.set(plan.profileId, [])
+    byProfile.get(plan.profileId).push(plan)
+  }
+  const removed = new Set()
+  const activeId = new Map()
+  const newer = (a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))
+  for (const [profileId, schemes] of byProfile) {
+    const groups = new Map()
+    for (const scheme of schemes) {
+      const key = JSON.stringify([scheme.name, scheme.source, scheme.days])
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(scheme)
+    }
+    const kept = []
+    for (const group of groups.values()) {
+      const sorted = [...group].sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)) || newer(a, b))
+      kept.push(sorted[0])
+      for (const extra of sorted.slice(1)) {
+        removed.add(extra.id)
+        tombstones[extra.id] = { kind: 'scheme', deleted: true, updatedAt: stamp }
+      }
+    }
+    const actives = kept.filter((scheme) => scheme.active)
+    activeId.set(profileId, (actives.length ? [...actives].sort(newer)[0] : kept[0])?.id)
+  }
+  const plans = document.plans
+    .filter((plan) => !removed.has(plan?.id))
+    .map((plan) => (isObject(plan) && plan.entryType === 'planScheme' && activeId.has(plan.profileId) ? { ...plan, active: plan.id === activeId.get(plan.profileId) } : plan))
+  return { ...document, plans, _tombstones: tombstones }
+}
+
+/** 每个档案保证有且只有一套当前方案；没有方案时按姓名建默认模板（确定性 ID，多设备不会各建一份）。 */
 function ensureSchemes(document) {
   for (const profile of document.profiles) {
     if (!isObject(profile) || typeof profile.id !== 'string') continue
     const schemes = document.plans.filter((p) => isObject(p) && p.entryType === 'planScheme' && p.profileId === profile.id)
-    if (!schemes.length) {
-      const key = defaultTemplateKeyForName(profile.name)
-      document.plans.push(
-        makeScheme({ profileId: profile.id, name: TEMPLATES[key].name, days: cloneTemplateDays(key), source: key, active: true }),
-      )
-      continue
-    }
-    if (schemes.filter((s) => s.active).length !== 1) {
-      for (const scheme of schemes) scheme.active = false
-      schemes[0].active = true
-    }
+    if (schemes.length) continue
+    const key = defaultTemplateKeyForName(profile.name)
+    document.plans.push(
+      makeScheme({ id: `scheme:default:${profile.id}`, profileId: profile.id, name: TEMPLATES[key].name, days: cloneTemplateDays(key), source: key, active: true }),
+    )
   }
+  return normalizeSchemes(document)
 }
 
 export function importBackup(text) {
-  const document = parseBackup(text)
-  ensureSchemes(document)
-  return document
+  return ensureSchemes(parseBackup(text))
 }
 
 export function exportBackup(document) {
@@ -197,7 +232,7 @@ export function newDeviceDocument() {
   const document = emptyDocument()
   document.profiles.push(profile)
   document.plans.push(
-    makeScheme({ profileId: profile.id, name: TEMPLATES.balanced.name, days: cloneTemplateDays('balanced'), source: 'balanced', active: true }),
+    makeScheme({ id: `scheme:default:${profile.id}`, profileId: profile.id, name: TEMPLATES.balanced.name, days: cloneTemplateDays('balanced'), source: 'balanced', active: true }),
   )
   return document
 }

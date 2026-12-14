@@ -161,7 +161,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .app { display: flex; flex-direction: column; width: 100%; max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto; overflow: hidden; background: var(--bg); }
 
 /* ---------- 页面头部：大标题 + 切人胶囊 + 设置；不是通栏，没有底色和分隔线 ---------- */
-.page-head { display: flex; flex: none; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) var(--pad) 8px; }
+.page-head { display: flex; flex: none; align-items: center; gap: 8px; padding: calc(4px + env(safe-area-inset-top)) var(--pad) 4px; }
 .head-actions { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 .banner { display: flex; flex: none; align-items: center; gap: 8px; margin: 0 var(--pad) 8px; padding: 6px 8px 6px 12px; border-radius: var(--radius-btn); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-sub); }
 .banner span { flex: 1; min-width: 0; }
@@ -172,10 +172,13 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 
 /* ---------- 页面与通用块 ---------- */
 .page { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
-.page-inner { padding: 4px var(--pad) 16px; }
-.track-head { flex: none; padding: 4px var(--pad) 8px; }
+.page-inner { padding: 0 var(--pad) 16px; }
+.track-head { flex: none; padding: 0 var(--pad) 6px; }
 /* 4 屏横向轨道：今日 / 周计划 / 地图 / 数据；视口本身不横向溢出，每屏各自滚动。 */
-.track { display: flex; flex: 1; min-height: 0; width: 400%; transform: translateX(calc(var(--screen, 0) * -25%)); transition: transform 220ms var(--ease); will-change: transform; touch-action: pan-y; }
+.track { display: flex; flex: 1; min-height: 0; width: 400%; transform: translateX(calc(var(--screen, 0) * -25%)); transition: transform 220ms var(--ease); will-change: transform; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+/* 禁止原生图片拖拽与文字选中：否则浏览器会接管手势并发出 pointercancel，切页被打断。 */
+.track img { -webkit-user-drag: none; }
+.track input, .track textarea { -webkit-user-select: text; user-select: text; }
 .track.is-dragging { transition: none; }
 .panel { flex: 0 0 25%; min-width: 0; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
@@ -245,6 +248,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .list-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .list-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .list-side { display: flex; flex: none; align-items: center; gap: 6px; color: var(--ink-3); font-size: var(--fs-sub); }
+.list-row > .icon { flex: none; color: var(--ink-3); }
 .list-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px; }
 .line { height: 1px; background: var(--line); }
 
@@ -422,6 +426,36 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .eq-card-body { padding: 10px 12px; overflow-y: auto; }
 .hints { margin: 6px 0; padding-left: 18px; list-style: disc; color: var(--ink-2); font-size: var(--fs-sub); }
 .last-line { margin: 6px 0; font-size: var(--fs-sub); font-weight: 600; }
+
+/* 今日动作行：标题 + 次数 + 进度 ｜ 定位图标 + 记一组 + 更多 */
+.move-icons { display: flex; flex: none; align-items: center; gap: 2px; }
+.icon-btn.is-quiet { min-width: 34px; min-height: 34px; padding: 0; color: var(--ink-3); }
+
+/* 周计划：7 天横向日历条 + 单日卡 */
+.week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.week-day { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 54px; padding: 6px 0; border: 0; border-radius: 12px; background: none; color: var(--ink-2); font-size: var(--fs-cap); }
+.week-day strong { font-size: var(--fs-body); color: var(--ink); }
+.week-day .day-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.week-day.is-rest .day-dot { background: transparent; border: 1px solid var(--ink-3); }
+.week-day.is-active { background: var(--surface-2); }
+.week-day.is-today strong { color: var(--accent-text); }
+.day-meta { font-size: var(--fs-sub); color: var(--ink-2); }
+
+/* 数据页：3 列核心身体指标 + 入口行 + 进步数值 */
+.body-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.body-cell { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-radius: var(--radius-btn); background: var(--surface-3); }
+.body-cell span { font-size: var(--fs-cap); color: var(--ink-3); }
+.body-cell strong { font-size: var(--fs-head); font-variant-numeric: tabular-nums; }
+.entry-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); margin-top: 8px; padding: 0 4px; background: none; border: 0; color: var(--ink); font-size: var(--fs-body); text-align: left; }
+.entry-row .icon { color: var(--ink-3); }
+.entry-row small { color: var(--ink-2); font-size: var(--fs-sub); }
+.delta { flex: none; font-size: var(--fs-head); font-weight: 700; color: var(--ok); font-variant-numeric: tabular-nums; }
+
+/* 设置：当前训练人概览卡 + 子视图返回 */
+.profile-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-align: left; }
+.profile-card .icon { margin-left: auto; color: var(--ink-3); }
+.avatar { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.subview-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
 
 /* 系统开了「减少动态效果」：弹层直接出现，按压不缩放。 */
 @media (prefers-reduced-motion: reduce) {

@@ -119,7 +119,7 @@ export default function App() {
           <DataPage layers={layers} onOpenSet={openSet} onOpenSport={openSport} onOpenBody={openBody} />
         </section>
       </div>
-      {isOpen('settings') && <SettingsDrawer onClose={() => close('settings')} />}
+      {isOpen('settings') && <SettingsDrawer layers={layers} onClose={() => close('settings')} />}
       {isOpen('set') && setCtx && (
         <SetSheet
           key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}:${setCtx.nonce || 0}`}

@@ -6,6 +6,15 @@ const ICONS = {
   minus: <path d="M5 12h14" />,
   chevron: <path d="M9 6l6 6-6 6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.3" />
+      <circle cx="12" cy="12" r="1.3" />
+      <circle cx="19" cy="12" r="1.3" />
+    </>
+  ),
+  edit: <path d="M5 19l1-4L16 5l3 3L9 18l-4 1z" />,
+  back: <path d="M15 6l-6 6 6 6" />,
   search: (
     <>
       <circle cx="11" cy="11" r="6.5" />

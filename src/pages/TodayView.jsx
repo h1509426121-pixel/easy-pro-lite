@@ -14,13 +14,13 @@ import { usePicker } from '../hooks/usePicker.js'
 import { rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 
-/** 目标里的次数 / 时长部分：「3 组 × 10–12 次（…）」→「10–12次」；没有就留空，不塞「按计划练」之类的填充字。 */
+/** 目标里的次数 / 时长部分：「3 组 × 10–12 次（…）」→「10–12次」；没有就留空。 */
 const repsOf = (target) => {
   const part = String(target ?? '').split('×')[1]
   return part ? part.split('（')[0].trim().replace(/\s+/g, '') : ''
 }
 
-/** 今日训练：概览卡 + 动作行（完成组数、定位、换器械、记一组）+ 自由加练与其它运动。 */
+/** 今日训练：概览卡 + 极简动作行（定位图标、记一组、更多菜单）+ 自由加练与其它运动。 */
 export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker }) {
   const { document, profile, device, commit, updateDevice } = useStore()
   const picker = usePicker(openPicker)
@@ -43,6 +43,14 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     updateDevice({ subs: rememberSubstitution(device, profile.id, day, moveId, equipmentId) })
   }
 
+  const clearSub = (moveId) => {
+    const mine = { ...(device.subs?.[profile.id] ?? {}) }
+    const forDay = { ...(mine[day] ?? {}) }
+    delete forDay[moveId]
+    mine[day] = forDay
+    updateDevice({ subs: { ...(device.subs ?? {}), [profile.id]: mine } })
+  }
+
   const replaceMove = (move, equipmentId) => {
     const mode = preferredMode(document.sets, { profileId: profile.id, movementId: move.id, equipmentId, day }) || defaultMode(move.id, equipmentId)
     onOpenReplace({
@@ -57,7 +65,21 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     })
   }
 
-  // 自由加练：点触发栏 → 选动作（可搜索、可按部位筛）→ 直接进记组弹层，少一次点击。
+  // 动作行只留图标：次级操作收进「更多」菜单，器械编号与名称不再占一行。
+  const openMenu = (move, equipmentId, item) => {
+    const options = [{ value: 'replace', label: '换器械', sub: item ? `${item.displayCode} ${displayName(item)}` : '' }]
+    if (subs[move.id]) options.push({ value: 'reset', label: '恢复默认器械', sub: '取消今天的临时替换' })
+    picker.open({
+      title: move.name,
+      options,
+      onPick: (action) => {
+        if (action === 'replace') replaceMove(move, equipmentId)
+        else clearSub(move.id)
+      },
+    })
+  }
+
+  // 自由加练：点触发栏 → 选动作（可搜索、可按部位筛）→ 直接进记组弹层。
   const startFree = () => {
     picker.open({
       title: '选择自由加练动作',
@@ -80,7 +102,6 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     commit(withoutRecord(document, kind, id))
   }
 
-  // 原生日期框收在日期行里：点一下才展开，选完自动收起。
   const pickDay = (value) => {
     if (!validDate(value)) return
     onDay(value)
@@ -144,23 +165,26 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                     <h3 className="t-head">{move.name}</h3>
                     {reps && <span className="t-sub">{reps}</span>}
                     <span className={finished ? 'pill is-done' : 'pill'}>{target ? `${moveDone}/${target}` : moveDone}</span>
+                    {subs[move.id] && <span className="tag">已替换</span>}
                   </div>
-                  <button
-                    type="button"
-                    className={finished ? 'btn btn-sm btn-done' : 'btn btn-sm btn-primary'}
-                    aria-label={finished ? `再记一组 ${move.name}` : `记一组 ${move.name}`}
-                    onClick={() => onOpenSet({ movementId: move.id, equipmentId, day })}
-                  >
-                    {finished ? <><Icon name="check" size={14} /> 已完成</> : '记一组'}
-                  </button>
-                </div>
-                <div className="move-line move-sub">
-                  <button type="button" className="link-btn" disabled={!item} onClick={() => onLocate(equipmentId, move.id)} aria-label={`定位 ${move.name}`}>
-                    <Icon name="pin" size={14} />
-                    <span>{item ? `${item.displayCode} ${displayName(item)}` : '未匹配器械'}</span>
-                  </button>
-                  {subs[move.id] && <span className="tag">已替换</span>}
-                  <button type="button" className="link-btn link-action" onClick={() => replaceMove(move, equipmentId)}>换器械</button>
+                  <div className="move-icons">
+                    {item && (
+                      <button type="button" className="icon-btn is-quiet" onClick={() => onLocate(equipmentId, move.id)} aria-label={`定位 ${move.name}`}>
+                        <Icon name="pin" size={16} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={finished ? 'btn btn-sm btn-done' : 'btn btn-sm btn-primary'}
+                      aria-label={finished ? `再记一组 ${move.name}` : `记一组 ${move.name}`}
+                      onClick={() => onOpenSet({ movementId: move.id, equipmentId, day })}
+                    >
+                      {finished ? <><Icon name="check" size={14} /> 已完成</> : '记一组'}
+                    </button>
+                    <button type="button" className="icon-btn is-quiet" onClick={() => openMenu(move, equipmentId, item)} aria-label={`${move.name} 更多操作`}>
+                      <Icon name="more" size={18} />
+                    </button>
+                  </div>
                 </div>
                 {rows.length > 0 && (
                   <ul className="record-list">

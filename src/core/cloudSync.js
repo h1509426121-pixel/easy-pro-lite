@@ -3,7 +3,7 @@
 // 房间隔离：room_key = 用户自设口令的 SHA-256；不填口令的设备根本不联网。
 
 import { cloneTemplateDays } from '../data/planTemplates.js'
-import { emptyDocument } from './schema.js'
+import { emptyDocument, normalizeSchemes } from './schema.js'
 
 export const CLOUD_KEY = 'easy-pro-cloud-v1'
 export const KINDS = ['profile', 'movement', 'set', 'sport', 'body', 'scheme']
@@ -106,7 +106,11 @@ export function applyRemote(document, rows, stamps = {}) {
     if (payload.updatedAt === undefined) nextStamps = { ...nextStamps, [key]: remote }
     changed = true
   }
-  return { document: next, stamps: nextStamps, changed }
+  // 合并后统一规范化：多套生效或完全重复的方案在这里去重并写墓碑。
+  const before = next.plans.map((plan) => `${plan.id}:${plan.active ? 1 : 0}`).join('|')
+  const normalized = normalizeSchemes(next)
+  const after = normalized.plans.map((plan) => `${plan.id}:${plan.active ? 1 : 0}`).join('|')
+  return { document: normalized, stamps: nextStamps, changed: changed || before !== after }
 }
 
 /** 全新设备（只有空白档案「我」和默认通用周计划）加入已有房间时，直接采用房间内容。 */

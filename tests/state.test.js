@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { addScheme, schemesOf } from '../src/core/plans.js'
-import { exportBackup, makeSet, newDeviceDocument, withSet } from '../src/core/schema.js'
+import { exportBackup, makeSet, newDeviceDocument, normalizeSchemes, withSet } from '../src/core/schema.js'
 import { BACKUP_KEY, CORRUPT_KEY, DEVICE_KEY, STORE_KEY, saveDevice, saveDocument, snapshotDocument } from '../src/core/store.js'
 import {
   addProfile,
@@ -162,5 +162,24 @@ describe('档案与方案', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('方案去重与唯一生效', () => {
+  it('同一档案只保留一套生效，完全重复的副本只留一条并写墓碑', () => {
+    const base = newDeviceDocument()
+    const [first] = base.plans
+    const twin = { ...first, id: 'scheme:twin', active: true, updatedAt: '2020-01-01T00:00:00.000Z' }
+    const other = { ...first, id: 'scheme:other', name: '另一套', active: true, updatedAt: '2030-01-01T00:00:00.000Z' }
+    const normalized = normalizeSchemes({ ...base, plans: [first, twin, other] })
+    expect(normalized.plans).toHaveLength(2)
+    expect(normalized.plans.filter((plan) => plan.active)).toHaveLength(1)
+    expect(normalized.plans.find((plan) => plan.active).id).toBe('scheme:other')
+    expect(normalized._tombstones['scheme:twin']).toMatchObject({ kind: 'scheme', deleted: true })
+  })
+
+  it('默认方案用确定性 ID，多设备各自初始化不会各建一份', () => {
+    const base = newDeviceDocument()
+    expect(base.plans[0].id).toBe(`scheme:default:${base.profiles[0].id}`)
   })
 })

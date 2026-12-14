@@ -22,7 +22,7 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
   latest.current = { index, onIndex, locked }
 
   const onPointerDown = useCallback((event) => {
-    if (!ref.current || latest.current.locked) return
+    if (!ref.current || latest.current.locked || drag.current) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
     if (event.clientX < EDGE || event.clientX > window.innerWidth - EDGE) return
     if (blocked(event.target)) return
@@ -68,5 +68,5 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
     if (next >= 0 && next < count) latest.current.onIndex(next)
   }, [count])
 
-  return { ref, handlers: { onPointerDown, onPointerMove, onPointerUp: finish, onPointerCancel: finish } }
+  return { ref, handlers: { onPointerDown, onPointerMove, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish } }
 }

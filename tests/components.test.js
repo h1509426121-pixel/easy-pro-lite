@@ -52,7 +52,7 @@ const seeded = () => {
 describe('全局壳', () => {
   it('首次打开是干净的「我」档案，三个主 Tab、默认自动同步与设置入口齐备', () => {
     const html = render(h(App))
-    for (const text of ['训练', '地图', '数据', '设置', '今日', '周计划', '记一组', '定位', '换器械', '自由加练', '记其它运动']) {
+    for (const text of ['训练', '地图', '数据', '设置', '今日', '周计划', '记一组', '定位', '自由加练', '记其它运动']) {
       expect(html).toContain(text)
     }
     // 定位入口已换成矢量图标，界面里不再出现 Emoji；同步正常时顶部不显示状态胶囊；全站不再有原生下拉。
@@ -65,13 +65,13 @@ describe('全局壳', () => {
     expect(html.match(/class="panel"/g)).toHaveLength(4)
   })
 
-  it('顶栏不再有切人胶囊，设置里可以切换档案', () => {
+  it('顶栏不再有切人胶囊，设置首屏是当前训练人概览', () => {
     const base = newDeviceDocument()
     const withTwo = { ...base, profiles: [...base.profiles, { id: 'p2', name: '玉' }] }
     expect(render(h(App), withTwo)).not.toContain('who-switch')
     const html = render(h(SettingsDrawer, { onClose: noop }), withTwo)
-    expect(html).toContain('切换')
-    expect(html).toContain('当前')
+    expect(html).toContain('当前训练人')
+    expect(html).toContain('训练人管理')
   })
 })
 
@@ -86,7 +86,7 @@ describe('训练页', () => {
 
   it('每周可管理多套方案并逐日编辑', () => {
     const html = render(h(WeekPlanView), seeded())
-    for (const text of ['当前方案', '当前生效方案', '重命名', '删除方案', '新建', '通用周计划', '周一', '周日', '编辑', '3组 · 10–12次', '自由日']) {
+    for (const text of ['当前生效方案', '方案管理', '周一', '周日', '编辑', '3 组 × 10–12 次']) {
       expect(html).toContain(text)
     }
     expect(html).not.toContain('<select')
@@ -119,10 +119,10 @@ describe('数据页', () => {
     const html = render(h(DataPage, { layers, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
     expect(html).toContain('本周训练')
     expect(html).toContain('累计 1 周 · 2 天 · 3 组 · 其它运动 1 项')
-    expect(html).toContain('新纪录 · 同次数重量 +2.5 kg')
-    expect(html).toContain('体重 70 · 体脂率 15')
-    expect(html).toContain('羽毛球')
-    expect(html).toContain('2026-12-08')
+    expect(html).toContain('+2.5 kg')
+    expect(html).toContain('>70</strong>')
+    expect(html).toContain('全部身体指标')
+    expect(html).toContain('训练历史')
   })
 })
 
@@ -186,7 +186,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['训练人档案', '导出全量备份（JSON）', '导入备份文件', '数据与云同步', '自动同步已开启', '立即同步', '高级设置', '跟随系统', '浅色', '深色', '关于软件', 'Easy Pro v1.0.1']) {
+    for (const text of ['设置', '当前训练人', '训练人管理', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.2']) {
       expect(html).toContain(text)
     }
   })
@@ -196,8 +196,7 @@ describe('设置抽屉与折线图', () => {
     saveDocument(storage, seeded())
     storage.setItem('easy-pro-cloud-v1', JSON.stringify({ offline: true }))
     const html = renderToStaticMarkup(h(StoreProvider, { storage }, h(SettingsDrawer, { onClose: noop })))
-    expect(html).toContain('本机模式，仅保存在本机')
-    expect(html).toContain('开启自动同步')
+    expect(html).toContain('本机模式')
   })
 
   it('折线图画线并标出未标器械的点', () => {

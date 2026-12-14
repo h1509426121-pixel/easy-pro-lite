@@ -54,9 +54,17 @@ jobs:
           cp /tmp/splash.png shell/splash.png
           cd shell
           cordova platform add android
-          # 夜间开屏：底色与网页深色 --bg 一致，小人底衬用暖米，保证深色描边清晰。
-          mkdir -p platforms/android/app/src/main/res/values-night
-          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <color name="cdv_splashscreen_background">#151311</color>' '    <color name="cdv_splashscreen_icon_background">#EAE5DC</color>' '</resources>' > platforms/android/app/src/main/res/values-night/colors.xml
+          # 系统栏与开屏颜色：cordova 的 SystemBarPlugin 读 cdv_background_color，开屏读 cdv_splashscreen_background。
+          # 浅色与夜间各写一份（含 values-v34 / values-night-v34），彻底去掉默认的浅紫底。
+          res=platforms/android/app/src/main/res
+          for dir in values values-v34; do
+            mkdir -p "$res/$dir"
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <color name="cdv_background_color">#F6F4EF</color>' '    <color name="cdv_splashscreen_background">#F6F4EF</color>' '</resources>' > "$res/$dir/cdv_colors.xml"
+          done
+          for dir in values-night values-night-v34; do
+            mkdir -p "$res/$dir"
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <color name="cdv_background_color">#151311</color>' '    <color name="cdv_splashscreen_background">#151311</color>' '</resources>' > "$res/$dir/cdv_colors.xml"
+          done
           cp ../android-shell/MainActivity.java platforms/android/app/src/main/java/io/github/h1509426121pixel/easypro/lite/MainActivity.java
 
       # 配了签名密钥（APK_KEYSTORE_BASE64 等 4 个 secret）就出正式签名包，以后重打可以直接覆盖升级；

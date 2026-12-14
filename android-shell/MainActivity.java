@@ -23,6 +23,8 @@ public class MainActivity extends CordovaActivity {
     private static final int DARK_BG = 0xFF151311;
     private static final int DARK_NAV = 0xFF211E1B;
 
+    private boolean darkTheme = false;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -58,8 +60,16 @@ public class MainActivity extends CordovaActivity {
         return mode == Configuration.UI_MODE_NIGHT_YES;
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        // 系统栏插件与开屏退出都会重刷系统栏，回到前台再按当前主题对齐一次。
+        applyChrome(darkTheme);
+    }
+
     /** 状态栏、导航栏与窗口底色一起跟随主题；显式关闭自动 edge-to-edge，让 WebView 留在系统安全区内。 */
     private void applyChrome(final boolean dark) {
+        darkTheme = dark;
         final int background = dark ? DARK_BG : LIGHT_BG;
         final int navigation = dark ? DARK_NAV : LIGHT_NAV;
         runOnUiThread(() -> {
@@ -73,6 +83,12 @@ public class MainActivity extends CordovaActivity {
                 controller.setAppearanceLightNavigationBars(!dark);
             }
             window.getDecorView().setBackgroundColor(background);
+            // cordova-android 会在内容区叠一层 tag 为 statusBarView 的占位条，窗口色管不到它，必须一起改。
+            View content = findViewById(android.R.id.content);
+            if (content != null) {
+                View statusBar = content.findViewWithTag("statusBarView");
+                if (statusBar != null) statusBar.setBackgroundColor(background);
+            }
             if (appView != null && appView.getView() != null) appView.getView().setBackgroundColor(background);
         });
     }
