@@ -49,9 +49,9 @@ const seeded = () => {
 }
 
 describe('全局壳', () => {
-  it('首次打开是干净的「我」档案，三个主 Tab 与设置入口齐备', () => {
+  it('首次打开是干净的「我」档案，三个主 Tab、默认自动同步与设置入口齐备', () => {
     const html = render(h(App))
-    for (const text of ['我', '训练', '地图', '数据', '设置', '本机', '今日', '每周', '记一组', '定位', '换器械', '自由加练', '记其它运动']) {
+    for (const text of ['我', '训练', '地图', '数据', '设置', '待同步', '今日', '每周', '记一组', '定位', '换器械', '自由加练', '记其它运动']) {
       expect(html).toContain(text)
     }
     // 定位入口已换成矢量图标，界面里不再出现 Emoji。
@@ -172,11 +172,20 @@ describe('弹层', () => {
 })
 
 describe('设置抽屉与折线图', () => {
-  it('档案、备份、云备份、主题与版本', () => {
+  it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['训练人档案', '导出全量备份（JSON）', '导入备份文件', '云备份（按条增量）', '当前为本机模式。', '跟随系统', '浅色', '深色', 'Easy Pro v1.0.0']) {
+    for (const text of ['训练人档案', '导出全量备份（JSON）', '导入备份文件', '云同步', '已开启自动同步，打开或记组后会自动同步。', '立即同步', '高级设置', '跟随系统', '浅色', '深色', 'Easy Pro v1.0.0']) {
       expect(html).toContain(text)
     }
+  })
+
+  it('停用云同步时显示本机模式并可一键恢复', () => {
+    const storage = memoryStorage()
+    saveDocument(storage, seeded())
+    storage.setItem('easy-pro-cloud-v1', JSON.stringify({ offline: true }))
+    const html = renderToStaticMarkup(h(StoreProvider, { storage }, h(SettingsDrawer, { onClose: noop })))
+    expect(html).toContain('当前为本机模式，仅保存在本机。')
+    expect(html).toContain('开启自动同步')
   })
 
   it('折线图画线并标出未标器械的点', () => {

@@ -7,15 +7,16 @@ import { commitDevice, commitDocument, openSession, replaceDocument, resolveProf
 const StoreContext = createContext(null)
 const ENV = import.meta.env || {}
 
-// 公开连接默认值：项目地址与 publishable key 本来就随页面公开（浏览器里人人可见），预置后手机端只需填同步口令。
-// 同步口令绝不写进代码，也不进包；不填口令的设备依然完全不联网。
+// 公开连接默认值：预置后安装即可用、双机自动同步；同步设置仍支持在高级设置里切回纯本机或换自定义口令。
 const PUBLIC_ENDPOINT = 'https://imamiqvdqyhhxbzabnao.supabase.co'
 const PUBLIC_ANON_KEY = 'sb_publishable_fHXqlbBUM2WFbl2mHdja6w_AqmoT0bW'
+const PUBLIC_ROOM_KEY = 'b8e4f1a9c3d7e2064f9a1b5c8d3e7a24'
 
 const withEnvDefaults = (cloud) => ({
   ...cloud,
   endpoint: cloud.endpoint || ENV.VITE_SUPABASE_URL || PUBLIC_ENDPOINT,
   anonKey: cloud.anonKey || ENV.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY,
+  roomKey: cloud.offline ? '' : cloud.roomKey || ENV.VITE_SYNC_ROOM_KEY || PUBLIC_ROOM_KEY,
 })
 
 const keepProfile = (document, { profileId, device }) =>
@@ -141,6 +142,7 @@ export function StoreProvider({ storage, children }) {
           endpoint: endpoint.trim(),
           anonKey: anonKey.trim(),
           roomKey,
+          offline: false,
           cursor: sameRoom ? current.cursor : 0,
           lastPushAt: sameRoom ? current.lastPushAt : '',
           stamps: sameRoom ? current.stamps : {},
@@ -156,8 +158,28 @@ export function StoreProvider({ storage, children }) {
     [persistCloud, syncNow],
   )
 
+  const enableDefaultCloud = useCallback(() => {
+    const current = cloudRef.current
+    const endpoint = current.endpoint || ENV.VITE_SUPABASE_URL || PUBLIC_ENDPOINT
+    const anonKey = current.anonKey || ENV.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY
+    const roomKey = ENV.VITE_SYNC_ROOM_KEY || PUBLIC_ROOM_KEY
+    const sameRoom = current.roomKey === roomKey
+    persistCloud({
+      ...current,
+      endpoint,
+      anonKey,
+      roomKey,
+      offline: false,
+      cursor: sameRoom ? current.cursor : 0,
+      lastPushAt: sameRoom ? current.lastPushAt : '',
+      stamps: sameRoom ? current.stamps : {},
+    })
+    setNotice('')
+    syncNow()
+  }, [persistCloud, syncNow])
+
   const disconnectCloud = useCallback(() => {
-    persistCloud({ ...cloudRef.current, roomKey: '', cursor: 0, lastPushAt: '', stamps: {} })
+    persistCloud({ ...cloudRef.current, roomKey: '', offline: true, cursor: 0, lastPushAt: '', stamps: {} })
     setSync({ status: 'off', message: '' })
   }, [persistCloud])
 
@@ -193,10 +215,11 @@ export function StoreProvider({ storage, children }) {
       sync,
       syncNow,
       connectCloud,
+      enableDefaultCloud,
       disconnectCloud,
       touch,
     }
-  }, [session, notice, dismissWarning, commit, updateDevice, switchProfile, importText, cloud, sync, syncNow, connectCloud, disconnectCloud, touch])
+  }, [session, notice, dismissWarning, commit, updateDevice, switchProfile, importText, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud, touch])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

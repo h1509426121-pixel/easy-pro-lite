@@ -24,7 +24,7 @@ const exportFile = (document) => {
 
 /** 设置抽屉：档案管理、JSON 导入导出、云备份配置、主题与版本。 */
 export default function SettingsDrawer({ onClose }) {
-  const { document, device, profile, commit, updateDevice, importText, touch, cloud, sync, syncNow, connectCloud, disconnectCloud } = useStore()
+  const { document, device, profile, commit, updateDevice, importText, touch, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
   const [newName, setNewName] = useState('')
   const [renameId, setRenameId] = useState('')
   const [nameDraft, setNameDraft] = useState('')
@@ -80,12 +80,12 @@ export default function SettingsDrawer({ onClose }) {
   }
 
   const connect = async () => {
-    if (!cloudForm.passphrase.trim() && !cloud.roomKey) {
-      setCloudError('请先填写同步口令')
+    if (!cloudForm.passphrase.trim()) {
+      setCloudError('请先填写自定义口令')
       return
     }
     setCloudError('')
-    await connectCloud({ ...cloudForm, keep: true })
+    await connectCloud({ ...cloudForm, keep: false })
     patchCloud({ passphrase: '' })
   }
 
@@ -159,27 +159,40 @@ export default function SettingsDrawer({ onClose }) {
           </section>
 
           <section className="card">
-            <h3>云备份（按条增量）</h3>
-            <p className="muted">不填口令就是纯本机。两台手机填同一个口令即可互相同步，口令只记在本机。</p>
-            <label className="field">
-              <span>同步地址（Supabase 项目地址）</span>
-              <input className="input" type="url" value={cloudForm.endpoint} placeholder="https://xxxx.supabase.co" onChange={(event) => patchCloud({ endpoint: event.target.value })} />
-            </label>
-            <label className="field">
-              <span>匿名密钥（anon key）</span>
-              <input className="input" type="text" value={cloudForm.anonKey} onChange={(event) => patchCloud({ anonKey: event.target.value })} />
-            </label>
-            <label className="field">
-              <span>同步口令</span>
-              <input className="input" type="password" value={cloudForm.passphrase} placeholder={cloud.roomKey ? '已记住，留空保持不变' : '两台手机填同一个'} onChange={(event) => patchCloud({ passphrase: event.target.value })} />
-            </label>
-            {cloudError && <p className="error">{cloudError}</p>}
+            <h3>云同步</h3>
+            <p className={`sync-line sync-${sync.status}`}>
+              {sync.message || (cloud.roomKey ? '已开启自动同步，打开或记组后会自动同步。' : '当前为本机模式，仅保存在本机。')}
+            </p>
             <div className="row wrap">
-              <button type="button" className="btn btn-primary" onClick={connect}>连接并同步</button>
-              <button type="button" className="btn btn-ghost" disabled={!cloud.roomKey} onClick={syncNow}>立即同步</button>
-              <button type="button" className="btn btn-danger" disabled={!cloud.roomKey} onClick={disconnectCloud}>断开</button>
+              {cloud.roomKey ? (
+                <button type="button" className="btn btn-primary" onClick={syncNow}>立即同步</button>
+              ) : (
+                <button type="button" className="btn btn-primary" onClick={enableDefaultCloud}>开启自动同步</button>
+              )}
             </div>
-            <p className={`sync-line sync-${sync.status}`}>{sync.message || (cloud.roomKey ? '已记住口令，打开软件自动同步。' : '当前为本机模式。')}</p>
+            <details className="more">
+              <summary><Icon name="chevron" size={16} /> 高级设置</summary>
+              <div className="stack">
+                <label className="field">
+                  <span>同步地址（Supabase 项目地址）</span>
+                  <input className="input" type="url" value={cloudForm.endpoint} placeholder="https://xxxx.supabase.co" onChange={(event) => patchCloud({ endpoint: event.target.value })} />
+                </label>
+                <label className="field">
+                  <span>匿名密钥（anon key）</span>
+                  <input className="input" type="text" value={cloudForm.anonKey} onChange={(event) => patchCloud({ anonKey: event.target.value })} />
+                </label>
+                <label className="field">
+                  <span>自定义同步口令</span>
+                  <input className="input" type="password" value={cloudForm.passphrase} placeholder="两台手机填同一个即可隔离" onChange={(event) => patchCloud({ passphrase: event.target.value })} />
+                </label>
+                {cloudError && <p className="error">{cloudError}</p>}
+                <div className="row wrap">
+                  <button type="button" className="btn btn-ghost" onClick={connect}>用自定义口令同步</button>
+                  <button type="button" className="btn btn-ghost" onClick={enableDefaultCloud}>恢复默认共享</button>
+                  <button type="button" className="btn btn-danger" disabled={!cloud.roomKey} onClick={disconnectCloud}>停用云同步</button>
+                </div>
+              </div>
+            </details>
           </section>
 
           <section className="card">
