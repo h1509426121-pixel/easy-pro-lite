@@ -141,14 +141,13 @@ export default function SettingsDrawer({ onClose, layers }) {
                 <span className="avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
                 <span className="list-main">
                   <span className="list-title">{profile.name}</span>
-                  <span className="t-sub">{`当前训练人 · ${countProfileRecords(document, profile.id).sets} 组`}</span>
+                  <span className="t-sub">{`当前训练人 · ${countProfileRecords(document, profile.id).sets} 组 · 共 ${document.profiles.length} 人`}</span>
                 </span>
                 <Icon name="chevron" size={16} />
               </button>
               <section className="group">
                 <h3 className="t-sub group-title">通用</h3>
                 <ul className="list-group">
-                  {row('训练人管理', `${document.profiles.length} 人`, 'profiles')}
                   {row('数据与同步', syncLabel, 'sync')}
                   {row('外观', themeLabel, 'appearance')}
                   {row('备份与恢复', '', 'backup')}

@@ -67,30 +67,38 @@ public class MainActivity extends CordovaActivity {
         applyChrome(darkTheme);
     }
 
-    /** 状态栏、导航栏与窗口底色一起跟随主题；显式关闭自动 edge-to-edge，让 WebView 留在系统安全区内。 */
+    /** 状态栏、导航栏与窗口底色一起跟随主题；保持 cordova-android 的 edge-to-edge 布局，由 statusBarView 承担状态栏颜色。 */
     private void applyChrome(final boolean dark) {
         darkTheme = dark;
         final int background = dark ? DARK_BG : LIGHT_BG;
         final int navigation = dark ? DARK_NAV : LIGHT_NAV;
         runOnUiThread(() -> {
             Window window = getWindow();
-            WindowCompat.setDecorFitsSystemWindows(window, true);
-            window.setStatusBarColor(background);
-            window.setNavigationBarColor(navigation);
             WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
             if (controller != null) {
                 controller.setAppearanceLightStatusBars(!dark);
                 controller.setAppearanceLightNavigationBars(!dark);
             }
-            window.getDecorView().setBackgroundColor(background);
-            // cordova-android 会在内容区叠一层 tag 为 statusBarView 的占位条，窗口色管不到它，必须一起改。
+            // 底部系统导航栏区域与 .tabs 同色；状态栏由 statusBarView 承担。
+            window.getDecorView().setBackgroundColor(navigation);
             View content = findViewById(android.R.id.content);
             if (content != null) {
+                content.setBackgroundColor(navigation);
                 View statusBar = content.findViewWithTag("statusBarView");
                 if (statusBar != null) statusBar.setBackgroundColor(background);
             }
             if (appView != null && appView.getView() != null) appView.getView().setBackgroundColor(background);
         });
+    }
+
+    /** 开屏淡出与页面加载完成时，系统栏插件会重刷一次；这里再按用户选定的主题对齐回来。 */
+    @Override
+    public Object onMessage(String id, Object data) {
+        Object result = super.onMessage(id, data);
+        if ("updateSystemBars".equals(id) || "onPageFinished".equals(id)) {
+            getWindow().getDecorView().post(() -> applyChrome(darkTheme));
+        }
+        return result;
     }
 
     private final class ShellBridge {

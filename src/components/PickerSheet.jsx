@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import Icon from './Icon.jsx'
@@ -33,7 +34,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
     onPick(picked)
   }
 
-  return (
+  const sheet = (
     <div className="sheet-backdrop">
       <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label={title}>
         <header className="sheet-head">
@@ -82,4 +83,6 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
       </section>
     </div>
   )
+  // 挂到 body：弹层是 position: fixed，落在带 transform 的轨道里会被甩出视口。
+  return typeof document === 'undefined' ? sheet : createPortal(sheet, document.body)
 }

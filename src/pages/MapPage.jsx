@@ -177,11 +177,14 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
   }
 
   const onPointerDown = (event) => {
-    event.currentTarget.setPointerCapture(event.pointerId)
     const point = local(event)
+    // 上一轮若丢了抬起事件，先清掉陈旧指针，否则会被误判成双指或误触发点选。
+    if (pointers.current.size > 1) pointers.current.clear()
     pointers.current.set(event.pointerId, point)
     gesture.current = null
     if (pointers.current.size === 1) tap.current = point
+    // 只有地图已放大或进入双指缩放时才由地图接管指针；未放大的单指留给轨道横滑。
+    if (pointers.current.size > 1 || transform.scale > fitScale * 1.02) event.currentTarget.setPointerCapture(event.pointerId)
   }
 
   const onPointerMove = (event) => {
@@ -209,6 +212,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     const isTap = event.type === 'pointerup' && pointers.current.size === 1 && start && Math.hypot(point.x - start.x, point.y - start.y) < 8
     pointers.current.delete(event.pointerId)
     gesture.current = null
+    tap.current = null
     if (!isTap) return
     const hit = window.document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-eq]')
     if (hit) select(hit.dataset.eq)

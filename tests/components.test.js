@@ -14,6 +14,7 @@ import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
 import { makeBodyStat, makeSet, makeSport, newDeviceDocument, withBodyStat, withSet, withSport } from '../src/core/schema.js'
 import { saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
+import DataSheets from '../src/components/DataSheets.jsx'
 import MapPage from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
@@ -65,13 +66,14 @@ describe('全局壳', () => {
     expect(html.match(/class="panel"/g)).toHaveLength(4)
   })
 
-  it('顶栏不再有切人胶囊，设置首屏是当前训练人概览', () => {
+  it('顶栏不再有切人胶囊，设置首屏是当前训练人概览且没有重复入口', () => {
     const base = newDeviceDocument()
     const withTwo = { ...base, profiles: [...base.profiles, { id: 'p2', name: '玉' }] }
     expect(render(h(App), withTwo)).not.toContain('who-switch')
     const html = render(h(SettingsDrawer, { onClose: noop }), withTwo)
     expect(html).toContain('当前训练人')
-    expect(html).toContain('训练人管理')
+    expect(html).toContain('共 2 人')
+    expect(html).not.toContain('训练人管理')
   })
 })
 
@@ -123,6 +125,16 @@ describe('数据页', () => {
     expect(html).toContain('>70</strong>')
     expect(html).toContain('全部身体指标')
     expect(html).toContain('训练历史')
+    // 三个弹层由 DataSheets 在轨道外渲染，首屏本身不再带任何 fixed 弹层
+    expect(html).not.toContain('sheet-backdrop')
+  })
+
+  it('数据弹层渲染在轨道之外', () => {
+    const openAll = { open: noop, close: noop, isOpen: () => true }
+    const html = render(h(DataSheets, { layers: openAll, chart: { set: { id: 's1', movementId: 'preset:bench-press', day: '2026-12-10' } }, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
+    expect(html).toContain('全部身体指标')
+    expect(html).toContain('训练历史')
+    expect(html).not.toContain('class="track"')
   })
 })
 
@@ -186,7 +198,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '训练人管理', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.2']) {
+    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.3']) {
       expect(html).toContain(text)
     }
   })

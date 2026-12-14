@@ -1,0 +1,176 @@
+import { useMemo, useState } from 'react'
+
+import { shortDate } from '../core/date.js'
+import { movementSeries } from '../core/growth.js'
+import { describeSet, isTimed, movementName } from '../core/movements.js'
+import { withoutRecord } from '../core/schema.js'
+import { historyDays } from '../core/stats.js'
+import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
+import { useStore } from '../state/StoreContext.jsx'
+import { BODY_FIELDS } from './BodySheet.jsx'
+import Icon from './Icon.jsx'
+import LineChart from './LineChart.jsx'
+import MascotIllustration from './MascotIllustration.jsx'
+
+const bodyText = (stat) =>
+  BODY_FIELDS.filter(({ key }) => Number.isFinite(stat[key]))
+    .map(({ key, label }) => `${label.replace(/（.*）/, '')} ${stat[key]}`)
+    .join(' · ')
+
+const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
+
+/**
+ * 数据页的三个弹层：全部身体指标、训练历史、趋势图。
+ * 由 App 在轨道之外渲染：`.track` 带 transform，position: fixed 的弹层落在里面会被甩到视口外。
+ */
+export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onOpenSport, onOpenBody }) {
+  const { document, profile, commit } = useStore()
+  const { close, isOpen } = layers
+  const inset = useKeyboardInset()
+  const sets = useMemo(() => document.sets.filter((set) => set.profileId === profile.id), [document.sets, profile.id])
+  const days = useMemo(() => historyDays(document, profile.id), [document, profile.id])
+  const bodyStats = useMemo(
+    () => document.bodyStats.filter((stat) => stat.profileId === profile.id).sort((a, b) => b.day.localeCompare(a.day)),
+    [document.bodyStats, profile.id],
+  )
+  const [metric, setMetric] = useState('weight')
+  const [weightMetric, setWeightMetric] = useState('weight')
+  const [confirmId, setConfirmId] = useState('')
+
+  const metricLabel = BODY_FIELDS.find((field) => field.key === metric).label
+  const latest = bodyStats.find((stat) => Number.isFinite(stat[metric]))
+  const bodyPoints = bodyStats
+    .filter((stat) => Number.isFinite(stat[metric]))
+    .slice()
+    .reverse()
+    .map((stat) => ({ label: shortDate(stat.day), value: stat[metric] }))
+
+  const timed = chart ? isTimed(chart.set.movementId) : false
+  const chartKey = timed ? 'reps' : weightMetric
+  const chartPoints = chart
+    ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, metric: chartKey }).map((point) => ({
+        label: shortDate(point.day),
+        value: point.value,
+        unmarked: point.unmarked,
+      }))
+    : []
+
+  const removeBody = (id) => {
+    if (confirmId !== id) {
+      setConfirmId(id)
+      return
+    }
+    setConfirmId('')
+    commit(withoutRecord(document, 'body', id))
+  }
+
+  return (
+    <>
+      {isOpen('bodyDetail') && (
+        <div className="sheet-backdrop">
+          <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label="全部身体指标">
+            <header className="sheet-head">
+              <h2 className="t-head">全部身体指标</h2>
+              <button type="button" className="icon-btn" onClick={() => close('bodyDetail')} aria-label="关闭"><Icon name="close" size={18} /></button>
+            </header>
+            <div className="sheet-body">
+              <div className="chips">
+                {BODY_FIELDS.map((field) => (
+                  <button key={field.key} type="button" className={metric === field.key ? 'chip is-active' : 'chip'} onClick={() => setMetric(field.key)}>{field.label.replace(/（.*）/, '')}</button>
+                ))}
+              </div>
+              {latest && (
+                <p className="metric-latest">
+                  <strong className="t-display">{latest[metric]}</strong><span className="unit">{unitOf(metricLabel)}</span>
+                  <span className="t-sub">{shortDate(latest.day)}</span>
+                </p>
+              )}
+              <LineChart points={bodyPoints} emptyText={`还没有${metricLabel}记录`} />
+              {bodyStats.length > 0 && (
+                <ul className="record-list">
+                  {bodyStats.map((stat) => (
+                    <li key={stat.id}>
+                      <button type="button" className="record" onClick={() => onOpenBody({ id: stat.id })}>
+                        <span>{stat.day}</span>
+                        <span className="t-sub record-values">{bodyText(stat) || '未填数值'}</span>
+                      </button>
+                      <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体指标`}>{confirmId === stat.id ? '确认' : <Icon name="close" size={18} />}</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {isOpen('history') && (
+        <div className="sheet-backdrop">
+          <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label="训练历史">
+            <header className="sheet-head">
+              <h2 className="t-head">训练历史</h2>
+              <button type="button" className="icon-btn" onClick={() => close('history')} aria-label="关闭"><Icon name="close" size={18} /></button>
+            </header>
+            <div className="sheet-body">
+              {days.length === 0 ? (
+                <div className="empty-state">
+                  <MascotIllustration mood="empty" size={88} />
+                  <p>还没有训练记录</p>
+                </div>
+              ) : (
+                days.map((entry, index) => (
+                  <details className="day" key={entry.day} open={index < 2}>
+                    <summary>
+                      <Icon name="chevron" size={16} />
+                      <strong>{entry.day}</strong>
+                      <span className="t-sub">{entry.sets.length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其它运动` : ''}</span>
+                    </summary>
+                    <ul className="record-list">
+                      {entry.sets.map((set) => (
+                        <li key={set.id}>
+                          <button type="button" className="record" onClick={() => onOpenSet({ editId: set.id })}>
+                            <span>{movementName(set.movementId, document.movements)}</span>
+                            <span className="t-sub">{describeSet(set)}</span>
+                          </button>
+                        </li>
+                      ))}
+                      {entry.sports.map((sport) => (
+                        <li key={sport.id}>
+                          <button type="button" className="record" onClick={() => onOpenSport({ id: sport.id })}>
+                            <span>{sport.sportName}</span>
+                            <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ))
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {chart && isOpen('chart') && (
+        <div className="sheet-backdrop">
+          <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label={`${movementName(chart.set.movementId, document.movements)} 趋势`}>
+            <header className="sheet-head">
+              <h2 className="t-head">{movementName(chart.set.movementId, document.movements)}</h2>
+              <button type="button" className="icon-btn" onClick={onCloseChart} aria-label="关闭"><Icon name="close" size={18} /></button>
+            </header>
+            <div className="sheet-body">
+              {!timed && (
+                <div className="segmented">
+                  <button type="button" className={chartKey === 'weight' ? 'is-active' : ''} onClick={() => setWeightMetric('weight')}>重量</button>
+                  <button type="button" className={chartKey === 'reps' ? 'is-active' : ''} onClick={() => setWeightMetric('reps')}>次数</button>
+                </div>
+              )}
+              <LineChart points={chartPoints} unit={chartKey === 'weight' ? ' kg' : timed ? ' 秒' : ' 次'} emptyText="没有可画的记录" />
+              <p className="t-sub">空心点是未标器械的历史记录，只作参考，不参与进步对比。</p>
+            </div>
+          </section>
+        </div>
+      )}
+    </>
+  )
+}

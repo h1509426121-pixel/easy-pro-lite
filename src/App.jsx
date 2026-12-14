@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
+import DataSheets from './components/DataSheets.jsx'
 import PickerSheet from './components/PickerSheet.jsx'
 import ReplaceSheet from './components/ReplaceSheet.jsx'
 import SetSheet from './components/SetSheet.jsx'
@@ -33,6 +34,7 @@ export default function App() {
   const [sportCtx, setSportCtx] = useState(null)
   const [bodyCtx, setBodyCtx] = useState(null)
   const [picker, setPicker] = useState(null)
+  const [chart, setChart] = useState(null)
 
   const goScreen = (next) => {
     if (next !== 2) setMapFocus(null)
@@ -95,16 +97,16 @@ export default function App() {
     replaceCtx?.onPick(equipmentId)
   }
 
+  // 「今日 | 周计划」并进标题行，省掉单独一行，顶部更紧凑。
+  const trainingTabs = (
+    <div className="segmented" role="tablist" aria-label="训练视图">
+      <button type="button" role="tab" aria-selected={screen === 0} className={screen === 0 ? 'is-active' : ''} onClick={() => goScreen(0)}>今日</button>
+      <button type="button" role="tab" aria-selected={screen === 1} className={screen === 1 ? 'is-active' : ''} onClick={() => goScreen(1)}>周计划</button>
+    </div>
+  )
+
   return (
-    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')}>
-      {screen <= 1 && (
-        <div className="page-inner track-head">
-          <div className="segmented" role="tablist" aria-label="训练视图">
-            <button type="button" role="tab" aria-selected={screen === 0} className={screen === 0 ? 'is-active' : ''} onClick={() => goScreen(0)}>今日</button>
-            <button type="button" role="tab" aria-selected={screen === 1} className={screen === 1 ? 'is-active' : ''} onClick={() => goScreen(1)}>周计划</button>
-          </div>
-        </div>
-      )}
+    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} headExtra={screen <= 1 ? trainingTabs : null}>
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <TrainingPage screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} />
         <section className="panel" inert={screen !== 2} aria-hidden={screen !== 2}>
@@ -116,9 +118,26 @@ export default function App() {
           />
         </section>
         <section className="panel" inert={screen !== 3} aria-hidden={screen !== 3}>
-          <DataPage layers={layers} onOpenSet={openSet} onOpenSport={openSport} onOpenBody={openBody} />
+          <DataPage
+            onOpenBody={openBody}
+            onOpenBodyDetail={() => open('bodyDetail')}
+            onOpenHistory={() => open('history')}
+            onOpenChart={(entry) => {
+              setChart(entry)
+              open('chart')
+            }}
+          />
         </section>
       </div>
+      {/* 数据页弹层必须在轨道外，且排在编辑弹层之前：从历史 / 身体指标点进去的编辑面板才能浮在最上层。 */}
+      <DataSheets
+        layers={layers}
+        chart={chart}
+        onCloseChart={() => close('chart')}
+        onOpenSet={openSet}
+        onOpenSport={openSport}
+        onOpenBody={openBody}
+      />
       {isOpen('settings') && <SettingsDrawer layers={layers} onClose={() => close('settings')} />}
       {isOpen('set') && setCtx && (
         <SetSheet

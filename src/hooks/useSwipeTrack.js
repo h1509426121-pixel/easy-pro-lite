@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 const EDGE = 24
 const LOCK = 10
@@ -14,6 +14,8 @@ const blocked = (target) =>
 /**
  * 横向轨道手势：跟手拖动、轻甩翻页、首末屏橡皮筋阻尼。
  * 前 10px 做轴向锁定（明确横向才切页）；屏幕左右 24px 内放行给系统侧滑返回。
+ * 只有真实抬起（pointerup / touchend）才允许翻页：pointercancel 与冒泡的 lostpointercapture 只复位，
+ * 绝不用取消事件的 clientX（常为 0）算方向，否则「右滑回退」会被误判成「左滑前进」。
  */
 export function useSwipeTrack({ count, index, onIndex, locked }) {
   const ref = useRef(null)
@@ -21,12 +23,22 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
   const latest = useRef({ index, onIndex, locked })
   latest.current = { index, onIndex, locked }
 
+  const reset = useCallback(() => {
+    const node = ref.current
+    drag.current = null
+    if (!node) return
+    node.classList.remove('is-dragging')
+    node.style.transform = ''
+  }, [])
+
   const onPointerDown = useCallback((event) => {
-    if (!ref.current || latest.current.locked || drag.current) return
+    if (!ref.current || latest.current.locked) return
+    // 上一次手势若没收到抬起（被系统抢断），先清掉，别让轨道永久失去响应。
+    if (drag.current) reset()
     if (event.pointerType === 'mouse' && event.button !== 0) return
     if (event.clientX < EDGE || event.clientX > window.innerWidth - EDGE) return
     if (blocked(event.target)) return
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, t: performance.now(), axis: null }
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, t: performance.now(), axis: null }
   }, [])
 
   const onPointerMove = useCallback((event) => {
@@ -35,6 +47,7 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
     if (!state || !node || event.pointerId !== state.id) return
     const dx = event.clientX - state.x
     const dy = event.clientY - state.y
+    state.lastX = event.clientX
     if (state.axis === null) {
       if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return
       const verticalFirst = Math.abs(dy) >= LOCK && Math.abs(dy) >= Math.abs(dx) * 0.8
@@ -45,28 +58,49 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
         return
       }
       node.classList.add('is-dragging')
-      node.setPointerCapture?.(event.pointerId)
     }
     const base = latest.current.index
     const atEdge = (base === 0 && dx > 0) || (base === count - 1 && dx < 0)
     node.style.transform = `translateX(calc(${base * -25}% + ${atEdge ? dx * RUBBER : dx}px))`
   }, [count])
 
-  const finish = useCallback((event) => {
+  // 真实抬起：用最后记录的真实坐标判断翻页。
+  const onPointerUp = useCallback((event) => {
     const state = drag.current
     const node = ref.current
-    drag.current = null
     if (!state || !node || event.pointerId !== state.id) return
-    node.classList.remove('is-dragging')
-    node.style.transform = ''
-    if (state.axis !== 'x') return
-    const dx = event.clientX - state.x
+    const dx = state.lastX - state.x
     const speed = Math.abs(dx) / Math.max(1, performance.now() - state.t)
+    const horizontal = state.axis === 'x'
+    reset()
+    if (!horizontal) return
     const turn = Math.abs(dx) >= (node.clientWidth / count) * TURN_RATIO || (Math.abs(dx) >= FLING_MIN && speed >= FLING_SPEED)
     if (!turn) return
     const next = latest.current.index + (dx < 0 ? 1 : -1)
     if (next >= 0 && next < count) latest.current.onIndex(next)
-  }, [count])
+  }, [count, reset])
 
-  return { ref, handlers: { onPointerDown, onPointerMove, onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish } }
+  // 取消一律复位，不翻页。
+  const onPointerCancel = useCallback((event) => {
+    if (drag.current && event.pointerId === drag.current.id) reset()
+  }, [reset])
+
+  // 子元素（如地图画布）冒泡上来的捕获丢失不算数，只复位不翻页。
+  const onLostPointerCapture = useCallback((event) => {
+    if (event.target !== event.currentTarget) return
+    if (drag.current && event.pointerId === drag.current.id) reset()
+  }, [reset])
+
+  // 横向锁定后用非被动 touchmove 稳住跟手拖动，避免 WebView 抢断成滚动。
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return undefined
+    const onTouchMove = (event) => {
+      if (drag.current?.axis === 'x' && event.cancelable) event.preventDefault()
+    }
+    node.addEventListener('touchmove', onTouchMove, { passive: false })
+    return () => node.removeEventListener('touchmove', onTouchMove)
+  }, [])
+
+  return { ref, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture } }
 }
