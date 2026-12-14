@@ -10,7 +10,7 @@ import PickerSheet from '../src/components/PickerSheet.jsx'
 import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
 import SetSheet, { draftError } from '../src/components/SetSheet.jsx'
 import SportSheet, { sportError } from '../src/components/SportSheet.jsx'
-import { localDate, weekdayNumber } from '../src/core/date.js'
+import { addDays, localDate, weekdayNumber } from '../src/core/date.js'
 import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
 import { makeBodyStat, makeSet, makeSport, newDeviceDocument, withBodyStat, withSet, withSport } from '../src/core/schema.js'
 import { saveDocument } from '../src/core/store.js'
@@ -139,6 +139,12 @@ describe('训练页', () => {
     expect(html).not.toContain('0 / 0 组')
     expect(html).not.toContain('day-progress')
   })
+
+  it('翻到别的日期时，文案不再说「今天」', () => {
+    const html = render(h(TrainingPage, { day: '2026-12-11', onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
+    expect(html).toContain('这天还没有记录。')
+    expect(html).not.toContain('今天还没有记录。')
+  })
 })
 
 describe('地图页', () => {
@@ -196,13 +202,26 @@ describe('数据页', () => {
   it('展示坚持度、近期进步、身体指标与训练历史', () => {
     const html = render(h(DataPage, { layers, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
     expect(html).toContain('本周训练')
-    expect(html).toContain('累计 1 周 · 2 天 · 3 组 · 其它运动 1 项')
+    // 累计行：数字加粗提亮，单位与说明留在灰字里
+    expect(html).toContain('累计 <strong>1</strong> 周 · <strong>2</strong> 天 · <strong>3</strong> 组 · 其它运动 <strong>1</strong> 项')
     expect(html).toContain('+2.5 kg')
     expect(html).toContain('>70</strong>')
     expect(html).toContain('全部身体指标')
     expect(html).toContain('训练历史')
     // 三个弹层由 DataSheets 在轨道外渲染，首屏本身不再带任何 fixed 弹层
     expect(html).not.toContain('sheet-backdrop')
+  })
+
+  it('近期进步：今天刷新的纪录写「今天」，不再挂吉祥物头像', () => {
+    let document = newDeviceDocument()
+    const profileId = document.profiles[0].id
+    const today = localDate()
+    const bench = (day, weight) => makeSet({ profileId, day, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight, reps: 12 })
+    document = withSet(document, bench(addDays(today, -3), 40))
+    document = withSet(document, bench(today, 42.5))
+    const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
+    expect(html).toContain('<span class="t-sub is-today">今天</span>')
+    expect(html).not.toContain('mascot')
   })
 
   it('身体指标记录行：标签退为次级，只把数值加粗', () => {
@@ -282,6 +301,20 @@ describe('弹层', () => {
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), withSet(document, today))
     expect(html).toContain('平板杠铃卧推 · 第 2 组')
     expect(html).toContain('上次：45 kg × 10 次（12/10）')
+  })
+
+  it('记组：没有同条件记录时，给出别的器械上最近的一组做一键沿用', () => {
+    // 卧推只在 eq-29 上练过；现在在 eq-28 上记，没有可对齐的记录
+    const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-28', day: DAY }, onClose: noop, onReplace: noop }), seeded())
+    expect(html).toContain('上次没有同条件记录')
+    expect(html).toContain('沿用 12月10日 其它器械：45 kg × 10 次')
+    expect(html).not.toContain('未标器械旧记录参考')
+  })
+
+  it('记组：有同条件记录时不给沿用', () => {
+    const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
+    expect(html).toContain('上次：42.5 kg × 12 次（12/10）')
+    expect(html).not.toContain('沿用')
   })
 
   it('记组：修改已有的一组', () => {

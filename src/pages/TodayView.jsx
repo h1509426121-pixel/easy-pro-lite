@@ -33,6 +33,8 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   const todaySets = document.sets.filter((set) => set.profileId === profile.id && set.day === day)
   const sports = document.sports.filter((sport) => sport.profileId === profile.id && sport.day === day)
   const today = localDate()
+  // 这一页也能翻到别的日期（补录、看历史），文案里的「今天」只在真的是今天时才说。
+  const isToday = day === today
   const total = plan.moves.reduce((sum, entry) => sum + (entry.target || 0), 0)
   const done = plan.moves.reduce((sum, entry) => sum + entry.done, 0)
   const allDone = plan.moves.length > 0 && plan.moves.every((entry) => entry.target && entry.done >= entry.target)
@@ -68,7 +70,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   // 动作行只留图标：次级操作收进「更多」菜单，器械编号与名称不再占一行。
   const openMenu = (move, equipmentId, item) => {
     const options = [{ value: 'replace', label: '换器械', sub: item ? `${item.displayCode} ${displayName(item)}` : '' }]
-    if (subs[move.id]) options.push({ value: 'reset', label: '恢复默认器械', sub: '取消今天的临时替换' })
+    if (subs[move.id]) options.push({ value: 'reset', label: '恢复默认器械', sub: '取消当天的临时替换' })
     picker.open({
       title: move.name,
       options,
@@ -144,14 +146,14 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       {allDone && (
         <div className="done-strip">
           <MascotIllustration mood="completed" size={56} />
-          <p className="t-sub">今日计划已完成</p>
+          <p className="t-sub">{isToday ? '今日计划已完成' : '计划已完成'}</p>
         </div>
       )}
 
       {plan.day.isFreeDay && (
         <section className="card rest-card">
           <MascotIllustration mood="rest" size={112} />
-          <p className="t-sub">今天休息，想练随时加练。</p>
+          <p className="t-sub">{isToday ? '今天休息，想练随时加练。' : '这天休息，想练随时加练。'}</p>
         </section>
       )}
 
@@ -233,7 +235,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenSport({ day })} aria-label="记其它运动"><Icon name="plus" size={14} /> 添加</button>
         </div>
         {sports.length === 0 ? (
-          <p className="t-sub empty">今天还没有记录。</p>
+          <p className="t-sub empty">{isToday ? '今天还没有记录。' : '这天还没有记录。'}</p>
         ) : (
           <ul className="record-list">
             {sports.map((sport) => (

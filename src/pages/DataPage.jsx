@@ -44,8 +44,8 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
           <span className="hero-dot">·</span>
           <strong className="t-display">{week.sets}</strong><span className="unit">组</span>
         </p>
-        {/* 一条记录都没有时不重复说一遍「0 周 0 天 0 组」。 */}
-        {total.days > 0 && <p className="t-sub stat-line">{`累计 ${total.weeks} 周 · ${total.days} 天 · ${total.sets} 组 · 其它运动 ${total.sports} 项`}</p>}
+        {/* 一条记录都没有时不重复说一遍「0 周 0 天 0 组」。数字加粗提亮，单位与说明留在灰字里。 */}
+        {total.days > 0 && <p className="t-sub stat-line">累计 <strong>{total.weeks}</strong> 周 · <strong>{total.days}</strong> 天 · <strong>{total.sets}</strong> 组 · 其它运动 <strong>{total.sports}</strong> 项</p>}
       </section>
 
       <section className="card">
@@ -63,9 +63,9 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
                   <button type="button" className="record" onClick={() => onOpenChart(entry)}>
                     <span className="list-main">
                       <span className="list-title">{movementName(entry.set.movementId, document.movements)}</span>
-                      <span className="t-sub">{shortDate(entry.set.day)}</span>
+                      {/* 今天刚刷新的纪录写「今天」：原来只有今天那几行挂个吉祥物头像，规则没人看得懂，行与行也对不齐。 */}
+                      <span className={entry.set.day === today ? 't-sub is-today' : 't-sub'}>{entry.set.day === today ? '今天' : shortDate(entry.set.day)}</span>
                     </span>
-                    {entry.set.day === today && <MascotIllustration mood="pr" size={32} />}
                     <span className="delta">{deltaOf(entry)}</span>
                   </button>
                 </li>

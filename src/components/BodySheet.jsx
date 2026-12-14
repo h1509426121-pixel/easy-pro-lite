@@ -84,7 +84,8 @@ export default function BodySheet({ ctx, onClose }) {
         <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
           <label className="field">
             <span>日期</span>
-            <input className="input" type="date" value={day} onChange={(event) => changeDay(event.target.value)} />
+            {/* 清空日期后保存会写出一条没有日期的记录（列表里显示成「NaN月NaN日」）：空值直接弹回原来的日期。 */}
+            <input className="input" type="date" value={day} onChange={(event) => event.target.value && changeDay(event.target.value)} />
           </label>
           {BODY_FIELDS.map(({ key, label }) => (
             <label className="field" key={key}>

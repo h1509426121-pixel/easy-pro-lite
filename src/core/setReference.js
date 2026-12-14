@@ -12,18 +12,32 @@ const latestDay = (rows) => rows.reduce((latest, set) => (set.day > latest ? set
 
 const rowsOfDay = (rows, day) => (day ? rows.filter((set) => set.day === day) : [])
 
-/** 当前器械下没有历史时，退而参考「同动作同计重方式但未标器械」的旧记录（只读提示，不预填）。 */
-function unmarkedReference(sets, ctx) {
-  const key = keyOf(ctx.profileId, ctx.movementId, '', ctx.mode, ctx.perSide)
-  const prior = sets.filter((set) => setKey(set) === key && set.day < ctx.day && set.id !== ctx.excludeId)
-  const day = latestDay(prior)
-  return day ? { day, rows: rowsOfDay(prior, day) } : null
+/**
+ * 当前器械下没有同条件历史时，退而给「同动作、同计重方式、别的器械（含未标器械）」最近一天的最后一组。
+ * 记组页用它做一键沿用：重量、次数留空、步进从 0 起算，单手要点十几次。
+ */
+export function fallbackReference(sets, ctx) {
+  const { profileId, movementId, equipmentId = '', mode, day, excludeId = '' } = ctx
+  const target = canonicalMovementId(movementId)
+  const rows = sets.filter(
+    (set) =>
+      set.profileId === profileId &&
+      canonicalMovementId(set.movementId) === target &&
+      set.mode === mode &&
+      (set.equipmentId || '') !== equipmentId &&
+      set.day <= day &&
+      set.id !== excludeId &&
+      (Number.isFinite(set.weight) || Number.isInteger(set.reps)),
+  )
+  if (!rows.length) return null
+  const latest = rowsOfDay(rows, latestDay(rows))
+  return latest[latest.length - 1]
 }
 
 /**
  * ctx: { profileId, movementId, equipmentId, mode, perSide, day, excludeId }
  * 返回 ordinal（今天第几组）、rows（上次各组）、aligned（对齐的那一组，超出则顺延最后一组）、
- * exact（是否严格对齐）、unmarked（未标器械的旧记录参考）。
+ * exact（是否严格对齐）。
  */
 export function setReference(sets, ctx) {
   const { profileId, movementId, equipmentId = '', mode, perSide = false, day, excludeId = '' } = ctx
@@ -46,7 +60,6 @@ export function setReference(sets, ctx) {
     rows,
     aligned,
     exact: Boolean(rows[ordinal - 1]),
-    unmarked: rows.length || !equipmentId ? null : unmarkedReference(sets, ctx),
   }
 }
 

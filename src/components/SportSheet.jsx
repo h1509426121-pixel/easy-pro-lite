@@ -77,7 +77,8 @@ export default function SportSheet({ ctx, onClose }) {
           </label>
           <label className="field">
             <span>日期</span>
-            <input className="input" type="date" value={draft.day} onChange={(event) => patch({ day: event.target.value })} />
+            {/* 清空日期后保存会写出一条没有日期的记录：空值直接弹回原来的日期。 */}
+            <input className="input" type="date" value={draft.day} onChange={(event) => event.target.value && patch({ day: event.target.value })} />
           </label>
           <label className="field">
             <span>时长（分钟）</span>

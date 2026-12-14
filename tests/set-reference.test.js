@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { canonicalMovementId } from '../src/core/movements.js'
-import { compareToAligned, ordinalOnDay, preferredMode, setReference } from '../src/core/setReference.js'
+import { compareToAligned, fallbackReference, ordinalOnDay, preferredMode, setReference } from '../src/core/setReference.js'
 
 const set = (id, day, weight, reps, extra = {}) => ({
   id,
@@ -110,25 +110,40 @@ describe('第 N 组对齐上次第 N 组', () => {
     expect(ref.rows).toHaveLength(2)
   })
 
-  it('当前器械无历史时，给出未标器械旧记录的只读参考', () => {
-    const rows = [set('u1', '2026-12-01', 20, 12, { equipmentId: '' }), set('u2', '2026-12-01', 25, 12, { equipmentId: '' })]
-    const ref = setReference(rows, ctx())
-    expect(ref.aligned).toBeNull()
-    expect(ref.unmarked.day).toBe('2026-12-01')
-    expect(ref.unmarked.rows.map((s) => s.id)).toEqual(['u1', 'u2'])
+  it('当前器械无历史时，给出别的器械上最近一天的最后一组', () => {
+    const rows = [
+      set('u1', '2026-12-01', 20, 12, { equipmentId: '' }),
+      set('u2', '2026-12-01', 25, 12, { equipmentId: '' }),
+      set('o1', '2026-12-09', 40, 10, { equipmentId: 'eq-28' }),
+      set('o2', '2026-12-09', 45, 10, { equipmentId: 'eq-28' }),
+    ]
+    expect(setReference(rows, ctx()).aligned).toBeNull()
+    expect(fallbackReference(rows, ctx()).id).toBe('o2')
   })
 
-  it('未标器械参考只在当前器械有历史或本身未标器械时不给', () => {
-    const rows = [set('u1', '2026-12-01', 20, 12, { equipmentId: '' }), set('b1', '2026-12-10', 40, 12)]
-    expect(setReference(rows, ctx()).unmarked).toBeNull()
-    expect(setReference(rows, ctx({ equipmentId: '' })).unmarked).toBeNull()
+  it('沿用只取同动作、同计重方式、别的器械的记录；当天别的器械上的也算', () => {
+    const rows = [
+      set('b1', '2026-12-10', 40, 12),
+      set('m1', '2026-12-10', 30, 12, { mode: 'plates', equipmentId: 'eq-28' }),
+      set('p2', '2026-12-11', 35, 12, { profileId: 'p2', equipmentId: 'eq-28' }),
+      set('f1', '2026-12-13', 50, 12, { equipmentId: 'eq-28' }),
+      set('c1', '2026-12-12', 42.5, 12, { equipmentId: 'eq-28' }),
+    ]
+    expect(fallbackReference(rows, ctx()).id).toBe('c1')
+    // 换到那台器械：原来的器械就成了「别的器械」
+    expect(fallbackReference(rows, ctx({ equipmentId: 'eq-28' })).id).toBe('b1')
+  })
+
+  it('没有可沿用的记录时返回空', () => {
+    expect(fallbackReference([], ctx())).toBeNull()
+    expect(fallbackReference([set('b1', '2026-12-10', 40, 12)], ctx())).toBeNull()
+    expect(fallbackReference([set('n1', '2026-12-10', null, null, { equipmentId: 'eq-28' })], ctx())).toBeNull()
   })
 
   it('没有历史时不预填', () => {
     const ref = setReference([], ctx())
     expect(ref.aligned).toBeNull()
     expect(ref.rows).toEqual([])
-    expect(ref.unmarked).toBeNull()
   })
 })
 

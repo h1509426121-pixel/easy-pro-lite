@@ -351,6 +351,10 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 .hero-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .hero-dot { color: var(--ink-3); }
 .stat-line { margin-top: 6px; }
+/* 累计行：数字是主角（墨色加粗），单位与说明留在灰字里——整行同字号同灰度时一串数字读不出主次。 */
+.stat-line strong { color: var(--ink); font-weight: 600; }
+/* 今天刚刷新的纪录：日期写「今天」并用品牌色，一眼分出新纪录。 */
+.list-main .t-sub.is-today { color: var(--accent-text); font-weight: 600; }
 .growth-more { margin-top: 4px; }
 .metric-latest { display: flex; align-items: baseline; gap: 4px; margin-top: 10px; }
 .metric-latest .t-sub { margin-left: 6px; }
@@ -386,6 +390,8 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 @keyframes drawer-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
 
 .ref-line { font-size: var(--fs-sub); color: var(--ink-2); }
+/* 没有同条件记录时的一键沿用：宽度跟着文字走，窄屏上宁可折行也不截断。 */
+.fill-btn { display: flex; width: fit-content; max-width: 100%; margin-top: 8px; padding: 6px 12px; line-height: 1.35; white-space: normal; }
 .diff-row { display: flex; gap: 6px; margin-top: 6px; }
 
 /* 记组首屏：两侧大号步进按钮 + 中间数值，单手点按就能改。 */

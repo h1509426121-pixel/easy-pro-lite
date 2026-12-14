@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { shortDate } from '../core/date.js'
 import { displayName } from '../core/equipment.js'
@@ -16,7 +16,7 @@ import {
   weightIncrement,
 } from '../core/movements.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
-import { compareToAligned, preferredMode, setReference } from '../core/setReference.js'
+import { compareToAligned, fallbackReference, preferredMode, setReference } from '../core/setReference.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -109,6 +109,14 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
   }
 
   const ref = reference(draft)
+  // 没有同条件记录时（换了器械、第一次练这个动作），给一条别的器械上最近的记录做一键沿用。
+  const fallback = useMemo(
+    () =>
+      ref.aligned
+        ? null
+        : fallbackReference(document.sets, { profileId: profile.id, movementId, equipmentId: draft.equipmentId, mode: draft.mode, day: draft.day, excludeId: editing?.id || '' }),
+    [document.sets, profile.id, movementId, draft.equipmentId, draft.mode, draft.day, editing?.id, ref.aligned],
+  )
   const weighted = isWeightedMode(draft.mode)
   const weight = weighted ? toWeight(draft.weight) : null
   const reps = toReps(draft.reps)
@@ -179,6 +187,16 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
           </header>
           <div className="sheet-body" onFocusCapture={keepVisible}>
             <p className="ref-line">{referenceText}</p>
+            {/* 重量、次数都还空着时才给：填过之后就不再占位置。 */}
+            {fallback && draft.weight === '' && draft.reps === '' && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost fill-btn"
+                onClick={() => patch({ weight: Number.isFinite(fallback.weight) ? fallback.weight : '', reps: Number.isInteger(fallback.reps) ? fallback.reps : '' })}
+              >
+                沿用 {shortDate(fallback.day)} {fallback.equipmentId ? '其它器械' : '未标器械'}：{describeSet(fallback)}
+              </button>
+            )}
             {changed.length > 0 && (
               <p className="diff-row">
                 {diff.weight !== null && diff.weight !== 0 && <span className={weightIsProgress ? 'pill is-up' : 'pill'}>{signed(diff.weight, weightUnit)}</span>}
@@ -234,7 +252,8 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
               <summary><Icon name="chevron" size={16} /> 更多选项</summary>
               <label className="field">
                 <span>日期</span>
-                <input className="input" type="date" value={draft.day} onChange={(event) => retarget({ day: event.target.value })} />
+                {/* 日期被清空后不能当成「空日期」存进去（历史里会多出一条没有日期的记录）：空值直接弹回原来的日期。 */}
+                <input className="input" type="date" value={draft.day} onChange={(event) => event.target.value && retarget({ day: event.target.value })} />
               </label>
               <div className="field">
                 <span>计重方式</span>
@@ -254,9 +273,6 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
                 <input className="input" type="text" value={draft.note} onChange={(event) => patch({ note: event.target.value })} placeholder="可不填" />
               </label>
             </details>
-            {ref.unmarked && (
-              <p className="hint">未标器械旧记录参考：{shortDate(ref.unmarked.day)} {ref.unmarked.rows.map(describeSet).join('；')}</p>
-            )}
             {error && <p className="error">{error}</p>}
           </div>
           <footer className="sheet-foot">

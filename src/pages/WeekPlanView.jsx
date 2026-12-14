@@ -254,7 +254,7 @@ export default function WeekPlanView({ openPicker }) {
           <div className="card-head">
             <div>
               <h3 className="t-head">{DAY_NAMES[weekday]} · {day.isFreeDay ? '自由日' : day.title}</h3>
-              <p className="day-meta">{day.isFreeDay ? '今天休息，想练就自由加练' : `${moves.length} 个动作 · ${groupTotal} 组`}</p>
+              <p className="day-meta">{day.isFreeDay ? (week[weekday] === today ? '今天休息，想练就自由加练' : '这天休息，想练就自由加练') : `${moves.length} 个动作 · ${groupTotal} 组`}</p>
             </div>
             <button type="button" className="icon-btn is-quiet" onClick={() => setEditing({ weekday, day: structuredClone(day) })} aria-label={`编辑 ${DAY_NAMES[weekday]}`}>
               <Icon name="edit" size={18} />
