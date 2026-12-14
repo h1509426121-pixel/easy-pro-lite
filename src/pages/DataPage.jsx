@@ -47,7 +47,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
         <h3 className="t-head">近期进步 <span className="t-cap">近 30 天</span></h3>
         {growth.length === 0 ? (
           <div className="empty-state">
-            <MascotIllustration mood="empty" size={88} />
+            <MascotIllustration mood="empty" size={72} />
             <p>近 30 天还没有新纪录</p>
           </div>
         ) : (
@@ -82,8 +82,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
             return (
               <div className="body-cell" key={key}>
                 <span>{label.replace(/（.*）/, '')}</span>
-                <strong>{stat ? stat[key] : '—'}</strong>
-                <span>{unitOf(label)}</span>
+                <p className="body-value"><strong>{stat ? stat[key] : '—'}</strong><span>{unitOf(label)}</span></p>
               </div>
             )
           })}

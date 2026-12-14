@@ -298,6 +298,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .day-line1, .day-line2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .day-line2 { align-items: baseline; }
 .day-date { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); margin: -10px 0; padding: 0; background: none; border: 0; color: var(--ink-2); font-size: var(--fs-sub); }
+.day-date .t-head { color: var(--ink); }
 .day-date .icon { color: var(--ink-3); transition: transform 160ms var(--ease); }
 .day-date[aria-expanded='true'] .icon { transform: rotate(180deg); }
 .day-line1 .tag { margin-left: 0; }
@@ -476,6 +477,9 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .body-cell { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-radius: var(--radius-btn); background: var(--surface-3); }
 .body-cell span { font-size: var(--fs-cap); color: var(--ink-3); }
 .body-cell strong { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+/* 数值与单位同行、基线对齐：不再被拆成三行。 */
+.body-value { display: flex; align-items: baseline; gap: 3px; }
+.body-value span { font-size: var(--fs-cap); color: var(--ink-3); }
 .entry-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); margin-top: 8px; padding: 0 4px; background: none; border: 0; color: var(--ink); font-size: var(--fs-body); text-align: left; }
 .entry-row .icon { color: var(--ink-3); }
 .entry-row small { color: var(--ink-2); font-size: var(--fs-sub); }

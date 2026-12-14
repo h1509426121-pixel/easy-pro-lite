@@ -114,7 +114,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
             <div className="sheet-body">
               {days.length === 0 ? (
                 <div className="empty-state">
-                  <MascotIllustration mood="empty" size={88} />
+                  <MascotIllustration mood="empty" size={72} />
                   <p>还没有训练记录</p>
                 </div>
               ) : (
