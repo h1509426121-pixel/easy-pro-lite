@@ -67,8 +67,9 @@
   color-scheme: dark;
   --bg: #151311;
   --surface: #211E1B;
-  --surface-2: #2E2A26;
-  --surface-3: #272320;
+  /* 嵌套块与卡片的台阶要和浅色一致（浅色：卡→输入槽 5.1、输入槽→控件 2.8）：深色原先只有 2.5 / 3.4，输入槽几乎糊在卡片里。 */
+  --surface-2: #342F2A;
+  --surface-3: #2C2824;
   --line: rgba(245, 241, 235, 0.09);
   --ink: #F5F1EB;
   --ink-2: #A8A096;
@@ -85,7 +86,7 @@
   --disabled-ink: #625C55;
   --warn-bg: #3A2E12;
   --warn-ink: #FFD98A;
-  --track: #272320;
+  --track: #2C2824;
   --track-on: #3A3530;
   --shadow-seg: 0 1px 2px rgba(0, 0, 0, 0.45);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);

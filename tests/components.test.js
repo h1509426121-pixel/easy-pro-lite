@@ -150,6 +150,13 @@ describe('数据页', () => {
     expect(html).toContain('训练历史')
     expect(html).not.toContain('class="track"')
   })
+
+  it('数据页空状态：不重复说「0 周 0 天 0 组」，空文案不与标题里的「近 30 天」重复', () => {
+    const html = render(h(DataPage, { layers, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), newDeviceDocument())
+    expect(html).toContain('还没有新纪录')
+    expect(html).not.toContain('近 30 天还没有新纪录')
+    expect(html).not.toContain('累计 0 周')
+  })
 })
 
 describe('弹层', () => {

@@ -40,7 +40,8 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
           <span className="hero-dot">·</span>
           <strong className="t-display">{week.sets}</strong><span className="unit">组</span>
         </p>
-        <p className="t-sub stat-line">{`累计 ${total.weeks} 周 · ${total.days} 天 · ${total.sets} 组 · 其它运动 ${total.sports} 项`}</p>
+        {/* 一条记录都没有时不重复说一遍「0 周 0 天 0 组」。 */}
+        {total.days > 0 && <p className="t-sub stat-line">{`累计 ${total.weeks} 周 · ${total.days} 天 · ${total.sets} 组 · 其它运动 ${total.sports} 项`}</p>}
       </section>
 
       <section className="card">
@@ -48,7 +49,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
         {growth.length === 0 ? (
           <div className="empty-state">
             <MascotIllustration mood="empty" size={72} />
-            <p>近 30 天还没有新纪录</p>
+            <p>还没有新纪录</p>
           </div>
         ) : (
           <>

@@ -43,30 +43,49 @@ export default function WeekPlanView({ openPicker }) {
   const [editing, setEditing] = useState(null)
   const [nameDraft, setNameDraft] = useState(null)
   const [confirm, setConfirm] = useState(false)
+  // 编辑态里有未保存改动时，切天 / 切方案 / 新建方案先停下来问一句，别把改动悄悄丢掉。
+  const [pending, setPending] = useState(null)
 
   const day = dayOfWeek(scheme, weekday)
   const moves = day.moves || []
   const groupTotal = moves.reduce((sum, move) => sum + (targetSets(move) || 0), 0)
+  const dirty = editing ? JSON.stringify(editing.day) !== JSON.stringify(day) : false
 
   const reset = () => {
     setEditing(null)
     setConfirm(false)
     setNameDraft(null)
+    setPending(null)
   }
 
-  const switchTo = (id) => {
-    reset()
-    commit(switchScheme(document, id))
-  }
-
-  const create = (templateKey) => {
-    const { document: next, scheme: created } = addScheme(document, profile.id, templateKey)
+  const run = (action) => {
+    setPending(null)
+    if (action.type === 'day') {
+      setEditing(null)
+      setWeekday(action.index)
+      return
+    }
+    if (action.type === 'scheme') {
+      reset()
+      commit(switchScheme(document, action.id))
+      return
+    }
+    const { document: next, scheme: created } = addScheme(document, profile.id, action.key)
     // 与已有方案同名时自动加序号，否则下次启动会被「重复副本去重」删掉一套。
     const name = uniqueSchemeName(schemes, created.name)
     const named = name === created.name ? next : { ...next, plans: next.plans.map((plan) => (plan.id === created.id ? { ...plan, name } : plan)) }
     reset()
     commit(switchScheme(named, created.id))
   }
+
+  const leave = (action) => {
+    if (editing && dirty) setPending(action)
+    else run(action)
+  }
+
+  const switchTo = (id) => leave({ type: 'scheme', id })
+
+  const create = (templateKey) => leave({ type: 'template', key: templateKey })
 
   const saveName = () => {
     if (commit(renameScheme(document, scheme.id, nameDraft))) setNameDraft(null)
@@ -161,7 +180,7 @@ export default function WeekPlanView({ openPicker }) {
           const entry = dayOfWeek(scheme, index)
           const classes = ['week-day', entry.isFreeDay ? 'is-rest' : '', index === weekday ? 'is-active' : '', iso === today ? 'is-today' : ''].filter(Boolean).join(' ')
           return (
-            <button key={index} type="button" role="tab" aria-selected={index === weekday} className={classes} onClick={() => { setEditing(null); setWeekday(index) }}>
+            <button key={index} type="button" role="tab" aria-selected={index === weekday} className={classes} onClick={() => leave({ type: 'day', index })}>
               <span>{DAY_NAMES[index]}</span>
               <strong>{Number(iso.slice(8))}</strong>
               <i className="day-dot" aria-hidden="true" />
@@ -173,6 +192,14 @@ export default function WeekPlanView({ openPicker }) {
       {editing ? (
         <section className="card editor">
           <h3 className="t-head">{DAY_NAMES[editing.weekday]} · 编辑</h3>
+          {/* 提示放在编辑卡最上面：用户刚点的是日历条，视线就在这儿，放底部会被长表单挤出屏幕。 */}
+          {pending && (
+            <div className="row wrap">
+              <span className="t-sub">当前修改未保存</span>
+              <button type="button" className="text-btn is-danger is-confirm" onClick={() => run(pending)}>放弃修改</button>
+              <button type="button" className="text-btn" onClick={() => setPending(null)}>继续编辑</button>
+            </div>
+          )}
           <label className="field">
             <span>标题</span>
             <input className="input" value={editing.day.title} onChange={(event) => patchDay({ title: event.target.value })} />
