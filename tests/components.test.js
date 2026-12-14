@@ -74,6 +74,8 @@ describe('全局壳', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), withTwo)
     expect(html).toContain('当前训练人')
     expect(html).toContain('共 2 人')
+    // 组数只在「备份与恢复」行里写一次，档案卡不再重复
+    expect(html).not.toContain('当前训练人 · 0 组')
     expect(html).not.toContain('训练人管理')
   })
 })
@@ -107,6 +109,18 @@ describe('训练页', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
     expect(html).toContain('12 / 12 组 · 多练 1 组')
     expect(html).not.toContain('13 / 12 组')
+  })
+
+  it('今日动作行：中途换器械后，列表组序和记组弹层一样从头数', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    const legPress = (equipmentId, mode, weight) => makeSet({ profileId, day: DAY, movementId: 'preset:leg-press', movementName: '倒蹬', equipmentId, mode, weight, reps: 10 })
+    document = withSet(document, legPress('eq-26', 'plates', 40))
+    document = withSet(document, legPress('eq-26', 'plates', 45))
+    document = withSet(document, legPress('eq-15', 'total', 30))
+    const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
+    expect(html.match(/<span>第 1 组<\/span>/g)).toHaveLength(2)
+    expect(html.match(/<span>第 2 组<\/span>/g)).toHaveLength(1)
   })
 
   it('计划日一个动作都没有时，不显示「0 / 0 组」和空进度条', () => {
@@ -155,6 +169,13 @@ describe('数据页', () => {
     expect(html).toContain('训练历史')
     // 三个弹层由 DataSheets 在轨道外渲染，首屏本身不再带任何 fixed 弹层
     expect(html).not.toContain('sheet-backdrop')
+  })
+
+  it('身体指标记录行：标签退为次级，只把数值加粗', () => {
+    const openAll = { open: noop, close: noop, isOpen: () => true }
+    const html = render(h(DataSheets, { layers: openAll, chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
+    expect(html).toContain('体重 <strong>70</strong>')
+    expect(html).toContain('体脂率 <strong>15</strong>')
   })
 
   it('数据弹层渲染在轨道之外', () => {
@@ -248,6 +269,30 @@ describe('弹层', () => {
     expect(html).toContain('上次：42.5 kg × 12 次（12/10）')
     // 与对齐组持平，不该冒出差值胶囊
     expect(html).not.toContain('diff-row')
+  })
+
+  it('记组：差值胶囊的单位与方向跟着计重方式走', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    const add = (day, movementId, movementName, equipmentId, mode, weight, reps, perSide = false) =>
+      withSet(document, makeSet({ profileId, day, movementId, movementName, equipmentId, mode, weight, reps, perSide }))
+    const editLast = () => render(h(SetSheet, { ctx: { editId: document.sets[document.sets.length - 1].id }, onClose: noop, onReplace: noop }), document)
+    // 计时：时长变化写秒，不写「次」
+    document = add('2026-12-10', 'preset:plank', '平板支撑', '', 'body', null, 45)
+    document = add(DAY, 'preset:plank', '平板支撑', '', 'body', null, 60)
+    expect(editLast()).toContain('class="pill is-up">+15 秒</span>')
+    // 助力：助力减少是进步（绿），助力加重是退步（普通色）
+    document = add('2026-12-10', 'preset:assisted-pull-up', '辅助引体', 'eq-14', 'assisted', 25, 10)
+    document = add(DAY, 'preset:assisted-pull-up', '辅助引体', 'eq-14', 'assisted', 20, 10)
+    expect(editLast()).toContain('class="pill is-up">−5 kg</span>')
+    document = add(DAY, 'preset:assisted-pull-up', '辅助引体', 'eq-14', 'assisted', 27.5, 10)
+    expect(editLast()).toContain('class="pill">+2.5 kg</span>')
+    // 每侧：写清是哪一侧；哑铃按每只计
+    document = add('2026-12-10', 'preset:dumbbell-row', '单臂哑铃划船', 'eq-31', 'dumbbell', 12, 8, true)
+    document = add(DAY, 'preset:dumbbell-row', '单臂哑铃划船', 'eq-31', 'dumbbell', 14, 10, true)
+    const html = editLast()
+    expect(html).toContain('class="pill is-up">+2 次/侧</span>')
+    expect(html).toContain('class="pill is-up">+2 kg/只</span>')
   })
 
   it('记组：负的重量 / 次数与空值都不放行', () => {

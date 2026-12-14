@@ -9,7 +9,7 @@ import { displayName, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementOptions } from '../core/movements.js'
 import { dayPlan } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
-import { preferredMode } from '../core/setReference.js'
+import { ordinalOnDay, preferredMode } from '../core/setReference.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -196,15 +196,19 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                 </div>
                 {rows.length > 0 && (
                   <ul className="record-list">
-                    {rows.map((set, index) => (
-                      <li key={set.id}>
-                        <button type="button" className="record" onClick={() => onOpenSet({ editId: set.id })}>
-                          <span>第 {index + 1} 组</span>
-                          <span className="t-sub">{describeSet(set)}</span>
-                        </button>
-                        <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('set', set.id)} aria-label={`删除第 ${index + 1} 组`}>{confirmId === set.id ? '确认' : <Icon name="close" size={18} />}</button>
-                      </li>
-                    ))}
+                    {rows.map((set, index) => {
+                      // 组序按「同器械 + 同计重方式」数，和记组弹层标题一致；中途换器械就是另一条序列，从第 1 组数起。
+                      const ordinal = ordinalOnDay(document.sets, set) || index + 1
+                      return (
+                        <li key={set.id}>
+                          <button type="button" className="record" onClick={() => onOpenSet({ editId: set.id })}>
+                            <span>第 {ordinal} 组</span>
+                            <span className="t-sub">{describeSet(set)}</span>
+                          </button>
+                          <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('set', set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="close" size={18} />}</button>
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </article>

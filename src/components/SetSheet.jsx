@@ -119,6 +119,11 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
     : `上次：${describeSet(ref.aligned)}（${ref.lastDay.slice(5).replace('-', '/')}）`
   // 只有相对上次真的变了才给差值胶囊；持平时不显示任何噪音。
   const changed = diff ? [diff.weight, diff.reps].filter((value) => value !== null && value !== 0) : []
+  // 差值胶囊的单位与方向跟着计重方式走：计时是秒、每侧要写清是哪一侧；
+  // 助力模式下重量越少越好，助力加重是退步，不能标成绿色进步。
+  const weightUnit = draft.mode === 'plates' ? ' kg/侧' : draft.mode === 'dumbbell' ? ' kg/只' : ' kg'
+  const repsUnit = timed ? ' 秒' : draft.perSide ? ' 次/侧' : ' 次'
+  const weightIsProgress = draft.mode === 'assisted' ? diff?.weight < 0 : diff?.weight > 0
 
   // 首屏只留重量与次数：两侧是大号步进按钮，单手点按就能改，不用每次弹键盘。
   const weightStep = weightIncrement(draft.mode)
@@ -176,8 +181,8 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
             <p className="ref-line">{referenceText}</p>
             {changed.length > 0 && (
               <p className="diff-row">
-                {diff.weight !== null && diff.weight !== 0 && <span className={diff.weight > 0 ? 'pill is-up' : 'pill'}>{signed(diff.weight, ' kg')}</span>}
-                {diff.reps !== null && diff.reps !== 0 && <span className={diff.reps > 0 ? 'pill is-up' : 'pill'}>{signed(diff.reps, ' 次')}</span>}
+                {diff.weight !== null && diff.weight !== 0 && <span className={weightIsProgress ? 'pill is-up' : 'pill'}>{signed(diff.weight, weightUnit)}</span>}
+                {diff.reps !== null && diff.reps !== 0 && <span className={diff.reps > 0 ? 'pill is-up' : 'pill'}>{signed(diff.reps, repsUnit)}</span>}
               </p>
             )}
             {weighted && (

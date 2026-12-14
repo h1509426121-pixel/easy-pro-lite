@@ -12,10 +12,22 @@ import Icon from './Icon.jsx'
 import LineChart from './LineChart.jsx'
 import MascotIllustration from './MascotIllustration.jsx'
 
-const bodyText = (stat) =>
-  BODY_FIELDS.filter(({ key }) => Number.isFinite(stat[key]))
-    .map(({ key, label }) => `${label.replace(/（.*）/, '')} ${stat[key]}`)
-    .join(' · ')
+const bodyParts = (stat) =>
+  BODY_FIELDS.filter(({ key }) => Number.isFinite(stat[key])).map(({ key, label }) => [label.replace(/（.*）/, ''), stat[key]])
+
+/** 一行身体指标：标签退成次级，只把数值加粗；六项填满时自然换行，不截断。 */
+function BodyValues({ stat }) {
+  const parts = bodyParts(stat)
+  if (!parts.length) return '未填数值'
+  // 分隔点跟在上一项后面、下一项前面补一个空格：行中读作「体重 72 · 体脂率 16」，换行时点不会跑到行首。
+  return parts.map(([label, value], index) => (
+    <span key={label}>
+      {index ? ' ' : ''}
+      {label} <strong>{value}</strong>
+      {index < parts.length - 1 ? ' ·' : ''}
+    </span>
+  ))
+}
 
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
 
@@ -97,7 +109,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
                     <li key={stat.id}>
                       <button type="button" className="record" onClick={() => onOpenBody({ id: stat.id, day: stat.day })}>
                         <span>{listDate(stat.day)}</span>
-                        <span className="t-sub record-values">{bodyText(stat) || '未填数值'}</span>
+                        <span className="t-sub record-values"><BodyValues stat={stat} /></span>
                       </button>
                       <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体指标`}>{confirmId === stat.id ? '确认' : <Icon name="close" size={18} />}</button>
                     </li>

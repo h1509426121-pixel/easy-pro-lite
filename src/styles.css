@@ -285,7 +285,10 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .record > span:first-child:not(.list-main) { flex: none; font-weight: 500; white-space: nowrap; }
 /* 记录行：右侧的重量 / 次数是主角，加粗墨黑；左侧标签退为次级。只作用于行内直接子元素，别把主副行里的日期也染成数值。 */
 .record > .t-sub { color: var(--ink); font-weight: 600; text-align: right; }
-.record-values { display: -webkit-box; flex: 1; min-width: 0; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-align: right; }
+/* 身体指标行：标签退成次级、只把数值加粗；六项填满时自然换行，不截断。 */
+.record-values { flex: 1; min-width: 0; text-align: right; }
+.record > .t-sub.record-values { color: var(--ink-2); font-weight: 400; }
+.record-values strong { color: var(--ink); font-weight: 700; }
 .group-title { margin: 0 0 6px 4px; font-weight: 500; }
 .list-hint { margin: 0 var(--pad) 10px; }
 
@@ -473,7 +476,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 /* 视觉上 34px 的小图标，热区用透明外框补到 44×44；向哪边扩要看邻居：动作行首尾分别向左 / 向右扩进空白，卡片标题行与搜索框向右扩进内边距。 */
 .icon-btn.is-quiet::after { content: ''; position: absolute; inset: -5px 0; }
 .move-icons .icon-btn.is-quiet:first-child::after { inset: -5px 0 -5px -10px; }
-.move-icons .icon-btn.is-quiet:last-child::after, .card-head .icon-btn.is-quiet::after, .search-box .icon-btn.is-quiet::after { inset: -5px -10px -5px 0; }
+.move-icons .icon-btn.is-quiet:last-child::after, .card-head .icon-btn.is-quiet::after, .search-box .icon-btn.is-quiet::after, .list-actions .icon-btn.is-quiet::after { inset: -5px -10px -5px 0; }
 /* 地图悬浮按钮：按钮有 1px 边框，绝对定位的外框以 padding box 为基准，所以补 5px 才是 44×44；列间距留出 2px 死区，按哪个就是哪个。 */
 .map-buttons .icon-btn::after { content: ''; position: absolute; inset: -5px; }
 

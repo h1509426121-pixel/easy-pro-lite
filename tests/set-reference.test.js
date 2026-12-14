@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { canonicalMovementId } from '../src/core/movements.js'
-import { compareToAligned, preferredMode, setReference } from '../src/core/setReference.js'
+import { compareToAligned, ordinalOnDay, preferredMode, setReference } from '../src/core/setReference.js'
 
 const set = (id, day, weight, reps, extra = {}) => ({
   id,
@@ -129,6 +129,21 @@ describe('第 N 组对齐上次第 N 组', () => {
     expect(ref.aligned).toBeNull()
     expect(ref.rows).toEqual([])
     expect(ref.unmarked).toBeNull()
+  })
+})
+
+describe('列表里的组序', () => {
+  it('按同器械 + 同计重方式数，中途换器械就是另一条序列', () => {
+    const rows = [
+      set('c1', '2026-12-12', 42.5, 12),
+      set('c2', '2026-12-12', 47.5, 10),
+      set('c3', '2026-12-12', 20, 10, { equipmentId: 'eq-28' }),
+      set('c4', '2026-12-12', 22, 10, { equipmentId: 'eq-28' }),
+      set('c5', '2026-12-12', 40, 12, { mode: 'plates' }),
+      set('d1', '2026-12-11', 40, 12),
+    ]
+    expect(rows.map((row) => ordinalOnDay(rows, row))).toEqual([1, 2, 1, 2, 1, 1])
+    expect(ordinalOnDay(rows, { ...rows[0], id: 'missing' })).toBe(0)
   })
 })
 

@@ -50,6 +50,16 @@ export function setReference(sets, ctx) {
   }
 }
 
+/**
+ * 某一组在当天同条件记录里的组序（1 起；找不到返回 0）。
+ * 列表展示用它，才和记组弹层标题的「第 N 组」对得上：中途换了器械或计重方式，就是另一条对齐序列，组序从头数。
+ */
+export function ordinalOnDay(sets, set) {
+  const key = setKey(set)
+  const index = sets.filter((row) => setKey(row) === key && row.day === set.day).indexOf(set)
+  return index < 0 ? 0 : index + 1
+}
+
 /** 该人该动作该器械最近用过的计重方式（记录日之前或当天），用于记组页默认方式。 */
 export function preferredMode(sets, { profileId, movementId, equipmentId = '', day = '' }) {
   const key = JSON.stringify([profileId, canonicalMovementId(movementId), equipmentId || ''])

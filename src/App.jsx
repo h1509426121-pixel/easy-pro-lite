@@ -56,6 +56,11 @@ export default function App() {
     return () => media.removeEventListener('change', apply)
   }, [device.theme])
 
+  // 换人后，地图上「设为当前替换器械」不能再指向上一位的动作。
+  useEffect(() => {
+    setMapFocus(null)
+  }, [profile.id])
+
   const openSet = (ctx) => {
     setSetCtx(ctx)
     open('set')

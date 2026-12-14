@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { version } from '../../package.json'
 import Icon from '../components/Icon.jsx'
+import PickerSheet from '../components/PickerSheet.jsx'
 import { syncErrorText } from '../components/syncText.js'
 import { localDate } from '../core/date.js'
 import { countProfileRecords, exportBackup, parseBackup, summarize, withProfile, withoutProfile } from '../core/schema.js'
@@ -32,6 +33,7 @@ export default function SettingsDrawer({ onClose, layers }) {
   const [renameId, setRenameId] = useState('')
   const [nameDraft, setNameDraft] = useState('')
   const [confirmId, setConfirmId] = useState('')
+  const [menu, setMenu] = useState(null)
   const [preview, setPreview] = useState(null)
   const [importError, setImportError] = useState('')
   const [cloudForm, setCloudForm] = useState({ endpoint: cloud.endpoint, anonKey: cloud.anonKey, passphrase: '' })
@@ -86,6 +88,31 @@ export default function SettingsDrawer({ onClose, layers }) {
     }
     setConfirmId('')
     if (commit(withoutProfile(document, entry.id)) && device.defaultProfileId === entry.id) updateDevice({ defaultProfileId: '' })
+  }
+
+  // 低频操作收进「更多」：一行只留「切换」和 ⋯，和周计划的方案管理一个做法。菜单也走弹层栈，返回键先关它。
+  const openMenu = (entry, isDefault) => {
+    const options = [
+      { value: 'rename', label: '重命名' },
+      { value: 'default', label: isDefault ? '取消默认进入' : '设为默认进入' },
+    ]
+    if (document.profiles.length > 1) options.push({ value: 'delete', label: '删除', sub: '删除后无法恢复' })
+    setMenu({
+      title: entry.name,
+      options,
+      onPick: (action) => {
+        if (action === 'rename') {
+          setRenameId(entry.id)
+          setNameDraft(entry.name)
+        } else if (action === 'default') updateDevice({ defaultProfileId: isDefault ? '' : entry.id })
+        else setConfirmId(entry.id)
+      },
+    })
+    layers?.open?.('settings-menu')
+  }
+  const closeMenu = () => {
+    setMenu(null)
+    layers?.close?.('settings-menu')
   }
 
   const onFile = async (event) => {
@@ -144,7 +171,8 @@ export default function SettingsDrawer({ onClose, layers }) {
                 <span className="avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
                 <span className="list-main">
                   <span className="list-title">{profile.name}</span>
-                  <span className="t-sub">{`当前训练人 · ${countProfileRecords(document, profile.id).sets} 组 · 共 ${document.profiles.length} 人`}</span>
+                  {/* 组数在下面的「备份与恢复」行里已经写了，这里不再重复一遍。 */}
+                  <span className="t-sub">{`当前训练人${document.profiles.length > 1 ? ` · 共 ${document.profiles.length} 人` : ''}`}</span>
                 </span>
                 <Icon name="chevron" size={16} />
               </button>
@@ -187,12 +215,17 @@ export default function SettingsDrawer({ onClose, layers }) {
                         <div className="list-actions">
                           {renameId === entry.id ? (
                             <button type="button" className="text-btn" onClick={() => rename(entry)}>保存</button>
+                          ) : confirmId === entry.id ? (
+                            <>
+                              <button type="button" className="text-btn is-danger is-confirm" onClick={() => remove(entry)}>确认删除</button>
+                              <button type="button" className="text-btn" onClick={() => setConfirmId('')}>取消</button>
+                            </>
                           ) : (
-                            <button type="button" className="text-btn" onClick={() => { setRenameId(entry.id); setNameDraft(entry.name) }}>重命名</button>
+                            <>
+                              {entry.id !== profile.id && <button type="button" className="text-btn" onClick={() => switchProfile(entry.id)}>切换</button>}
+                              <button type="button" className="icon-btn is-quiet" onClick={() => openMenu(entry, isDefault)} aria-label={`${entry.name} 更多操作`}><Icon name="more" size={18} /></button>
+                            </>
                           )}
-                          {entry.id !== profile.id && <button type="button" className="text-btn" onClick={() => switchProfile(entry.id)}>切换</button>}
-                          <button type="button" className="text-btn" onClick={() => updateDevice({ defaultProfileId: isDefault ? '' : entry.id })}>{isDefault ? '取消默认' : '设为默认'}</button>
-                          <button type="button" className={confirmId === entry.id ? 'text-btn is-danger is-confirm' : 'text-btn is-danger'} disabled={document.profiles.length < 2} onClick={() => remove(entry)}>{confirmId === entry.id ? '确认删除' : '删除'}</button>
                         </div>
                       </div>
                       {confirmId === entry.id && (
@@ -302,6 +335,8 @@ export default function SettingsDrawer({ onClose, layers }) {
           )}
         </div>
       </aside>
+      {/* 菜单自己会挂到 body，不受抽屉的 fixed 影响；返回键先关菜单（它在弹层栈顶）。 */}
+      {menu && (!layers || layers.isOpen('settings-menu')) && <PickerSheet {...menu} onClose={closeMenu} />}
     </div>
   )
 }
