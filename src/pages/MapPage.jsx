@@ -249,6 +249,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
       <div className="map-stage">
         <div
           className="map-viewport"
+          data-zoomed={transform.scale > fitScale * 1.02 ? 'true' : 'false'}
           ref={viewportRef}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}

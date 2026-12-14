@@ -227,20 +227,20 @@ export const TEMPLATES = {
   },
   he: {
     key: 'he',
-    name: '何 · 力量进阶',
+    name: '力量进阶',
     description: '力量进阶：兼顾卧推、下肢、核心和全身均衡。',
     days: HE,
   },
   yu: {
     key: 'yu',
-    name: '玉 · 臀腿均衡',
+    name: '臀腿均衡',
     description: '臀腿与全身均衡：按实际能力选择负荷，兼顾恢复。',
     days: YU,
   },
   joint: {
     key: 'joint',
-    name: '共同周（12-08 起）',
-    description: '周二 / 周四 / 周五按共同轮换的器械与组数安排，其余沿用 he。',
+    name: '四分化进阶',
+    description: '周二 / 周四 / 周五按共同轮换的器械与组数安排，其余沿用力量进阶。',
     days: JOINT,
   },
   blank: {

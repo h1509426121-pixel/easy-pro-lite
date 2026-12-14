@@ -1,18 +1,21 @@
-import { useState } from 'react'
-
 import TodayView from './TodayView.jsx'
 import WeekPlanView from './WeekPlanView.jsx'
 
-/** 「训练」页：今日 / 周计划。 */
-export default function TrainingPage(props) {
-  const [view, setView] = useState('today')
+/** 「训练」的两屏：今日与周计划并排放在横向轨道里（顶部分段器由 App 渲染并联动）。 */
+export default function TrainingPage({ screen, ...props }) {
+  const visible = (index) => (screen === undefined ? false : screen !== index)
   return (
-    <div className="page-inner stack">
-      <div className="segmented" role="tablist" aria-label="训练视图">
-        <button type="button" role="tab" aria-selected={view === 'today'} className={view === 'today' ? 'is-active' : ''} onClick={() => setView('today')}>今日</button>
-        <button type="button" role="tab" aria-selected={view === 'week'} className={view === 'week' ? 'is-active' : ''} onClick={() => setView('week')}>周计划</button>
-      </div>
-      {view === 'today' ? <TodayView {...props} /> : <WeekPlanView openPicker={props.openPicker} />}
-    </div>
+    <>
+      <section className="panel" inert={visible(0)} aria-hidden={visible(0)}>
+        <div className="page-inner stack">
+          <TodayView {...props} />
+        </div>
+      </section>
+      <section className="panel" inert={visible(1)} aria-hidden={visible(1)}>
+        <div className="page-inner stack">
+          <WeekPlanView openPicker={props.openPicker} />
+        </div>
+      </section>
+    </>
   )
 }

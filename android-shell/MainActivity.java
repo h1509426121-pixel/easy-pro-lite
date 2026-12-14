@@ -1,7 +1,15 @@
 package io.github.h1509426121pixel.easypro.lite;
 
+import android.content.res.Configuration;
 import android.os.Bundle;
+import android.view.View;
+import android.view.Window;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import org.apache.cordova.CordovaActivity;
 
 /**
@@ -9,11 +17,27 @@ import org.apache.cordova.CordovaActivity;
  * 没有 Service Worker：前端发布后，手机重新打开就是最新版。
  */
 public class MainActivity extends CordovaActivity {
+    // 与网页 --bg / .tabs 完全一致：浅色暖白 + 纯白导航栏，深色暖黑 + 暖黑导航栏。
+    private static final int LIGHT_BG = 0xFFF6F4EF;
+    private static final int LIGHT_NAV = 0xFFFFFFFF;
+    private static final int DARK_BG = 0xFF151311;
+    private static final int DARK_NAV = 0xFF211E1B;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 页面加载前先按系统深浅把窗口与系统栏上色，避免开屏结束后闪白。
+        applyChrome(isSystemDark());
         // CordovaActivity 只把 WebView 建好，不会自己加载页面；缺这一句真机打开就是白屏。
         loadUrl(launchUrl);
+        View web = appView == null ? null : appView.getView();
+        if (web instanceof WebView) {
+            WebView view = (WebView) web;
+            // 标准 HTTP 缓存：二次启动直接用缓存渲染，缩短等待。
+            view.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
+            // 网页切主题时通过它通知原生同步系统栏颜色。
+            view.addJavascriptInterface(new ShellBridge(), "EasyProShell");
+        }
         // 返回键统一走 OnBackPressedCallback：新版安卓（预测式返回）不再调用 onBackPressed()。
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -27,5 +51,36 @@ public class MainActivity extends CordovaActivity {
                 getOnBackPressedDispatcher().onBackPressed();
             }
         });
+    }
+
+    private boolean isSystemDark() {
+        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return mode == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** 状态栏、导航栏与窗口底色一起跟随主题；显式关闭自动 edge-to-edge，让 WebView 留在系统安全区内。 */
+    private void applyChrome(final boolean dark) {
+        final int background = dark ? DARK_BG : LIGHT_BG;
+        final int navigation = dark ? DARK_NAV : LIGHT_NAV;
+        runOnUiThread(() -> {
+            Window window = getWindow();
+            WindowCompat.setDecorFitsSystemWindows(window, true);
+            window.setStatusBarColor(background);
+            window.setNavigationBarColor(navigation);
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(!dark);
+                controller.setAppearanceLightNavigationBars(!dark);
+            }
+            window.getDecorView().setBackgroundColor(background);
+            if (appView != null && appView.getView() != null) appView.getView().setBackgroundColor(background);
+        });
+    }
+
+    private final class ShellBridge {
+        @JavascriptInterface
+        public void setTheme(String theme) {
+            applyChrome("dark".equals(theme));
+        }
     }
 }

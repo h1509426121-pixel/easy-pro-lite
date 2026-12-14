@@ -25,7 +25,7 @@ const exportFile = (document) => {
 
 /** 设置抽屉：4 组分组列表——训练人档案、数据与云同步（高级设置折叠）、外观、关于软件。 */
 export default function SettingsDrawer({ onClose }) {
-  const { document, device, profile, commit, updateDevice, importText, touch, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
+  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
   const [newName, setNewName] = useState('')
   const [renameId, setRenameId] = useState('')
   const [nameDraft, setNameDraft] = useState('')
@@ -135,6 +135,7 @@ export default function SettingsDrawer({ onClose }) {
                         ) : (
                           <button type="button" className="text-btn" onClick={() => { setRenameId(entry.id); setNameDraft(entry.name) }}>重命名</button>
                         )}
+                        {entry.id !== profile.id && <button type="button" className="text-btn" onClick={() => switchProfile(entry.id)}>切换</button>}
                         <button type="button" className="text-btn" onClick={() => updateDevice({ defaultProfileId: isDefault ? '' : entry.id })}>{isDefault ? '取消默认' : '设为默认'}</button>
                         <button type="button" className={confirmId === entry.id ? 'text-btn is-danger is-confirm' : 'text-btn is-danger'} disabled={document.profiles.length < 2} onClick={() => remove(entry)}>{confirmId === entry.id ? '确认删除' : '删除'}</button>
                       </div>

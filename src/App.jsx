@@ -8,6 +8,7 @@ import SetSheet from './components/SetSheet.jsx'
 import SportSheet from './components/SportSheet.jsx'
 import { localDate } from './core/date.js'
 import { useLayerStack } from './hooks/useLayerStack.js'
+import { useSwipeTrack } from './hooks/useSwipeTrack.js'
 import DataPage from './pages/DataPage.jsx'
 import MapPage from './pages/MapPage.jsx'
 import SettingsDrawer from './pages/SettingsDrawer.jsx'
@@ -15,12 +16,16 @@ import TrainingPage from './pages/TrainingPage.jsx'
 import { rememberSubstitution } from './state/session.js'
 import { useStore } from './state/StoreContext.jsx'
 
-/** 应用壳：3 个主 Tab + 一组弹层（全部走弹层栈，系统返回键先关最上层）。 */
+const THEME_COLORS = { light: '#F6F4EF', dark: '#151311' }
+const TAB_SCREEN = { training: 0, map: 2, data: 3 }
+const SCREEN_TAB = ['training', 'training', 'map', 'data']
+
+/** 应用壳：4 屏横向轨道（今日 / 周计划 / 地图 / 数据）+ 一组弹层（全部走弹层栈，系统返回键先关最上层）。 */
 export default function App() {
   const { device, profile, updateDevice } = useStore()
   const layers = useLayerStack()
-  const { open, close, isOpen } = layers
-  const [tab, setTab] = useState('training')
+  const { open, close, isOpen, anyOpen } = layers
+  const [screen, setScreen] = useState(0)
   const [day, setDay] = useState(() => localDate())
   const [mapFocus, setMapFocus] = useState(null)
   const [setCtx, setSetCtx] = useState(null)
@@ -29,10 +34,20 @@ export default function App() {
   const [bodyCtx, setBodyCtx] = useState(null)
   const [picker, setPicker] = useState(null)
 
+  const goScreen = (next) => {
+    if (next !== 2) setMapFocus(null)
+    setScreen(next)
+  }
+  const swipe = useSwipeTrack({ count: 4, index: screen, onIndex: goScreen, locked: anyOpen })
+
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
-      document.documentElement.dataset.theme = device.theme === 'system' ? (media.matches ? 'dark' : 'light') : device.theme
+      const theme = device.theme === 'system' ? (media.matches ? 'dark' : 'light') : device.theme
+      document.documentElement.dataset.theme = theme
+      // 浏览器 / PWA 的 theme-color 与原生壳的系统栏颜色一起跟随主题。
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[theme] || THEME_COLORS.light)
+      window.EasyProShell?.setTheme?.(theme)
     }
     apply()
     media.addEventListener('change', apply)
@@ -55,21 +70,15 @@ export default function App() {
     setBodyCtx(ctx)
     open('body')
   }
-
   // 通用选择器也走弹层栈：系统返回键先关它，页面不用各自管开关。
   const openPicker = (config) => {
     setPicker(config)
     open('picker')
   }
 
-  const switchTab = (next) => {
-    if (next !== 'map') setMapFocus(null)
-    setTab(next)
-  }
-
   const locate = (equipmentId, moveId = '') => {
     setMapFocus({ equipmentId, moveId, nonce: Date.now() })
-    setTab('map')
+    setScreen(2)
   }
 
   const useAsReplacement = (equipmentId) => {
@@ -78,7 +87,7 @@ export default function App() {
     updateDevice({ subs: rememberSubstitution(device, profile.id, localDate(), moveId, equipmentId) })
     setMapFocus(null)
     close('equipment')
-    setTab('training')
+    setScreen(0)
   }
 
   const pickReplacement = (equipmentId) => {
@@ -87,19 +96,29 @@ export default function App() {
   }
 
   return (
-    <Chrome tab={tab} onTab={switchTab} onOpenSettings={() => open('settings')}>
-      {tab === 'training' && (
-        <TrainingPage day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} />
+    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')}>
+      {screen <= 1 && (
+        <div className="page-inner track-head">
+          <div className="segmented" role="tablist" aria-label="训练视图">
+            <button type="button" role="tab" aria-selected={screen === 0} className={screen === 0 ? 'is-active' : ''} onClick={() => goScreen(0)}>今日</button>
+            <button type="button" role="tab" aria-selected={screen === 1} className={screen === 1 ? 'is-active' : ''} onClick={() => goScreen(1)}>周计划</button>
+          </div>
+        </div>
       )}
-      {tab === 'map' && (
-        <MapPage
-          focus={mapFocus}
-          layers={layers}
-          onStartSet={(equipmentId, movementId) => openSet({ movementId, equipmentId, day: localDate() })}
-          onUseAsReplacement={useAsReplacement}
-        />
-      )}
-      {tab === 'data' && <DataPage layers={layers} onOpenSet={openSet} onOpenSport={openSport} onOpenBody={openBody} />}
+      <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
+        <TrainingPage screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} />
+        <section className="panel" inert={screen !== 2} aria-hidden={screen !== 2}>
+          <MapPage
+            focus={mapFocus}
+            layers={layers}
+            onStartSet={(equipmentId, movementId) => openSet({ movementId, equipmentId, day: localDate() })}
+            onUseAsReplacement={useAsReplacement}
+          />
+        </section>
+        <section className="panel" inert={screen !== 3} aria-hidden={screen !== 3}>
+          <DataPage layers={layers} onOpenSet={openSet} onOpenSport={openSport} onOpenBody={openBody} />
+        </section>
+      </div>
       {isOpen('settings') && <SettingsDrawer onClose={() => close('settings')} />}
       {isOpen('set') && setCtx && (
         <SetSheet

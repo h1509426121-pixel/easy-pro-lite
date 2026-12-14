@@ -137,10 +137,10 @@ ul { padding: 0; list-style: none; }
 :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
 
 /* 细滚动条：不显示浏览器默认的厚重灰条。 */
-html, body, .page, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
-.page::-webkit-scrollbar, .drawer-body::-webkit-scrollbar, .sheet-body::-webkit-scrollbar, body::-webkit-scrollbar { width: 4px; height: 4px; }
-.page::-webkit-scrollbar-thumb, .drawer-body::-webkit-scrollbar-thumb, .sheet-body::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
-.page::-webkit-scrollbar-track, .drawer-body::-webkit-scrollbar-track, .sheet-body::-webkit-scrollbar-track, body::-webkit-scrollbar-track { background: transparent; }
+html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+.panel::-webkit-scrollbar, .drawer-body::-webkit-scrollbar, .sheet-body::-webkit-scrollbar, body::-webkit-scrollbar { width: 4px; height: 4px; }
+.panel::-webkit-scrollbar-thumb, .drawer-body::-webkit-scrollbar-thumb, .sheet-body::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+.panel::-webkit-scrollbar-track, .drawer-body::-webkit-scrollbar-track, .sheet-body::-webkit-scrollbar-track, body::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------- 6 级字号 ---------- */
 .t-display { font-size: var(--fs-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
@@ -155,18 +155,14 @@ html, body, .page, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar-
 .is-picked { color: var(--ok); }
 
 /* 轻压反馈：只缩 2%，100ms；列表行不位移。 */
-.btn, .icon-btn, .chip, .segmented button, .tab, .who-chip, .record, .option, .step-btn, .link-btn, .day-date, .text-btn, .list-row, .picker-btn { transition: transform 100ms var(--ease), background-color 120ms linear; }
-.btn:active:not(:disabled), .icon-btn:active, .chip:active, .segmented button:active, .tab:active, .who-chip:active, .record:active, .option:active, .step-btn:active, .link-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .list-row:active, .picker-btn:active { transform: scale(0.98); }
+.btn, .icon-btn, .chip, .segmented button, .tab, .record, .option, .step-btn, .link-btn, .day-date, .text-btn, .list-row, .picker-btn { transition: transform 100ms var(--ease), background-color 120ms linear; }
+.btn:active:not(:disabled), .icon-btn:active, .chip:active, .segmented button:active, .tab:active, .record:active, .option:active, .step-btn:active, .link-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .list-row:active, .picker-btn:active { transform: scale(0.98); }
 
 .app { display: flex; flex-direction: column; width: 100%; max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto; overflow: hidden; background: var(--bg); }
 
 /* ---------- 页面头部：大标题 + 切人胶囊 + 设置；不是通栏，没有底色和分隔线 ---------- */
 .page-head { display: flex; flex: none; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) var(--pad) 8px; }
 .head-actions { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
-.who-switch { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: none; background: var(--track); border-radius: 999px; }
-.who-switch::-webkit-scrollbar { display: none; }
-.who-chip { flex: none; min-height: var(--tap); padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; }
-.who-chip.is-active { background: var(--track-on); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-seg); }
 .banner { display: flex; flex: none; align-items: center; gap: 8px; margin: 0 var(--pad) 8px; padding: 6px 8px 6px 12px; border-radius: var(--radius-btn); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-sub); }
 .banner span { flex: 1; min-width: 0; }
 .tabs { display: grid; flex: none; grid-template-columns: repeat(3, 1fr); padding-bottom: env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--line); }
@@ -175,8 +171,13 @@ html, body, .page, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar-
 .tab.is-active .icon { color: var(--accent-text); }
 
 /* ---------- 页面与通用块 ---------- */
-.page { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.page { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
 .page-inner { padding: 4px var(--pad) 16px; }
+.track-head { flex: none; padding: 4px var(--pad) 8px; }
+/* 4 屏横向轨道：今日 / 周计划 / 地图 / 数据；视口本身不横向溢出，每屏各自滚动。 */
+.track { display: flex; flex: 1; min-height: 0; width: 400%; transform: translateX(calc(var(--screen, 0) * -25%)); transition: transform 220ms var(--ease); will-change: transform; touch-action: pan-y; }
+.track.is-dragging { transition: none; }
+.panel { flex: 0 0 25%; min-width: 0; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .card { padding: var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

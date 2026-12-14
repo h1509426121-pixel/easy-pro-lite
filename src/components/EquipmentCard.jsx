@@ -23,7 +23,7 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
         <p className="t-sub">{[categoryLabel(hints.category), item.muscleNote, locationText(item)].filter(Boolean).join(' · ')}</p>
         {hints.lines.length > 0 && <ul className="hints">{hints.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
         <p className="last-line">
-          {last ? `上次 ${shortDate(last.day)}：${movementName(last.movementId, document.movements)} ${describeSet(last)}` : '该人暂无记录'}
+          {last ? `上次 ${shortDate(last.day)}：${movementName(last.movementId, document.movements)} ${describeSet(last)}` : '暂无记录'}
         </p>
         {!storage && (
           <div className="row wrap">

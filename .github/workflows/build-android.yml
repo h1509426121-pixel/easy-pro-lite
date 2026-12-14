@@ -38,13 +38,19 @@ jobs:
         env:
           PAGES_URL: ${{ steps.pages.outputs.url }}
         run: |
+          npm install --no-save sharp
           cp public/icons/app-icon.png android-shell/icon.png
           sed -i "s#__PAGES_URL__#$PAGES_URL#g" android-shell/config.xml
           cordova create shell io.github.h1509426121pixel.easypro.lite EasyPro
           cp android-shell/config.xml shell/config.xml
           cp android-shell/icon.png shell/icon.png
+          # 开屏中心图标：把小人缩进 512 画布的中心安全圆（四周留 22% 透明边距），避免被 Android 12+ 圆形遮罩裁角。
+          node -e "const sharp=require('sharp');(async()=>{const inner=await sharp('public/icons/mascot-completed.png').resize(288,288,{fit:'inside',background:{r:0,g:0,b:0,alpha:0}}).png().toBuffer();await sharp({create:{width:512,height:512,channels:4,background:{r:0,g:0,b:0,alpha:0}}}).composite([{input:inner,gravity:'center'}]).png().toFile('shell/splash.png')})()"
           cd shell
           cordova platform add android
+          # 夜间开屏：底色与网页深色 --bg 一致，小人底衬用暖米，保证深色描边清晰。
+          mkdir -p platforms/android/app/src/main/res/values-night
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <color name="cdv_splashscreen_background">#151311</color>' '    <color name="cdv_splashscreen_icon_background">#EAE5DC</color>' '</resources>' > platforms/android/app/src/main/res/values-night/colors.xml
           cp ../android-shell/MainActivity.java platforms/android/app/src/main/java/io/github/h1509426121pixel/easypro/lite/MainActivity.java
 
       # 配了签名密钥（APK_KEYSTORE_BASE64 等 4 个 secret）就出正式签名包，以后重打可以直接覆盖升级；

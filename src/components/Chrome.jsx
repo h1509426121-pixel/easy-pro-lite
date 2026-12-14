@@ -10,9 +10,9 @@ const TABS = [
   { id: 'data', label: '数据', icon: 'chart' },
 ]
 
-/** 全局壳：页面大标题 + 切人胶囊 + 设置入口；底部固定 3 个主 Tab；只在同步失败或存储告警时弹提示条。 */
+/** 全局壳：页面大标题 + 设置入口（切人已收进设置）；底部固定 3 个主 Tab；只在同步失败或存储告警时弹提示条。 */
 export default function Chrome({ tab, onTab, onOpenSettings, children }) {
-  const { profiles, profile, switchProfile, sync, warning, notice, setNotice, dismissWarning } = useStore()
+  const { sync, warning, notice, setNotice, dismissWarning } = useStore()
   const [hiddenSyncError, setHiddenSyncError] = useState('')
   const syncError = sync.status === 'error' ? syncErrorText(sync.message) : ''
   const message = notice || warning || (syncError && syncError !== hiddenSyncError ? syncError : '')
@@ -29,19 +29,6 @@ export default function Chrome({ tab, onTab, onOpenSettings, children }) {
       <header className="page-head">
         <h1 className="t-title">{title}</h1>
         <div className="head-actions">
-          <div className="who-switch" role="group" aria-label="切换训练人">
-            {profiles.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                className={entry.id === profile.id ? 'who-chip is-active' : 'who-chip'}
-                aria-pressed={entry.id === profile.id}
-                onClick={() => entry.id !== profile.id && switchProfile(entry.id)}
-              >
-                {entry.name}
-              </button>
-            ))}
-          </div>
           <button type="button" className="icon-btn" onClick={onOpenSettings} aria-label="设置"><Icon name="gear" size={22} /></button>
         </div>
       </header>

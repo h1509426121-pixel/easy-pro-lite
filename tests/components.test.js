@@ -52,7 +52,7 @@ const seeded = () => {
 describe('全局壳', () => {
   it('首次打开是干净的「我」档案，三个主 Tab、默认自动同步与设置入口齐备', () => {
     const html = render(h(App))
-    for (const text of ['我', '训练', '地图', '数据', '设置', '今日', '周计划', '记一组', '定位', '换器械', '自由加练', '记其它运动']) {
+    for (const text of ['训练', '地图', '数据', '设置', '今日', '周计划', '记一组', '定位', '换器械', '自由加练', '记其它运动']) {
       expect(html).toContain(text)
     }
     // 定位入口已换成矢量图标，界面里不再出现 Emoji；同步正常时顶部不显示状态胶囊；全站不再有原生下拉。
@@ -60,14 +60,18 @@ describe('全局壳', () => {
     expect(html).not.toContain('点一下切到')
     expect(html).not.toContain('待同步')
     expect(html).not.toContain('<select')
+    // 4 屏横向轨道：今日 / 周计划 / 地图 / 数据
+    expect(html).toContain('class="track"')
+    expect(html.match(/class="panel"/g)).toHaveLength(4)
   })
 
-  it('多人时顶部胶囊直接切人', () => {
+  it('顶栏不再有切人胶囊，设置里可以切换档案', () => {
     const base = newDeviceDocument()
-    const html = render(h(App), { ...base, profiles: [...base.profiles, { id: 'p2', name: '玉' }] })
-    expect(html).toContain('aria-pressed="true"')
-    expect(html).toMatch(/>玉<\/button>/)
-    expect(html).not.toContain('点一下切到')
+    const withTwo = { ...base, profiles: [...base.profiles, { id: 'p2', name: '玉' }] }
+    expect(render(h(App), withTwo)).not.toContain('who-switch')
+    const html = render(h(SettingsDrawer, { onClose: noop }), withTwo)
+    expect(html).toContain('切换')
+    expect(html).toContain('当前')
   })
 })
 
@@ -156,7 +160,7 @@ describe('弹层', () => {
     const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop }), seeded())
     expect(html).toContain('换器械')
     expect(html).toContain('同动作')
-    expect(html).toContain('该人暂无记录')
+    expect(html).toContain('暂无记录')
     expect(html).not.toContain('<span class="code">F01</span>')
   })
 
@@ -182,7 +186,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['训练人档案', '导出全量备份（JSON）', '导入备份文件', '数据与云同步', '自动同步已开启', '立即同步', '高级设置', '跟随系统', '浅色', '深色', '关于软件', 'Easy Pro v1.0.0']) {
+    for (const text of ['训练人档案', '导出全量备份（JSON）', '导入备份文件', '数据与云同步', '自动同步已开启', '立即同步', '高级设置', '跟随系统', '浅色', '深色', '关于软件', 'Easy Pro v1.0.1']) {
       expect(html).toContain(text)
     }
   })

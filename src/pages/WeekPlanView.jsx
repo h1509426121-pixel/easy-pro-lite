@@ -106,7 +106,7 @@ export default function WeekPlanView({ openPicker }) {
     })
 
   return (
-    <div className="stack">
+    <div className="stack" data-editing={editing ? 'true' : undefined}>
       <section className="card">
         <h3 className="t-head">当前方案</h3>
         <div className="row">

@@ -52,5 +52,5 @@ export function useLayerStack() {
 
   const isOpen = useCallback((id) => openIds.includes(id), [openIds])
 
-  return { open, close, isOpen }
+  return { open, close, isOpen, anyOpen: openIds.length > 0 }
 }

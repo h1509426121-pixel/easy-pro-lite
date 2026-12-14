@@ -10,7 +10,8 @@
 | --- | --- |
 | `config.xml` | Cordova 配置：包名、应用名、线上地址、竖屏、只允许 https |
 | `MainActivity.java` | 入口 Activity：加载线上地址 + 处理返回键 |
-| `icon.png` | 构建时由 `public/icons/android-icon.webp` 转出（不提交） |
+| `icon.png` | 应用图标：构建时直接复制 `public/icons/app-icon.png`（不提交） |
+| `splash.png` | 开屏中心图标：构建时由 `public/icons/mascot-completed.png` 缩进 512 画布中心（四周留 22% 透明边距）生成，不提交 |
 
 ## 一键打 APK（推荐）
 
@@ -29,14 +30,19 @@
 ```bash
 npm install -g cordova@12
 npm install --no-save sharp
-node -e "require('sharp')('public/icons/android-icon.webp').resize(512, 512).png().toFile('android-shell/icon.png')"
+cp public/icons/app-icon.png android-shell/icon.png
 
 # 把 config.xml 里的 __PAGES_URL__ 换成线上地址
 cordova create shell io.github.h1509426121pixel.easypro.lite EasyPro
 cp android-shell/config.xml shell/config.xml
 cp android-shell/icon.png shell/icon.png
+# 开屏中心图标：小人缩进中心安全圆（四周留 22% 透明边距）
+node -e "const sharp=require('sharp');(async()=>{const inner=await sharp('public/icons/mascot-completed.png').resize(288,288,{fit:'inside',background:{r:0,g:0,b:0,alpha:0}}).png().toBuffer();await sharp({create:{width:512,height:512,channels:4,background:{r:0,g:0,b:0,alpha:0}}}).composite([{input:inner,gravity:'center'}]).png().toFile('shell/splash.png')})()"
 cd shell
 cordova platform add android
+# 夜间开屏底色（与网页深色 --bg 一致）
+mkdir -p platforms/android/app/src/main/res/values-night
+printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources>' '    <color name="cdv_splashscreen_background">#151311</color>' '    <color name="cdv_splashscreen_icon_background">#EAE5DC</color>' '</resources>' > platforms/android/app/src/main/res/values-night/colors.xml
 cp ../android-shell/MainActivity.java platforms/android/app/src/main/java/io/github/h1509426121pixel/easypro/lite/MainActivity.java
 cordova build android
 # 产物：platforms/android/app/build/outputs/apk/debug/app-debug.apk
