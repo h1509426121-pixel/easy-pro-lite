@@ -1,0 +1,197 @@
+import { useState } from 'react'
+
+import { version } from '../../package.json'
+import { localDate } from '../core/date.js'
+import { countProfileRecords, exportBackup, parseBackup, summarize, withProfile, withoutProfile } from '../core/schema.js'
+import { addProfile } from '../state/session.js'
+import { useStore } from '../state/StoreContext.jsx'
+
+const THEMES = [
+  ['system', '跟随系统'],
+  ['light', '浅色'],
+  ['dark', '深色'],
+]
+
+const exportFile = (document) => {
+  const url = URL.createObjectURL(new Blob([exportBackup(document)], { type: 'application/json' }))
+  const link = window.document.createElement('a')
+  link.href = url
+  link.download = `easy-pro-backup-${localDate()}.json`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** 设置抽屉：档案管理、JSON 导入导出、云备份配置、主题与版本。 */
+export default function SettingsDrawer({ onClose }) {
+  const { document, device, profile, commit, updateDevice, importText, touch, cloud, sync, syncNow, connectCloud, disconnectCloud } = useStore()
+  const [newName, setNewName] = useState('')
+  const [renameId, setRenameId] = useState('')
+  const [nameDraft, setNameDraft] = useState('')
+  const [confirmId, setConfirmId] = useState('')
+  const [preview, setPreview] = useState(null)
+  const [importError, setImportError] = useState('')
+  const [cloudForm, setCloudForm] = useState({ endpoint: cloud.endpoint, anonKey: cloud.anonKey, passphrase: '' })
+  const [cloudError, setCloudError] = useState('')
+  const patchCloud = (fields) => setCloudForm((current) => ({ ...current, ...fields }))
+
+  const add = () => {
+    const { document: next, profile: created } = addProfile(document, newName)
+    if (commit(next)) {
+      touch('profile', created.id)
+      setNewName('')
+    }
+  }
+
+  const rename = (entry) => {
+    const name = nameDraft.trim()
+    if (name && commit(withProfile(document, { ...entry, name }))) touch('profile', entry.id)
+    setRenameId('')
+  }
+
+  const remove = (entry) => {
+    if (confirmId !== entry.id) {
+      setConfirmId(entry.id)
+      return
+    }
+    setConfirmId('')
+    if (commit(withoutProfile(document, entry.id)) && device.defaultProfileId === entry.id) updateDevice({ defaultProfileId: '' })
+  }
+
+  const onFile = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const text = await file.text()
+      setPreview({ text, summary: summarize(parseBackup(text)) })
+      setImportError('')
+    } catch (error) {
+      setPreview(null)
+      setImportError(error.message)
+    }
+  }
+
+  const confirmImport = () => {
+    if (importText(preview.text)) {
+      setPreview(null)
+      onClose()
+    }
+  }
+
+  const connect = async () => {
+    if (!cloudForm.passphrase.trim() && !cloud.roomKey) {
+      setCloudError('请先填写同步口令')
+      return
+    }
+    setCloudError('')
+    await connectCloud({ ...cloudForm, keep: true })
+    patchCloud({ passphrase: '' })
+  }
+
+  return (
+    <div className="drawer-backdrop">
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label="设置">
+        <header className="sheet-head">
+          <h2>设置</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">✕</button>
+        </header>
+        <div className="drawer-body stack">
+          <section className="card">
+            <h3>训练人档案</h3>
+            <ul className="profile-list">
+              {document.profiles.map((entry) => {
+                const counts = countProfileRecords(document, entry.id)
+                const isDefault = device.defaultProfileId === entry.id
+                return (
+                  <li key={entry.id} className={entry.id === profile.id ? 'is-current' : ''}>
+                    <div className="profile-head">
+                      {renameId === entry.id ? (
+                        <input className="input" value={nameDraft} aria-label={`${entry.name} 的新名字`} onChange={(event) => setNameDraft(event.target.value)} />
+                      ) : (
+                        <strong>{entry.name}{entry.id === profile.id && <span className="tag">当前</span>}{isDefault && <span className="tag">默认进入</span>}</strong>
+                      )}
+                      <span className="muted">{counts.sets} 组</span>
+                    </div>
+                    <div className="row wrap">
+                      {renameId === entry.id ? (
+                        <button type="button" className="btn btn-primary" onClick={() => rename(entry)}>保存</button>
+                      ) : (
+                        <button type="button" className="btn btn-ghost" onClick={() => { setRenameId(entry.id); setNameDraft(entry.name) }}>重命名</button>
+                      )}
+                      <button type="button" className="btn btn-ghost" onClick={() => updateDevice({ defaultProfileId: isDefault ? '' : entry.id })}>{isDefault ? '取消默认' : '设为默认进入'}</button>
+                      <button type="button" className="btn btn-danger" disabled={document.profiles.length < 2} onClick={() => remove(entry)}>{confirmId === entry.id ? '确认删除' : '删除'}</button>
+                    </div>
+                    {confirmId === entry.id && (
+                      <p className="hint">将清除 {counts.sets} 组、{counts.sports} 条其它运动、{counts.bodyStats} 条身体指标和 {counts.plans} 套周计划，删除后无法恢复。</p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="row">
+              <input className="input" value={newName} placeholder="新档案名字" aria-label="新档案名字" onChange={(event) => setNewName(event.target.value)} />
+              <button type="button" className="btn btn-primary" disabled={!newName.trim()} onClick={add}>新增</button>
+            </div>
+          </section>
+
+          <section className="card">
+            <h3>备份与恢复</h3>
+            <button type="button" className="btn btn-ghost block" onClick={() => exportFile(document)}>导出全量备份（JSON）</button>
+            <label className="btn btn-ghost block file-btn">
+              导入备份文件…
+              <input type="file" accept="application/json,.json" onChange={onFile} />
+            </label>
+            {importError && <p className="error">{importError}</p>}
+            {preview && (
+              <div className="preview">
+                <p>
+                  将导入 {preview.summary.profiles.length} 个档案（{preview.summary.profiles.map((entry) => `${entry.name} ${entry.sets} 组`).join('、') || '无'}）、
+                  共 {preview.summary.sets} 组、{preview.summary.movements} 个自定义动作。导入会替换本机全部数据。
+                </p>
+                <div className="row wrap">
+                  <button type="button" className="btn btn-ghost" onClick={() => exportFile(document)}>先导出当前备份</button>
+                  <button type="button" className="btn btn-danger" onClick={confirmImport}>确认替换本机数据</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>取消</button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <h3>云备份（按条增量）</h3>
+            <p className="muted">不填口令就是纯本机。两台手机填同一个口令即可互相同步，口令只记在本机。</p>
+            <label className="field">
+              <span>同步地址（Supabase 项目地址）</span>
+              <input className="input" type="url" value={cloudForm.endpoint} placeholder="https://xxxx.supabase.co" onChange={(event) => patchCloud({ endpoint: event.target.value })} />
+            </label>
+            <label className="field">
+              <span>匿名密钥（anon key）</span>
+              <input className="input" type="text" value={cloudForm.anonKey} onChange={(event) => patchCloud({ anonKey: event.target.value })} />
+            </label>
+            <label className="field">
+              <span>同步口令</span>
+              <input className="input" type="password" value={cloudForm.passphrase} placeholder={cloud.roomKey ? '已记住，留空保持不变' : '两台手机填同一个'} onChange={(event) => patchCloud({ passphrase: event.target.value })} />
+            </label>
+            {cloudError && <p className="error">{cloudError}</p>}
+            <div className="row wrap">
+              <button type="button" className="btn btn-primary" onClick={connect}>连接并同步</button>
+              <button type="button" className="btn btn-ghost" disabled={!cloud.roomKey} onClick={syncNow}>立即同步</button>
+              <button type="button" className="btn btn-danger" disabled={!cloud.roomKey} onClick={disconnectCloud}>断开</button>
+            </div>
+            <p className={`sync-line sync-${sync.status}`}>{sync.message || (cloud.roomKey ? '已记住口令，打开软件自动同步。' : '当前为本机模式。')}</p>
+          </section>
+
+          <section className="card">
+            <h3>外观</h3>
+            <div className="segmented">
+              {THEMES.map(([value, label]) => (
+                <button key={value} type="button" className={device.theme === value ? 'is-active' : ''} onClick={() => updateDevice({ theme: value })}>{label}</button>
+              ))}
+            </div>
+            <p className="muted">Easy Pro v{version}</p>
+          </section>
+        </div>
+      </aside>
+    </div>
+  )
+}

@@ -1,0 +1,61 @@
+# Easy Pro 安卓壳（极薄 WebView）
+
+全新包名 `io.github.h1509426121pixel.easypro.lite`，应用名 `Easy Pro`。壳里没有业务代码，只做三件事：
+
+1. 用系统 WebView 打开本仓库的 GitHub Pages 线上地址（`config.xml` 的 `<content src>`）。
+2. 系统返回键先回退网页历史（逐层关闭弹层），网页没有历史可退时才退出应用。
+3. **不带 `sw.js`**：前端推新后，手机重新打开就是最新版，不存在多版本缓存。
+
+| 文件 | 作用 |
+| --- | --- |
+| `config.xml` | Cordova 配置：包名、应用名、线上地址、竖屏、只允许 https |
+| `MainActivity.java` | 入口 Activity：加载线上地址 + 处理返回键 |
+| `icon.png` | 构建时由 `public/icons/android-icon.webp` 转出（不提交） |
+
+## 一键打 APK（推荐）
+
+仓库里的 `.github/workflows/build-android.yml` 已经把下面几步全串好了：
+
+- 手动：GitHub → Actions → **Build Android APK** → Run workflow
+- 发版：推送 `v*` 标签
+
+产物在运行页面的 Artifacts 里下载：`easy-pro-apk` → `easy-pro.apk`。工作流会把 `__PAGES_URL__` 自动换成本仓库的 Pages 地址
+（`https://<owner>.github.io/<repo>/`；仓库名本身是 `<owner>.github.io` 时用根地址）。
+
+## 本地打包
+
+需要 Node 22、JDK 17、Android SDK（`ANDROID_HOME`）。
+
+```bash
+npm install -g cordova@12
+npm install --no-save sharp
+node -e "require('sharp')('public/icons/android-icon.webp').resize(512, 512).png().toFile('android-shell/icon.png')"
+
+# 把 config.xml 里的 __PAGES_URL__ 换成线上地址
+cordova create shell io.github.h1509426121pixel.easypro.lite EasyPro
+cp android-shell/config.xml shell/config.xml
+cp android-shell/icon.png shell/icon.png
+cd shell
+cordova platform add android
+cp ../android-shell/MainActivity.java platforms/android/app/src/main/java/io/github/h1509426121pixel/easypro/lite/MainActivity.java
+cordova build android
+# 产物：platforms/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+## 以后重打能直接覆盖升级：配签名
+
+debug 包每次构建的签名都不同，重打后要先卸载旧版。要想直接覆盖升级，用同一个密钥签名：
+
+```bash
+keytool -genkey -v -keystore easy-pro.keystore -alias easypro -keyalg RSA -keysize 2048 -validity 10000
+# 把密钥转成 base64（一行），连同密码一起存进 GitHub 仓库的 Actions secrets
+```
+
+| Secret | 内容 |
+| --- | --- |
+| `APK_KEYSTORE_BASE64` | `base64 -w0 easy-pro.keystore` 的输出 |
+| `APK_KEYSTORE_PASSWORD` | 密钥库密码 |
+| `APK_KEY_PASSWORD` | 密钥密码 |
+| `APK_KEY_ALIAS` | 别名（如 `easypro`） |
+
+四个都配好后，工作流会改出正式签名包；没配就仍然出 debug 包。

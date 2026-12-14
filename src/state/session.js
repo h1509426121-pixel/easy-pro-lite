@@ -1,0 +1,72 @@
+// 状态层的纯逻辑：启动读盘、落盘提交、当前训练人解析，以及档案 / 周计划方案的小工具。React 层只负责把它们接到界面。
+
+import { isoNow } from '../core/date.js'
+import { activateScheme, addScheme, deleteScheme, isScheme } from '../core/plans.js'
+import { defaultTemplateKeyForName, importBackup, makeProfile, newDeviceDocument, withProfile } from '../core/schema.js'
+import { loadDevice, loadDocument, saveDevice, saveDocument, snapshotDocument } from '../core/store.js'
+
+/** 本机默认进入人 > 上次停留的人 > 第一个档案。 */
+export function resolveProfileId(document, device) {
+  const exists = (id) => Boolean(id) && document.profiles.some((profile) => profile.id === id)
+  if (exists(device.defaultProfileId)) return device.defaultProfileId
+  if (exists(device.lastProfileId)) return device.lastProfileId
+  return document.profiles[0]?.id || ''
+}
+
+/** 启动：读设备设置与文档；首次无数据建空白档案「我」；损坏回退后立即把可用文档写回，再留一份快照。 */
+export function openSession(storage) {
+  const device = loadDevice(storage)
+  const { document: stored, warning } = loadDocument(storage)
+  const document = stored || newDeviceDocument()
+  if (!stored || warning) saveDocument(storage, document)
+  snapshotDocument(storage)
+  return { document, device, profileId: resolveProfileId(document, device), warning }
+}
+
+export function commitDocument(storage, document) {
+  saveDocument(storage, document)
+  return document
+}
+
+export function commitDevice(storage, device, patch) {
+  const next = { ...device, ...patch }
+  saveDevice(storage, next)
+  return next
+}
+
+/** 导入全量备份并替换本机数据；没有任何档案的备份补一个空白档案，保证界面始终有当前训练人。 */
+export function replaceDocument(storage, text) {
+  let next = importBackup(text)
+  if (!next.profiles.length) next = addProfile(next, '我').document
+  saveDocument(storage, next)
+  snapshotDocument(storage)
+  return next
+}
+
+export function addProfile(document, name) {
+  const profile = makeProfile(name)
+  const { document: withPlan, scheme } = addScheme(withProfile(document, profile), profile.id, defaultTemplateKeyForName(profile.name))
+  return { document: activateScheme(withPlan, scheme.id), profile }
+}
+
+/** 切换 / 删除方案会改动 active 标记但不改时间戳；这里统一拨到当前时间，让它能按条同步出去。 */
+function touchSchemes(document, profileId) {
+  const stamp = isoNow()
+  return { ...document, plans: document.plans.map((entry) => (isScheme(entry) && entry.profileId === profileId ? { ...entry, updatedAt: stamp } : entry)) }
+}
+
+export function switchScheme(document, schemeId) {
+  const target = document.plans.find((entry) => isScheme(entry) && entry.id === schemeId)
+  return target ? touchSchemes(activateScheme(document, schemeId), target.profileId) : document
+}
+
+export function removeScheme(document, schemeId) {
+  const target = document.plans.find((entry) => isScheme(entry) && entry.id === schemeId)
+  return target ? touchSchemes(deleteScheme(document, schemeId), target.profileId) : document
+}
+
+/** 记住某人某天某动作的替换器械（device.subs）。 */
+export function rememberSubstitution(device, profileId, day, moveId, equipmentId) {
+  const mine = device.subs?.[profileId] ?? {}
+  return { ...device.subs, [profileId]: { ...mine, [day]: { ...(mine[day] ?? {}), [moveId]: equipmentId } } }
+}

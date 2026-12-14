@@ -1,0 +1,278 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+
+import floorplanSvg from '../assets/floorplan.svg?raw'
+import EquipmentCard from '../components/EquipmentCard.jsx'
+import { displayName, equipmentCategories, filterEquipment } from '../core/equipment.js'
+import { EQUIPMENT, EQUIPMENT_BY_ID, FLOORPLAN_VIEWBOX } from '../core/movements.js'
+import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presentationType, stationLines, symbolPath } from '../data/portraitMap.js'
+import { useStore } from '../state/StoreContext.jsx'
+
+const REAL_SIZE = { width: FLOORPLAN_VIEWBOX[2], height: FLOORPLAN_VIEWBOX[3] }
+const DEFAULT_SIZE = { width: 390, height: 592 }
+const stationClass = (id, visibleIds, selectedId) => ['station', visibleIds.has(id) ? '' : 'is-dim', id === selectedId ? 'is-selected' : ''].filter(Boolean).join(' ')
+
+/** 手机竖屏示意：390×592 的双行短名称布局；训练凳按需出现，收纳架画符号。 */
+function PortraitMap({ visibleIds, selectedId, filtered }) {
+  return (
+    <svg className="portrait-map" width={PORTRAIT_FLOOR.width} height={PORTRAIT_FLOOR.height} viewBox={`0 0 ${PORTRAIT_FLOOR.width} ${PORTRAIT_FLOOR.height}`}>
+      <rect className="map-floor" width={PORTRAIT_FLOOR.width} height={PORTRAIT_FLOOR.height} rx="8" />
+      {PORTRAIT_STAIRS.map((b, index) => <rect key={index} className="map-stairs" x={b.x} y={b.y} width={b.width} height={b.height} rx="4" />)}
+      <text className="map-stairs-text" x="137" y="452" textAnchor="middle">楼梯口</text>
+      {EQUIPMENT.map((item) => {
+        const b = portraitBounds(item.id)
+        const type = presentationType(item.id)
+        const lines = stationLines(item.id)
+        if (type === 'on-demand' && item.id !== selectedId && !(filtered && visibleIds.has(item.id))) return null
+        const size = nameTypography(b.width, b.height, lines.map((line) => line.length), 10)
+        const block = lines.length * size * 1.15
+        const symbol = symbolPath(type, b)
+        return (
+          <g key={item.id} data-eq={item.id} className={stationClass(item.id, visibleIds, selectedId)}>
+            <rect x={b.x} y={b.y} width={b.width} height={b.height} rx="3" />
+            {symbol ? (
+              <path d={symbol} />
+            ) : (
+              lines.map((line, index) => (
+                <text key={index} x={b.x + b.width / 2} y={b.y + b.height / 2 - block / 2 + (index + 0.85) * size * 1.15} fontSize={size} textAnchor="middle">{line}</text>
+              ))
+            )}
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+/** 真实平面图：内联 floorplan.svg，再叠加 equipment.json 的定位框。 */
+function FloorPlan({ visibleIds, selectedId }) {
+  return (
+    <div className="floorplan" style={{ width: REAL_SIZE.width, height: REAL_SIZE.height }}>
+      <div className="floorplan-art" dangerouslySetInnerHTML={{ __html: floorplanSvg }} />
+      <svg className="floorplan-hit" width={REAL_SIZE.width} height={REAL_SIZE.height} viewBox={`0 0 ${REAL_SIZE.width} ${REAL_SIZE.height}`}>
+        {EQUIPMENT.filter((item) => item.bounds).map((item) => (
+          <rect key={item.id} data-eq={item.id} className={stationClass(item.id, visibleIds, selectedId)} x={item.bounds.x} y={item.bounds.y} width={item.bounds.width} height={item.bounds.height} rx="4" />
+        ))}
+      </svg>
+    </div>
+  )
+}
+
+/** 「地图」页：视口自管单指平移 + 双指缩放（touch-action: none），不与页面滚动冲突。 */
+export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement }) {
+  const { device, updateDevice } = useStore()
+  const { open, close, isOpen } = layers
+  const mode = device.mapMode === 'real' ? 'real' : 'portrait'
+  const content = mode === 'real' ? REAL_SIZE : PORTRAIT_FLOOR
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('')
+  const [selectedId, setSelectedId] = useState('')
+  const [ready, setReady] = useState(false)
+  const [size, setSize] = useState(DEFAULT_SIZE)
+  const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 })
+  const viewportRef = useRef(null)
+  const pointers = useRef(new Map())
+  const gesture = useRef(null)
+  const tap = useRef(null)
+  const handled = useRef('')
+  const sizeRef = useRef(size)
+  sizeRef.current = size
+
+  const matches = useMemo(() => filterEquipment({ category, query }), [category, query])
+  const visibleIds = useMemo(() => new Set(matches.map((item) => item.id)), [matches])
+  const fitScale = Math.min(size.width / content.width, size.height / content.height)
+  const maxScale = Math.max(fitScale * 6, 2.5)
+
+  // visibleHeight：详情卡打开时只把器械放在卡片上方的可见区域内。
+  const clamp = useCallback(
+    (next, visibleHeight) => {
+      const { width, height } = sizeRef.current
+      const visible = visibleHeight ?? height
+      const w = content.width * next.scale
+      const h = content.height * next.scale
+      return {
+        scale: next.scale,
+        x: w <= width ? (width - w) / 2 : Math.min(0, Math.max(width - w, next.x)),
+        y: h <= visible ? (visibleHeight === undefined ? (visible - h) / 2 : 0) : Math.min(0, Math.max(visible - h, next.y)),
+      }
+    },
+    [content.width, content.height],
+  )
+
+  const apply = useCallback(
+    (factor, dx, dy, px, py) => {
+      setTransform((current) => {
+        const scale = Math.min(maxScale, Math.max(fitScale, current.scale * factor))
+        const ratio = scale / current.scale
+        return clamp({ scale, x: px - (px - current.x) * ratio + dx, y: py - (py - current.y) * ratio + dy })
+      })
+    },
+    [clamp, fitScale, maxScale],
+  )
+
+  const fit = () => setTransform(clamp({ scale: fitScale, x: 0, y: 0 }))
+
+  const centerOn = (id, zoom = false) => {
+    const b = mode === 'real' ? EQUIPMENT_BY_ID[id]?.bounds : portraitBounds(id)
+    const node = viewportRef.current
+    if (!b || !node) return
+    const width = node.clientWidth
+    const visible = node.clientHeight * 0.54
+    const scale = zoom ? Math.max(fitScale, Math.min(3, Math.min(width, node.clientHeight) / 260)) : transform.scale
+    setTransform(clamp({ scale, x: width / 2 - (b.x + b.width / 2) * scale, y: visible / 2 - (b.y + b.height / 2) * scale }, visible))
+  }
+
+  const select = (id) => {
+    setSelectedId(id)
+    open('equipment')
+    centerOn(id)
+  }
+
+  useEffect(() => {
+    const node = viewportRef.current
+    if (!node) return undefined
+    const measure = () => {
+      if (!node.clientWidth || !node.clientHeight) return
+      setSize({ width: node.clientWidth, height: node.clientHeight })
+      setReady(true)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    setTransform(clamp({ scale: fitScale, x: 0, y: 0 }))
+  }, [clamp, fitScale])
+
+  // 📍 跳转：选中、居中、展开详情卡；每次跳转只处理一次。
+  useEffect(() => {
+    if (!focus?.equipmentId || !ready || handled.current === focus.nonce) return
+    handled.current = focus.nonce
+    setSelectedId(focus.equipmentId)
+    open('equipment')
+    centerOn(focus.equipmentId, true)
+  }, [focus, ready, mode])
+
+  useEffect(() => {
+    if (!isOpen('equipment')) setSelectedId('')
+  }, [isOpen])
+
+  useEffect(() => {
+    const node = viewportRef.current
+    if (!node) return undefined
+    const onWheel = (event) => {
+      event.preventDefault()
+      const rect = node.getBoundingClientRect()
+      apply(event.deltaY < 0 ? 1.15 : 1 / 1.15, 0, 0, event.clientX - rect.left, event.clientY - rect.top)
+    }
+    node.addEventListener('wheel', onWheel, { passive: false })
+    return () => node.removeEventListener('wheel', onWheel)
+  }, [apply])
+
+  const local = (event) => {
+    const rect = viewportRef.current.getBoundingClientRect()
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  }
+
+  const onPointerDown = (event) => {
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const point = local(event)
+    pointers.current.set(event.pointerId, point)
+    gesture.current = null
+    if (pointers.current.size === 1) tap.current = point
+  }
+
+  const onPointerMove = (event) => {
+    const previous = pointers.current.get(event.pointerId)
+    if (!previous) return
+    const point = local(event)
+    pointers.current.set(event.pointerId, point)
+    if (pointers.current.size === 1) {
+      apply(1, point.x - previous.x, point.y - previous.y, 0, 0)
+      return
+    }
+    if (pointers.current.size !== 2) return
+    const [a, b] = [...pointers.current.values()]
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    const dist = Math.hypot(a.x - b.x, a.y - b.y)
+    if (gesture.current && dist > 0 && gesture.current.dist > 0) {
+      apply(dist / gesture.current.dist, mid.x - gesture.current.mid.x, mid.y - gesture.current.mid.y, gesture.current.mid.x, gesture.current.mid.y)
+    }
+    gesture.current = { mid, dist }
+  }
+
+  const onPointerUp = (event) => {
+    const start = tap.current
+    const point = local(event)
+    const isTap = event.type === 'pointerup' && pointers.current.size === 1 && start && Math.hypot(point.x - start.x, point.y - start.y) < 8
+    pointers.current.delete(event.pointerId)
+    gesture.current = null
+    if (!isTap) return
+    const hit = window.document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-eq]')
+    if (hit) select(hit.dataset.eq)
+  }
+
+  const selected = isOpen('equipment') ? EQUIPMENT_BY_ID[selectedId] : null
+
+  return (
+    <div className="map-page">
+      <div className="map-tools">
+        <div className="row">
+          <div className="segmented">
+            <button type="button" className={mode === 'portrait' ? 'is-active' : ''} onClick={() => updateDevice({ mapMode: 'portrait' })}>竖屏示意</button>
+            <button type="button" className={mode === 'real' ? 'is-active' : ''} onClick={() => updateDevice({ mapMode: 'real' })}>真实平面图</button>
+          </div>
+          <input className="input" type="search" value={query} placeholder="搜名称 / 编码 / 肌群" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
+        </div>
+        <div className="chips">
+          <button type="button" className={category ? 'chip' : 'chip is-active'} onClick={() => setCategory('')}>全部</button>
+          {equipmentCategories().map((entry) => (
+            <button key={entry.key} type="button" className={category === entry.key ? 'chip is-active' : 'chip'} onClick={() => setCategory(category === entry.key ? '' : entry.key)}>{entry.label}</button>
+          ))}
+        </div>
+        {(query || category) && (
+          <ul className="map-results">
+            {matches.length === 0 && <li className="muted">没有匹配的器械</li>}
+            {matches.map((item) => (
+              <li key={item.id}>
+                <button type="button" className="record" onClick={() => { select(item.id); centerOn(item.id, true) }}>
+                  <span className="code">{item.displayCode}</span>
+                  <span>{displayName(item)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="map-stage">
+        <div
+          className="map-viewport"
+          ref={viewportRef}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        >
+          <div className="map-content" style={{ width: content.width, height: content.height, transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}>
+            {mode === 'real' ? <FloorPlan visibleIds={visibleIds} selectedId={selectedId} /> : <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />}
+          </div>
+        </div>
+        <div className="map-buttons">
+          <button type="button" className="icon-btn" aria-label="放大" onClick={() => apply(1.25, 0, 0, size.width / 2, size.height / 2)}>＋</button>
+          <button type="button" className="icon-btn" aria-label="缩小" onClick={() => apply(0.8, 0, 0, size.width / 2, size.height / 2)}>－</button>
+          <button type="button" className="icon-btn" aria-label="复位" onClick={fit}>⟲</button>
+        </div>
+        {selected && (
+          <EquipmentCard
+            item={selected}
+            pendingMoveId={focus?.moveId || ''}
+            onClose={() => close('equipment')}
+            onStartSet={(movementId) => onStartSet(selected.id, movementId)}
+            onUseAsReplacement={onUseAsReplacement}
+          />
+        )}
+      </div>
+    </div>
+  )
+}

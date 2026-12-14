@@ -1,0 +1,166 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { addScheme, schemesOf } from '../src/core/plans.js'
+import { exportBackup, makeSet, newDeviceDocument, withSet } from '../src/core/schema.js'
+import { BACKUP_KEY, CORRUPT_KEY, DEVICE_KEY, STORE_KEY, saveDevice, saveDocument, snapshotDocument } from '../src/core/store.js'
+import {
+  addProfile,
+  commitDevice,
+  commitDocument,
+  openSession,
+  rememberSubstitution,
+  removeScheme,
+  replaceDocument,
+  resolveProfileId,
+  switchScheme,
+} from '../src/state/session.js'
+
+const memoryStorage = () => {
+  const map = new Map()
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => void map.set(key, String(value)),
+    removeItem: (key) => void map.delete(key),
+    _map: map,
+  }
+}
+
+describe('启动会话', () => {
+  it('首次打开只有空白档案「我」，并立即落盘留快照', () => {
+    const storage = memoryStorage()
+    const session = openSession(storage)
+    expect(session.document.profiles.map((profile) => profile.name)).toEqual(['我'])
+    expect(session.document.sets).toEqual([])
+    expect(session.profileId).toBe(session.document.profiles[0].id)
+    expect(session.warning).toBe('')
+    expect(JSON.parse(storage.getItem(STORE_KEY)).profiles).toHaveLength(1)
+    expect(storage.getItem(BACKUP_KEY)).toBe(storage.getItem(STORE_KEY))
+  })
+
+  it('再次打开读到同一份文档', () => {
+    const storage = memoryStorage()
+    const first = openSession(storage)
+    saveDocument(storage, withSet(first.document, makeSet({ profileId: first.profileId, day: '2026-12-14', movementId: 'preset:plank', mode: 'body', reps: 45 })))
+    const second = openSession(storage)
+    expect(second.document.sets).toHaveLength(1)
+    expect(second.warning).toBe('')
+  })
+
+  it('主数据损坏时回退到快照、给出提示，并把可用文档写回', () => {
+    const storage = memoryStorage()
+    const document = newDeviceDocument()
+    saveDocument(storage, document)
+    snapshotDocument(storage)
+    storage.setItem(STORE_KEY, '{"sets":')
+    const session = openSession(storage)
+    expect(session.warning).toContain('回退')
+    expect(session.document).toEqual(document)
+    expect(storage.getItem(CORRUPT_KEY)).toBe('{"sets":')
+    expect(JSON.parse(storage.getItem(STORE_KEY)).profiles).toHaveLength(1)
+    expect(storage.getItem(BACKUP_KEY)).toBe(storage.getItem(STORE_KEY))
+  })
+
+  it('主数据与快照都不可用时从空白档案开始，原内容另存', () => {
+    const storage = memoryStorage()
+    storage.setItem(STORE_KEY, '{"sets":')
+    const session = openSession(storage)
+    expect(session.warning).toContain('corrupt')
+    expect(session.document.profiles[0].name).toBe('我')
+    expect(storage.getItem(CORRUPT_KEY)).toBe('{"sets":')
+  })
+})
+
+describe('当前训练人', () => {
+  const document = { profiles: [{ id: 'a', name: '何' }, { id: 'b', name: '玉' }] }
+
+  it('本机默认进入人 > 上次停留 > 第一个档案', () => {
+    expect(resolveProfileId(document, { defaultProfileId: 'b', lastProfileId: 'a' })).toBe('b')
+    expect(resolveProfileId(document, { defaultProfileId: '', lastProfileId: 'b' })).toBe('b')
+    expect(resolveProfileId(document, { defaultProfileId: '', lastProfileId: '' })).toBe('a')
+  })
+
+  it('不存在的档案 id 自动回退', () => {
+    expect(resolveProfileId(document, { defaultProfileId: 'gone', lastProfileId: 'gone' })).toBe('a')
+  })
+})
+
+describe('落盘提交', () => {
+  it('文档与设备设置写入后可读回', () => {
+    const storage = memoryStorage()
+    const session = openSession(storage)
+    commitDocument(storage, session.document)
+    const device = commitDevice(storage, session.device, { theme: 'dark', lastProfileId: session.profileId })
+    expect(device).toMatchObject({ theme: 'dark', lastProfileId: session.profileId })
+    expect(JSON.parse(storage.getItem(DEVICE_KEY)).theme).toBe('dark')
+  })
+
+  it('回读不一致时抛错，不假装写成功', () => {
+    const storage = memoryStorage()
+    storage.setItem = (key, value) => storage._map.set(key, key === STORE_KEY ? String(value).slice(0, 8) : String(value))
+    expect(() => commitDocument(storage, newDeviceDocument())).toThrow(/写入校验失败/)
+  })
+
+  it('导入备份替换本机数据并留快照', () => {
+    const storage = memoryStorage()
+    const session = openSession(storage)
+    const backup = exportBackup(
+      withSet(session.document, makeSet({ profileId: session.profileId, day: '2026-12-10', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 40, reps: 12 })),
+    )
+    const next = replaceDocument(storage, backup)
+    expect(next.profiles[0].id).toBe(session.profileId)
+    expect(next.sets).toHaveLength(1)
+    expect(storage.getItem(BACKUP_KEY)).toBe(storage.getItem(STORE_KEY))
+  })
+
+  it('没有任何档案的备份补一个空白档案', () => {
+    const storage = memoryStorage()
+    const next = replaceDocument(storage, JSON.stringify({ _schemaVersion: 1, sets: [] }))
+    expect(next.profiles.map((profile) => profile.name)).toEqual(['我'])
+  })
+
+  it('记住今日替换器械', () => {
+    const device = rememberSubstitution({ subs: { p1: { '2026-12-13': { 'preset:bench-press': 'eq-28' } } } }, 'p1', '2026-12-14', 'preset:bench-press', 'eq-43')
+    expect(device).toEqual({
+      p1: { '2026-12-13': { 'preset:bench-press': 'eq-28' }, '2026-12-14': { 'preset:bench-press': 'eq-43' } },
+    })
+    expect(rememberSubstitution({}, 'p1', '2026-12-14', 'preset:leg-press', 'eq-26')).toEqual({ p1: { '2026-12-14': { 'preset:leg-press': 'eq-26' } } })
+  })
+})
+
+describe('档案与方案', () => {
+  it('新增档案按姓名带一套默认方案', () => {
+    const base = newDeviceDocument()
+    const { document, profile } = addProfile(base, '何')
+    expect(document.profiles).toHaveLength(2)
+    const schemes = schemesOf(document, profile.id)
+    expect(schemes).toHaveLength(1)
+    expect(schemes[0].source).toBe('he')
+    expect(schemes[0].active).toBe(true)
+    expect(base.profiles).toHaveLength(1)
+  })
+
+  it('切换与删除方案都会刷新时间戳，方便按条同步', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-14T10:00:00.000Z'))
+      const { document: added, profile } = addProfile(newDeviceDocument(), '玉')
+      const { document, scheme: second } = addScheme(added, profile.id, 'blank')
+      const [first] = schemesOf(document, profile.id)
+      vi.setSystemTime(new Date('2026-12-14T10:00:01.000Z'))
+      const switched = switchScheme(document, second.id)
+      const now = switched.plans.find((plan) => plan.id === second.id)
+      expect(now.active).toBe(true)
+      expect(now.updatedAt).toBe('2026-12-14T10:00:01.000Z')
+      expect(switched.plans.find((plan) => plan.id === first.id).active).toBe(false)
+
+      vi.setSystemTime(new Date('2026-12-14T10:00:02.000Z'))
+      const removed = removeScheme(switched, second.id)
+      const left = removed.plans.find((plan) => plan.id === first.id)
+      expect(left.active).toBe(true)
+      expect(left.updatedAt).toBe('2026-12-14T10:00:02.000Z')
+      expect(removed._tombstones[second.id]).toMatchObject({ kind: 'scheme', deleted: true })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

@@ -8,3 +8,7 @@ ref-assets/training-schema1-2026-12-14.json
 *backup*.json
 android/app/build/
 android/.gradle/
+# 安卓壳图标由构建流程从 public/icons/android-icon.webp 转出，不提交
+android-shell/icon.png
+# 分享打包缓存，体积大且与业务无关，不提交
+.trae-html-share-packages/

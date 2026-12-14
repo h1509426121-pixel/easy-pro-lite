@@ -1,0 +1,186 @@
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+
+import App from '../src/App.jsx'
+import BodySheet from '../src/components/BodySheet.jsx'
+import EquipmentCard from '../src/components/EquipmentCard.jsx'
+import LineChart from '../src/components/LineChart.jsx'
+import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
+import SetSheet from '../src/components/SetSheet.jsx'
+import SportSheet from '../src/components/SportSheet.jsx'
+import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
+import { makeBodyStat, makeSet, makeSport, newDeviceDocument, withBodyStat, withSet, withSport } from '../src/core/schema.js'
+import { saveDocument } from '../src/core/store.js'
+import DataPage from '../src/pages/DataPage.jsx'
+import MapPage from '../src/pages/MapPage.jsx'
+import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
+import TrainingPage from '../src/pages/TrainingPage.jsx'
+import WeekPlanView from '../src/pages/WeekPlanView.jsx'
+import { StoreProvider } from '../src/state/StoreContext.jsx'
+
+const DAY = '2026-12-14' // 周一
+const noop = () => {}
+const layers = { open: noop, close: noop, isOpen: () => false }
+
+const memoryStorage = () => {
+  const map = new Map()
+  return { getItem: (key) => (map.has(key) ? map.get(key) : null), setItem: (key, value) => void map.set(key, String(value)) }
+}
+
+const render = (ui, document) => {
+  const storage = memoryStorage()
+  if (document) saveDocument(storage, document)
+  return renderToStaticMarkup(h(StoreProvider, { storage }, ui))
+}
+
+/** 一个带历史的档案：12-08 卧推 40×12；12-10 卧推 42.5×12 与 45×10；一次羽毛球；一条身体指标。 */
+const seeded = () => {
+  let document = newDeviceDocument()
+  const profileId = document.profiles[0].id
+  const bench = (day, weight, reps) =>
+    makeSet({ profileId, day, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight, reps })
+  document = withSet(document, bench('2026-12-08', 40, 12))
+  document = withSet(document, bench('2026-12-10', 42.5, 12))
+  document = withSet(document, bench('2026-12-10', 45, 10))
+  document = withSport(document, makeSport({ profileId, day: '2026-12-10', sportName: '羽毛球', duration: 60 }))
+  document = withBodyStat(document, makeBodyStat({ profileId, day: '2026-12-10', weight: 70, bodyFat: 15 }))
+  return document
+}
+
+describe('全局壳', () => {
+  it('首次打开是干净的「我」档案，三个主 Tab 与设置入口齐备', () => {
+    const html = render(h(App))
+    for (const text of ['我', '训练', '地图', '数据', '设置', '本机', '今日', '每周', '记一组', '📍 定位', '换器械', '自由加练', '记其它运动']) {
+      expect(html).toContain(text)
+    }
+    expect(html).not.toContain('点一下切到')
+  })
+
+  it('多人时顶部提示一点即切', () => {
+    const base = newDeviceDocument()
+    const html = render(h(App), { ...base, profiles: [...base.profiles, { id: 'p2', name: '玉' }] })
+    expect(html).toContain('点一下切到 玉')
+  })
+})
+
+describe('训练页', () => {
+  it('今日列出周计划动作、目标与完成组数', () => {
+    const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
+    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '3 组 × 10–12 次', '0 / 3 组', '当前方案：通用周计划']) {
+      expect(html).toContain(text)
+    }
+  })
+
+  it('每周可管理多套方案并逐日编辑', () => {
+    const html = render(h(WeekPlanView), seeded())
+    for (const text of ['当前方案', '当前生效方案', '重命名', '删除方案', '新建并切换', '通用周计划', '何 · 力量进阶', '玉 · 臀腿均衡', '共同周（12-08 起）', '空白周计划', '周一', '周日', '编辑']) {
+      expect(html).toContain(text)
+    }
+  })
+})
+
+describe('地图页', () => {
+  it('竖屏示意默认画出 46 台器械（3 张训练凳按需出现）', () => {
+    const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
+    expect(html).toContain('竖屏示意')
+    expect(html).toContain('真实平面图')
+    expect(html).toContain('楼梯口')
+    expect(html).toContain('data-eq="eq-29"')
+    expect(html.match(/data-eq="/g)).toHaveLength(46)
+  })
+
+  it('真实平面图模式内联平面图并叠加 49 个定位框', () => {
+    const storage = memoryStorage()
+    const document = seeded()
+    saveDocument(storage, document)
+    storage.setItem('easy-pro-device-v1', JSON.stringify({ mapMode: 'real' }))
+    const html = renderToStaticMarkup(h(StoreProvider, { storage }, h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop })))
+    expect(html).toContain('floorplan-drawing')
+    expect(html.match(/data-eq="/g)).toHaveLength(49)
+  })
+})
+
+describe('数据页', () => {
+  it('展示坚持度、近期进步、身体指标与训练历史', () => {
+    const html = render(h(DataPage, { layers, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
+    expect(html).toContain('<strong>3</strong><span>累计组数</span>')
+    expect(html).toContain('<strong>2</strong><span>累计训练天数</span>')
+    expect(html).toContain('新纪录 · 同次数重量 +2.5 kg')
+    expect(html).toContain('体重 70 · 体脂率 15')
+    expect(html).toContain('羽毛球')
+    expect(html).toContain('2026-12-08')
+  })
+})
+
+describe('弹层', () => {
+  it('记组：今天第 1 组对齐上次第 1 组并预填', () => {
+    const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
+    expect(html).toContain('平板杠铃卧推 · 第 1 组')
+    expect(html).toContain('上次第 1 组：42.5 kg × 12 次')
+    expect(html).toContain('value="42.5"')
+    expect(html).toContain('value="12"')
+    expect(html).toContain('重量持平')
+    expect(html).toContain('次数持平')
+    expect(html).toContain('保存')
+  })
+
+  it('记组：今天已有 1 组时对到上次第 2 组', () => {
+    const document = seeded()
+    const profileId = document.profiles[0].id
+    const today = makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 42.5, reps: 12 })
+    const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), withSet(document, today))
+    expect(html).toContain('平板杠铃卧推 · 第 2 组')
+    expect(html).toContain('上次第 2 组：45 kg × 10 次')
+  })
+
+  it('记组：修改已有的一组', () => {
+    const document = seeded()
+    const html = render(h(SetSheet, { ctx: { editId: document.sets[2].id }, onClose: noop, onReplace: noop }), document)
+    expect(html).toContain('平板杠铃卧推 · 第 2 组')
+    expect(html).toContain('value="45"')
+    expect(html).toContain('删除')
+  })
+
+  it('换器械：候选带编码与原因', () => {
+    const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop }), seeded())
+    expect(html).toContain('换器械')
+    expect(html).toContain('同动作')
+    expect(html).toContain('该人暂无记录')
+    expect(html).not.toContain('<span class="code">F01</span>')
+  })
+
+  it('其它运动：8 种预设', () => {
+    const html = render(h(SportSheet, { ctx: { day: DAY }, onClose: noop }), seeded())
+    for (const name of ['羽毛球', '网球', '普拉提', '跑步', '游泳', '瑜伽', '骑行', '爬坡']) expect(html).toContain(name)
+  })
+
+  it('身体指标：6 个手动字段', () => {
+    const html = render(h(BodySheet, { ctx: { day: DAY }, onClose: noop }), seeded())
+    for (const label of ['体重（kg）', '体脂率（%）', '骨骼肌量（kg）', '胸围（cm）', '腰围（cm）', '臀围（cm）']) expect(html).toContain(label)
+  })
+
+  it('器械详情卡：编码、要点、上次记录与开始记组', () => {
+    const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-29'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), seeded())
+    expect(html).toContain('F01')
+    expect(html).toContain('开始记组 · 平板杠铃卧推')
+    expect(html).toContain('上次 12月10日：平板杠铃卧推 45 kg × 10 次')
+    expect(html).toContain('检查安全杠高度')
+  })
+})
+
+describe('设置抽屉与折线图', () => {
+  it('档案、备份、云备份、主题与版本', () => {
+    const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
+    for (const text of ['训练人档案', '导出全量备份（JSON）', '导入备份文件', '云备份（按条增量）', '当前为本机模式。', '跟随系统', '浅色', '深色', 'Easy Pro v1.0.0']) {
+      expect(html).toContain(text)
+    }
+  })
+
+  it('折线图画线并标出未标器械的点', () => {
+    const html = renderToStaticMarkup(h(LineChart, { points: [{ label: '12月8日', value: 40 }, { label: '12月10日', value: 42.5, unmarked: true }] }))
+    expect(html).toContain('class="chart-line"')
+    expect(html).toContain('chart-dot is-unmarked')
+    expect(renderToStaticMarkup(h(LineChart, { points: [] }))).toContain('暂无数据')
+  })
+})

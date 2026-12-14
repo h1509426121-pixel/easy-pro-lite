@@ -1,0 +1,203 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+
+import { loadCloudState, roomKeyFromPassphrase, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
+import { isoNow } from '../core/date.js'
+import { commitDevice, commitDocument, openSession, replaceDocument, resolveProfileId } from './session.js'
+
+const StoreContext = createContext(null)
+const ENV = import.meta.env || {}
+
+const withEnvDefaults = (cloud) => ({
+  ...cloud,
+  endpoint: cloud.endpoint || ENV.VITE_SUPABASE_URL || '',
+  anonKey: cloud.anonKey || ENV.VITE_SUPABASE_ANON_KEY || '',
+})
+
+const keepProfile = (document, { profileId, device }) =>
+  document.profiles.some((profile) => profile.id === profileId) ? profileId : resolveProfileId(document, device)
+
+/** 全局状态：文档与设备设置。每次操作都经 saveDocument / saveDevice 同步落盘并回读校验，失败时给出提示而不是假装成功。 */
+export function StoreProvider({ storage, children }) {
+  const store = storage || globalThis.localStorage
+  const [session, setSession] = useState(() => openSession(store))
+  const [notice, setNotice] = useState('')
+  const [cloud, setCloud] = useState(() => withEnvDefaults(loadCloudState(store)))
+  const [sync, setSync] = useState({ status: cloud.roomKey ? 'idle' : 'off', message: '' })
+
+  const documentRef = useRef(session.document)
+  const deviceRef = useRef(session.device)
+  const cloudRef = useRef(cloud)
+  const timer = useRef(0)
+  const schedule = useRef(() => {})
+  documentRef.current = session.document
+  deviceRef.current = session.device
+  cloudRef.current = cloud
+
+  const persistCloud = useCallback(
+    (next) => {
+      saveCloudState(store, next)
+      cloudRef.current = next
+      setCloud(next)
+      return next
+    },
+    [store],
+  )
+
+  const commit = useCallback(
+    (next, { fromSync = false } = {}) => {
+      try {
+        commitDocument(store, next)
+      } catch (error) {
+        setNotice(error.message)
+        return false
+      }
+      documentRef.current = next
+      setSession((current) => ({ ...current, document: next, profileId: keepProfile(next, current) }))
+      if (!fromSync) schedule.current()
+      return true
+    },
+    [store],
+  )
+
+  const updateDevice = useCallback(
+    (patch) => {
+      try {
+        const next = commitDevice(store, deviceRef.current, patch)
+        deviceRef.current = next
+        setSession((current) => ({ ...current, device: next }))
+        return true
+      } catch (error) {
+        setNotice(error.message)
+        return false
+      }
+    },
+    [store],
+  )
+
+  const switchProfile = useCallback(
+    (id) => {
+      if (updateDevice({ lastProfileId: id })) setSession((current) => ({ ...current, profileId: id }))
+    },
+    [updateDevice],
+  )
+
+  const importText = useCallback(
+    (text) => {
+      try {
+        const next = replaceDocument(store, text)
+        documentRef.current = next
+        setSession((current) => ({ ...current, document: next, profileId: resolveProfileId(next, current.device), warning: '' }))
+        schedule.current()
+        return true
+      } catch (error) {
+        setNotice(error.message)
+        return false
+      }
+    },
+    [store],
+  )
+
+  const dismissWarning = useCallback(() => setSession((current) => ({ ...current, warning: '' })), [])
+
+  const syncNow = useCallback(async () => {
+    const config = cloudRef.current
+    if (!config.roomKey) return
+    setSync({ status: 'syncing', message: '' })
+    try {
+      const result = await syncOnce({ ...config, document: documentRef.current })
+      if (cloudRef.current.roomKey !== config.roomKey) return
+      persistCloud({ ...cloudRef.current, ...result.progress })
+      if (result.changed) commit(result.document, { fromSync: true })
+      setSync({ status: 'ok', message: `已同步：上传 ${result.pushed} 条，下载 ${result.pulled} 条` })
+    } catch (error) {
+      setSync({ status: 'error', message: error.message })
+    }
+  }, [commit, persistCloud])
+
+  const scheduleSync = useCallback(() => {
+    if (!cloudRef.current.roomKey) return
+    clearTimeout(timer.current)
+    timer.current = setTimeout(syncNow, 1500)
+  }, [syncNow])
+  schedule.current = scheduleSync
+
+  const connectCloud = useCallback(
+    async ({ endpoint, anonKey, passphrase, keep = false }) => {
+      try {
+        const roomKey = passphrase.trim() ? await roomKeyFromPassphrase(passphrase) : keep ? cloudRef.current.roomKey : ''
+        if (!roomKey) {
+          setNotice('请先填写同步口令')
+          return false
+        }
+        const current = cloudRef.current
+        const sameRoom = current.roomKey === roomKey
+        persistCloud({
+          ...current,
+          endpoint: endpoint.trim(),
+          anonKey: anonKey.trim(),
+          roomKey,
+          cursor: sameRoom ? current.cursor : 0,
+          lastPushAt: sameRoom ? current.lastPushAt : '',
+          stamps: sameRoom ? current.stamps : {},
+        })
+        setNotice('')
+        syncNow()
+        return true
+      } catch (error) {
+        setNotice(error.message)
+        return false
+      }
+    },
+    [persistCloud, syncNow],
+  )
+
+  const disconnectCloud = useCallback(() => {
+    persistCloud({ ...cloudRef.current, roomKey: '', cursor: 0, lastPushAt: '', stamps: {} })
+    setSync({ status: 'off', message: '' })
+  }, [persistCloud])
+
+  /** 档案 / 自定义动作自身没有时间戳：改动后在这里记一笔，云同步才知道要推。 */
+  const touch = useCallback(
+    (kind, id) => {
+      const current = cloudRef.current
+      if (!current.roomKey) return
+      persistCloud({ ...current, stamps: { ...current.stamps, [stampKey(kind, id)]: isoNow() } })
+    },
+    [persistCloud],
+  )
+
+  useEffect(() => {
+    if (cloudRef.current.roomKey) syncNow()
+    return () => clearTimeout(timer.current)
+  }, [syncNow])
+
+  const value = useMemo(() => {
+    const profiles = session.document.profiles
+    return {
+      ...session,
+      profiles,
+      profile: profiles.find((entry) => entry.id === session.profileId) || profiles[0],
+      notice,
+      setNotice,
+      dismissWarning,
+      commit,
+      updateDevice,
+      switchProfile,
+      importText,
+      cloud,
+      sync,
+      syncNow,
+      connectCloud,
+      disconnectCloud,
+      touch,
+    }
+  }, [session, notice, dismissWarning, commit, updateDevice, switchProfile, importText, cloud, sync, syncNow, connectCloud, disconnectCloud, touch])
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
+}
+
+export function useStore() {
+  const value = useContext(StoreContext)
+  if (!value) throw new Error('useStore 必须在 StoreProvider 内使用')
+  return value
+}
