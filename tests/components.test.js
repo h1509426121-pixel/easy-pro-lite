@@ -206,6 +206,18 @@ describe('弹层', () => {
     expect(html).not.toContain('<span class="code">F01</span>')
   })
 
+  it('换器械：只显示同一动作、同一计重方式的上次记录', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    // 候选器械上别的动作（器械夹胸）与别的计重方式（挂片）的成绩都不该出现在卧推的替换列表里。
+    document = withSet(document, makeSet({ profileId, day: '2026-12-11', movementId: 'preset:pec-deck-fly', movementName: '器械夹胸', equipmentId: 'eq-05', mode: 'total', weight: 40, reps: 12 }))
+    document = withSet(document, makeSet({ profileId, day: '2026-12-11', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-28', mode: 'plates', weight: 20, reps: 10 }))
+    document = withSet(document, makeSet({ profileId, day: '2026-12-12', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 45, reps: 10 }))
+    const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop }), document)
+    expect(html).not.toContain('40 kg × 12 次')
+    expect(html).not.toContain('20 kg/侧 × 10 次')
+  })
+
   it('其它运动：8 种预设', () => {
     const html = render(h(SportSheet, { ctx: { day: DAY }, onClose: noop }), seeded())
     for (const name of ['羽毛球', '网球', '普拉提', '跑步', '游泳', '瑜伽', '骑行', '爬坡']) expect(html).toContain(name)
@@ -241,6 +253,20 @@ describe('弹层', () => {
     expect(html).toContain('开始记组 · 平板杠铃卧推')
     expect(html).toContain('上次 12月10日：平板杠铃卧推 45 kg × 10 次')
     expect(html).toContain('检查安全杠高度')
+  })
+
+  it('器械详情卡：多动作器械按最近练过排序，只有最近那个是主按钮，要点也跟着它走', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    document = withSet(document, makeSet({ profileId, day: '2026-12-12', movementId: 'preset:dumbbell-curl', movementName: '哑铃弯举', equipmentId: 'eq-31', mode: 'dumbbell', weight: 12, reps: 10 }))
+    const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-31'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), document)
+    const buttons = [...html.matchAll(/class="btn (btn-primary|btn-ghost)">开始记组 · ([^<]+)</g)].map((match) => ({ kind: match[1], name: match[2] }))
+    expect(buttons).toHaveLength(10)
+    expect(buttons[0]).toEqual({ kind: 'btn-primary', name: '哑铃弯举' })
+    expect(buttons.filter((button) => button.kind === 'btn-primary')).toHaveLength(1)
+    // 要点换成主动作自己的（哑铃弯举），不再是器械第一个动作（坐姿哑铃推肩）的
+    expect(html).toContain('保持上臂稳定，弯肘提起再控制下降。')
+    expect(html).not.toContain('调稳靠背，脚踩地')
   })
 })
 

@@ -423,7 +423,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .map-tools .row > .segmented { flex: none; }
 .search-box { position: relative; flex: 1; min-width: 0; }
 .search-box .input { padding-right: 38px; }
-.search-clear { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); }
+/* 清空按钮要压过 .icon-btn.is-quiet 的 position: relative（特异度更高），否则会被排到输入框外面去。 */
+.search-box .icon-btn.search-clear { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); }
 .map-results { max-height: 132px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
 .map-stage { position: relative; flex: 1; min-height: 0; }
 .map-viewport { position: absolute; inset: 0; overflow: hidden; background: var(--bg); touch-action: none; }

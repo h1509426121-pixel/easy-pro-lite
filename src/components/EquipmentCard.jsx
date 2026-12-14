@@ -1,16 +1,35 @@
+import { useMemo } from 'react'
+
 import { shortDate } from '../core/date.js'
-import { categoryLabel, categoryOf, displayName, hintsFor, lastRecordOn, locationText } from '../core/equipment.js'
-import { describeSet, equipmentMoves, movementForEquipment, movementName } from '../core/movements.js'
+import { categoryLabel, categoryOf, displayName, hintsFor, hintsForMove, lastRecordOn, locationText } from '../core/equipment.js'
+import { canonicalMovementId, describeSet, equipmentMoves, movementForEquipment, movementName } from '../core/movements.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
 
-/** 地图上的器械详情卡：编码、位置、动作要点、该人上次记录；多动作器械先让用户点选具体动作。 */
+/**
+ * 地图上的器械详情卡：编码、位置、动作要点、该人上次记录。
+ * 多动作器械按「最近练过」排序：最近那个是主动作（主按钮 + 它的要点），其余动作降为次级按钮，
+ * 免得 10 个动作的器械摆出一整面一模一样的主按钮。
+ */
 export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet, onUseAsReplacement }) {
   const { document, profile } = useStore()
-  const moves = equipmentMoves(item.id)
-  const hints = hintsFor(item)
-  const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id })
   const storage = categoryOf(item) === '收纳'
+  const moves = useMemo(() => {
+    const ids = equipmentMoves(item.id)
+    if (ids.length < 2) return ids
+    const lastDay = new Map()
+    for (const set of document.sets) {
+      if (set.profileId !== profile.id || set.equipmentId !== item.id) continue
+      const key = canonicalMovementId(set.movementId)
+      if (!lastDay.has(key) || set.day > lastDay.get(key)) lastDay.set(key, set.day)
+    }
+    // 都没练过就保持器械自带顺序（sort 是稳定排序）。
+    return [...ids].sort((a, b) => (lastDay.get(canonicalMovementId(b)) || '').localeCompare(lastDay.get(canonicalMovementId(a)) || ''))
+  }, [document.sets, profile.id, item.id])
+  // 部位、要点、上次记录都跟着主动作走，别让多动作器械只显示第一个动作的要点。
+  const primary = moves[0] || ''
+  const hints = (primary && hintsForMove(primary)) || hintsFor(item)
+  const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id })
 
   return (
     <section className="eq-card" role="dialog" aria-label={`${item.displayCode} ${item.name}`}>
@@ -30,8 +49,8 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
         {!storage && (
           <div className="row wrap">
             {moves.length ? (
-              moves.map((id) => (
-                <button key={id} type="button" className="btn btn-primary" onClick={() => onStartSet(id)}>开始记组 · {movementName(id, document.movements)}</button>
+              moves.map((id, index) => (
+                <button key={id} type="button" className={index === 0 ? 'btn btn-primary' : 'btn btn-ghost'} onClick={() => onStartSet(id)}>开始记组 · {movementName(id, document.movements)}</button>
               ))
             ) : (
               <button type="button" className="btn btn-primary" onClick={() => onStartSet(movementForEquipment(item.id))}>开始记组</button>

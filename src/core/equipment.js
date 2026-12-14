@@ -38,6 +38,13 @@ export function hintsFor(item) {
   return { category: categoryOf(item), lines: [] }
 }
 
+/** 某个动作自己的动作要点；没有就返回 null，由调用方决定回退到器械要点。 */
+export function hintsForMove(movementId) {
+  const name = PRESET_BY_ID[canonicalMovementId(movementId)]?.name
+  const hint = name ? MOVEMENT_HINTS[name] : null
+  return hint ? { category: hint[0], lines: hint.slice(1) } : null
+}
+
 export function filterEquipment({ category = '', query = '' } = {}) {
   const text = query.trim().toLowerCase()
   return EQUIPMENT.filter((item) => {

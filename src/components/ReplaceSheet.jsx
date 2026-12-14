@@ -1,7 +1,7 @@
 import { shortDate } from '../core/date.js'
 import Icon from './Icon.jsx'
 import { alternatives, categoryLabel, categoryOf, displayName, locationText } from '../core/equipment.js'
-import { EQUIPMENT_BY_ID, describeSet } from '../core/movements.js'
+import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet } from '../core/movements.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import { useStore } from '../state/StoreContext.jsx'
 
@@ -11,6 +11,9 @@ export default function ReplaceSheet({ ctx, onClose, onPick }) {
   const inset = useKeyboardInset()
   const current = EQUIPMENT_BY_ID[ctx.equipmentId]
   const list = alternatives(document.sets, { profileId: profile.id, movementId: ctx.movementId, equipmentId: ctx.equipmentId, mode: ctx.mode })
+  const movement = canonicalMovementId(ctx.movementId)
+  // 「上次」只认同一动作、同一计重方式的记录：候选器械上别的动作的成绩摆在这里会误导人。
+  const sameMove = (set) => canonicalMovementId(set.movementId) === movement && (!ctx.mode || set.mode === ctx.mode)
 
   return (
     <div className="sheet-backdrop">
@@ -32,7 +35,7 @@ export default function ReplaceSheet({ ctx, onClose, onPick }) {
                     <span className="option-main">
                       <strong>{displayName(item)}</strong>
                       <small>{reason} · {locationText(item) || categoryLabel(categoryOf(item))}</small>
-                      {last && <small>{`上次 ${shortDate(last.day)}：${describeSet(last)}`}</small>}
+                      {last && sameMove(last) && <small>{`上次 ${shortDate(last.day)}：${describeSet(last)}`}</small>}
                     </span>
                   </button>
                 </li>
