@@ -21,11 +21,12 @@ describe('动作别名归一化', () => {
     expect(equipmentAlias('equipment:eq-08')).toBe('preset:chest-supported-row')
     expect(equipmentAlias('equipment:eq-29')).toBe('preset:bench-press')
     expect(equipmentAlias('equipment:eq-03b')).toBe('preset:seated-cable-row')
+    expect(equipmentAlias('equipment:eq-26')).toBe('preset:leg-press')
     expect(canonicalMovementId('equipment:eq-08')).toBe('preset:chest-supported-row')
   })
 
   it('没有对应预设的器械动作保持 equipment:eq-XX', () => {
-    for (const id of ['eq-16', 'eq-11', 'eq-12', 'eq-26', 'eq-37']) {
+    for (const id of ['eq-16', 'eq-11', 'eq-12', 'eq-37']) {
       expect(equipmentAlias(`equipment:${id}`)).toBe('')
       expect(canonicalMovementId(`equipment:${id}`)).toBe(`equipment:${id}`)
     }
@@ -34,7 +35,14 @@ describe('动作别名归一化', () => {
   it('多动作器械不做别名，避免猜错动作', () => {
     expect(equipmentAlias('equipment:eq-05')).toBe('')
     expect(equipmentAlias('equipment:eq-03')).toBe('')
+    expect(equipmentAlias('equipment:eq-15')).toBe('')
     expect(equipmentMoves('eq-05')).toEqual(['preset:pec-deck-fly', 'preset:machine-reverse-fly'])
+    expect(equipmentMoves('eq-15')).toEqual(['preset:seated-leg-curl', 'preset:leg-extension'])
+  })
+
+  it('倒蹬与坐姿腿屈伸可正确解析到对应器械', () => {
+    expect(resolveEquipmentForMove([], { profileId: 'he', move: { id: 'preset:leg-press', name: '倒蹬' } })).toBe('eq-26')
+    expect(resolveEquipmentForMove([], { profileId: 'he', move: { id: 'preset:leg-extension', name: '坐姿腿屈伸' } })).toBe('eq-15')
   })
 
   it('preset 与 custom 原样返回', () => {

@@ -540,7 +540,8 @@
       ],
       "name": "坐姿腿弯举机",
       "suggestedMoves": [
-        "seated-leg-curl"
+        "seated-leg-curl",
+        "leg-extension"
       ],
       "primaryMuscles": [
         "腘绳肌"
@@ -745,6 +746,9 @@
       ],
       "name": "臀部推蹬机",
       "actionName": "器械臀部推蹬",
+      "suggestedMoves": [
+        "leg-press"
+      ],
       "primaryMuscles": [
         "臀大肌",
         "股四头肌"
