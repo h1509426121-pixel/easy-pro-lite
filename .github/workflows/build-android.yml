@@ -38,8 +38,7 @@ jobs:
         env:
           PAGES_URL: ${{ steps.pages.outputs.url }}
         run: |
-          npm install --no-save sharp
-          node -e "require('sharp')('public/icons/android-icon.webp').resize(512, 512).png().toFile('android-shell/icon.png')"
+          cp public/icons/app-icon.png android-shell/icon.png
           sed -i "s#__PAGES_URL__#$PAGES_URL#g" android-shell/config.xml
           cordova create shell io.github.h1509426121pixel.easypro.lite EasyPro
           cp android-shell/config.xml shell/config.xml
