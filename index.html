@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#F6F4EF" />
+    <script>
+      // 安卓壳已由原生为状态栏 / 导航栏留出边距：壳内把安全区变量归零，避免与原生边距叠加成双倍空白。同步执行，首帧不闪跳。
+      try {
+        if (window.EasyProShell) document.documentElement.dataset.shell = 'android'
+      } catch (error) {}
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Easy Pro" />

@@ -4,6 +4,9 @@
    层次靠「暖白底 + 纯白卡 + 1px 微边框」，不用生硬阴影；动效 ≤ 240ms，没有开屏动画。 */
 
 :root {
+  /* 安全区统一走变量：安卓壳已由原生留出边距，壳内归零，避免与原生边距叠加成双倍空白。 */
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
   color-scheme: light;
   --bg: #F6F4EF;
   --surface: #FFFFFF;
@@ -53,6 +56,8 @@
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', sans-serif;
 }
+
+[data-shell='android'] { --safe-top: 0px; --safe-bottom: 0px; }
 
 [data-theme='dark'] {
   color-scheme: dark;
@@ -161,7 +166,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .app { display: flex; flex-direction: column; width: 100%; max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto; overflow: hidden; background: var(--bg); }
 
 /* ---------- 页面头部：大标题 + 切人胶囊 + 设置；不是通栏，没有底色和分隔线 ---------- */
-.page-head { display: flex; flex: none; align-items: center; gap: 8px; padding: calc(2px + env(safe-area-inset-top)) var(--pad) 2px; }
+.page-head { display: flex; flex: none; align-items: center; gap: 8px; padding: calc(6px + var(--safe-top)) var(--pad) 6px; }
 .page-head h1 { flex: none; line-height: 1.15; }
 .head-actions { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 .head-extra { display: flex; flex: 0 1 auto; min-width: 0; }
@@ -169,7 +174,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .head-extra .segmented button { flex: none; min-height: 34px; padding: 0 12px; font-size: var(--fs-sub); }
 .banner { display: flex; flex: none; align-items: center; gap: 8px; margin: 0 var(--pad) 8px; padding: 6px 8px 6px 12px; border-radius: var(--radius-btn); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-sub); }
 .banner span { flex: 1; min-width: 0; }
-.tabs { display: grid; flex: none; grid-template-columns: repeat(3, 1fr); padding-bottom: env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--line); }
+.tabs { display: grid; flex: none; grid-template-columns: repeat(3, 1fr); padding-bottom: var(--safe-bottom); background: var(--surface); border-top: 1px solid var(--line); }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; background: none; border: 0; color: var(--ink-3); font-size: var(--fs-cap); font-weight: 500; }
 .tab.is-active { color: var(--ink); font-weight: 600; }
 .tab.is-active .icon { color: var(--accent-text); }
@@ -341,10 +346,10 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .sheet { display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: calc(100vh - 24px - var(--kb, 0px)); max-height: calc(100dvh - 24px - var(--kb, 0px)); background: var(--surface); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; transform: translateY(calc(-1 * var(--kb, 0px))); animation: sheet-up 240ms var(--ease); }
 .sheet-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 10px var(--pad); border-bottom: 1px solid var(--line); }
 .sheet-body { flex: 1; min-height: 0; padding: 12px var(--pad); overflow-y: auto; }
-.sheet-foot { display: flex; flex: none; gap: 8px; padding: 10px var(--pad) calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.sheet-foot { display: flex; flex: none; gap: 8px; padding: 10px var(--pad) calc(10px + var(--safe-bottom)); border-top: 1px solid var(--line); }
 .sheet-foot .btn { flex: 1; }
 .drawer { display: flex; flex-direction: column; width: min(100%, 420px); height: 100%; background: var(--bg); animation: drawer-in 240ms var(--ease); }
-.drawer .sheet-head { padding: calc(10px + env(safe-area-inset-top)) 12px 6px var(--pad); border-bottom: 0; }
+.drawer .sheet-head { padding: calc(8px + var(--safe-top)) 12px 6px var(--pad); border-bottom: 0; }
 .drawer-body { flex: 1; min-height: 0; padding: 6px var(--pad) 16px; overflow-y: auto; }
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
