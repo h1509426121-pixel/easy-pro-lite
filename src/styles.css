@@ -33,6 +33,7 @@
   --shadow-seg: 0 1px 3px rgba(31, 27, 24, 0.08), 0 1px 1px rgba(31, 27, 24, 0.04);
   --shadow-card: 0 1px 2px rgba(31, 27, 24, 0.04);
   --shadow-float: 0 -8px 24px rgba(31, 27, 24, 0.12);
+  --shadow-pop: 0 4px 16px rgba(31, 27, 24, 0.1);
   --scroll-thumb: rgba(31, 27, 24, 0.16);
   --float-bg: rgba(255, 255, 255, 0.86);
   --map-station: #ECE8E0;
@@ -88,6 +89,7 @@
   --shadow-seg: 0 1px 2px rgba(0, 0, 0, 0.45);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-float: 0 -8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 4px 16px rgba(0, 0, 0, 0.36);
   --scroll-thumb: rgba(245, 241, 235, 0.16);
   --float-bg: rgba(33, 30, 27, 0.86);
   --map-station: #2B2723;
@@ -219,7 +221,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .btn-danger.is-confirm { background: var(--danger-soft); }
 .btn.block { display: flex; width: 100%; margin-top: 8px; }
 /* 禁用态统一退回暖灰，不靠透明度糊成芥末黄。 */
-.btn:disabled, .btn-primary:disabled, .btn-ghost:disabled, .btn-done:disabled, .btn-danger:disabled, .text-btn:disabled, .text-btn.is-danger:disabled, .text-btn.is-confirm:disabled, .icon-btn:disabled { background: var(--disabled-bg); color: var(--disabled-ink); opacity: 1; cursor: default; }
+.btn:disabled, .btn-primary:disabled, .btn-ghost:disabled, .btn-done:disabled, .btn-danger:disabled, .text-btn:disabled, .text-btn.is-danger:disabled, .text-btn.is-confirm:disabled, .icon-btn:disabled, .step-btn:disabled { background: var(--disabled-bg); color: var(--disabled-ink); opacity: 1; cursor: default; }
 .icon-btn { display: inline-grid; place-items: center; min-width: var(--tap); min-height: var(--tap); padding: 0 8px; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--ink-2); font-size: var(--fs-sub); }
 .icon-btn.is-danger { color: var(--danger); }
 .icon-btn.is-danger.is-confirm { background: var(--danger-soft); }
@@ -433,7 +435,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .map-viewport { position: absolute; inset: 0; overflow: hidden; background: var(--bg); touch-action: none; }
 .map-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .map-buttons { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
-.map-buttons .icon-btn { width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--float-bg); border: 1px solid var(--line); border-radius: 10px; }
+.map-buttons .icon-btn { width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--float-bg); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 
 .portrait-map { display: block; }
 .map-floor { fill: var(--surface); stroke: var(--line); }
@@ -453,7 +455,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .floorplan-hit .station.is-dim { fill: var(--bg); fill-opacity: 0.78; }
 .floorplan-hit .station.is-selected { fill: var(--map-pick); fill-opacity: 0.4; stroke: var(--map-pick); stroke-width: 6; }
 
-.eq-card { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; max-height: 46%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.eq-card { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; max-height: 46%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
 .eq-card-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); }
 .eq-card-head h3 { flex: 1; }
 .eq-card-body { padding: 10px 12px; overflow-y: auto; overscroll-behavior: contain; }

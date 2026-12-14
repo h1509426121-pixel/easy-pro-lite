@@ -171,7 +171,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
               <div className="field">
                 <span>{weightLabel}</span>
                 <div className="stepper">
-                  <button type="button" className="step-btn" aria-label={`减少${weightLabel}`} onClick={() => stepWeight(-1)}><Icon name="minus" /></button>
+                  <button type="button" className="step-btn" aria-label={`减少${weightLabel}`} disabled={draft.weight === ''} onClick={() => stepWeight(-1)}><Icon name="minus" /></button>
                   <input
                     className="input step-input"
                     type="number"
@@ -189,7 +189,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
             <div className="field">
               <span>{repsLabel}</span>
               <div className="stepper">
-                <button type="button" className="step-btn" aria-label={`减少${repsLabel}`} onClick={() => stepReps(-1)}><Icon name="minus" /></button>
+                <button type="button" className="step-btn" aria-label={`减少${repsLabel}`} disabled={draft.reps === ''} onClick={() => stepReps(-1)}><Icon name="minus" /></button>
                 <input
                   className="input step-input"
                   type="number"

@@ -22,9 +22,11 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
       <div className="eq-card-body">
         <p className="t-sub">{[categoryLabel(hints.category), item.muscleNote, locationText(item)].filter(Boolean).join(' · ')}</p>
         {hints.lines.length > 0 && <ul className="hints">{hints.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
-        <p className="last-line">
-          {last ? `上次 ${shortDate(last.day)}：${movementName(last.movementId, document.movements)} ${describeSet(last)}` : '暂无记录'}
-        </p>
+        {last && (
+          <p className="last-line">
+            {`上次 ${shortDate(last.day)}：${movementName(last.movementId, document.movements)} ${describeSet(last)}`}
+          </p>
+        )}
         {!storage && (
           <div className="row wrap">
             {moves.length ? (
