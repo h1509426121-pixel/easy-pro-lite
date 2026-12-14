@@ -126,9 +126,10 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
         )}
         <div className="day-line2">
           <h2 className="t-head">{plan.day.title}</h2>
-          {!plan.day.isFreeDay && <span className={full ? 't-sub day-count is-full' : 't-sub day-count'}>{done} / {total} 组</span>}
+          {!plan.day.isFreeDay && total > 0 && <span className={full ? 't-sub day-count is-full' : 't-sub day-count'}>{done} / {total} 组</span>}
         </div>
-        {!plan.day.isFreeDay && (
+        {/* 计划日一个动作都没有时不画「0 / 0 组」和空进度条：没有目标，就没有进度可言。 */}
+        {!plan.day.isFreeDay && total > 0 && (
           <div className="day-progress" role="progressbar" aria-label="今日计划进度" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
             <i className={full ? 'is-full' : undefined} style={{ width: `${percent}%` }} />
           </div>

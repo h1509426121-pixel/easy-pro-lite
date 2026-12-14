@@ -280,9 +280,10 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .record-list li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
 .record-list li:last-child { border-bottom: 0; }
 .record { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; min-height: var(--tap); padding: 4px 2px; background: none; border: 0; text-align: left; }
-.record > span:first-child { flex: none; font-weight: 500; white-space: nowrap; }
-/* 记录行：右侧的重量 / 次数是主角，加粗墨黑；左侧标签退为次级。 */
-.record .t-sub { color: var(--ink); font-weight: 600; text-align: right; }
+/* 左侧标签固定不换行；带主副两行的（.list-main）例外：它要能伸缩换行，长动作名才不会被挤出卡片。 */
+.record > span:first-child:not(.list-main) { flex: none; font-weight: 500; white-space: nowrap; }
+/* 记录行：右侧的重量 / 次数是主角，加粗墨黑；左侧标签退为次级。只作用于行内直接子元素，别把主副行里的日期也染成数值。 */
+.record > .t-sub { color: var(--ink); font-weight: 600; text-align: right; }
 .record-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 6px; }
 .record-date { flex: none; white-space: nowrap; }
 .record-values { display: -webkit-box; flex: 1; min-width: 0; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-align: right; }
@@ -434,8 +435,9 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .map-stage { position: relative; flex: 1; min-height: 0; }
 .map-viewport { position: absolute; inset: 0; overflow: hidden; background: var(--bg); touch-action: none; }
 .map-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.map-buttons { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
-.map-buttons .icon-btn { width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--float-bg); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.map-buttons { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 10px; }
+/* 按钮自身必须 relative：否则透明热区会以整列按钮为定位基准，三个热区叠在一起，点击全被最后一个按钮接走。 */
+.map-buttons .icon-btn { position: relative; width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--float-bg); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 
 .portrait-map { display: block; }
 .map-floor { fill: var(--surface); stroke: var(--line); }
@@ -466,7 +468,9 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .move-icons { display: flex; flex: none; align-items: center; gap: 2px; }
 .icon-btn.is-quiet { position: relative; min-width: 34px; min-height: 34px; padding: 0; color: var(--ink-3); }
 /* 视觉上 34px 的小图标，热区用透明外框补到 46px。 */
-.icon-btn.is-quiet::after, .map-buttons .icon-btn::after { content: ''; position: absolute; inset: -6px 0; }
+.icon-btn.is-quiet::after { content: ''; position: absolute; inset: -6px 0; }
+/* 地图悬浮按钮：热区补到 44×44，列间距留出 2px 死区，按哪个就是哪个。 */
+.map-buttons .icon-btn::after { content: ''; position: absolute; inset: -4px; }
 
 /* 周计划：7 天横向日历条 + 单日卡 */
 .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }

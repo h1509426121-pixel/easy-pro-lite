@@ -61,6 +61,8 @@ export default function SettingsDrawer({ onClose, layers }) {
             ? '自动同步已开启'
             : '本机模式，仅保存在本机'
   const syncLabel = sync.status === 'off' || !cloud.roomKey ? '本机模式' : sync.status === 'syncing' ? '同步中' : sync.status === 'error' ? '同步失败' : '已同步'
+  // 状态摘要按状态着色：失败一眼可见，同步中是品牌色，已同步是成功绿。
+  const syncTone = sync.status === 'error' ? 'is-error' : sync.status === 'syncing' ? 'is-syncing' : sync.status === 'ok' ? 'is-ok' : ''
   const themeLabel = THEMES.find(([value]) => value === device.theme)?.[1] || '跟随系统'
 
   const add = () => {
@@ -121,7 +123,7 @@ export default function SettingsDrawer({ onClose, layers }) {
     <li>
       <button type="button" className="list-row" onClick={() => enter(next)}>
         <span className="list-main"><span className="list-title">{title}</span></span>
-        {side && <span className={`list-side ${sideClass}`}>{side}</span>}
+        {side && <span className={['list-side', sideClass].filter(Boolean).join(' ')}>{side}</span>}
         <Icon name="chevron" size={16} className="list-arrow" />
       </button>
     </li>
@@ -149,7 +151,7 @@ export default function SettingsDrawer({ onClose, layers }) {
               <section className="group">
                 <h3 className="t-sub group-title">通用</h3>
                 <ul className="list-group">
-                  {row('数据与同步', syncLabel, 'sync', `is-${sync.state}`)}
+                  {row('数据与同步', syncLabel, 'sync', syncTone)}
                   {row('外观', themeLabel, 'appearance')}
                   {row('备份与恢复', `${countProfileRecords(document, profile.id).sets} 组`, 'backup')}
                 </ul>

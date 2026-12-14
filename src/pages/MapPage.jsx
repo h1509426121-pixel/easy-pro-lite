@@ -112,6 +112,12 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
 
   const fit = () => setTransform(clamp({ scale: fitScale, x: 0, y: 0 }))
 
+  // 复位：回到全览并收起详情卡——否则选中的器械可能正好落在卡片后面，视图与选中状态对不上。
+  const resetView = () => {
+    close('equipment')
+    fit()
+  }
+
   const centerOn = (id, zoom = false, visibleHeight) => {
     const b = mode === 'real' ? EQUIPMENT_BY_ID[id]?.bounds : portraitBounds(id)
     const node = viewportRef.current
@@ -298,7 +304,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
         <div className="map-buttons">
           <button type="button" className="icon-btn" aria-label="放大" disabled={transform.scale >= maxScale * 0.99} onClick={() => zoomAroundVisible(1.25)}><Icon name="plus" /></button>
           <button type="button" className="icon-btn" aria-label="缩小" disabled={transform.scale <= fitScale * 1.01} onClick={() => zoomAroundVisible(0.8)}><Icon name="minus" /></button>
-          <button type="button" className="icon-btn" aria-label="复位" onClick={fit}><Icon name="fit" /></button>
+          <button type="button" className="icon-btn" aria-label="复位" onClick={resetView}><Icon name="fit" /></button>
         </div>
         {selected && (
           <EquipmentCard

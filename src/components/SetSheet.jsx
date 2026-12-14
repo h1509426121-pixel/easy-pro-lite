@@ -44,6 +44,13 @@ const stepped = (text, delta) => {
   return String(Math.max(0, Math.round((base + delta) * 100) / 100))
 }
 
+/** 保存前的数值校验：数字键盘上误触「−」会打出负数，负的重量 / 次数没有意义，不能写进历史。 */
+export const draftError = (weight, reps) => {
+  if (weight === null && reps === null) return '请至少填写重量或次数'
+  if ((weight !== null && weight < 0) || (reps !== null && reps < 0)) return '重量和次数不能小于 0'
+  return ''
+}
+
 /** 记组与修改：不区分热身组与正式组；今天第 N 组严格对齐上一次的第 N 组。 */
 export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
   const { document, profile, commit } = useStore()
@@ -86,15 +93,20 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
 
-  const patch = (fields) => setDraft((current) => ({ ...current, ...fields }))
+  const patch = (fields) => {
+    setError('')
+    setDraft((current) => ({ ...current, ...fields }))
+  }
   // 换了器械 / 计重方式 / 日期就是对到另一条历史序列，新组按新的对齐组重新预填。
-  const retarget = (fields) =>
+  const retarget = (fields) => {
+    setError('')
     setDraft((current) => {
       const next = { ...current, ...fields }
       if (editing) return next
       const aligned = reference(next).aligned
       return { ...next, weight: aligned?.weight ?? '', reps: aligned?.reps ?? '' }
     })
+  }
 
   const ref = reference(draft)
   const weighted = isWeightedMode(draft.mode)
@@ -123,8 +135,9 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
     })
 
   const save = () => {
-    if (weight === null && reps === null) {
-      setError('请至少填写重量或次数')
+    const message = draftError(weight, reps)
+    if (message) {
+      setError(message)
       return
     }
     const fields = {
@@ -176,6 +189,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
                     className="input step-input"
                     type="number"
                     inputMode="decimal"
+                    min="0"
                     step={weightStep}
                     value={draft.weight}
                     aria-label={weightLabel}
@@ -194,6 +208,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
                   className="input step-input"
                   type="number"
                   inputMode="numeric"
+                  min="0"
                   value={draft.reps}
                   aria-label={repsLabel}
                   onFocus={(event) => event.target.select()}

@@ -8,8 +8,9 @@ import EquipmentCard from '../src/components/EquipmentCard.jsx'
 import LineChart from '../src/components/LineChart.jsx'
 import PickerSheet from '../src/components/PickerSheet.jsx'
 import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
-import SetSheet from '../src/components/SetSheet.jsx'
+import SetSheet, { draftError } from '../src/components/SetSheet.jsx'
 import SportSheet from '../src/components/SportSheet.jsx'
+import { weekdayNumber } from '../src/core/date.js'
 import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
 import { makeBodyStat, makeSet, makeSport, newDeviceDocument, withBodyStat, withSet, withSport } from '../src/core/schema.js'
 import { saveDocument } from '../src/core/store.js'
@@ -93,6 +94,19 @@ describe('训练页', () => {
     }
     expect(html).not.toContain('<select')
   })
+
+  it('计划日一个动作都没有时，不显示「0 / 0 组」和空进度条', () => {
+    const base = seeded()
+    const weekday = weekdayNumber(DAY)
+    const document = {
+      ...base,
+      plans: base.plans.map((plan) => (plan.entryType === 'planScheme' ? { ...plan, days: { ...plan.days, [weekday]: { title: '空计划日', isFreeDay: false, note: '', moves: [] } } } : plan)),
+    }
+    const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
+    expect(html).toContain('空计划日')
+    expect(html).not.toContain('0 / 0 组')
+    expect(html).not.toContain('day-progress')
+  })
 })
 
 describe('地图页', () => {
@@ -168,6 +182,15 @@ describe('弹层', () => {
     expect(html).toContain('删除')
   })
 
+  it('记组：负的重量 / 次数与空值都不放行', () => {
+    expect(draftError(null, null)).toBe('请至少填写重量或次数')
+    expect(draftError(-5, 8)).toBe('重量和次数不能小于 0')
+    expect(draftError(40, -3)).toBe('重量和次数不能小于 0')
+    expect(draftError(0, 0)).toBe('')
+    expect(draftError(40, null)).toBe('')
+    expect(draftError(null, 12)).toBe('')
+  })
+
   it('换器械：候选带编码与原因', () => {
     const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop }), seeded())
     expect(html).toContain('换器械')
@@ -201,6 +224,8 @@ describe('设置抽屉与折线图', () => {
     for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.3']) {
       expect(html).toContain(text)
     }
+    // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
+    expect(html).not.toContain('is-undefined')
   })
 
   it('停用云同步时显示本机模式并可一键恢复', () => {
