@@ -117,11 +117,11 @@ export default function SettingsDrawer({ onClose, layers }) {
     patchCloud({ passphrase: '' })
   }
 
-  const row = (title, side, next) => (
+  const row = (title, side, next, sideClass = '') => (
     <li>
       <button type="button" className="list-row" onClick={() => enter(next)}>
         <span className="list-main"><span className="list-title">{title}</span></span>
-        {side && <span className="list-side">{side}</span>}
+        {side && <span className={`list-side ${sideClass}`}>{side}</span>}
         <Icon name="chevron" size={16} className="list-arrow" />
       </button>
     </li>
@@ -149,9 +149,9 @@ export default function SettingsDrawer({ onClose, layers }) {
               <section className="group">
                 <h3 className="t-sub group-title">通用</h3>
                 <ul className="list-group">
-                  {row('数据与同步', syncLabel, 'sync')}
+                  {row('数据与同步', syncLabel, 'sync', `is-${sync.state}`)}
                   {row('外观', themeLabel, 'appearance')}
-                  {row('备份与恢复', '', 'backup')}
+                  {row('备份与恢复', `${countProfileRecords(document, profile.id).sets} 组`, 'backup')}
                 </ul>
               </section>
               <section className="group">

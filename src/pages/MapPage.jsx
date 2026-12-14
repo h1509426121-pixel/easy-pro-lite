@@ -252,11 +252,11 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
       <div className="map-tools">
         <div className="row">
           <div className="segmented">
-            <button type="button" className={mode === 'portrait' ? 'is-active' : ''} onClick={() => updateDevice({ mapMode: 'portrait' })}>竖屏示意</button>
-            <button type="button" className={mode === 'real' ? 'is-active' : ''} onClick={() => updateDevice({ mapMode: 'real' })}>真实平面图</button>
+            <button type="button" className={mode === 'portrait' ? 'is-active' : ''} onClick={() => updateDevice({ mapMode: 'portrait' })}>示意图</button>
+            <button type="button" className={mode === 'real' ? 'is-active' : ''} onClick={() => updateDevice({ mapMode: 'real' })}>平面图</button>
           </div>
           <div className="search-box">
-            <input className="input" type="search" value={query} placeholder="搜名称 / 编码 / 肌群" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
+            <input className="input" type="search" value={query} placeholder="搜器械" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
             {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
           </div>
         </div>

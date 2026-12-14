@@ -98,8 +98,8 @@ describe('训练页', () => {
 describe('地图页', () => {
   it('竖屏示意默认画出 46 台器械（3 张训练凳按需出现）', () => {
     const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
-    expect(html).toContain('竖屏示意')
-    expect(html).toContain('真实平面图')
+    expect(html).toContain('示意图')
+    expect(html).toContain('平面图')
     expect(html).toContain('楼梯口')
     expect(html).toContain('data-eq="eq-29"')
     expect(html.match(/data-eq="/g)).toHaveLength(46)
@@ -172,7 +172,7 @@ describe('弹层', () => {
     const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop }), seeded())
     expect(html).toContain('换器械')
     expect(html).toContain('同动作')
-    expect(html).toContain('暂无记录')
+    expect(html).toContain('当前：')
     expect(html).not.toContain('<span class="code">F01</span>')
   })
 

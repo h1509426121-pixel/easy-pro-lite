@@ -32,7 +32,7 @@ export default function ReplaceSheet({ ctx, onClose, onPick }) {
                     <span className="option-main">
                       <strong>{displayName(item)}</strong>
                       <small>{reason} · {locationText(item) || categoryLabel(categoryOf(item))}</small>
-                      <small>{last ? `上次 ${shortDate(last.day)}：${describeSet(last)}` : '暂无记录'}</small>
+                      {last && <small>{`上次 ${shortDate(last.day)}：${describeSet(last)}`}</small>}
                     </span>
                   </button>
                 </li>

@@ -265,6 +265,10 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .list-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .list-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .list-side { display: flex; flex: none; align-items: center; gap: 6px; color: var(--ink-3); font-size: var(--fs-sub); }
+/* 状态摘要按状态着色：失败一眼可见，已同步是成功绿。 */
+.list-side.is-error { color: var(--danger); }
+.list-side.is-syncing { color: var(--accent-text); }
+.list-side.is-ok { color: var(--ok); }
 .list-row > .icon { flex: none; color: var(--ink-3); }
 .list-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px; }
 .line { height: 1px; background: var(--line); }
