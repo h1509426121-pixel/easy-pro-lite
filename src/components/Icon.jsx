@@ -38,7 +38,6 @@ const ICONS = {
   ),
   dumbbell: <path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12" />,
   chart: <path d="M5 20v-9M12 20V5M19 20v-6" />,
-  fit: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
 }
 
 /** 纯装饰图标：自身不占读屏焦点，含义由外层按钮的文字或 aria-label 承担。 */

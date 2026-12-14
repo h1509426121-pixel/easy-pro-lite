@@ -226,7 +226,8 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
               <span>器械</span>
               <div className="row">
                 <span className="field-value">{item ? `${item.displayCode} ${displayName(item)}` : '未指定器械'}</span>
-                <button type="button" className="btn btn-ghost" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name })}>换器械</button>
+                {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
+                <button type="button" className="btn btn-ghost" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, onPick: (equipmentId) => retarget({ equipmentId }) })}>换器械</button>
               </div>
             </div>
             <details className="more">

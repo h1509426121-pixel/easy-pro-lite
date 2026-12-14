@@ -170,11 +170,11 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .is-picked { color: var(--ok); }
 
 /* 轻压反馈：缩 2%（100ms）+ 一层柔和底色。只缩 2% 的小按钮几乎看不出变化，按下去像按在死图上，底色才是主角。 */
-.btn, .icon-btn, .chip, .segmented button, .tab, .record, .option, .step-btn, .day-date, .text-btn, .list-row, .picker-btn, .week-day, .entry-row, .profile-card { transition: transform 100ms var(--ease), background-color 120ms linear; }
-.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .tab:active, .record:active, .option:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .list-row:active, .picker-btn:active, .week-day:active, .entry-row:active { transform: scale(0.98); }
+.btn, .icon-btn, .chip, .segmented button, .tab, .record, .option, .step-btn, .day-date, .text-btn, .list-row, .picker-btn, .week-day, .entry-row, .profile-card, .map-hint { transition: transform 100ms var(--ease), background-color 120ms linear; }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .tab:active, .record:active, .option:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .list-row:active, .picker-btn:active, .week-day:active, .entry-row:active, .map-hint:active { transform: scale(0.98); }
 /* 底色用 background-image 叠一层半透明色：不管控件原本是透明、浅灰还是品牌黄，按下都立刻有回应。大卡片与折叠标题只变底色、不缩放。
    每条都带 html 前缀：后面的 `.chip.is-active`、`.segmented button.is-active` 这类 `background` 简写会把 background-image 清掉，前缀多出的特异度保证按下态不被覆盖。 */
-html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chip:active, html .segmented button:active, html .tab:active, html .record:active, html .option:active, html .step-btn:active:not(:disabled), html .day-date:active, html .text-btn:active:not(:disabled), html .list-row:active, html .picker-btn:active, html .week-day:active, html .entry-row:active, html .profile-card:active, html .more summary:active, html .day summary:active { background-image: linear-gradient(var(--press), var(--press)); }
+html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chip:active, html .segmented button:active, html .tab:active, html .record:active, html .option:active, html .step-btn:active:not(:disabled), html .day-date:active, html .text-btn:active:not(:disabled), html .list-row:active, html .picker-btn:active, html .week-day:active, html .entry-row:active, html .profile-card:active, html .more summary:active, html .day summary:active, html .map-hint:active { background-image: linear-gradient(var(--press), var(--press)); }
 
 .app { display: flex; flex-direction: column; width: 100%; max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto; overflow: hidden; background: var(--bg); }
 
@@ -443,9 +443,15 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 /* 筛选胶囊在左、缩放按钮在右：按钮不再浮在地图上——浮在右上角会把最右一列器械盖住，全览时根本点不到。 */
 .map-filters { display: flex; align-items: center; gap: 8px; }
 .map-filters .chips { flex: 1; min-width: 0; }
+/* 胶囊左右各收 2px：360 宽下让「全部 + 三个部位」完整露出来，多一个按钮就挤掉一个胶囊。 */
+.map-filters .chip { padding: 0 12px; }
 .map-buttons { display: flex; flex: none; gap: 8px; }
 /* 按钮自身必须 relative：透明热区以它为定位基准；间距 8px 正好让相邻的 44px 热区不重叠。 */
 .map-buttons .icon-btn { position: relative; width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--surface-2); border-radius: 10px; }
+/* 平面图全览的放大入口：浮在地图底部居中。外层只负责居中、不拦手势，按钮自己才有按压反馈。 */
+.map-hint-wrap { position: absolute; left: 0; right: 0; bottom: 16px; display: flex; justify-content: center; pointer-events: none; }
+.map-hint { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: var(--fs-sub); font-weight: 500; box-shadow: var(--shadow-pop); pointer-events: auto; }
+.map-hint .icon { color: var(--accent-text); }
 
 .portrait-map { display: block; }
 .map-floor { fill: var(--surface); stroke: var(--line); }

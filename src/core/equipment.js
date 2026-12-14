@@ -22,9 +22,9 @@ export function displayName(item) {
   return item.name.replace(/（(?:[①②③④⑤⑥⑦⑧⑨⑩]?柱侧|室内侧|靠墙侧|楼梯侧)）$/u, '')
 }
 
-/** 器械在哪：场地分区或地图上的位置说明。旧编号只在搜索里用（见 filterEquipment），不占展示位——当前编码已经写在卡片上。 */
+/** 器械在哪：只写编码没说清的地图方位。编码首字母就是分区（A09 = A 区），再补一句「A 区」是重复；同名器械才需要方位来区分。 */
 export function locationText(item) {
-  return STATION_HINTS[item.id] ?? (item.zone ? `${item.zone} 区` : '')
+  return STATION_HINTS[item.id] ?? ''
 }
 
 /** 动作要点：优先器械自身动作名，其次它支持的预设动作名。 */

@@ -16,7 +16,7 @@ import { makeBodyStat, makeSet, makeSport, newDeviceDocument, withBodyStat, with
 import { saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
 import DataSheets from '../src/components/DataSheets.jsx'
-import MapPage from '../src/pages/MapPage.jsx'
+import MapPage, { readableScale } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
 import WeekPlanView from '../src/pages/WeekPlanView.jsx'
@@ -151,23 +151,44 @@ describe('地图页', () => {
     expect(html.match(/data-eq="/g)).toHaveLength(46)
   })
 
-  it('缩放按钮放在筛选行里，不浮在地图上（浮着会盖住最右一列器械）', () => {
+  it('缩放按钮放在筛选行里，不浮在地图上（浮着会盖住最右一列器械）；只留放大 / 缩小', () => {
     const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
     const tools = html.slice(html.indexOf('map-tools'), html.indexOf('map-stage'))
     expect(tools).toContain('aria-label="放大"')
     expect(tools).toContain('aria-label="缩小"')
-    expect(tools).toContain('aria-label="复位"')
+    // 缩小到底就是全览，第三个「复位」白占 44px
+    expect(tools).not.toContain('aria-label="复位"')
     expect(html.slice(html.indexOf('map-stage'))).not.toContain('map-buttons')
   })
 
-  it('真实平面图模式内联平面图并叠加 49 个定位框', () => {
+  const renderReal = () => {
     const storage = memoryStorage()
-    const document = seeded()
-    saveDocument(storage, document)
+    saveDocument(storage, seeded())
     storage.setItem('easy-pro-device-v1', JSON.stringify({ mapMode: 'real' }))
-    const html = renderToStaticMarkup(h(StoreProvider, { storage }, h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop })))
+    return renderToStaticMarkup(h(StoreProvider, { storage }, h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop })))
+  }
+
+  it('真实平面图模式内联平面图并叠加 49 个定位框', () => {
+    const html = renderReal()
     expect(html).toContain('floorplan-drawing')
     expect(html.match(/data-eq="/g)).toHaveLength(49)
+  })
+
+  it('平面图全览给出「放大看细节」入口，示意图不需要', () => {
+    expect(renderReal()).toContain('放大看细节')
+    const portrait = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
+    expect(portrait).not.toContain('放大看细节')
+  })
+
+  it('定位放大：平面图落在可读比例，示意图沿用 260 单位窗口', () => {
+    const size = { width: 360, height: 553 }
+    // 平面图：360 宽下一屏约 440 单位（字高 10px 以上），周边几台器械还在画面里
+    expect(readableScale('real', size, 0.188, 2.5)).toBeCloseTo(360 / 440, 3)
+    // 视口太窄时不低于全览比例
+    expect(readableScale('real', { width: 100, height: 553 }, 0.4, 2.5)).toBe(0.4)
+    // 示意图：一屏 260 单位宽，且不超过上限
+    expect(readableScale('portrait', size, 0.923, 5.5)).toBeCloseTo(360 / 260, 3)
+    expect(readableScale('portrait', size, 0.923, 1)).toBe(1)
   })
 })
 
@@ -325,6 +346,14 @@ describe('弹层', () => {
     expect(html).not.toContain('<span class="code">F01</span>')
   })
 
+  it('换器械：位置只写编码没说清的地图方位，不再重复「X 区」', () => {
+    const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop }), seeded())
+    // 编码首字母已经是分区（A09 = A 区），只有同名的三台坐姿推胸机才补一句方位
+    expect(html).toContain('同部位 · 地图左侧')
+    expect(html).not.toContain('A 区')
+    expect(html).not.toContain('F 区')
+  })
+
   it('换器械：只显示同一动作、同一计重方式的上次记录', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
@@ -372,6 +401,13 @@ describe('弹层', () => {
     expect(html).toContain('开始记组 · 平板杠铃卧推')
     expect(html).toContain('上次 12月10日：平板杠铃卧推 45 kg × 10 次')
     expect(html).toContain('检查安全杠高度')
+  })
+
+  it('器械详情卡：位置只补地图方位，不再重复编码里的分区', () => {
+    const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-43'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), seeded())
+    expect(html).toContain('A09')
+    expect(html).toContain('地图左侧')
+    expect(html).not.toContain('A 区')
   })
 
   it('器械详情卡：多动作器械按最近练过排序，主按钮钉在底部，其余动作只写名字', () => {

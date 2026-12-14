@@ -12,6 +12,16 @@ const REAL_SIZE = { width: FLOORPLAN_VIEWBOX[2], height: FLOORPLAN_VIEWBOX[3] }
 const DEFAULT_SIZE = { width: 390, height: 592 }
 const stationClass = (id, visibleIds, selectedId) => ['station', visibleIds.has(id) ? '' : 'is-dim', id === selectedId ? 'is-selected' : ''].filter(Boolean).join(' ')
 
+/**
+ * 定位 / 搜索点选时的放大比例。
+ * 平面图全览只有 0.19 倍、字高不到 5px；放大到一屏约 440 单位宽时字高 10px 以上，周边几台器械也还在画面里。
+ * 示意图沿用原来的 260 单位窗口（器械块本身就大，再大就只剩一台）。
+ */
+export function readableScale(mode, size, fitScale, maxScale) {
+  const target = mode === 'real' ? size.width / 440 : Math.min(3, Math.min(size.width, size.height) / 260)
+  return Math.min(maxScale, Math.max(fitScale, target))
+}
+
 /** 手机竖屏示意：390×592 的双行短名称布局；训练凳按需出现，收纳架画符号。 */
 function PortraitMap({ visibleIds, selectedId, filtered }) {
   return (
@@ -69,7 +79,8 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
   const [selectedId, setSelectedId] = useState('')
   const [ready, setReady] = useState(false)
   const [size, setSize] = useState(DEFAULT_SIZE)
-  const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 })
+  // 首帧先按默认视口算全览：量到真实尺寸前不会闪一下 1:1 的图。
+  const [transform, setTransform] = useState(() => ({ x: 0, y: 0, scale: Math.min(DEFAULT_SIZE.width / content.width, DEFAULT_SIZE.height / content.height) }))
   const viewportRef = useRef(null)
   const pointers = useRef(new Map())
   const gesture = useRef(null)
@@ -77,11 +88,19 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
   const handled = useRef('')
   const sizeRef = useRef(size)
   sizeRef.current = size
+  const transformRef = useRef(transform)
+  transformRef.current = transform
+  // 每种模式各自记住上次的缩放与位置：切到示意图再切回平面图，还在原处。
+  const views = useRef({})
+  const prevMode = useRef(mode)
+  const sized = useRef(false)
 
   const matches = useMemo(() => filterEquipment({ category, query }), [category, query])
   const visibleIds = useMemo(() => new Set(matches.map((item) => item.id)), [matches])
   const fitScale = Math.min(size.width / content.width, size.height / content.height)
   const maxScale = Math.max(fitScale * 6, 2.5)
+  const zoomScale = readableScale(mode, size, fitScale, maxScale)
+  const zoomed = transform.scale > fitScale * 1.02
 
   // visibleHeight：详情卡打开时只把器械放在卡片上方的可见区域内。
   const clamp = useCallback(
@@ -110,13 +129,8 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     [clamp, fitScale, maxScale],
   )
 
-  const fit = () => setTransform(clamp({ scale: fitScale, x: 0, y: 0 }))
-
-  // 复位：回到全览并收起详情卡——否则选中的器械可能正好落在卡片后面，视图与选中状态对不上。
-  const resetView = () => {
-    close('equipment')
-    fit()
-  }
+  // 把一个视图收回合法范围：缩放不低于全览、不超过上限，位置不露空白。
+  const settle = (view) => clamp({ ...view, scale: Math.min(maxScale, Math.max(fitScale, view.scale)) })
 
   const centerOn = (id, zoom = false, visibleHeight) => {
     const b = mode === 'real' ? EQUIPMENT_BY_ID[id]?.bounds : portraitBounds(id)
@@ -124,7 +138,8 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     if (!b || !node) return
     const width = node.clientWidth
     const visible = visibleHeight ?? node.clientHeight * 0.54
-    const scale = zoom ? Math.max(fitScale, Math.min(3, Math.min(width, node.clientHeight) / 260)) : transform.scale
+    // 缩放从 ref 读最新值：切换模式那一帧的闭包里还是旧模式的缩放，直接用会把平面图放大 5 倍。
+    const scale = zoom ? zoomScale : transformRef.current.scale
     setTransform(clamp({ scale, x: width / 2 - (b.x + b.width / 2) * scale, y: visible / 2 - (b.y + b.height / 2) * scale }, visible))
   }
 
@@ -153,6 +168,9 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     apply(factor, 0, 0, size.width / 2, visible / 2)
   }
 
+  // 全览时一键跳到可读比例：不用连点两三次 +，字就看得清了。
+  const zoomReadable = () => zoomAroundVisible(zoomScale / transformRef.current.scale)
+
   useEffect(() => {
     const node = viewportRef.current
     if (!node) return undefined
@@ -168,8 +186,22 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
   }, [])
 
   useEffect(() => {
-    setTransform(clamp({ scale: fitScale, x: 0, y: 0 }))
-  }, [clamp, fitScale])
+    // 切换模式：各自记住上次的缩放与位置，切回来还在原处；第一次进这个模式才用全览。
+    if (prevMode.current !== mode) {
+      views.current[prevMode.current] = transformRef.current
+      prevMode.current = mode
+      setTransform(settle(views.current[mode] ?? { scale: fitScale, x: 0, y: 0 }))
+      return
+    }
+    if (!ready) return
+    if (!sized.current) {
+      sized.current = true
+      setTransform(settle({ scale: fitScale, x: 0, y: 0 }))
+      return
+    }
+    // 视口尺寸变了（搜索结果弹出、软键盘、旋转）：只把视图收回合法范围，绝不重置缩放——重置等于把用户刚放大的视图丢掉。
+    setTransform((current) => settle(current))
+  }, [mode, clamp, fitScale, maxScale, ready, size])
 
   // 📍 跳转：选中、居中、展开详情卡；每次跳转只处理一次。
   useEffect(() => {
@@ -180,10 +212,10 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     setTimeout(() => centerAboveCard(focus.equipmentId, true), 60)
   }, [focus, ready, mode])
 
-  // 切换示意图 / 平面图后视图会复位，把选中的器械重新放回可见区。
+  // 切换示意图 / 平面图后视图换了坐标系，把选中的器械重新放回可见区；平面图全览字太小，顺带放大到可读比例。
   useEffect(() => {
     if (!ready || !selectedId) return undefined
-    const timer = setTimeout(() => centerAboveCard(selectedId), 120)
+    const timer = setTimeout(() => centerAboveCard(selectedId, mode === 'real' && transformRef.current.scale <= fitScale * 1.02), 120)
     return () => clearTimeout(timer)
   }, [mode, ready])
 
@@ -248,7 +280,8 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     tap.current = null
     if (!isTap) return
     const hit = window.document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-eq]')
-    if (hit) select(hit.dataset.eq)
+    // 平面图全览下点中器械：顺手放大到可读比例，不然详情卡说的那台器械只是图中间的一个小点。
+    if (hit) select(hit.dataset.eq, mode === 'real' && !zoomed)
   }
 
   const selected = isOpen('equipment') ? EQUIPMENT_BY_ID[selectedId] : null
@@ -266,7 +299,8 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
             {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
           </div>
         </div>
-        {/* 缩放按钮放在筛选行右侧、不再浮在地图上：浮在右上角时会把最右一列器械盖住，全览下根本点不到。 */}
+        {/* 缩放按钮放在筛选行右侧、不再浮在地图上：浮在右上角时会把最右一列器械盖住，全览下根本点不到。
+            只留放大 / 缩小两个：缩小到底就是全览，第三个「复位」白占 44px，把筛选胶囊挤得只露三个。 */}
         <div className="map-filters">
           <div className="chips">
             <button type="button" className={category ? 'chip' : 'chip is-active'} onClick={() => setCategory('')}>全部</button>
@@ -277,7 +311,6 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
           <div className="map-buttons">
             <button type="button" className="icon-btn" aria-label="放大" disabled={transform.scale >= maxScale * 0.99} onClick={() => zoomAroundVisible(1.5)}><Icon name="plus" /></button>
             <button type="button" className="icon-btn" aria-label="缩小" disabled={transform.scale <= fitScale * 1.01} onClick={() => zoomAroundVisible(1 / 1.5)}><Icon name="minus" /></button>
-            <button type="button" className="icon-btn" aria-label="复位" onClick={resetView}><Icon name="fit" /></button>
           </div>
         </div>
         {/* 结果列表只在搜索时出现：分类筛选地图自己会把不匹配的器械压暗，再挂一列名单只是把地图挤小。 */}
@@ -298,7 +331,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
       <div className="map-stage">
         <div
           className="map-viewport"
-          data-zoomed={transform.scale > fitScale * 1.02 ? 'true' : 'false'}
+          data-zoomed={zoomed ? 'true' : 'false'}
           ref={viewportRef}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -310,6 +343,12 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
             {mode === 'real' ? <FloorPlan visibleIds={visibleIds} selectedId={selectedId} /> : <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />}
           </div>
         </div>
+        {/* 平面图全览字太小、器械块也点不准：给一个一键放大的入口；已经放大或开着详情卡时不再打扰。 */}
+        {mode === 'real' && !zoomed && !selected && (
+          <div className="map-hint-wrap">
+            <button type="button" className="map-hint" onClick={zoomReadable}><Icon name="plus" size={14} />放大看细节</button>
+          </div>
+        )}
         {selected && (
           <EquipmentCard
             item={selected}

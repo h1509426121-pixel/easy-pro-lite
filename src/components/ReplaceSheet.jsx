@@ -1,6 +1,6 @@
 import { shortDate } from '../core/date.js'
 import Icon from './Icon.jsx'
-import { alternatives, categoryLabel, categoryOf, displayName, locationText } from '../core/equipment.js'
+import { alternatives, displayName, locationText } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet } from '../core/movements.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -34,7 +34,7 @@ export default function ReplaceSheet({ ctx, onClose, onPick }) {
                     <span className="code">{item.displayCode}</span>
                     <span className="option-main">
                       <strong>{displayName(item)}</strong>
-                      <small>{reason} · {locationText(item) || categoryLabel(categoryOf(item))}</small>
+                      <small>{[reason, locationText(item)].filter(Boolean).join(' · ')}</small>
                       {last && sameMove(last) && <small>{`上次 ${shortDate(last.day)}：${describeSet(last)}`}</small>}
                     </span>
                   </button>

@@ -147,11 +147,11 @@ export default function App() {
       {isOpen('settings') && <SettingsDrawer layers={layers} onClose={() => close('settings')} />}
       {isOpen('set') && setCtx && (
         <SetSheet
-          key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}:${setCtx.nonce || 0}`}
+          key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}`}
           ctx={setCtx}
           openPicker={openPicker}
           onClose={() => close('set')}
-          onReplace={(info) => openReplace({ ...info, onPick: (equipmentId) => setSetCtx((current) => ({ ...current, equipmentId, nonce: Date.now() })) })}
+          onReplace={openReplace}
         />
       )}
       {isOpen('picker') && picker && <PickerSheet {...picker} onClose={() => close('picker')} />}
