@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { listDate, shortDate } from '../core/date.js'
 import { movementSeries } from '../core/growth.js'
-import { canonicalMovementId, describeSet, isTimed, modeLabel, movementName } from '../core/movements.js'
+import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, isTimed, modeLabel, movementName } from '../core/movements.js'
 import { withoutRecord } from '../core/schema.js'
 import { historyDays } from '../core/stats.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
@@ -48,6 +48,19 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
   const [metric, setMetric] = useState('weight')
   const [weightMetric, setWeightMetric] = useState('weight')
   const [confirmId, setConfirmId] = useState('')
+  // 历史默认只展开最近两天；其余的天只渲染标题，点开才渲染记录——240 天一次全渲染是 8000 多个节点。
+  const [openDays, setOpenDays] = useState(() => new Set(days.slice(0, 2).map((entry) => entry.day)))
+  // 换了训练人就是另一份历史：展开状态跟着回到新历史的前两天。
+  useEffect(() => {
+    setOpenDays(new Set(days.slice(0, 2).map((entry) => entry.day)))
+  }, [profile.id])
+  const toggleDay = (day, open) =>
+    setOpenDays((current) => {
+      const next = new Set(current)
+      if (open) next.add(day)
+      else next.delete(day)
+      return next
+    })
 
   const metricLabel = BODY_FIELDS.find((field) => field.key === metric).label
   const latest = bodyStats.find((stat) => Number.isFinite(stat[metric]))
@@ -135,31 +148,37 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
                   <p>还没有训练记录</p>
                 </div>
               ) : (
-                days.map((entry, index) => (
-                  <details className="day" key={entry.day} open={index < 2}>
+                days.map((entry) => (
+                  <details className="day" key={entry.day} open={openDays.has(entry.day)} onToggle={(event) => toggleDay(entry.day, event.currentTarget.open)}>
                     <summary>
                       <Icon name="chevron" size={16} />
                       <strong>{listDate(entry.day)}</strong>
                       <span className="t-sub">{entry.sets.length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其它运动` : ''}</span>
                     </summary>
-                    <ul className="record-list">
-                      {entry.sets.map((set) => (
-                        <li key={set.id}>
-                          <button type="button" className="record" onClick={() => onOpenSet({ editId: set.id })}>
-                            <span>{movementName(set.movementId, document.movements)}</span>
-                            <span className="t-sub">{describeSet(set)}</span>
-                          </button>
-                        </li>
-                      ))}
-                      {entry.sports.map((sport) => (
-                        <li key={sport.id}>
-                          <button type="button" className="record" onClick={() => onOpenSport({ id: sport.id })}>
-                            <span>{sport.sportName}</span>
-                            <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                    {openDays.has(entry.day) && (
+                      <ul className="record-list">
+                        {entry.sets.map((set) => {
+                          const item = EQUIPMENT_BY_ID[set.equipmentId]
+                          return (
+                            <li key={set.id}>
+                              <button type="button" className="record" onClick={() => onOpenSet({ editId: set.id })}>
+                                {/* 带上器械编码：同一个动作在两台器械上练过，行长得一模一样就分不出是哪台。 */}
+                                <span>{movementName(set.movementId, document.movements)}{item && <span className="tag">{item.displayCode}</span>}</span>
+                                <span className="t-sub">{describeSet(set)}</span>
+                              </button>
+                            </li>
+                          )
+                        })}
+                        {entry.sports.map((sport) => (
+                          <li key={sport.id}>
+                            <button type="button" className="record" onClick={() => onOpenSport({ id: sport.id })}>
+                              <span>{sport.sportName}</span>
+                              <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </details>
                 ))
               )}

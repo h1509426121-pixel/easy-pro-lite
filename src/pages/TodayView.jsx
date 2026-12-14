@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 import Icon from '../components/Icon.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
 import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
-import { localDate, shortDate, validDate } from '../core/date.js'
+import { listDate, localDate } from '../core/date.js'
 import { displayName, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementOptions } from '../core/movements.js'
 import { dayPlan } from '../core/plans.js'
@@ -104,10 +104,13 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     commit(withoutRecord(document, kind, id))
   }
 
-  const pickDay = (value) => {
-    if (!validDate(value)) return
+  // 手指点出来的日期（系统选择器）选完就收起；键盘逐位输入时每敲一位都会触发 change，中途收起就再也打不完。
+  const typing = useRef(false)
+  const pickDay = (value, keepOpen = false) => {
+    // 只拦空值：日期输入框自己只会给出完整日期或空串。
+    if (!value) return
     onDay(value)
-    setShowDate(false)
+    if (!keepOpen) setShowDate(false)
   }
 
   return (
@@ -115,14 +118,25 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       <header className="card day-head">
         <div className="day-line1">
           <button type="button" className="day-date" aria-expanded={showDate} onClick={() => setShowDate((open) => !open)}>
-            <span>{shortDate(day)} · {plan.dayName}</span>
+            <span>{listDate(day)} · {plan.dayName}</span>
             <Icon name="chevronDown" size={14} />
           </button>
           <span className="tag">{plan.scheme?.name || '无方案'}</span>
         </div>
         {showDate && (
           <div className="row">
-            <input className="input" type="date" value={day} aria-label="训练日期" onChange={(event) => pickDay(event.target.value)} />
+            <input
+              className="input"
+              type="date"
+              value={day}
+              aria-label="训练日期"
+              onPointerDown={() => { typing.current = false }}
+              onKeyDown={(event) => {
+                typing.current = true
+                if (event.key === 'Enter') setShowDate(false)
+              }}
+              onChange={(event) => pickDay(event.target.value, typing.current)}
+            />
             {day !== today && <button type="button" className="btn btn-ghost" onClick={() => pickDay(today)}>回到今天</button>}
           </div>
         )}

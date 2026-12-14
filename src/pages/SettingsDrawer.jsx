@@ -244,8 +244,10 @@ export default function SettingsDrawer({ onClose, layers }) {
 
           {view === 'sync' && (
             <section className="group">
-              <p className={`sync-line sync-${sync.status}`}><span className="sync-dot" aria-hidden="true" />{statusText}</p>
               <ul className="list-group">
+                <li>
+                  <p className={`sync-line sync-${sync.status}`}><span className="sync-dot" aria-hidden="true" />{statusText}</p>
+                </li>
                 <li>
                   <button type="button" className="list-row" onClick={cloud.roomKey ? syncNow : enableDefaultCloud}>
                     <span className="list-main"><span className="list-title">{cloud.roomKey ? '立即同步' : '开启自动同步'}</span></span>

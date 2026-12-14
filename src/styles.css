@@ -359,8 +359,14 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 .metric-latest { display: flex; align-items: baseline; gap: 4px; margin-top: 10px; }
 .metric-latest .t-sub { margin-left: 6px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0 4px; color: var(--ink-2); font-size: var(--fs-sub); text-align: center; }
-.day { border-top: 1px solid var(--line); }
+/* 训练历史：日与日之间留出呼吸间隙（原来上一日的最后一行与下一日的标题只隔一条细线，分组正好反了）；
+   日期标题吸顶，长长的历史滚到哪儿都看得见当前是哪一天。 */
+.day { margin-top: 12px; }
+.day:first-child { margin-top: 0; }
+/* 吸顶位置要盖住弹层内容区自己的上内边距（12px），否则滚动中的记录会从标题上方那条缝里露出来。 */
+.day summary { position: sticky; top: -12px; z-index: 1; background: var(--surface); border-bottom: 1px solid var(--line); }
 .day summary .t-sub { margin-left: auto; }
+.day .record-list { margin-top: 0; border-top: 0; }
 
 .chart { display: block; width: 100%; height: auto; margin-top: 8px; }
 .chart-axis { stroke: var(--line); stroke-width: 1; }
@@ -422,7 +428,8 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 .file-btn { position: relative; overflow: hidden; cursor: pointer; }
 .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 /* 同步正常 = 成功绿圆点 + 文案；失败才用危险红。 */
-.sync-line { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--ink-2); font-size: var(--fs-sub); }
+/* 同步状态是列表组里的第一行：和「立即同步」同属一张卡，不再悬在卡片外面贴着它。 */
+.sync-line { display: flex; align-items: center; gap: 8px; padding: 10px var(--pad); color: var(--ink-2); font-size: var(--fs-sub); }
 .sync-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
 .sync-line.sync-idle .sync-dot, .sync-line.sync-ok .sync-dot { background: var(--ok); }
 .sync-line.sync-syncing .sync-dot { background: var(--accent); }

@@ -6,13 +6,6 @@ export function localDate(date = new Date()) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 }
 
-export function validDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const [y, m, d] = value.split('-').map(Number)
-  const last = [31, y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]
-  return y >= 1000 && m >= 1 && m <= 12 && d >= 1 && d <= last
-}
-
 export function addDays(iso, offset) {
   const [y, m, d] = iso.split('-').map(Number)
   return localDate(new Date(y, m - 1, d + offset))
