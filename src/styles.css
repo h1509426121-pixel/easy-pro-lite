@@ -36,7 +36,8 @@
   --shadow-float: 0 -8px 24px rgba(31, 27, 24, 0.12);
   --shadow-pop: 0 4px 16px rgba(31, 27, 24, 0.1);
   --scroll-thumb: rgba(31, 27, 24, 0.16);
-  --float-bg: rgba(255, 255, 255, 0.86);
+  /* 按下时叠在控件上的半透明底色（浅色压暗、深色提亮）。 */
+  --press: rgba(31, 27, 24, 0.1);
   --map-station: #ECE8E0;
   --map-station-line: #D9D4CA;
   --map-station-ink: #1F1B18;
@@ -93,7 +94,7 @@
   --shadow-float: 0 -8px 24px rgba(0, 0, 0, 0.4);
   --shadow-pop: 0 4px 16px rgba(0, 0, 0, 0.36);
   --scroll-thumb: rgba(245, 241, 235, 0.16);
-  --float-bg: rgba(33, 30, 27, 0.86);
+  --press: rgba(245, 241, 235, 0.12);
   /* 器械块要和地板拉开一档：原先只比地板亮一点，深色下整张图糊成一片（浅色是白底 + 暖灰块，层次清楚）。 */
   --map-station: #342F2A;
   --map-station-line: #433D37;
@@ -168,11 +169,12 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .icon { display: block; flex: none; }
 .is-picked { color: var(--ok); }
 
-/* 轻压反馈：只缩 2%，100ms；列表行不位移。 */
-.btn, .icon-btn, .chip, .segmented button, .tab, .record, .option, .step-btn, .day-date, .text-btn, .list-row, .picker-btn, .week-day, .entry-row { transition: transform 100ms var(--ease), background-color 120ms linear; }
-.btn:active:not(:disabled), .icon-btn:active, .chip:active, .segmented button:active, .tab:active, .record:active, .option:active, .step-btn:active, .day-date:active, .text-btn:active:not(:disabled), .list-row:active, .picker-btn:active, .week-day:active, .entry-row:active { transform: scale(0.98); }
-/* 列表行按下时再叠一层柔和底色，手指按下去立刻有回应。 */
-.record:active, .list-row:active, .entry-row:active, .week-day:active, .option:active { background: var(--surface-2); }
+/* 轻压反馈：缩 2%（100ms）+ 一层柔和底色。只缩 2% 的小按钮几乎看不出变化，按下去像按在死图上，底色才是主角。 */
+.btn, .icon-btn, .chip, .segmented button, .tab, .record, .option, .step-btn, .day-date, .text-btn, .list-row, .picker-btn, .week-day, .entry-row, .profile-card { transition: transform 100ms var(--ease), background-color 120ms linear; }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .tab:active, .record:active, .option:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .list-row:active, .picker-btn:active, .week-day:active, .entry-row:active { transform: scale(0.98); }
+/* 底色用 background-image 叠一层半透明色：不管控件原本是透明、浅灰还是品牌黄，按下都立刻有回应。大卡片与折叠标题只变底色、不缩放。
+   每条都带 html 前缀：后面的 `.chip.is-active`、`.segmented button.is-active` 这类 `background` 简写会把 background-image 清掉，前缀多出的特异度保证按下态不被覆盖。 */
+html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chip:active, html .segmented button:active, html .tab:active, html .record:active, html .option:active, html .step-btn:active:not(:disabled), html .day-date:active, html .text-btn:active:not(:disabled), html .list-row:active, html .picker-btn:active, html .week-day:active, html .entry-row:active, html .profile-card:active, html .more summary:active, html .day summary:active { background-image: linear-gradient(var(--press), var(--press)); }
 
 .app { display: flex; flex-direction: column; width: 100%; max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto; overflow: hidden; background: var(--bg); }
 
@@ -210,7 +212,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 /* ---------- 按钮三档：sm（列表内轻操作）/ 默认 / lg（弹层底部确认） ---------- */
 .btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); padding: 0 14px; border: 0; border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink); font-size: var(--fs-body); font-weight: 500; white-space: nowrap; }
 /* 控件统一 manipulation：去掉 300ms 延迟，连按不会触发双击缩放。 */
-.btn, .icon-btn, .chip, .segmented button, .tab, .step-btn, .text-btn, .list-row, .picker-btn, .week-day, .entry-row, .record, .option, .day-date { touch-action: manipulation; }
+.btn, .icon-btn, .chip, .segmented button, .tab, .step-btn, .text-btn, .list-row, .picker-btn, .week-day, .entry-row, .record, .option, .day-date, .profile-card, .more summary, .day summary { touch-action: manipulation; }
 .btn-sm { min-height: 34px; padding: 0 12px; border-radius: 999px; font-size: var(--fs-sub); }
 .btn-lg { min-height: 50px; padding: 0 18px; border-radius: 14px; font-weight: 600; }
 .btn-sm::after, .text-btn::after { content: ''; position: absolute; inset: -6px 0; }
@@ -287,6 +289,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .record > .t-sub { color: var(--ink); font-weight: 600; text-align: right; }
 /* 身体指标行：标签退成次级、只把数值加粗；六项填满时自然换行，不截断。 */
 .record-values { flex: 1; min-width: 0; text-align: right; }
+/* 每一项（标签 + 数值）整体不拆：否则「骨骼肌量」会被折成「骨骼肌 / 量 32.5」。用 inline-block 是为了让项与项之间仍能换行。 */
+.record-values > span { display: inline-block; white-space: nowrap; }
 .record > .t-sub.record-values { color: var(--ink-2); font-weight: 400; }
 .record-values strong { color: var(--ink); font-weight: 700; }
 .group-title { margin: 0 0 6px 4px; font-weight: 500; }
@@ -436,9 +440,12 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .map-stage { position: relative; flex: 1; min-height: 0; }
 .map-viewport { position: absolute; inset: 0; overflow: hidden; background: var(--bg); touch-action: none; }
 .map-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.map-buttons { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 10px; }
-/* 按钮自身必须 relative：否则透明热区会以整列按钮为定位基准，三个热区叠在一起，点击全被最后一个按钮接走。 */
-.map-buttons .icon-btn { position: relative; width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--float-bg); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+/* 筛选胶囊在左、缩放按钮在右：按钮不再浮在地图上——浮在右上角会把最右一列器械盖住，全览时根本点不到。 */
+.map-filters { display: flex; align-items: center; gap: 8px; }
+.map-filters .chips { flex: 1; min-width: 0; }
+.map-buttons { display: flex; flex: none; gap: 8px; }
+/* 按钮自身必须 relative：透明热区以它为定位基准；间距 8px 正好让相邻的 44px 热区不重叠。 */
+.map-buttons .icon-btn { position: relative; width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--surface-2); border-radius: 10px; }
 
 .portrait-map { display: block; }
 .map-floor { fill: var(--surface); stroke: var(--line); }
@@ -477,8 +484,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .icon-btn.is-quiet::after { content: ''; position: absolute; inset: -5px 0; }
 .move-icons .icon-btn.is-quiet:first-child::after { inset: -5px 0 -5px -10px; }
 .move-icons .icon-btn.is-quiet:last-child::after, .card-head .icon-btn.is-quiet::after, .search-box .icon-btn.is-quiet::after, .list-actions .icon-btn.is-quiet::after { inset: -5px -10px -5px 0; }
-/* 地图悬浮按钮：按钮有 1px 边框，绝对定位的外框以 padding box 为基准，所以补 5px 才是 44×44；列间距留出 2px 死区，按哪个就是哪个。 */
-.map-buttons .icon-btn::after { content: ''; position: absolute; inset: -5px; }
+/* 地图缩放按钮：36px 的方块，四周补 4px 凑够 44×44。 */
+.map-buttons .icon-btn::after { content: ''; position: absolute; inset: -4px; }
 
 /* 周计划：7 天横向日历条 + 单日卡 */
 /* 7 天日历条：内边距收到 4px，360 宽下每格正好 44px。 */

@@ -86,6 +86,10 @@ describe('训练页', () => {
     for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '10–12次', '0/3', '0 / 12 组', '通用周计划', '选择自由加练动作']) {
       expect(html).toContain(text)
     }
+    // 卡片标题已经写了「自由加练 / 其它运动」，按钮不再把同一句话再说一遍
+    expect(html).toContain('选择动作</span>')
+    expect(html).toContain('添加</button>')
+    expect(html).not.toContain('> 记其它运动</button>')
     expect(html).not.toContain('<select')
   })
 
@@ -145,6 +149,15 @@ describe('地图页', () => {
     expect(html).toContain('楼梯口')
     expect(html).toContain('data-eq="eq-29"')
     expect(html.match(/data-eq="/g)).toHaveLength(46)
+  })
+
+  it('缩放按钮放在筛选行里，不浮在地图上（浮着会盖住最右一列器械）', () => {
+    const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
+    const tools = html.slice(html.indexOf('map-tools'), html.indexOf('map-stage'))
+    expect(tools).toContain('aria-label="放大"')
+    expect(tools).toContain('aria-label="缩小"')
+    expect(tools).toContain('aria-label="复位"')
+    expect(html.slice(html.indexOf('map-stage'))).not.toContain('map-buttons')
   })
 
   it('真实平面图模式内联平面图并叠加 49 个定位框', () => {

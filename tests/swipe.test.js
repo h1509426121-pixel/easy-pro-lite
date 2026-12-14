@@ -62,6 +62,18 @@ describe('横向轨道手势', () => {
     expect(api.onIndex).not.toHaveBeenCalled()
   })
 
+  it('从筛选胶囊或地图缩放按钮起手不切页', () => {
+    for (const cls of ['.chips', '.map-buttons']) {
+      const api = mount(1)
+      const inside = { closest: (selector) => (selector.includes(cls) ? {} : null) }
+      const base = { pointerId: 1, pointerType: 'touch', button: 0, target: inside, currentTarget: api.ref.current }
+      api.handlers.onPointerDown({ ...base, clientX: 300, clientY: 400 })
+      api.handlers.onPointerMove({ ...base, clientX: 100, clientY: 400 })
+      api.handlers.onPointerUp({ ...base, clientX: 100, clientY: 400 })
+      expect(api.onIndex).not.toHaveBeenCalled()
+    }
+  })
+
   it('第二根手指落下时放弃切页，把手势让给捏合缩放', () => {
     const api = mount(0)
     const base = { pointerId: 1, pointerType: 'touch', button: 0, target, currentTarget: api.ref.current }

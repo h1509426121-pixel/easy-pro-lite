@@ -9,7 +9,7 @@ const TURN_RATIO = 0.3
 
 // 控件、弹层编辑态与「已放大的地图」不参与切页。
 const blocked = (target) =>
-  Boolean(target?.closest?.('.chips, input, textarea, button.step-btn, [data-editing="true"], .map-viewport[data-zoomed="true"]'))
+  Boolean(target?.closest?.('.chips, .map-buttons, input, textarea, button.step-btn, [data-editing="true"], .map-viewport[data-zoomed="true"]'))
 
 /**
  * 横向轨道手势：跟手拖动、轻甩翻页、首末屏橡皮筋阻尼。

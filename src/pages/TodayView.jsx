@@ -220,8 +220,8 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       <section className="card">
         <h3 className="t-head">自由加练</h3>
         <div className="row">
-          <button type="button" className="picker-btn" onClick={startFree}>
-            <span className="picker-label picker-placeholder"><Icon name="plus" size={16} /> 选择自由加练动作</span>
+          <button type="button" className="picker-btn" onClick={startFree} aria-label="选择自由加练动作">
+            <span className="picker-label picker-placeholder"><Icon name="plus" size={16} /> 选择动作</span>
             <Icon name="chevronDown" size={16} />
           </button>
         </div>
@@ -230,7 +230,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       <section className="card">
         <div className="card-head">
           <h3 className="t-head">其它运动</h3>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenSport({ day })}><Icon name="plus" size={14} /> 记其它运动</button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenSport({ day })} aria-label="记其它运动"><Icon name="plus" size={14} /> 添加</button>
         </div>
         {sports.length === 0 ? (
           <p className="t-sub empty">今天还没有记录。</p>

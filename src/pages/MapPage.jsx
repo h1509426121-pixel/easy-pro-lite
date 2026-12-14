@@ -266,11 +266,19 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
             {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
           </div>
         </div>
-        <div className="chips">
-          <button type="button" className={category ? 'chip' : 'chip is-active'} onClick={() => setCategory('')}>全部</button>
-          {equipmentCategories().map((entry) => (
-            <button key={entry.key} type="button" className={category === entry.key ? 'chip is-active' : 'chip'} onClick={() => setCategory(category === entry.key ? '' : entry.key)}>{entry.label}</button>
-          ))}
+        {/* 缩放按钮放在筛选行右侧、不再浮在地图上：浮在右上角时会把最右一列器械盖住，全览下根本点不到。 */}
+        <div className="map-filters">
+          <div className="chips">
+            <button type="button" className={category ? 'chip' : 'chip is-active'} onClick={() => setCategory('')}>全部</button>
+            {equipmentCategories().map((entry) => (
+              <button key={entry.key} type="button" className={category === entry.key ? 'chip is-active' : 'chip'} onClick={() => setCategory(category === entry.key ? '' : entry.key)}>{entry.label}</button>
+            ))}
+          </div>
+          <div className="map-buttons">
+            <button type="button" className="icon-btn" aria-label="放大" disabled={transform.scale >= maxScale * 0.99} onClick={() => zoomAroundVisible(1.5)}><Icon name="plus" /></button>
+            <button type="button" className="icon-btn" aria-label="缩小" disabled={transform.scale <= fitScale * 1.01} onClick={() => zoomAroundVisible(1 / 1.5)}><Icon name="minus" /></button>
+            <button type="button" className="icon-btn" aria-label="复位" onClick={resetView}><Icon name="fit" /></button>
+          </div>
         </div>
         {/* 结果列表只在搜索时出现：分类筛选地图自己会把不匹配的器械压暗，再挂一列名单只是把地图挤小。 */}
         {query.trim() !== '' && (
@@ -301,11 +309,6 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
           <div className="map-content" style={{ width: content.width, height: content.height, transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}>
             {mode === 'real' ? <FloorPlan visibleIds={visibleIds} selectedId={selectedId} /> : <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />}
           </div>
-        </div>
-        <div className="map-buttons">
-          <button type="button" className="icon-btn" aria-label="放大" disabled={transform.scale >= maxScale * 0.99} onClick={() => zoomAroundVisible(1.25)}><Icon name="plus" /></button>
-          <button type="button" className="icon-btn" aria-label="缩小" disabled={transform.scale <= fitScale * 1.01} onClick={() => zoomAroundVisible(0.8)}><Icon name="minus" /></button>
-          <button type="button" className="icon-btn" aria-label="复位" onClick={resetView}><Icon name="fit" /></button>
         </div>
         {selected && (
           <EquipmentCard
