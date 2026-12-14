@@ -90,7 +90,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
                 <ul className="record-list">
                   {bodyStats.map((stat) => (
                     <li key={stat.id}>
-                      <button type="button" className="record" onClick={() => onOpenBody({ id: stat.id })}>
+                      <button type="button" className="record" onClick={() => onOpenBody({ id: stat.id, day: stat.day })}>
                         <span>{stat.day}</span>
                         <span className="t-sub record-values">{bodyText(stat) || '未填数值'}</span>
                       </button>

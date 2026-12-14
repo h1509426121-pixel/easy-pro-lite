@@ -166,8 +166,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .is-picked { color: var(--ok); }
 
 /* 轻压反馈：只缩 2%，100ms；列表行不位移。 */
-.btn, .icon-btn, .chip, .segmented button, .tab, .record, .option, .step-btn, .link-btn, .day-date, .text-btn, .list-row, .picker-btn, .week-day, .entry-row { transition: transform 100ms var(--ease), background-color 120ms linear; }
-.btn:active:not(:disabled), .icon-btn:active, .chip:active, .segmented button:active, .tab:active, .record:active, .option:active, .step-btn:active, .link-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .list-row:active, .picker-btn:active, .week-day:active, .entry-row:active { transform: scale(0.98); }
+.btn, .icon-btn, .chip, .segmented button, .tab, .record, .option, .step-btn, .day-date, .text-btn, .list-row, .picker-btn, .week-day, .entry-row { transition: transform 100ms var(--ease), background-color 120ms linear; }
+.btn:active:not(:disabled), .icon-btn:active, .chip:active, .segmented button:active, .tab:active, .record:active, .option:active, .step-btn:active, .day-date:active, .text-btn:active:not(:disabled), .list-row:active, .picker-btn:active, .week-day:active, .entry-row:active { transform: scale(0.98); }
 /* 列表行按下时再叠一层柔和底色，手指按下去立刻有回应。 */
 .record:active, .list-row:active, .entry-row:active, .week-day:active, .option:active { background: var(--surface-2); }
 
@@ -190,7 +190,6 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 /* ---------- 页面与通用块 ---------- */
 .page { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
 .page-inner { padding: 0 var(--pad) 16px; }
-.track-head { flex: none; padding: 0 var(--pad) 6px; }
 /* 4 屏横向轨道：今日 / 周计划 / 地图 / 数据；视口本身不横向溢出，每屏各自滚动。 */
 .track { display: flex; flex: 1; min-height: 0; width: 400%; transform: translateX(calc(var(--screen, 0) * -25%)); transition: transform 220ms var(--ease); will-change: transform; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
 /* 禁止原生图片拖拽与文字选中：否则浏览器会接管手势并发出 pointercancel，切页被打断。 */
@@ -208,7 +207,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 /* ---------- 按钮三档：sm（列表内轻操作）/ 默认 / lg（弹层底部确认） ---------- */
 .btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); padding: 0 14px; border: 0; border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink); font-size: var(--fs-body); font-weight: 500; white-space: nowrap; }
 /* 控件统一 manipulation：去掉 300ms 延迟，连按不会触发双击缩放。 */
-.btn, .icon-btn, .chip, .segmented button, .tab, .step-btn, .text-btn, .list-row, .picker-btn, .week-day, .entry-row, .record, .option, .link-btn, .day-date { touch-action: manipulation; }
+.btn, .icon-btn, .chip, .segmented button, .tab, .step-btn, .text-btn, .list-row, .picker-btn, .week-day, .entry-row, .record, .option, .day-date { touch-action: manipulation; }
 .btn-sm { min-height: 34px; padding: 0 12px; border-radius: 999px; font-size: var(--fs-sub); }
 .btn-lg { min-height: 50px; padding: 0 18px; border-radius: 14px; font-weight: 600; }
 .btn-sm::after, .text-btn::after { content: ''; position: absolute; inset: -6px 0; }
@@ -223,10 +222,13 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 /* 禁用态统一退回暖灰，不靠透明度糊成芥末黄。 */
 .btn:disabled, .btn-primary:disabled, .btn-ghost:disabled, .btn-done:disabled, .btn-danger:disabled, .text-btn:disabled, .text-btn.is-danger:disabled, .text-btn.is-confirm:disabled, .icon-btn:disabled, .step-btn:disabled { background: var(--disabled-bg); color: var(--disabled-ink); opacity: 1; cursor: default; }
 .icon-btn { display: inline-grid; place-items: center; min-width: var(--tap); min-height: var(--tap); padding: 0 8px; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--ink-2); font-size: var(--fs-sub); }
-.icon-btn.is-danger { color: var(--danger); }
-.icon-btn.is-danger.is-confirm { background: var(--danger-soft); }
+/* 记录行尾的删除图标：常态退成中性灰，别让一整列红叉抢走数据的注意力；点进确认态才亮红底。 */
+.icon-btn.is-danger { color: var(--ink-3); }
+.icon-btn.is-danger.is-confirm { background: var(--danger-soft); color: var(--danger); }
 /* 文字型操作：危险入口默认只有文字红，点进确认态才亮红底。 */
 .text-btn { position: relative; display: inline-flex; align-items: center; min-height: 34px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--accent-text); font-size: var(--fs-sub); font-weight: 500; }
+/* 行尾的两字按钮（如「删除」「取消」）太窄，热区向右补进内边距，凑够 44px。 */
+.list-actions .text-btn:last-child::after, .row .text-btn:last-child::after { inset: -6px -6px -6px 0; }
 .text-btn.is-danger { color: var(--danger); }
 .text-btn.is-confirm { background: var(--danger-soft); color: var(--danger); }
 
@@ -239,15 +241,11 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .check { display: flex; align-items: center; gap: 8px; min-height: var(--tap); margin-top: 6px; color: var(--ink); }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 
-/* 文字型入口：热区 44px，用负外边距把视觉高度压回一行。 */
-.link-btn { display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: var(--tap); margin: -10px 0; padding: 0; background: none; border: 0; color: var(--ink-2); font-size: var(--fs-sub); line-height: 20px; text-align: left; }
-.link-btn:disabled { color: var(--ink-3); cursor: default; }
-.link-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.link-btn .icon { color: var(--ink-3); }
-.link-action { margin-left: auto; color: var(--accent-text); font-weight: 500; }
-
 .segmented { display: flex; gap: 2px; padding: 2px; background: var(--track); border-radius: var(--radius-btn); }
-.segmented button { flex: 1; min-height: 42px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); font-size: var(--fs-body); font-weight: 500; white-space: nowrap; }
+.segmented button { position: relative; flex: 1; min-height: 42px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); font-size: var(--fs-body); font-weight: 500; white-space: nowrap; }
+/* 分段按钮的热区上下各补 2px（头部紧凑版补 5px），保证手指按下去的范围不小于 44px。 */
+.segmented button::after { content: ''; position: absolute; inset: -2px 0; }
+.head-extra .segmented button::after { inset: -5px 0; }
 .segmented button.is-active { background: var(--track-on); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-seg); }
 .chips { display: flex; gap: 6px; padding: 2px 0; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
 .chips::-webkit-scrollbar { display: none; }
@@ -284,8 +282,6 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .record > span:first-child:not(.list-main) { flex: none; font-weight: 500; white-space: nowrap; }
 /* 记录行：右侧的重量 / 次数是主角，加粗墨黑；左侧标签退为次级。只作用于行内直接子元素，别把主副行里的日期也染成数值。 */
 .record > .t-sub { color: var(--ink); font-weight: 600; text-align: right; }
-.record-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 6px; }
-.record-date { flex: none; white-space: nowrap; }
 .record-values { display: -webkit-box; flex: 1; min-width: 0; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-align: right; }
 .group-title { margin: 0 0 6px 4px; font-weight: 500; }
 .list-hint { margin: 0 var(--pad) 10px; }
@@ -323,8 +319,6 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .move-title { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
 .move-meta { display: flex; align-items: center; gap: 6px; }
 .move-meta .tag { margin-left: 0; }
-.move-sub { align-items: center; gap: 10px; margin-top: 2px; }
-.move-sub .tag { margin-left: 0; }
 
 .rest-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px var(--pad); text-align: center; }
 .done-strip { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
@@ -386,7 +380,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 /* 记组首屏：两侧大号步进按钮 + 中间数值，单手点按就能改。 */
 .stepper { display: flex; align-items: center; gap: 8px; }
 .step-btn { display: inline-grid; flex: none; place-items: center; width: var(--step); height: var(--step); border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink); }
-.step-input { flex: 1; width: auto; min-width: 0; height: var(--step); text-align: center; font-size: var(--fs-body); font-weight: 500; -moz-appearance: textfield; appearance: textfield; }
+/* 中间的重量 / 次数是弹层的主角：字号与字重都高过正文，等宽数字对齐。 */
+.step-input { flex: 1; width: auto; min-width: 0; height: var(--step); text-align: center; font-size: var(--fs-head); font-weight: 600; -moz-appearance: textfield; appearance: textfield; }
 .step-input::-webkit-outer-spin-button, .step-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
 /* ---------- 通用选择器：触发器 + 弹层 ---------- */
@@ -406,10 +401,6 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .option-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .option-main strong { font-size: var(--fs-body); }
 .option-main small { color: var(--ink-2); font-size: var(--fs-sub); }
-.profile-list li { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.profile-list li:last-child { border-bottom: 0; }
-.profile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.profile-head strong { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-body); }
 .preview { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-btn); background: var(--surface-2); font-size: var(--fs-sub); }
 .file-btn { position: relative; overflow: hidden; cursor: pointer; }
 .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -467,13 +458,16 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 /* 今日动作行：标题 + 次数 + 进度 ｜ 定位图标 + 记一组 + 更多 */
 .move-icons { display: flex; flex: none; align-items: center; gap: 2px; }
 .icon-btn.is-quiet { position: relative; min-width: 34px; min-height: 34px; padding: 0; color: var(--ink-3); }
-/* 视觉上 34px 的小图标，热区用透明外框补到 46px。 */
-.icon-btn.is-quiet::after { content: ''; position: absolute; inset: -6px 0; }
-/* 地图悬浮按钮：热区补到 44×44，列间距留出 2px 死区，按哪个就是哪个。 */
-.map-buttons .icon-btn::after { content: ''; position: absolute; inset: -4px; }
+/* 视觉上 34px 的小图标，热区用透明外框补到 44×44；向哪边扩要看邻居：动作行首尾分别向左 / 向右扩进空白，卡片标题行与搜索框向右扩进内边距。 */
+.icon-btn.is-quiet::after { content: ''; position: absolute; inset: -5px 0; }
+.move-icons .icon-btn.is-quiet:first-child::after { inset: -5px 0 -5px -10px; }
+.move-icons .icon-btn.is-quiet:last-child::after, .card-head .icon-btn.is-quiet::after, .search-box .icon-btn.is-quiet::after { inset: -5px -10px -5px 0; }
+/* 地图悬浮按钮：按钮有 1px 边框，绝对定位的外框以 padding box 为基准，所以补 5px 才是 44×44；列间距留出 2px 死区，按哪个就是哪个。 */
+.map-buttons .icon-btn::after { content: ''; position: absolute; inset: -5px; }
 
 /* 周计划：7 天横向日历条 + 单日卡 */
-.week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+/* 7 天日历条：内边距收到 4px，360 宽下每格正好 44px。 */
+.week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .week-day { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 54px; padding: 6px 0; border: 0; border-radius: 12px; background: none; color: var(--ink-2); font-size: var(--fs-cap); }
 .week-day strong { font-size: var(--fs-body); color: var(--ink); }
 .week-day .day-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }

@@ -19,22 +19,51 @@ const toNumber = (text) => {
   return text !== '' && Number.isFinite(value) ? value : null
 }
 
-/** 身体指标（纯手动）：一天一条，按日期覆盖。 */
+const valuesOf = (stat) => Object.fromEntries(BODY_FIELDS.map(({ key }) => [key, stat?.[key] ?? '']))
+
+/** 保存前的校验：全空与负数都不放行（全空会写出一条「未填数值」的垃圾记录）。 */
+export const bodyError = (values) => {
+  const numbers = BODY_FIELDS.map(({ key }) => toNumber(values[key]))
+  if (numbers.every((value) => value === null)) return '请至少填写一项'
+  if (numbers.some((value) => value !== null && value < 0)) return '数值不能小于 0'
+  return ''
+}
+
+/**
+ * 身体指标（纯手动）：一天一条，按日期覆盖。
+ * 改日期 = 切换到那一天的记录（载入该日已有数值），保存只写这一天，绝不动到原来那天的数据。
+ */
 export default function BodySheet({ ctx, onClose }) {
   const { document, profile, commit } = useStore()
   const inset = useKeyboardInset()
-  const editing = ctx.id
-    ? document.bodyStats.find((stat) => stat.id === ctx.id)
-    : document.bodyStats.find((stat) => stat.profileId === profile.id && stat.day === ctx.day)
-  const [day, setDay] = useState(editing?.day ?? ctx.day)
-  const [values, setValues] = useState(() => Object.fromEntries(BODY_FIELDS.map(({ key }) => [key, editing?.[key] ?? ''])))
+  const startDay = ctx.id ? document.bodyStats.find((stat) => stat.id === ctx.id)?.day ?? ctx.day : ctx.day
+  const [day, setDay] = useState(startDay)
+  const [values, setValues] = useState(() => valuesOf(document.bodyStats.find((stat) => stat.profileId === profile.id && stat.day === startDay)))
+  const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
 
+  // 标题与删除按钮都以「当前日期那条记录」为准。
+  const current = document.bodyStats.find((stat) => stat.profileId === profile.id && stat.day === day) || null
+
+  const changeDay = (next) => {
+    setDay(next)
+    setValues(valuesOf(document.bodyStats.find((stat) => stat.profileId === profile.id && stat.day === next)))
+    setError('')
+    setConfirm(false)
+  }
+  const patch = (key, value) => {
+    setError('')
+    setValues((current) => ({ ...current, [key]: value }))
+  }
+
   const save = () => {
+    const message = bodyError(values)
+    if (message) {
+      setError(message)
+      return
+    }
     const stat = makeBodyStat({ profileId: profile.id, day, ...Object.fromEntries(BODY_FIELDS.map(({ key }) => [key, toNumber(values[key])])) })
-    let next = withBodyStat(document, stat)
-    if (editing && editing.id !== stat.id) next = withoutRecord(next, 'body', editing.id)
-    if (commit(next)) onClose()
+    if (commit(withBodyStat(document, stat))) onClose()
   }
 
   const remove = () => {
@@ -42,20 +71,20 @@ export default function BodySheet({ ctx, onClose }) {
       setConfirm(true)
       return
     }
-    if (commit(withoutRecord(document, 'body', editing.id))) onClose()
+    if (commit(withoutRecord(document, 'body', current.id))) onClose()
   }
 
   return (
     <div className="sheet-backdrop">
       <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label="身体指标">
         <header className="sheet-head">
-          <h2 className="t-head">{editing ? '修改身体指标' : '记录身体指标'}</h2>
+          <h2 className="t-head">{current ? '修改身体指标' : '记录身体指标'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
           <label className="field">
             <span>日期</span>
-            <input className="input" type="date" value={day} onChange={(event) => setDay(event.target.value)} />
+            <input className="input" type="date" value={day} onChange={(event) => changeDay(event.target.value)} />
           </label>
           {BODY_FIELDS.map(({ key, label }) => (
             <label className="field" key={key}>
@@ -64,16 +93,18 @@ export default function BodySheet({ ctx, onClose }) {
                 className="input"
                 type="number"
                 inputMode="decimal"
+                min="0"
                 step="0.1"
                 value={values[key]}
-                onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))}
+                onChange={(event) => patch(key, event.target.value)}
                 placeholder="可不填"
               />
             </label>
           ))}
+          {error && <p className="error">{error}</p>}
         </div>
         <footer className="sheet-foot">
-          {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
+          {current && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
           <button type="button" className="btn btn-lg btn-ghost" onClick={onClose}>取消</button>
           <button type="button" className="btn btn-lg btn-primary" onClick={save}>保存</button>
         </footer>

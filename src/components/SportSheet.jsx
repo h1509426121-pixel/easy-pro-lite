@@ -12,6 +12,13 @@ const toDuration = (text) => {
   return text !== '' && Number.isFinite(value) ? value : null
 }
 
+/** 保存前的校验：名称必填，时长不能为负（数字键盘上误触「−」会打出负数）。 */
+export const sportError = (sportName, duration) => {
+  if (!sportName.trim()) return '请填写运动名称'
+  if (duration !== null && duration < 0) return '时长不能小于 0'
+  return ''
+}
+
 /** 记其它运动：8 种预设或自定义名称、时长（分钟）、备注。 */
 export default function SportSheet({ ctx, onClose }) {
   const { document, profile, commit } = useStore()
@@ -25,15 +32,20 @@ export default function SportSheet({ ctx, onClose }) {
   }))
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const patch = (fields) => setDraft((current) => ({ ...current, ...fields }))
+  const patch = (fields) => {
+    setError('')
+    setDraft((current) => ({ ...current, ...fields }))
+  }
 
   const save = () => {
     const sportName = draft.sportName.trim()
-    if (!sportName) {
-      setError('请填写运动名称')
+    const duration = toDuration(draft.duration)
+    const message = sportError(sportName, duration)
+    if (message) {
+      setError(message)
       return
     }
-    const fields = { profileId: profile.id, day: draft.day, sportName, duration: toDuration(draft.duration), note: draft.note.trim() }
+    const fields = { profileId: profile.id, day: draft.day, sportName, duration, note: draft.note.trim() }
     const next = editing ? withSport(document, { ...editing, ...fields, updatedAt: isoNow() }) : withSport(document, makeSport(fields))
     if (commit(next)) onClose()
   }
@@ -69,7 +81,7 @@ export default function SportSheet({ ctx, onClose }) {
           </label>
           <label className="field">
             <span>时长（分钟）</span>
-            <input className="input" type="number" inputMode="numeric" value={draft.duration} onChange={(event) => patch({ duration: event.target.value })} />
+            <input className="input" type="number" inputMode="numeric" min="0" value={draft.duration} onChange={(event) => patch({ duration: event.target.value })} />
           </label>
           <label className="field">
             <span>备注</span>

@@ -3,13 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
 import App from '../src/App.jsx'
-import BodySheet from '../src/components/BodySheet.jsx'
+import BodySheet, { bodyError } from '../src/components/BodySheet.jsx'
 import EquipmentCard from '../src/components/EquipmentCard.jsx'
 import LineChart from '../src/components/LineChart.jsx'
 import PickerSheet from '../src/components/PickerSheet.jsx'
 import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
 import SetSheet, { draftError } from '../src/components/SetSheet.jsx'
-import SportSheet from '../src/components/SportSheet.jsx'
+import SportSheet, { sportError } from '../src/components/SportSheet.jsx'
 import { weekdayNumber } from '../src/core/date.js'
 import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
 import { makeBodyStat, makeSet, makeSport, newDeviceDocument, withBodyStat, withSet, withSport } from '../src/core/schema.js'
@@ -204,9 +204,28 @@ describe('弹层', () => {
     for (const name of ['羽毛球', '网球', '普拉提', '跑步', '游泳', '瑜伽', '骑行', '爬坡']) expect(html).toContain(name)
   })
 
+  it('其它运动：名称必填，时长不能为负', () => {
+    expect(sportError('', 30)).toBe('请填写运动名称')
+    expect(sportError('   ', null)).toBe('请填写运动名称')
+    expect(sportError('羽毛球', -45)).toBe('时长不能小于 0')
+    expect(sportError('羽毛球', null)).toBe('')
+    expect(sportError('羽毛球', 0)).toBe('')
+  })
+
   it('身体指标：6 个手动字段', () => {
     const html = render(h(BodySheet, { ctx: { day: DAY }, onClose: noop }), seeded())
     for (const label of ['体重（kg）', '体脂率（%）', '骨骼肌量（kg）', '胸围（cm）', '腰围（cm）', '臀围（cm）']) expect(html).toContain(label)
+  })
+
+  it('身体指标：按日期载入那天已有的数值；全空与负数都不放行', () => {
+    const html = render(h(BodySheet, { ctx: { day: '2026-12-10' }, onClose: noop }), seeded())
+    expect(html).toContain('修改身体指标')
+    expect(html).toContain('value="70"')
+    const empty = { weight: '', bodyFat: '', skeletalMuscle: '', chest: '', waist: '', hips: '' }
+    expect(bodyError(empty)).toBe('请至少填写一项')
+    expect(bodyError({ ...empty, weight: '-70' })).toBe('数值不能小于 0')
+    expect(bodyError({ ...empty, weight: '70' })).toBe('')
+    expect(bodyError({ ...empty, weight: '0' })).toBe('')
   })
 
   it('器械详情卡：编码、要点、上次记录与开始记组', () => {
