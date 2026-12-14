@@ -8,7 +8,7 @@ import { movementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../core/plans.js'
 import { templateList } from '../data/planTemplates.js'
 import { usePicker } from '../hooks/usePicker.js'
-import { removeScheme, switchScheme } from '../state/session.js'
+import { removeScheme, switchScheme, uniqueSchemeName } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7]
@@ -61,8 +61,11 @@ export default function WeekPlanView({ openPicker }) {
 
   const create = (templateKey) => {
     const { document: next, scheme: created } = addScheme(document, profile.id, templateKey)
+    // 与已有方案同名时自动加序号，否则下次启动会被「重复副本去重」删掉一套。
+    const name = uniqueSchemeName(schemes, created.name)
+    const named = name === created.name ? next : { ...next, plans: next.plans.map((plan) => (plan.id === created.id ? { ...plan, name } : plan)) }
     reset()
-    commit(switchScheme(next, created.id))
+    commit(switchScheme(named, created.id))
   }
 
   const saveName = () => {

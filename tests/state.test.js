@@ -13,6 +13,7 @@ import {
   replaceDocument,
   resolveProfileId,
   switchScheme,
+  uniqueSchemeName,
 } from '../src/state/session.js'
 
 const memoryStorage = () => {
@@ -181,5 +182,22 @@ describe('方案去重与唯一生效', () => {
   it('默认方案用确定性 ID，多设备各自初始化不会各建一份', () => {
     const base = newDeviceDocument()
     expect(base.plans[0].id).toBe(`scheme:default:${base.profiles[0].id}`)
+  })
+
+  it('从模板新建的同名方案自动加序号，不会被去重当成重复副本删掉', () => {
+    const base = newDeviceDocument()
+    const profileId = base.profiles[0].id
+    const schemes = schemesOf(base, profileId)
+    const first = schemes[0].name
+    expect(uniqueSchemeName(schemes, first)).toBe(`${first} 2`)
+    expect(uniqueSchemeName([...schemes, { name: `${first} 2` }], first)).toBe(`${first} 3`)
+    expect(uniqueSchemeName(schemes, '另一套')).toBe('另一套')
+    expect(uniqueSchemeName(schemes, '')).toBe('周计划')
+
+    // 同名同内容的第二套如果真的落盘，下次启动会被去重删掉一套——加序号后就不会。
+    const { document: withTwin, scheme: twin } = addScheme(base, profileId, 'balanced')
+    expect(normalizeSchemes(withTwin).plans).toHaveLength(1)
+    const named = { ...withTwin, plans: withTwin.plans.map((plan) => (plan.id === twin.id ? { ...plan, name: uniqueSchemeName(schemes, twin.name) } : plan)) }
+    expect(normalizeSchemes(named).plans).toHaveLength(2)
   })
 })

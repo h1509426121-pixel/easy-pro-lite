@@ -51,6 +51,17 @@ export function addProfile(document, name) {
   return { document: activateScheme(withPlan, scheme.id), profile }
 }
 
+/**
+ * 新建方案时避开重名：名称、来源与 days 完全一致的方案会在下次启动时被「重复副本去重」当成同步重复删掉一套，
+ * 所以从模板新建出同名方案时要自动加序号。
+ */
+export function uniqueSchemeName(schemes, name) {
+  const base = String(name ?? '').trim() || '周计划'
+  let next = base
+  for (let n = 2; schemes.some((entry) => entry.name === next); n += 1) next = `${base} ${n}`
+  return next
+}
+
 /** 切换 / 删除方案会改动 active 标记但不改时间戳；这里统一拨到当前时间，让它能按条同步出去。 */
 function touchSchemes(document, profileId) {
   const stamp = isoNow()

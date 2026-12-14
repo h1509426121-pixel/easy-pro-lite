@@ -18,10 +18,11 @@
   --ink-3: #7D756C;
   --accent: #F5B800;
   --accent-ink: #1F1B18;
-  --accent-text: #A66E00;
+  /* 文字用的品牌色与成功绿都压到 4.5:1 以上（白底与浅绿底都过 AA），图形用的 --accent / --chart-ink 不动。 */
+  --accent-text: #8F5E00;
   --accent-soft: rgba(245, 184, 0, 0.14);
-  --ok: #1E8E4E;
-  --ok-soft: rgba(30, 142, 78, 0.11);
+  --ok: #147A3A;
+  --ok-soft: rgba(20, 122, 58, 0.11);
   --danger: #D93829;
   --danger-soft: rgba(217, 56, 41, 0.10);
   --disabled-bg: #ECE8E0;
@@ -71,7 +72,7 @@
   --line: rgba(245, 241, 235, 0.09);
   --ink: #F5F1EB;
   --ink-2: #A8A096;
-  --ink-3: #8A837A;
+  --ink-3: #8E877E;
   --accent: #FFCA28;
   --accent-ink: #1F1B18;
   --accent-text: #FFD54F;
@@ -388,7 +389,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .picker-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface-3); color: var(--ink); font-size: var(--fs-body); text-align: left; }
 .picker-btn .icon { color: var(--ink-3); }
 .picker-label { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.picker-placeholder { color: var(--ink-3); }
+.picker-placeholder { color: var(--ink-2); }
 .picker-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface-3); color: var(--ink-3); }
 .picker-search .input { min-height: 42px; padding: 0; border: 0; background: none; }
 .picker-search .input:focus-visible { outline: none; }
@@ -479,11 +480,12 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 /* 数据页：3 列核心身体指标 + 入口行 + 进步数值 */
 .body-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
 .body-cell { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-radius: var(--radius-btn); background: var(--surface-3); }
-.body-cell span { font-size: var(--fs-cap); color: var(--ink-3); }
+/* 标签与单位压在浅色小格上：三级灰在这里只有 4:1 出头，改用二级灰保证小字看得清。 */
+.body-cell span { font-size: var(--fs-cap); color: var(--ink-2); }
 .body-cell strong { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 /* 数值与单位同行、基线对齐：不再被拆成三行。 */
 .body-value { display: flex; align-items: baseline; gap: 3px; }
-.body-value span { font-size: var(--fs-cap); color: var(--ink-3); }
+.body-value span { font-size: var(--fs-cap); color: var(--ink-2); }
 .entry-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); margin-top: 8px; padding: 0 4px; background: none; border: 0; color: var(--ink); font-size: var(--fs-body); text-align: left; }
 .entry-row .icon { color: var(--ink-3); }
 .entry-row small { color: var(--ink-2); font-size: var(--fs-sub); }
