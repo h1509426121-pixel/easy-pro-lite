@@ -114,19 +114,27 @@ export function growthSummary(rows, { start, end, isTimed = () => false } = {}) 
 }
 
 /**
- * 单动作历史序列：包含未标器械的记录点（unmarked），供折线图标注「未标器械」。
- * metric: 'weight' | 'reps'
+ * 单动作历史序列：每天只留「最好的一组」，包含未标器械的记录点（unmarked），供折线图标注「未标器械」。
+ * 同一天的几组全画出来，折线会在一天之内上下锯齿，完全看不出趋势。
+ * metric: 'weight' | 'reps'；助力（assisted）模式下重量越小越好。
  */
 export function movementSeries(sets, { profileId, movementId, mode = '', metric = 'weight' }) {
   const target = canonicalMovementId(movementId)
-  const points = []
+  const byDay = new Map()
   sets.forEach((set, index) => {
     if (set.profileId !== profileId || canonicalMovementId(set.movementId) !== target) return
     if (mode && set.mode !== mode) return
     const value = metric === 'weight' ? set.weight : set.reps
     const usable = metric === 'weight' ? Number.isFinite(value) : Number.isInteger(value) && value > 0
     if (!usable) return
-    points.push({ index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !set.equipmentId, setId: set.id })
+    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !set.equipmentId, setId: set.id }
+    const current = byDay.get(set.day)
+    if (!current) {
+      byDay.set(set.day, point)
+      return
+    }
+    const better = metric === 'weight' && set.mode === 'assisted' ? value < current.value : value > current.value
+    if (better) byDay.set(set.day, point)
   })
-  return points.sort((a, b) => a.day.localeCompare(b.day) || a.index - b.index)
+  return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day) || a.index - b.index)
 }

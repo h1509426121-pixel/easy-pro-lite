@@ -272,7 +272,8 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
             <button key={entry.key} type="button" className={category === entry.key ? 'chip is-active' : 'chip'} onClick={() => setCategory(category === entry.key ? '' : entry.key)}>{entry.label}</button>
           ))}
         </div>
-        {(query || category) && (
+        {/* 结果列表只在搜索时出现：分类筛选地图自己会把不匹配的器械压暗，再挂一列名单只是把地图挤小。 */}
+        {query.trim() !== '' && (
           <ul className="map-results">
             {matches.length === 0 && <li className="t-sub">没有匹配的器械</li>}
             {matches.map((item) => (

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
@@ -14,6 +14,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   const inset = useKeyboardInset()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
+  const searchRef = useRef(null)
   const showSearch = search ?? options.length > 8
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase()
@@ -45,7 +46,13 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
           {showSearch && (
             <label className="picker-search">
               <Icon name="search" size={16} />
-              <input className="input" type="search" value={query} placeholder={searchPlaceholder} aria-label={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
+              <input ref={searchRef} className="input" type="search" value={query} placeholder={searchPlaceholder} aria-label={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
+              {/* 清空后把焦点还给输入框：软键盘不收起，可以接着打下一个词。 */}
+              {query && (
+                <button type="button" className="icon-btn is-quiet" onClick={() => { setQuery(''); searchRef.current?.focus() }} aria-label="清空搜索">
+                  <Icon name="close" size={16} />
+                </button>
+              )}
             </label>
           )}
           {filters.length > 0 && (

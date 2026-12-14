@@ -77,16 +77,23 @@ describe('近期进步汇总', () => {
 })
 
 describe('单动作历史序列', () => {
-  it('保留未标器械的记录点并打标', () => {
+  it('每天只留最好的一组，未标器械的记录点照常打标', () => {
     const rows = [
       set('a', '2026-12-01', 40, 12),
       set('b', '2026-12-01', 45, 12, { equipmentId: '' }),
       set('c', '2026-12-08', 42.5, 12),
       set('d', '2026-12-08', null, 12),
+      set('e', '2026-12-08', 50, 8),
     ]
     const points = movementSeries(rows, { profileId: 'p1', movementId: 'preset:bench-press', metric: 'weight' })
-    expect(points.map((p) => p.setId)).toEqual(['a', 'b', 'c'])
-    expect(points.map((p) => p.unmarked)).toEqual([false, true, false])
-    expect(movementSeries(rows, { profileId: 'p1', movementId: 'preset:bench-press', metric: 'reps' }).map((p) => p.setId)).toEqual(['a', 'b', 'c', 'd'])
+    expect(points.map((p) => p.setId)).toEqual(['b', 'e'])
+    expect(points.map((p) => p.unmarked)).toEqual([true, false])
+    // 次数口径：12-01 两组都是 12 次时保留先记的那组，12-08 取次数最多的那组。
+    expect(movementSeries(rows, { profileId: 'p1', movementId: 'preset:bench-press', metric: 'reps' }).map((p) => p.setId)).toEqual(['a', 'c'])
+  })
+
+  it('助力模式按「助力最少」取当天最好的一组', () => {
+    const rows = [set('a', '2026-12-01', 20, 12, { mode: 'assisted' }), set('b', '2026-12-01', 15, 12, { mode: 'assisted' })]
+    expect(movementSeries(rows, { profileId: 'p1', movementId: 'preset:bench-press', metric: 'weight' }).map((p) => p.value)).toEqual([15])
   })
 })

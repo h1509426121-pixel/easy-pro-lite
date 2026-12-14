@@ -94,8 +94,9 @@
   --shadow-pop: 0 4px 16px rgba(0, 0, 0, 0.36);
   --scroll-thumb: rgba(245, 241, 235, 0.16);
   --float-bg: rgba(33, 30, 27, 0.86);
-  --map-station: #2B2723;
-  --map-station-line: #2E2A26;
+  /* 器械块要和地板拉开一档：原先只比地板亮一点，深色下整张图糊成一片（浅色是白底 + 暖灰块，层次清楚）。 */
+  --map-station: #342F2A;
+  --map-station-line: #433D37;
   --map-station-ink: #F5F1EB;
   --map-pick: #FFCA28;
   --map-pick-ink: #1F1B18;
@@ -423,6 +424,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .map-tools .row > .segmented { flex: none; }
 .search-box { position: relative; flex: 1; min-width: 0; }
 .search-box .input { padding-right: 38px; }
+/* 浏览器自带的蓝色 × 会和我们的清空按钮并排出现两个，统一只留自己的。 */
+.input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
 /* 清空按钮要压过 .icon-btn.is-quiet 的 position: relative（特异度更高），否则会被排到输入框外面去。 */
 .search-box .icon-btn.search-clear { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); }
 .map-results { max-height: 132px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }

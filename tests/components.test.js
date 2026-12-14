@@ -95,6 +95,20 @@ describe('训练页', () => {
     expect(html).not.toContain('<select')
   })
 
+  it('超额完成时组数封顶并说明多练了几组，不出现「13 / 12 组」', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    // 计划日 4 个动作 × 3 组 = 12 组，全部做完，倒蹬又多做了 1 组。
+    for (const [movementId, count] of [['preset:leg-press', 4], ['preset:seated-leg-curl', 3], ['equipment:eq-16', 3], ['preset:core-training', 3]]) {
+      for (let index = 0; index < count; index += 1) {
+        document = withSet(document, makeSet({ profileId, day: DAY, movementId, movementName: movementId, equipmentId: '', mode: 'body', weight: null, reps: 10 }))
+      }
+    }
+    const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
+    expect(html).toContain('12 / 12 组 · 多练 1 组')
+    expect(html).not.toContain('13 / 12 组')
+  })
+
   it('计划日一个动作都没有时，不显示「0 / 0 组」和空进度条', () => {
     const base = seeded()
     const weekday = weekdayNumber(DAY)
@@ -187,6 +201,19 @@ describe('弹层', () => {
     expect(html).toContain('平板杠铃卧推 · 第 2 组')
     expect(html).toContain('value="45"')
     expect(html).toContain('删除')
+  })
+
+  it('记组：修改当天第 1 组时仍是「第 1 组」，参考对到上次第 1 组', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    const today = (weight, reps) => makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight, reps })
+    document = withSet(document, today(42.5, 12))
+    document = withSet(document, today(45, 10))
+    const html = render(h(SetSheet, { ctx: { editId: document.sets[document.sets.length - 2].id }, onClose: noop, onReplace: noop }), document)
+    expect(html).toContain('平板杠铃卧推 · 第 1 组')
+    expect(html).toContain('上次：42.5 kg × 12 次（12/10）')
+    // 与对齐组持平，不该冒出差值胶囊
+    expect(html).not.toContain('diff-row')
   })
 
   it('记组：负的重量 / 次数与空值都不放行', () => {

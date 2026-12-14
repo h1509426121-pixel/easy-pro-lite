@@ -68,6 +68,23 @@ describe('第 N 组对齐上次第 N 组', () => {
     expect(ref.aligned.id).toBe('b1')
   })
 
+  it('改当天已有的某一组：组序按它自己的位置算，不因为排除自身而顺延', () => {
+    const withToday = [...history, set('c1', '2026-12-12', 42.5, 12), set('c2', '2026-12-12', 47.5, 10)]
+    const first = setReference(withToday, ctx({ excludeId: 'c1' }))
+    expect(first.ordinal).toBe(1)
+    expect(first.aligned.id).toBe('b1')
+    const second = setReference(withToday, ctx({ excludeId: 'c2' }))
+    expect(second.ordinal).toBe(2)
+    expect(second.aligned.id).toBe('b2')
+  })
+
+  it('改组时换了器械或日期，就按新条件当成新的一组', () => {
+    const withToday = [...history, set('c1', '2026-12-12', 42.5, 12), set('c2', '2026-12-12', 47.5, 10)]
+    const moved = setReference(withToday, ctx({ excludeId: 'c1', equipmentId: 'eq-28' }))
+    expect(moved.ordinal).toBe(1)
+    expect(moved.aligned).toBeNull()
+  })
+
   it('计重方式不同就是不同的对齐序列', () => {
     const mixed = [...history, set('m1', '2026-12-10', null, 12, { mode: 'bar' })]
     const ref = setReference(mixed, ctx())

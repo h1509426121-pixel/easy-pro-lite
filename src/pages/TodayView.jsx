@@ -126,7 +126,12 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
         )}
         <div className="day-line2">
           <h2 className="t-head">{plan.day.title}</h2>
-          {!plan.day.isFreeDay && total > 0 && <span className={full ? 't-sub day-count is-full' : 't-sub day-count'}>{done} / {total} 组</span>}
+          {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}
+          {!plan.day.isFreeDay && total > 0 && (
+            <span className={full ? 't-sub day-count is-full' : 't-sub day-count'}>
+              {done > total ? `${total} / ${total} 组 · 多练 ${done - total} 组` : `${done} / ${total} 组`}
+            </span>
+          )}
         </div>
         {/* 计划日一个动作都没有时不画「0 / 0 组」和空进度条：没有目标，就没有进度可言。 */}
         {!plan.day.isFreeDay && total > 0 && (
