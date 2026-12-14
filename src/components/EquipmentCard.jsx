@@ -29,6 +29,8 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
   // 部位、要点、上次记录都跟着主动作走，别让多动作器械只显示第一个动作的要点。
   const primary = moves[0] || ''
   const hints = (primary && hintsForMove(primary)) || hintsFor(item)
+  // 多动作器械不标单个部位：主动作的部位（肩部）和器械自己的肌群说明（全身多肌群）摆在一起既重复又打架。
+  const parts = [moves.length < 2 ? categoryLabel(hints.category) : '', item.muscleNote, locationText(item)].filter(Boolean)
   const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id })
 
   return (
@@ -39,7 +41,7 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
       <div className="eq-card-body">
-        <p className="t-sub">{[categoryLabel(hints.category), item.muscleNote, locationText(item)].filter(Boolean).join(' · ')}</p>
+        <p className="t-sub">{parts.join(' · ')}</p>
         {hints.lines.length > 0 && <ul className="hints">{hints.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
         {last && (
           <p className="last-line">

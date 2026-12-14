@@ -295,6 +295,14 @@ describe('设置抽屉与折线图', () => {
     expect(renderToStaticMarkup(h(LineChart, { points: [] }))).toContain('暂无数据')
   })
 
+  it('折线图：点太密时只留折线、空心点与最后一个点', () => {
+    const points = Array.from({ length: 60 }, (_, index) => ({ label: `第${index}天`, value: 40 + (index % 5), unmarked: index === 10 }))
+    const html = renderToStaticMarkup(h(LineChart, { points }))
+    expect(html).toContain('class="chart-line"')
+    expect(html.match(/class="chart-dot"/g)).toHaveLength(1)
+    expect(html.match(/chart-dot is-unmarked/g)).toHaveLength(1)
+  })
+
   it('选择器：选项、搜索框、部位筛选与选中对勾', () => {
     const options = Array.from({ length: 10 }, (_, index) => ({ value: `m${index}`, label: `动作 ${index}`, category: index % 2 ? '腿部' : '胸部' }))
     const html = renderToStaticMarkup(h(PickerSheet, { title: '选择动作', options, value: 'm3', filters: ['胸部', '腿部'], searchPlaceholder: '搜索动作', onPick: noop, onClose: noop }))

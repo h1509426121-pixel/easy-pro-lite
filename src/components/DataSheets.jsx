@@ -166,7 +166,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
                 </div>
               )}
               <LineChart points={chartPoints} unit={chartKey === 'weight' ? ' kg' : timed ? ' 秒' : ' 次'} emptyText="没有可画的记录" />
-              <p className="t-sub">空心点是未标器械的历史记录，只作参考，不参与进步对比。</p>
+              {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
+              {chartPoints.some((point) => point.unmarked) && <p className="t-sub">空心点是未标器械的历史记录，只作参考，不参与进步对比。</p>}
             </div>
           </section>
         </div>

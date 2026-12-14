@@ -17,6 +17,8 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const x = (index) => PAD.left + (last ? (index / last) * plotW : plotW / 2)
   const y = (value) => (max === min ? PAD.top + plotH / 2 : PAD.top + plotH - ((value - min) / span) * plotH)
   const path = points.map((point, index) => `${index ? 'L' : 'M'}${x(index).toFixed(1)} ${y(point.value).toFixed(1)}`).join(' ')
+  // 点太密（一百多组）时圆点会连成一片把趋势盖住：只留折线，外加空心点与最后一个点。
+  const dense = points.length > 40
 
   return (
     <svg className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="趋势折线图">
@@ -25,9 +27,11 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       <text className="chart-label" x={PAD.left - 5} y={PAD.top + 4} textAnchor="end">{round(max)}</text>
       <text className="chart-label" x={PAD.left - 5} y={PAD.top + plotH} textAnchor="end">{round(min)}</text>
       {last > 0 && <path className="chart-line" d={path} />}
-      {points.map((point, index) => (
-        <circle key={`${point.label}-${index}`} className={point.unmarked ? 'chart-dot is-unmarked' : 'chart-dot'} cx={x(index)} cy={y(point.value)} r="3" />
-      ))}
+      {points.map((point, index) =>
+        dense && !point.unmarked && index !== last ? null : (
+          <circle key={`${point.label}-${index}`} className={point.unmarked ? 'chart-dot is-unmarked' : 'chart-dot'} cx={x(index)} cy={y(point.value)} r="3" />
+        ),
+      )}
       <text className="chart-label" x={PAD.left} y={HEIGHT - 6}>{points[0].label}</text>
       {last > 0 && <text className="chart-label" x={WIDTH - PAD.right} y={HEIGHT - 6} textAnchor="end">{points[last].label}</text>}
       {last === 0 && <text className="chart-value" x={x(0)} y={y(points[0].value) - 8} textAnchor="middle">{round(points[0].value)}{unit}</text>}
