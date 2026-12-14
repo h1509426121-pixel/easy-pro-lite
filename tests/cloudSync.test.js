@@ -407,13 +407,14 @@ describe('房间口令与本机状态', () => {
 })
 
 const REAL_BACKUP = new URL('../ref-assets/training-schema1-2026-12-14.json', import.meta.url)
+const hasRealBackup = existsSync(REAL_BACKUP)
 
-describe.skipIf(!existsSync(REAL_BACKUP))('真实备份双机同步', () => {
+describe.skipIf(!hasRealBackup)('真实备份双机同步', () => {
   useTestClock()
 
-  const base = importBackup(readFileSync(REAL_BACKUP, 'utf8'))
-  const he = base.profiles.find((profile) => profile.name === '何')
-  const yu = base.profiles.find((profile) => profile.name === '玉')
+  const base = hasRealBackup ? importBackup(readFileSync(REAL_BACKUP, 'utf8')) : null
+  const he = base ? base.profiles.find((profile) => profile.name === '何') : null
+  const yu = base ? base.profiles.find((profile) => profile.name === '玉') : null
 
   it('两台手机各记一组再互相同步，170 / 165 一条不丢', async () => {
     const room = createRoom()

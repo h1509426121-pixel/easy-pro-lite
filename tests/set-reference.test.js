@@ -131,10 +131,11 @@ describe('默认计重方式与差值', () => {
 })
 
 const REAL_BACKUP = new URL('../ref-assets/training-schema1-2026-12-14.json', import.meta.url)
+const hasRealBackup = existsSync(REAL_BACKUP)
 
-describe.skipIf(!existsSync(REAL_BACKUP))('真实数据下的对齐', () => {
-  const doc = JSON.parse(readFileSync(REAL_BACKUP, 'utf8'))
-  const he = doc.profiles.find((p) => p.name === '何')
+describe.skipIf(!hasRealBackup)('真实数据下的对齐', () => {
+  const doc = hasRealBackup ? JSON.parse(readFileSync(REAL_BACKUP, 'utf8')) : null
+  const he = doc ? doc.profiles.find((p) => p.name === '何') : null
 
   it('何 · 器械臀桥 · 单侧挂片：上次 12-10 的第 1 组是 20 kg × 12', () => {
     const ref = setReference(doc.sets, {
