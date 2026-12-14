@@ -6,6 +6,7 @@ import App from '../src/App.jsx'
 import BodySheet from '../src/components/BodySheet.jsx'
 import EquipmentCard from '../src/components/EquipmentCard.jsx'
 import LineChart from '../src/components/LineChart.jsx'
+import PickerSheet from '../src/components/PickerSheet.jsx'
 import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
 import SetSheet from '../src/components/SetSheet.jsx'
 import SportSheet from '../src/components/SportSheet.jsx'
@@ -51,34 +52,40 @@ const seeded = () => {
 describe('全局壳', () => {
   it('首次打开是干净的「我」档案，三个主 Tab、默认自动同步与设置入口齐备', () => {
     const html = render(h(App))
-    for (const text of ['我', '训练', '地图', '数据', '设置', '待同步', '今日', '每周', '记一组', '定位', '换器械', '自由加练', '记其它运动']) {
+    for (const text of ['我', '训练', '地图', '数据', '设置', '今日', '周计划', '记一组', '定位', '换器械', '自由加练', '记其它运动']) {
       expect(html).toContain(text)
     }
-    // 定位入口已换成矢量图标，界面里不再出现 Emoji。
+    // 定位入口已换成矢量图标，界面里不再出现 Emoji；同步正常时顶部不显示状态胶囊；全站不再有原生下拉。
     expect(html).not.toContain('📍')
     expect(html).not.toContain('点一下切到')
+    expect(html).not.toContain('待同步')
+    expect(html).not.toContain('<select')
   })
 
-  it('多人时顶部提示一点即切', () => {
+  it('多人时顶部胶囊直接切人', () => {
     const base = newDeviceDocument()
     const html = render(h(App), { ...base, profiles: [...base.profiles, { id: 'p2', name: '玉' }] })
-    expect(html).toContain('点一下切到 玉')
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toMatch(/>玉<\/button>/)
+    expect(html).not.toContain('点一下切到')
   })
 })
 
 describe('训练页', () => {
   it('今日列出周计划动作、目标与完成组数', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
-    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '3 组 × 10–12 次', '0 / 3 组', '当前方案：通用周计划']) {
+    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '10–12次', '0/3', '0 / 12 组', '通用周计划', '选择自由加练动作']) {
       expect(html).toContain(text)
     }
+    expect(html).not.toContain('<select')
   })
 
   it('每周可管理多套方案并逐日编辑', () => {
     const html = render(h(WeekPlanView), seeded())
-    for (const text of ['当前方案', '当前生效方案', '重命名', '删除方案', '新建并切换', '通用周计划', '何 · 力量进阶', '玉 · 臀腿均衡', '共同周（12-08 起）', '空白周计划', '周一', '周日', '编辑']) {
+    for (const text of ['当前方案', '当前生效方案', '重命名', '删除方案', '新建', '通用周计划', '周一', '周日', '编辑', '3组 · 10–12次', '自由日']) {
       expect(html).toContain(text)
     }
+    expect(html).not.toContain('<select')
   })
 })
 
@@ -106,8 +113,8 @@ describe('地图页', () => {
 describe('数据页', () => {
   it('展示坚持度、近期进步、身体指标与训练历史', () => {
     const html = render(h(DataPage, { layers, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
-    expect(html).toContain('<strong>3</strong><span>累计组数</span>')
-    expect(html).toContain('<strong>2</strong><span>累计训练天数</span>')
+    expect(html).toContain('本周训练')
+    expect(html).toContain('累计 1 周 · 2 天 · 3 组 · 其它运动 1 项')
     expect(html).toContain('新纪录 · 同次数重量 +2.5 kg')
     expect(html).toContain('体重 70 · 体脂率 15')
     expect(html).toContain('羽毛球')
@@ -119,12 +126,13 @@ describe('弹层', () => {
   it('记组：今天第 1 组对齐上次第 1 组并预填', () => {
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
     expect(html).toContain('平板杠铃卧推 · 第 1 组')
-    expect(html).toContain('上次第 1 组：42.5 kg × 12 次')
+    expect(html).toContain('上次：42.5 kg × 12 次（12/10）')
     expect(html).toContain('value="42.5"')
     expect(html).toContain('value="12"')
-    expect(html).toContain('重量持平')
-    expect(html).toContain('次数持平')
     expect(html).toContain('保存')
+    // 与上次持平时不再显示差值胶囊
+    expect(html).not.toContain('持平')
+    expect(html).not.toContain('pill is-up')
   })
 
   it('记组：今天已有 1 组时对到上次第 2 组', () => {
@@ -133,7 +141,7 @@ describe('弹层', () => {
     const today = makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 42.5, reps: 12 })
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), withSet(document, today))
     expect(html).toContain('平板杠铃卧推 · 第 2 组')
-    expect(html).toContain('上次第 2 组：45 kg × 10 次')
+    expect(html).toContain('上次：45 kg × 10 次（12/10）')
   })
 
   it('记组：修改已有的一组', () => {
@@ -174,7 +182,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['训练人档案', '导出全量备份（JSON）', '导入备份文件', '云同步', '已开启自动同步，打开或记组后会自动同步。', '立即同步', '高级设置', '跟随系统', '浅色', '深色', 'Easy Pro v1.0.0']) {
+    for (const text of ['训练人档案', '导出全量备份（JSON）', '导入备份文件', '数据与云同步', '自动同步已开启', '立即同步', '高级设置', '跟随系统', '浅色', '深色', '关于软件', 'Easy Pro v1.0.0']) {
       expect(html).toContain(text)
     }
   })
@@ -184,7 +192,7 @@ describe('设置抽屉与折线图', () => {
     saveDocument(storage, seeded())
     storage.setItem('easy-pro-cloud-v1', JSON.stringify({ offline: true }))
     const html = renderToStaticMarkup(h(StoreProvider, { storage }, h(SettingsDrawer, { onClose: noop })))
-    expect(html).toContain('当前为本机模式，仅保存在本机。')
+    expect(html).toContain('本机模式，仅保存在本机')
     expect(html).toContain('开启自动同步')
   })
 
@@ -193,5 +201,16 @@ describe('设置抽屉与折线图', () => {
     expect(html).toContain('class="chart-line"')
     expect(html).toContain('chart-dot is-unmarked')
     expect(renderToStaticMarkup(h(LineChart, { points: [] }))).toContain('暂无数据')
+  })
+
+  it('选择器：选项、搜索框、部位筛选与选中对勾', () => {
+    const options = Array.from({ length: 10 }, (_, index) => ({ value: `m${index}`, label: `动作 ${index}`, category: index % 2 ? '腿部' : '胸部' }))
+    const html = renderToStaticMarkup(h(PickerSheet, { title: '选择动作', options, value: 'm3', filters: ['胸部', '腿部'], searchPlaceholder: '搜索动作', onPick: noop, onClose: noop }))
+    expect(html).toContain('选择动作')
+    expect(html).toContain('搜索动作')
+    expect(html).toContain('动作 3')
+    expect(html).toContain('腿部')
+    expect(html).toContain('is-picked')
+    expect(html).not.toContain('<select')
   })
 })

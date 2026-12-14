@@ -1,7 +1,7 @@
 import { shortDate } from '../core/date.js'
 import Icon from './Icon.jsx'
 import { alternatives, categoryLabel, categoryOf, displayName, locationText } from '../core/equipment.js'
-import { EQUIPMENT_BY_ID, describeSet, movementName } from '../core/movements.js'
+import { EQUIPMENT_BY_ID, describeSet } from '../core/movements.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import { useStore } from '../state/StoreContext.jsx'
 
@@ -16,14 +16,11 @@ export default function ReplaceSheet({ ctx, onClose, onPick }) {
     <div className="sheet-backdrop">
       <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label="换器械">
         <header className="sheet-head">
-          <h2>换器械</h2>
+          <h2 className="t-head">换器械</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body">
-          <p className="muted">
-            {ctx.title || movementName(ctx.movementId, document.movements)}：
-            {current ? `${current.displayCode} ${displayName(current)}` : '当前未指定器械'} 有人占用时，选一台替代器械接着记。
-          </p>
+          <p className="t-sub">当前：{current ? `${current.displayCode} ${displayName(current)}` : '未指定器械'}</p>
           {list.length === 0 ? (
             <p className="empty">没有找到可替代的器械</p>
           ) : (

@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { version } from '../../package.json'
 import Icon from '../components/Icon.jsx'
+import { syncErrorText } from '../components/syncText.js'
 import { localDate } from '../core/date.js'
 import { countProfileRecords, exportBackup, parseBackup, summarize, withProfile, withoutProfile } from '../core/schema.js'
 import { addProfile } from '../state/session.js'
@@ -22,7 +23,7 @@ const exportFile = (document) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** 设置抽屉：档案管理、JSON 导入导出、云备份配置、主题与版本。 */
+/** 设置抽屉：4 组分组列表——训练人档案、数据与云同步（高级设置折叠）、外观、关于软件。 */
 export default function SettingsDrawer({ onClose }) {
   const { document, device, profile, commit, updateDevice, importText, touch, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
   const [newName, setNewName] = useState('')
@@ -34,6 +35,16 @@ export default function SettingsDrawer({ onClose }) {
   const [cloudForm, setCloudForm] = useState({ endpoint: cloud.endpoint, anonKey: cloud.anonKey, passphrase: '' })
   const [cloudError, setCloudError] = useState('')
   const patchCloud = (fields) => setCloudForm((current) => ({ ...current, ...fields }))
+  const statusText =
+    sync.status === 'ok'
+      ? sync.message
+      : sync.status === 'error'
+        ? syncErrorText(sync.message)
+        : sync.status === 'syncing'
+          ? '正在同步…'
+          : cloud.roomKey
+            ? '自动同步已开启'
+            : '本机模式，仅保存在本机'
 
   const add = () => {
     const { document: next, profile: created } = addProfile(document, newName)
@@ -93,37 +104,43 @@ export default function SettingsDrawer({ onClose }) {
     <div className="drawer-backdrop">
       <aside className="drawer" role="dialog" aria-modal="true" aria-label="设置">
         <header className="sheet-head">
-          <h2>设置</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
+          <h2 className="t-title">设置</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={20} /></button>
         </header>
         <div className="drawer-body stack">
-          <section className="card">
-            <h3>训练人档案</h3>
-            <ul className="profile-list">
+          <section className="group">
+            <h3 className="t-sub group-title">训练人档案</h3>
+            <ul className="list-group">
               {document.profiles.map((entry) => {
                 const counts = countProfileRecords(document, entry.id)
                 const isDefault = device.defaultProfileId === entry.id
                 return (
-                  <li key={entry.id} className={entry.id === profile.id ? 'is-current' : ''}>
-                    <div className="profile-head">
-                      {renameId === entry.id ? (
-                        <input className="input" value={nameDraft} aria-label={`${entry.name} 的新名字`} onChange={(event) => setNameDraft(event.target.value)} />
-                      ) : (
-                        <strong>{entry.name}{entry.id === profile.id && <span className="tag">当前</span>}{isDefault && <span className="tag">默认进入</span>}</strong>
-                      )}
-                      <span className="muted">{counts.sets} 组</span>
-                    </div>
-                    <div className="row wrap">
-                      {renameId === entry.id ? (
-                        <button type="button" className="btn btn-primary" onClick={() => rename(entry)}>保存</button>
-                      ) : (
-                        <button type="button" className="btn btn-ghost" onClick={() => { setRenameId(entry.id); setNameDraft(entry.name) }}>重命名</button>
-                      )}
-                      <button type="button" className="btn btn-ghost" onClick={() => updateDevice({ defaultProfileId: isDefault ? '' : entry.id })}>{isDefault ? '取消默认' : '设为默认进入'}</button>
-                      <button type="button" className="btn btn-danger" disabled={document.profiles.length < 2} onClick={() => remove(entry)}>{confirmId === entry.id ? '确认删除' : '删除'}</button>
+                  <li key={entry.id}>
+                    <div className="list-row">
+                      <div className="list-main">
+                        {renameId === entry.id ? (
+                          <input className="input" value={nameDraft} aria-label={`${entry.name} 的新名字`} onChange={(event) => setNameDraft(event.target.value)} />
+                        ) : (
+                          <span className="list-title">
+                            {entry.name}
+                            {entry.id === profile.id && <span className="tag">当前</span>}
+                            {isDefault && <span className="tag">默认进入</span>}
+                          </span>
+                        )}
+                        <span className="t-sub">{counts.sets} 组</span>
+                      </div>
+                      <div className="list-actions">
+                        {renameId === entry.id ? (
+                          <button type="button" className="text-btn" onClick={() => rename(entry)}>保存</button>
+                        ) : (
+                          <button type="button" className="text-btn" onClick={() => { setRenameId(entry.id); setNameDraft(entry.name) }}>重命名</button>
+                        )}
+                        <button type="button" className="text-btn" onClick={() => updateDevice({ defaultProfileId: isDefault ? '' : entry.id })}>{isDefault ? '取消默认' : '设为默认'}</button>
+                        <button type="button" className={confirmId === entry.id ? 'text-btn is-danger is-confirm' : 'text-btn is-danger'} disabled={document.profiles.length < 2} onClick={() => remove(entry)}>{confirmId === entry.id ? '确认删除' : '删除'}</button>
+                      </div>
                     </div>
                     {confirmId === entry.id && (
-                      <p className="hint">将清除 {counts.sets} 组、{counts.sports} 条其它运动、{counts.bodyStats} 条身体指标和 {counts.plans} 套周计划，删除后无法恢复。</p>
+                      <p className="hint list-hint">将清除 {counts.sets} 组、{counts.sports} 条其它运动、{counts.bodyStats} 条身体指标和 {counts.plans} 套周计划，删除后无法恢复。</p>
                     )}
                   </li>
                 )
@@ -131,17 +148,34 @@ export default function SettingsDrawer({ onClose }) {
             </ul>
             <div className="row">
               <input className="input" value={newName} placeholder="新档案名字" aria-label="新档案名字" onChange={(event) => setNewName(event.target.value)} />
-              <button type="button" className="btn btn-primary" disabled={!newName.trim()} onClick={add}>新增</button>
+              <button type="button" className="btn btn-ghost" disabled={!newName.trim()} onClick={add}>新增档案</button>
             </div>
           </section>
 
-          <section className="card">
-            <h3>备份与恢复</h3>
-            <button type="button" className="btn btn-ghost block" onClick={() => exportFile(document)}>导出全量备份（JSON）</button>
-            <label className="btn btn-ghost block file-btn">
-              导入备份文件…
-              <input type="file" accept="application/json,.json" onChange={onFile} />
-            </label>
+          <section className="group">
+            <h3 className="t-sub group-title">数据与云同步</h3>
+            <p className={`sync-line sync-${sync.status}`}><span className="sync-dot" aria-hidden="true" />{statusText}</p>
+            <ul className="list-group">
+              <li>
+                <button type="button" className="list-row" onClick={cloud.roomKey ? syncNow : enableDefaultCloud}>
+                  <span className="list-main"><span className="list-title">{cloud.roomKey ? '立即同步' : '开启自动同步'}</span></span>
+                  <span className="list-side"><Icon name="sync" size={18} /></span>
+                </button>
+              </li>
+              <li>
+                <button type="button" className="list-row" onClick={() => exportFile(document)}>
+                  <span className="list-main"><span className="list-title">导出全量备份（JSON）</span></span>
+                  <span className="list-side"><Icon name="chevron" size={16} /></span>
+                </button>
+              </li>
+              <li>
+                <label className="list-row file-btn">
+                  <span className="list-main"><span className="list-title">导入备份文件…</span></span>
+                  <span className="list-side"><Icon name="chevron" size={16} /></span>
+                  <input type="file" accept="application/json,.json" onChange={onFile} />
+                </label>
+              </li>
+            </ul>
             {importError && <p className="error">{importError}</p>}
             {preview && (
               <div className="preview">
@@ -151,34 +185,20 @@ export default function SettingsDrawer({ onClose }) {
                 </p>
                 <div className="row wrap">
                   <button type="button" className="btn btn-ghost" onClick={() => exportFile(document)}>先导出当前备份</button>
-                  <button type="button" className="btn btn-danger" onClick={confirmImport}>确认替换本机数据</button>
+                  <button type="button" className="btn btn-danger is-confirm" onClick={confirmImport}>确认替换本机数据</button>
                   <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>取消</button>
                 </div>
               </div>
             )}
-          </section>
-
-          <section className="card">
-            <h3>云同步</h3>
-            <p className={`sync-line sync-${sync.status}`}>
-              {sync.message || (cloud.roomKey ? '已开启自动同步，打开或记组后会自动同步。' : '当前为本机模式，仅保存在本机。')}
-            </p>
-            <div className="row wrap">
-              {cloud.roomKey ? (
-                <button type="button" className="btn btn-primary" onClick={syncNow}>立即同步</button>
-              ) : (
-                <button type="button" className="btn btn-primary" onClick={enableDefaultCloud}>开启自动同步</button>
-              )}
-            </div>
             <details className="more">
               <summary><Icon name="chevron" size={16} /> 高级设置</summary>
               <div className="stack">
                 <label className="field">
-                  <span>同步地址（Supabase 项目地址）</span>
+                  <span>同步地址</span>
                   <input className="input" type="url" value={cloudForm.endpoint} placeholder="https://xxxx.supabase.co" onChange={(event) => patchCloud({ endpoint: event.target.value })} />
                 </label>
                 <label className="field">
-                  <span>匿名密钥（anon key）</span>
+                  <span>匿名密钥</span>
                   <input className="input" type="text" value={cloudForm.anonKey} onChange={(event) => patchCloud({ anonKey: event.target.value })} />
                 </label>
                 <label className="field">
@@ -195,14 +215,23 @@ export default function SettingsDrawer({ onClose }) {
             </details>
           </section>
 
-          <section className="card">
-            <h3>外观</h3>
-            <div className="segmented">
-              {THEMES.map(([value, label]) => (
-                <button key={value} type="button" className={device.theme === value ? 'is-active' : ''} onClick={() => updateDevice({ theme: value })}>{label}</button>
-              ))}
+          <section className="group">
+            <h3 className="t-sub group-title">外观</h3>
+            <div className="card">
+              <div className="segmented">
+                {THEMES.map(([value, label]) => (
+                  <button key={value} type="button" className={device.theme === value ? 'is-active' : ''} onClick={() => updateDevice({ theme: value })}>{label}</button>
+                ))}
+              </div>
             </div>
-            <p className="muted">Easy Pro v{version}</p>
+          </section>
+
+          <section className="group">
+            <h3 className="t-sub group-title">关于软件</h3>
+            <div className="card about">
+              <img className="about-icon" src="./icons/app-icon.png" alt="" />
+              <p className="t-sub">{`Easy Pro v${version}`}</p>
+            </div>
           </section>
         </div>
       </aside>

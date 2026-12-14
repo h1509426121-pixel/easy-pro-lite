@@ -50,7 +50,7 @@ export default function SportSheet({ ctx, onClose }) {
     <div className="sheet-backdrop">
       <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label="记其它运动">
         <header className="sheet-head">
-          <h2>{editing ? '修改其它运动' : '记其它运动'}</h2>
+          <h2 className="t-head">{editing ? '修改其它运动' : '记其它运动'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
@@ -78,9 +78,9 @@ export default function SportSheet({ ctx, onClose }) {
           {error && <p className="error">{error}</p>}
         </div>
         <footer className="sheet-foot">
-          {editing && <button type="button" className="btn btn-danger" onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-ghost" onClick={onClose}>取消</button>
-          <button type="button" className="btn btn-primary" onClick={save}>保存</button>
+          {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
+          <button type="button" className="btn btn-lg btn-ghost" onClick={onClose}>取消</button>
+          <button type="button" className="btn btn-lg btn-primary" onClick={save}>保存</button>
         </footer>
       </section>
     </div>

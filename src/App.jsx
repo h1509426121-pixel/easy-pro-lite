@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
+import PickerSheet from './components/PickerSheet.jsx'
 import ReplaceSheet from './components/ReplaceSheet.jsx'
 import SetSheet from './components/SetSheet.jsx'
 import SportSheet from './components/SportSheet.jsx'
@@ -26,6 +27,7 @@ export default function App() {
   const [replaceCtx, setReplaceCtx] = useState(null)
   const [sportCtx, setSportCtx] = useState(null)
   const [bodyCtx, setBodyCtx] = useState(null)
+  const [picker, setPicker] = useState(null)
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -52,6 +54,12 @@ export default function App() {
   const openBody = (ctx) => {
     setBodyCtx(ctx)
     open('body')
+  }
+
+  // 通用选择器也走弹层栈：系统返回键先关它，页面不用各自管开关。
+  const openPicker = (config) => {
+    setPicker(config)
+    open('picker')
   }
 
   const switchTab = (next) => {
@@ -81,7 +89,7 @@ export default function App() {
   return (
     <Chrome tab={tab} onTab={switchTab} onOpenSettings={() => open('settings')}>
       {tab === 'training' && (
-        <TrainingPage day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} />
+        <TrainingPage day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} />
       )}
       {tab === 'map' && (
         <MapPage
@@ -97,10 +105,12 @@ export default function App() {
         <SetSheet
           key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}:${setCtx.nonce || 0}`}
           ctx={setCtx}
+          openPicker={openPicker}
           onClose={() => close('set')}
           onReplace={(info) => openReplace({ ...info, onPick: (equipmentId) => setSetCtx((current) => ({ ...current, equipmentId, nonce: Date.now() })) })}
         />
       )}
+      {isOpen('picker') && picker && <PickerSheet {...picker} onClose={() => close('picker')} />}
       {isOpen('replace') && replaceCtx && <ReplaceSheet ctx={replaceCtx} onClose={() => close('replace')} onPick={pickReplacement} />}
       {isOpen('sport') && sportCtx && <SportSheet ctx={sportCtx} onClose={() => close('sport')} />}
       {isOpen('body') && bodyCtx && <BodySheet ctx={bodyCtx} onClose={() => close('body')} />}

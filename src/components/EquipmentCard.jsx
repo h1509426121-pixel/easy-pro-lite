@@ -1,8 +1,8 @@
 import { shortDate } from '../core/date.js'
-import Icon from './Icon.jsx'
 import { categoryLabel, categoryOf, displayName, hintsFor, lastRecordOn, locationText } from '../core/equipment.js'
 import { describeSet, equipmentMoves, movementForEquipment, movementName } from '../core/movements.js'
 import { useStore } from '../state/StoreContext.jsx'
+import Icon from './Icon.jsx'
 
 /** 地图上的器械详情卡：编码、位置、动作要点、该人上次记录；多动作器械先让用户点选具体动作。 */
 export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet, onUseAsReplacement }) {
@@ -16,11 +16,11 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
     <section className="eq-card" role="dialog" aria-label={`${item.displayCode} ${item.name}`}>
       <header className="eq-card-head">
         <span className="code">{item.displayCode}</span>
-        <h3>{displayName(item)}</h3>
+        <h3 className="t-head">{displayName(item)}</h3>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
       <div className="eq-card-body">
-        <p className="muted">{[categoryLabel(hints.category), item.muscleNote, locationText(item)].filter(Boolean).join(' · ')}</p>
+        <p className="t-sub">{[categoryLabel(hints.category), item.muscleNote, locationText(item)].filter(Boolean).join(' · ')}</p>
         {hints.lines.length > 0 && <ul className="hints">{hints.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
         <p className="last-line">
           {last ? `上次 ${shortDate(last.day)}：${movementName(last.movementId, document.movements)} ${describeSet(last)}` : '该人暂无记录'}

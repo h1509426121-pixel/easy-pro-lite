@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react'
 
 import Icon from '../components/Icon.jsx'
+import { movementPickerOptions } from '../components/movementPicker.js'
+import PickerSheet from '../components/PickerSheet.jsx'
 import { DAY_NAMES } from '../core/date.js'
 import { movementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf } from '../core/plans.js'
-import { TEMPLATES, templateList } from '../data/planTemplates.js'
+import { templateList } from '../data/planTemplates.js'
+import { usePicker } from '../hooks/usePicker.js'
 import { removeScheme, switchScheme } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 
@@ -17,30 +20,41 @@ function withTargetSets(move, count) {
   return { targetSets: count ?? undefined, target: next || (count ? `${count} 组` : '') }
 }
 
-/** 每周计划：多套方案管理 + 一键切换；点某天直接编辑标题、自由日、动作与目标组数。 */
-export default function WeekPlanView() {
+/** 展示层轻量解析：「3 组 × 10–12 次（保留约 3 次余力）」→ { meta: '3组 · 10–12次', note: '保留约 3 次余力' }。 */
+function parseTarget(move) {
+  const [main, ...rest] = String(move.target ?? '').split('（')
+  const note = rest.join('（').replace(/）$/, '').trim()
+  const [sets, reps] = main.split('×').map((part) => part.trim().replace(/\s+/g, ''))
+  const fallback = Number.isInteger(move.targetSets) ? `${move.targetSets}组` : ''
+  return { meta: [sets || fallback, reps].filter(Boolean).join(' · '), note }
+}
+
+/** 每周计划：方案栏（切换 / 重命名 / 新建 / 删除）+ 7 天结构化动作行；点某天直接编辑。 */
+export default function WeekPlanView({ openPicker }) {
   const { document, profile, commit } = useStore()
+  const picker = usePicker(openPicker)
   const schemes = schemesOf(document, profile.id)
   const scheme = activeScheme(document, profile.id)
-  const options = useMemo(() => movementOptions(document.movements), [document.movements])
-  const [templateKey, setTemplateKey] = useState('balanced')
-  const [newMove, setNewMove] = useState('')
+  const moveOptions = useMemo(() => movementOptions(document.movements), [document.movements])
+  const addOptions = useMemo(() => movementPickerOptions(moveOptions), [moveOptions])
   const [editing, setEditing] = useState(null)
   const [nameDraft, setNameDraft] = useState(null)
   const [confirm, setConfirm] = useState(false)
 
-  const switchTo = (id) => {
+  const reset = () => {
     setEditing(null)
     setConfirm(false)
     setNameDraft(null)
+  }
+
+  const switchTo = (id) => {
+    reset()
     commit(switchScheme(document, id))
   }
 
-  const create = () => {
+  const create = (templateKey) => {
     const { document: next, scheme: created } = addScheme(document, profile.id, templateKey)
-    setEditing(null)
-    setConfirm(false)
-    setNameDraft(null)
+    reset()
     commit(switchScheme(next, created.id))
   }
 
@@ -53,9 +67,7 @@ export default function WeekPlanView() {
       setConfirm(true)
       return
     }
-    setConfirm(false)
-    setEditing(null)
-    setNameDraft(null)
+    reset()
     commit(removeScheme(document, scheme.id))
   }
 
@@ -63,46 +75,64 @@ export default function WeekPlanView() {
   const patchMove = (index, fields) =>
     setEditing((current) => ({ ...current, day: { ...current.day, moves: current.day.moves.map((move, i) => (i === index ? { ...move, ...fields } : move)) } }))
   const dropMove = (index) => setEditing((current) => ({ ...current, day: { ...current.day, moves: current.day.moves.filter((_, i) => i !== index) } }))
-  const addMove = () => {
-    const option = options.find((entry) => entry.id === newMove)
-    if (!option) return
-    patchDay({ moves: [...editing.day.moves, { id: option.id, name: option.name, targetSets: 3, target: '3 组 × 10–12 次' }] })
-    setNewMove('')
+  const addMove = (id) => {
+    const option = moveOptions.find((entry) => entry.id === id)
+    if (option) patchDay({ moves: [...editing.day.moves, { id: option.id, name: option.name, targetSets: 3, target: '3 组 × 10–12 次' }] })
   }
   const saveDay = () => {
     if (commit(saveSchemeDay(document, scheme.id, editing.weekday, editing.day))) setEditing(null)
   }
 
+  const pickScheme = () =>
+    picker.open({
+      title: '切换方案',
+      value: scheme?.id || '',
+      options: schemes.map((entry) => ({ value: entry.id, label: entry.name, badge: entry.active ? '生效中' : '' })),
+      onPick: switchTo,
+    })
+  const pickTemplate = () =>
+    picker.open({
+      title: '从模板新建方案',
+      options: templateList().map((template) => ({ value: template.key, label: template.name, sub: template.description })),
+      onPick: create,
+    })
+  const pickMove = () =>
+    picker.open({
+      title: '添加动作',
+      options: addOptions.items,
+      filters: addOptions.filters,
+      searchPlaceholder: '搜索动作',
+      onPick: addMove,
+    })
+
   return (
     <div className="stack">
       <section className="card">
-        <h3>当前方案</h3>
-        <select className="input" value={scheme?.id || ''} aria-label="当前生效方案" onChange={(event) => switchTo(event.target.value)}>
-          {schemes.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}{entry.active ? '（生效中）' : ''}</option>)}
-        </select>
-        <div className="row wrap">
-          {nameDraft === null ? (
-            <button type="button" className="btn btn-ghost" onClick={() => setNameDraft(scheme.name)}>重命名</button>
-          ) : (
-            <>
-              <input className="input" value={nameDraft} aria-label="方案名称" onChange={(event) => setNameDraft(event.target.value)} />
-              <button type="button" className="btn btn-primary" onClick={saveName}>保存名称</button>
-            </>
-          )}
-          <button type="button" className="btn btn-danger" disabled={schemes.length < 2} onClick={remove}>{confirm ? '确认删除' : '删除方案'}</button>
-        </div>
+        <h3 className="t-head">当前方案</h3>
         <div className="row">
-          <select className="input" value={templateKey} aria-label="从模板新建方案" onChange={(event) => setTemplateKey(event.target.value)}>
-            {templateList().map((template) => <option key={template.key} value={template.key}>{template.name}</option>)}
-          </select>
-          <button type="button" className="btn btn-ghost" onClick={create}>新建并切换</button>
+          <button type="button" className="picker-btn" onClick={pickScheme} aria-label="当前生效方案">
+            <span className="picker-label">{scheme?.name || '无方案'}</span>
+            <Icon name="chevron" size={16} />
+          </button>
         </div>
-        <p className="muted">{TEMPLATES[templateKey].description}</p>
+        {nameDraft === null ? (
+          <div className="row wrap">
+            <button type="button" className="text-btn" onClick={() => setNameDraft(scheme.name)}>重命名</button>
+            <button type="button" className="text-btn" onClick={pickTemplate}>新建</button>
+            <button type="button" className={confirm ? 'text-btn is-confirm' : 'text-btn is-danger'} disabled={schemes.length < 2} onClick={remove}>{confirm ? '确认删除' : '删除方案'}</button>
+          </div>
+        ) : (
+          <div className="row">
+            <input className="input" value={nameDraft} aria-label="方案名称" onChange={(event) => setNameDraft(event.target.value)} />
+            <button type="button" className="btn btn-sm btn-primary" onClick={saveName}>保存名称</button>
+            <button type="button" className="text-btn" onClick={() => setNameDraft(null)}>取消</button>
+          </div>
+        )}
       </section>
 
       {editing && (
         <section className="card editor">
-          <h3>{DAY_NAMES[editing.weekday]} · 编辑</h3>
+          <h3 className="t-head">{DAY_NAMES[editing.weekday]} · 编辑</h3>
           <label className="field">
             <span>标题</span>
             <input className="input" value={editing.day.title} onChange={(event) => patchDay({ title: event.target.value })} />
@@ -140,11 +170,10 @@ export default function WeekPlanView() {
                 ))}
               </ul>
               <div className="row">
-                <select className="input" value={newMove} aria-label="添加动作" onChange={(event) => setNewMove(event.target.value)}>
-                  <option value="">添加动作…</option>
-                  {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-                </select>
-                <button type="button" className="btn btn-ghost" disabled={!newMove} onClick={addMove}>添加</button>
+                <button type="button" className="picker-btn" onClick={pickMove} aria-label="添加动作">
+                  <span className="picker-label picker-placeholder"><Icon name="plus" size={16} /> 添加动作</span>
+                  <Icon name="chevron" size={16} />
+                </button>
               </div>
             </>
           )}
@@ -160,17 +189,37 @@ export default function WeekPlanView() {
         return (
           <section className="card" key={weekday}>
             <div className="card-head">
-              <h3>{DAY_NAMES[weekday]} · {day.title}</h3>
-              <button type="button" className="btn btn-ghost" onClick={() => setEditing({ weekday, day: structuredClone(day) })}>编辑</button>
+              <h3 className="t-head">{DAY_NAMES[weekday]} · {day.isFreeDay ? '自由日' : day.title}</h3>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setConfirm(false); setNameDraft(null); setEditing({ weekday, day: structuredClone(day) }) }}>编辑</button>
             </div>
             {day.isFreeDay ? (
-              <p className="muted">自由日</p>
+              <p className="t-sub">今天休息，想练就自由加练。</p>
+            ) : day.moves.length === 0 ? (
+              <p className="t-sub">还没有动作</p>
             ) : (
-              <p className="muted">{day.moves.map((move) => `${move.name}${move.target ? `（${move.target}）` : ''}`).join('、') || '还没有动作'}</p>
+              <ul className="plan-rows">
+                {day.moves.map((move, index) => {
+                  const { meta, note } = parseTarget(move)
+                  return (
+                    <li key={`${move.id}-${index}`}>
+                      {index > 0 && <div className="line" aria-hidden="true" />}
+                      <div className="plan-row">
+                        <div className="plan-line">
+                          <span className="plan-name">{move.name}</span>
+                          {meta && <span className="plan-meta">{meta}</span>}
+                        </div>
+                        {note && <p className="t-cap plan-note">{note}</p>}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
             )}
           </section>
         )
       })}
+
+      {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
     </div>
   )
 }

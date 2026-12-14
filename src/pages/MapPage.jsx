@@ -234,7 +234,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
         </div>
         {(query || category) && (
           <ul className="map-results">
-            {matches.length === 0 && <li className="muted">没有匹配的器械</li>}
+            {matches.length === 0 && <li className="t-sub">没有匹配的器械</li>}
             {matches.map((item) => (
               <li key={item.id}>
                 <button type="button" className="record" onClick={() => { select(item.id); centerOn(item.id, true) }}>
