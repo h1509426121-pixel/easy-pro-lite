@@ -29,15 +29,15 @@
 
 ```bash
 npm install -g cordova@12
-npm install --no-save sharp
 cp public/icons/app-icon.png android-shell/icon.png
 
 # 把 config.xml 里的 __PAGES_URL__ 换成线上地址
 cordova create shell io.github.h1509426121pixel.easypro.lite EasyPro
 cp android-shell/config.xml shell/config.xml
 cp android-shell/icon.png shell/icon.png
-# 开屏中心图标：小人缩进中心安全圆（四周留 22% 透明边距）
-node -e "const sharp=require('sharp');(async()=>{const inner=await sharp('public/icons/mascot-completed.png').resize(288,288,{fit:'inside',background:{r:0,g:0,b:0,alpha:0}}).png().toBuffer();await sharp({create:{width:512,height:512,channels:4,background:{r:0,g:0,b:0,alpha:0}}}).composite([{input:inner,gravity:'center'}]).png().toFile('shell/splash.png')})()"
+# 开屏中心图标：小人缩进中心安全圆（四周留 22% 透明边距）；sharp 装在仓库外的临时目录
+mkdir -p /tmp/splash-tool && npm install --no-save --prefix /tmp/splash-tool sharp
+node -e "const sharp=require('/tmp/splash-tool/node_modules/sharp');(async()=>{const inner=await sharp('public/icons/mascot-completed.png').resize(288,288,{fit:'inside',background:{r:0,g:0,b:0,alpha:0}}).png().toBuffer();await sharp({create:{width:512,height:512,channels:4,background:{r:0,g:0,b:0,alpha:0}}}).composite([{input:inner,gravity:'center'}]).png().toFile('shell/splash.png')})()"
 cd shell
 cordova platform add android
 # 夜间开屏底色（与网页深色 --bg 一致）
