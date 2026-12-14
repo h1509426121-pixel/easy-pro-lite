@@ -179,6 +179,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
                     step={weightStep}
                     value={draft.weight}
                     aria-label={weightLabel}
+                    onFocus={(event) => event.target.select()}
                     onChange={(event) => patch({ weight: event.target.value })}
                   />
                   <button type="button" className="step-btn" aria-label={`增加${weightLabel}`} onClick={() => stepWeight(1)}><Icon name="plus" /></button>
@@ -195,6 +196,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
                   inputMode="numeric"
                   value={draft.reps}
                   aria-label={repsLabel}
+                  onFocus={(event) => event.target.select()}
                   onChange={(event) => patch({ reps: event.target.value })}
                 />
                 <button type="button" className="step-btn" aria-label={`增加${repsLabel}`} onClick={() => stepReps(1)}><Icon name="plus" /></button>

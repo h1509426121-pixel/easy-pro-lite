@@ -145,7 +145,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       {plan.day.isFreeDay && (
         <section className="card rest-card">
           <MascotIllustration mood="rest" size={112} />
-          <p className="t-sub">今天休息，想练就自由加练或记其它运动。</p>
+          <p className="t-sub">今天休息，想练随时加练。</p>
         </section>
       )}
 
@@ -163,9 +163,11 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                 <div className="move-line">
                   <div className="move-title">
                     <h3 className="t-head">{move.name}</h3>
-                    {reps && <span className="t-sub">{reps}</span>}
-                    <span className={finished ? 'pill is-done' : 'pill'}>{target ? `${moveDone}/${target}` : moveDone}</span>
-                    {subs[move.id] && <span className="tag">已替换</span>}
+                    <div className="move-meta">
+                      {reps && <span className="t-sub">{reps}</span>}
+                      <span className={finished ? 'pill is-done' : 'pill'}>{target ? `${moveDone}/${target}` : moveDone}</span>
+                      {subs[move.id] && <span className="tag">已替换</span>}
+                    </div>
                   </div>
                   <div className="move-icons">
                     {item && (

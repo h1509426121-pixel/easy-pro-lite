@@ -15,7 +15,7 @@
   --line: rgba(31, 27, 24, 0.07);
   --ink: #1F1B18;
   --ink-2: #6C655D;
-  --ink-3: #9A9288;
+  --ink-3: #7D756C;
   --accent: #F5B800;
   --accent-ink: #1F1B18;
   --accent-text: #A66E00;
@@ -70,7 +70,7 @@
   --line: rgba(245, 241, 235, 0.09);
   --ink: #F5F1EB;
   --ink-2: #A8A096;
-  --ink-3: #6F6962;
+  --ink-3: #8A837A;
   --accent: #FFCA28;
   --accent-ink: #1F1B18;
   --accent-text: #FFD54F;
@@ -311,7 +311,10 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .move { padding: 10px 0; }
 .move + .move { border-top: 1px solid var(--line); }
 .move-line { display: flex; align-items: center; gap: 8px; }
-.move-title { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+/* 动作行固定两行：标题一行，次数 + 进度 + 已替换一行，不再因为宽度不够把进度胶囊挤到单独一行。 */
+.move-title { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.move-meta { display: flex; align-items: center; gap: 6px; }
+.move-meta .tag { margin-left: 0; }
 .move-sub { align-items: center; gap: 10px; margin-top: 2px; }
 .move-sub .tag { margin-left: 0; }
 
