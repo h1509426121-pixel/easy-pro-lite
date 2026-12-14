@@ -112,20 +112,30 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
 
   const fit = () => setTransform(clamp({ scale: fitScale, x: 0, y: 0 }))
 
-  const centerOn = (id, zoom = false) => {
+  const centerOn = (id, zoom = false, visibleHeight) => {
     const b = mode === 'real' ? EQUIPMENT_BY_ID[id]?.bounds : portraitBounds(id)
     const node = viewportRef.current
     if (!b || !node) return
     const width = node.clientWidth
-    const visible = node.clientHeight * 0.54
+    const visible = visibleHeight ?? node.clientHeight * 0.54
     const scale = zoom ? Math.max(fitScale, Math.min(3, Math.min(width, node.clientHeight) / 260)) : transform.scale
     setTransform(clamp({ scale, x: width / 2 - (b.x + b.width / 2) * scale, y: visible / 2 - (b.y + b.height / 2) * scale }, visible))
   }
 
-  const select = (id) => {
+  // 把器械放在「详情卡上方」的黄金可见区：按卡片实际高度算，而不是固定比例。
+  const centerAboveCard = (id, zoom = false) => {
+    const node = viewportRef.current
+    if (!node) return
+    const card = node.parentElement?.querySelector('.eq-card')
+    const cardHeight = card ? card.getBoundingClientRect().height : 0
+    centerOn(id, zoom, Math.max(node.clientHeight * 0.4, node.clientHeight - cardHeight - 12))
+  }
+
+  const select = (id, zoom = false) => {
     setSelectedId(id)
     open('equipment')
-    centerOn(id)
+    // 详情卡要等渲染完才有高度，下一帧再按实际高度居中。
+    setTimeout(() => centerAboveCard(id, zoom), 60)
   }
 
   useEffect(() => {
@@ -152,8 +162,15 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     handled.current = focus.nonce
     setSelectedId(focus.equipmentId)
     open('equipment')
-    centerOn(focus.equipmentId, true)
+    setTimeout(() => centerAboveCard(focus.equipmentId, true), 60)
   }, [focus, ready, mode])
+
+  // 切换示意图 / 平面图后视图会复位，把选中的器械重新放回可见区。
+  useEffect(() => {
+    if (!ready || !selectedId) return undefined
+    const timer = setTimeout(() => centerAboveCard(selectedId), 120)
+    return () => clearTimeout(timer)
+  }, [mode, ready])
 
   useEffect(() => {
     if (!isOpen('equipment')) setSelectedId('')
@@ -229,7 +246,10 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
             <button type="button" className={mode === 'portrait' ? 'is-active' : ''} onClick={() => updateDevice({ mapMode: 'portrait' })}>竖屏示意</button>
             <button type="button" className={mode === 'real' ? 'is-active' : ''} onClick={() => updateDevice({ mapMode: 'real' })}>真实平面图</button>
           </div>
-          <input className="input" type="search" value={query} placeholder="搜名称 / 编码 / 肌群" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
+          <div className="search-box">
+            <input className="input" type="search" value={query} placeholder="搜名称 / 编码 / 肌群" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
+            {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
+          </div>
         </div>
         <div className="chips">
           <button type="button" className={category ? 'chip' : 'chip is-active'} onClick={() => setCategory('')}>全部</button>
@@ -242,7 +262,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
             {matches.length === 0 && <li className="t-sub">没有匹配的器械</li>}
             {matches.map((item) => (
               <li key={item.id}>
-                <button type="button" className="record" onClick={() => { select(item.id); centerOn(item.id, true); setQuery('') }}>
+                <button type="button" className="record" onClick={() => { select(item.id, true); setQuery('') }}>
                   <span className="code">{item.displayCode}</span>
                   <span>{displayName(item)}</span>
                 </button>
