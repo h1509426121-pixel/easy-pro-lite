@@ -182,7 +182,8 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     if (pointers.current.size > 1) pointers.current.clear()
     pointers.current.set(event.pointerId, point)
     gesture.current = null
-    if (pointers.current.size === 1) tap.current = point
+    // 记下屏幕坐标：轨道跟手滑动时画布会跟着手指走，用本地坐标判断会把拖动误认成点选。
+    if (pointers.current.size === 1) tap.current = { ...point, clientX: event.clientX, clientY: event.clientY }
     // 只有地图已放大或进入双指缩放时才由地图接管指针；未放大的单指留给轨道横滑。
     if (pointers.current.size > 1 || transform.scale > fitScale * 1.02) event.currentTarget.setPointerCapture(event.pointerId)
   }
@@ -209,7 +210,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
   const onPointerUp = (event) => {
     const start = tap.current
     const point = local(event)
-    const isTap = event.type === 'pointerup' && pointers.current.size === 1 && start && Math.hypot(point.x - start.x, point.y - start.y) < 8
+    const isTap = event.type === 'pointerup' && pointers.current.size === 1 && start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 8
     pointers.current.delete(event.pointerId)
     gesture.current = null
     tap.current = null
@@ -241,7 +242,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
             {matches.length === 0 && <li className="t-sub">没有匹配的器械</li>}
             {matches.map((item) => (
               <li key={item.id}>
-                <button type="button" className="record" onClick={() => { select(item.id); centerOn(item.id, true) }}>
+                <button type="button" className="record" onClick={() => { select(item.id); centerOn(item.id, true); setQuery('') }}>
                   <span className="code">{item.displayCode}</span>
                   <span>{displayName(item)}</span>
                 </button>

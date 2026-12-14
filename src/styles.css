@@ -160,8 +160,10 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .is-picked { color: var(--ok); }
 
 /* 轻压反馈：只缩 2%，100ms；列表行不位移。 */
-.btn, .icon-btn, .chip, .segmented button, .tab, .record, .option, .step-btn, .link-btn, .day-date, .text-btn, .list-row, .picker-btn { transition: transform 100ms var(--ease), background-color 120ms linear; }
-.btn:active:not(:disabled), .icon-btn:active, .chip:active, .segmented button:active, .tab:active, .record:active, .option:active, .step-btn:active, .link-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .list-row:active, .picker-btn:active { transform: scale(0.98); }
+.btn, .icon-btn, .chip, .segmented button, .tab, .record, .option, .step-btn, .link-btn, .day-date, .text-btn, .list-row, .picker-btn, .week-day, .entry-row { transition: transform 100ms var(--ease), background-color 120ms linear; }
+.btn:active:not(:disabled), .icon-btn:active, .chip:active, .segmented button:active, .tab:active, .record:active, .option:active, .step-btn:active, .link-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .list-row:active, .picker-btn:active, .week-day:active, .entry-row:active { transform: scale(0.98); }
+/* 列表行按下时再叠一层柔和底色，手指按下去立刻有回应。 */
+.record:active, .list-row:active, .entry-row:active, .week-day:active, .option:active { background: var(--surface-2); }
 
 .app { display: flex; flex-direction: column; width: 100%; max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto; overflow: hidden; background: var(--bg); }
 
@@ -267,7 +269,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .record-list li:last-child { border-bottom: 0; }
 .record { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; min-height: var(--tap); padding: 4px 2px; background: none; border: 0; text-align: left; }
 .record > span:first-child { flex: none; white-space: nowrap; }
-.record .t-sub { text-align: right; }
+/* 记录行：右侧的重量 / 次数是主角，加粗墨黑；左侧标签退为次级。 */
+.record .t-sub { color: var(--ink); font-weight: 600; text-align: right; }
 .record-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 6px; }
 .record-date { flex: none; white-space: nowrap; }
 .record-values { display: -webkit-box; flex: 1; min-width: 0; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-align: right; }
@@ -347,14 +350,14 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .drawer-backdrop { justify-content: flex-end; }
 .sheet { display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: calc(100vh - 24px - var(--kb, 0px)); max-height: calc(100dvh - 24px - var(--kb, 0px)); background: var(--surface); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; transform: translateY(calc(-1 * var(--kb, 0px))); animation: sheet-up 240ms var(--ease); }
 .sheet-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 10px var(--pad); border-bottom: 1px solid var(--line); }
-.sheet-body { flex: 1; min-height: 0; padding: 12px var(--pad); overflow-y: auto; }
+.sheet-body { flex: 1; min-height: 0; padding: 12px var(--pad); overflow-y: auto; overscroll-behavior: contain; }
 .sheet-foot { display: flex; flex: none; gap: 8px; padding: 10px var(--pad) calc(10px + var(--safe-bottom)); border-top: 1px solid var(--line); }
 .sheet-foot .btn { flex: 1; }
 .drawer { display: flex; flex-direction: column; width: min(100%, 420px); height: 100%; background: var(--bg); animation: drawer-in 240ms var(--ease); }
 .drawer .sheet-head { padding: calc(8px + var(--safe-top)) 12px 6px var(--pad); border-bottom: 0; }
 .drawer .sheet-head h2 { flex: 1; min-width: 0; }
 .drawer .sheet-head .is-back { margin-left: -8px; }
-.drawer-body { flex: 1; min-height: 0; padding: 6px var(--pad) 16px; overflow-y: auto; }
+.drawer-body { flex: 1; min-height: 0; padding: 6px var(--pad) 16px; overflow-y: auto; overscroll-behavior: contain; }
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(calc(-1 * var(--kb, 0px))); } }
@@ -408,7 +411,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .map-tools { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 4px var(--pad) 8px; }
 .map-tools .row { margin-top: 0; }
 .map-tools .row > .segmented { flex: none; }
-.map-results { max-height: 132px; overflow-y: auto; border-top: 1px solid var(--line); }
+.map-results { max-height: 132px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
 .map-stage { position: relative; flex: 1; min-height: 0; }
 .map-viewport { position: absolute; inset: 0; overflow: hidden; background: var(--bg); touch-action: none; }
 .map-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -436,13 +439,15 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .eq-card { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; max-height: 46%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .eq-card-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); }
 .eq-card-head h3 { flex: 1; }
-.eq-card-body { padding: 10px 12px; overflow-y: auto; }
+.eq-card-body { padding: 10px 12px; overflow-y: auto; overscroll-behavior: contain; }
 .hints { margin: 6px 0; padding-left: 18px; list-style: disc; color: var(--ink-2); font-size: var(--fs-sub); }
 .last-line { margin: 6px 0; font-size: var(--fs-sub); font-weight: 600; }
 
 /* 今日动作行：标题 + 次数 + 进度 ｜ 定位图标 + 记一组 + 更多 */
 .move-icons { display: flex; flex: none; align-items: center; gap: 2px; }
-.icon-btn.is-quiet { min-width: 34px; min-height: 34px; padding: 0; color: var(--ink-3); }
+.icon-btn.is-quiet { position: relative; min-width: 34px; min-height: 34px; padding: 0; color: var(--ink-3); }
+/* 视觉上 34px 的小图标，热区用透明外框补到 46px。 */
+.icon-btn.is-quiet::after, .map-buttons .icon-btn::after { content: ''; position: absolute; inset: -6px 0; }
 
 /* 周计划：7 天横向日历条 + 单日卡 */
 .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }

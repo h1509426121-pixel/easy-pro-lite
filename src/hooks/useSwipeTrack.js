@@ -20,6 +20,7 @@ const blocked = (target) =>
 export function useSwipeTrack({ count, index, onIndex, locked }) {
   const ref = useRef(null)
   const drag = useRef(null)
+  const suppressClick = useRef(0)
   const latest = useRef({ index, onIndex, locked })
   latest.current = { index, onIndex, locked }
 
@@ -72,6 +73,8 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
     const dx = state.lastX - state.x
     const speed = Math.abs(dx) / Math.max(1, performance.now() - state.t)
     const horizontal = state.axis === 'x'
+    // 轨道跟手移动，抬手时手指仍停在起手那个按钮上，浏览器会补发 click；横滑后一律吞掉，别把按钮点开。
+    if (horizontal) suppressClick.current = performance.now()
     reset()
     if (!horizontal) return
     const turn = Math.abs(dx) >= (node.clientWidth / count) * TURN_RATIO || (Math.abs(dx) >= FLING_MIN && speed >= FLING_SPEED)
@@ -102,5 +105,13 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
     return () => node.removeEventListener('touchmove', onTouchMove)
   }, [])
 
-  return { ref, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture } }
+  const onClickCapture = useCallback((event) => {
+    if (performance.now() - suppressClick.current < 400) {
+      event.preventDefault()
+      event.stopPropagation()
+      suppressClick.current = 0
+    }
+  }, [])
+
+  return { ref, handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture, onClickCapture } }
 }
