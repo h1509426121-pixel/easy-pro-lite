@@ -23,6 +23,21 @@ export function readableScale(mode, size, fitScale, maxScale) {
   return Math.min(maxScale, Math.max(fitScale, target))
 }
 
+/**
+ * 把一个视图按整个视口夹紧：缩放不低于全览、不超过上限，内容比视口大时贴边不露空白，比视口小时居中。
+ * 器械卡关掉后用它把地图放回原位——开卡时为了给卡片让位把地图挪偏了，不夹回来的话顶部器械被工具区挡住、底部留一条空带。
+ */
+export function settleView(view, size, content, fitScale, maxScale) {
+  const scale = Math.min(maxScale, Math.max(fitScale, view.scale))
+  const w = content.width * scale
+  const h = content.height * scale
+  return {
+    scale,
+    x: w <= size.width ? (size.width - w) / 2 : Math.min(0, Math.max(size.width - w, view.x)),
+    y: h <= size.height ? (size.height - h) / 2 : Math.min(0, Math.max(size.height - h, view.y)),
+  }
+}
+
 /** 手机竖屏示意：390×592 的双行短名称布局；训练凳按需出现，收纳架画符号。 */
 function PortraitMap({ visibleIds, selectedId, filtered }) {
   return (
@@ -132,7 +147,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
   )
 
   // 把一个视图收回合法范围：缩放不低于全览、不超过上限，位置不露空白。
-  const settle = (view) => clamp({ ...view, scale: Math.min(maxScale, Math.max(fitScale, view.scale)) })
+  const settle = (view) => settleView(view, sizeRef.current, content, fitScale, maxScale)
 
   const centerOn = (id, zoom = false, visibleHeight) => {
     const b = mode === 'real' ? EQUIPMENT_BY_ID[id]?.bounds : portraitBounds(id)
@@ -222,7 +237,10 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
   }, [mode, ready])
 
   useEffect(() => {
-    if (!isOpen('equipment')) setSelectedId('')
+    if (isOpen('equipment')) return
+    setSelectedId('')
+    // 卡片关掉后按整个视口把地图夹回原位：开卡时为了给卡片让位把它挪偏了，全览下又拖不回去。
+    setTransform((current) => settle(current))
   }, [isOpen])
 
   // 换人后器械卡已经没了，弹层状态也要一起关掉——否则翻页锁还挂着；视图同样回到全览，不把上一个人的缩放位置带过来。

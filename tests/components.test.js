@@ -17,7 +17,7 @@ import { saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
 import DataSheets, { metricFor, monthCells, shiftMonth, weightUnit } from '../src/components/DataSheets.jsx'
 import Chrome, { nextProfile } from '../src/components/Chrome.jsx'
-import MapPage, { readableScale } from '../src/pages/MapPage.jsx'
+import MapPage, { readableScale, settleView } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
 import WeekPlanView from '../src/pages/WeekPlanView.jsx'
@@ -214,6 +214,24 @@ describe('地图页', () => {
     // 示意图：一屏 260 单位宽，且不超过上限
     expect(readableScale('portrait', size, 0.923, 5.5)).toBeCloseTo(360 / 260, 3)
     expect(readableScale('portrait', size, 0.923, 1)).toBe(1)
+  })
+
+  it('器械卡关掉后视图按整个视口夹紧：全览下回到居中，放大时不露空白', () => {
+    const size = { width: 360, height: 553 }
+    const content = { width: 390, height: 592 }
+    const fit = Math.min(size.width / content.width, size.height / content.height)
+    // 全览但被卡片挤偏（y = -270，顶部器械被工具区挡住、底部留出 276px 空带）：回到居中
+    const centered = settleView({ scale: fit, x: 0, y: -270 }, size, content, fit, 5.5)
+    expect(centered.scale).toBe(fit)
+    expect(centered.x).toBe(0)
+    expect(centered.y).toBeCloseTo((size.height - content.height * fit) / 2, 1)
+    // 放大后底部露白（y 太小）：夹到内容底边贴住视口底边，缩放不动
+    const zoomed = settleView({ scale: 1.38, x: -100, y: -526 }, size, content, fit, 5.5)
+    expect(zoomed.scale).toBe(1.38)
+    expect(zoomed.y).toBeCloseTo(size.height - content.height * 1.38, 1)
+    // 缩放越界也收回来
+    expect(settleView({ scale: 0.1, x: 0, y: 0 }, size, content, fit, 5.5).scale).toBe(fit)
+    expect(settleView({ scale: 99, x: 0, y: 0 }, size, content, fit, 5.5).scale).toBe(5.5)
   })
 })
 
