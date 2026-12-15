@@ -78,6 +78,18 @@ export function removeScheme(document, schemeId) {
   return target ? touchSchemes(deleteScheme(document, schemeId), target.profileId) : document
 }
 
+/**
+ * 存储写入失败时底层抛的是浏览器 DOMException（QuotaExceededError / SecurityError），
+ * 把错误名直接摆给用户没人看得懂；这里统一换成一句人话，其余错误原样返回。
+ */
+export function storageErrorText(error) {
+  const name = String(error?.name || '')
+  const message = String(error?.message || '')
+  if (/quota/i.test(name) || /quota/i.test(message)) return '本机存储空间不足，这次修改没有保存，请先导出备份再清理空间'
+  if (/security|notallowed|denied/i.test(name) || /denied|disabled|insecure/i.test(message)) return '浏览器禁用了本机存储，这次修改没有保存，请在浏览器设置里允许本站点保存数据'
+  return message || '本机存储写入失败，这次修改没有保存'
+}
+
 /** 记住某人某天某动作的替换器械（device.subs）。 */
 export function rememberSubstitution(device, profileId, day, moveId, equipmentId) {
   const mine = device.subs?.[profileId] ?? {}

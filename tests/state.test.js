@@ -12,6 +12,7 @@ import {
   removeScheme,
   replaceDocument,
   resolveProfileId,
+  storageErrorText,
   switchScheme,
   uniqueSchemeName,
 } from '../src/state/session.js'
@@ -199,5 +200,19 @@ describe('方案去重与唯一生效', () => {
     expect(normalizeSchemes(withTwin).plans).toHaveLength(1)
     const named = { ...withTwin, plans: withTwin.plans.map((plan) => (plan.id === twin.id ? { ...plan, name: uniqueSchemeName(schemes, twin.name) } : plan)) }
     expect(normalizeSchemes(named).plans).toHaveLength(2)
+  })
+})
+
+describe('存储写入失败的提示', () => {
+  it('浏览器抛的 DOMException 换成一句人话，已经是中文的错误原样返回', () => {
+    // 配额满时浏览器只给一个错误名，直接摆给用户没人看得懂
+    expect(storageErrorText({ name: 'QuotaExceededError', message: 'QuotaExceededError' })).toBe('本机存储空间不足，这次修改没有保存，请先导出备份再清理空间')
+    // 站点数据被禁用（隐私模式等）
+    expect(storageErrorText({ name: 'SecurityError', message: 'The operation is insecure.' })).toBe('浏览器禁用了本机存储，这次修改没有保存，请在浏览器设置里允许本站点保存数据')
+    // 已经是人话的错误原样返回，不被改写
+    expect(storageErrorText(new Error('写入校验失败，请检查本机存储空间'))).toBe('写入校验失败，请检查本机存储空间')
+    expect(storageErrorText(new Error('不是有效的 JSON 备份文件'))).toBe('不是有效的 JSON 备份文件')
+    // 什么信息都没有时也要有一句能看懂的话
+    expect(storageErrorText(null)).toBe('本机存储写入失败，这次修改没有保存')
   })
 })

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { loadCloudState, roomKeyFromPassphrase, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
 import { isoNow } from '../core/date.js'
-import { commitDevice, commitDocument, openSession, replaceDocument, resolveProfileId } from './session.js'
+import { commitDevice, commitDocument, openSession, replaceDocument, resolveProfileId, storageErrorText } from './session.js'
 
 const StoreContext = createContext(null)
 const ENV = import.meta.env || {}
@@ -54,7 +54,7 @@ export function StoreProvider({ storage, children }) {
       try {
         commitDocument(store, next)
       } catch (error) {
-        setNotice(error.message)
+        setNotice(storageErrorText(error))
         return false
       }
       documentRef.current = next
@@ -73,7 +73,7 @@ export function StoreProvider({ storage, children }) {
         setSession((current) => ({ ...current, device: next }))
         return true
       } catch (error) {
-        setNotice(error.message)
+        setNotice(storageErrorText(error))
         return false
       }
     },
@@ -96,7 +96,7 @@ export function StoreProvider({ storage, children }) {
         schedule.current()
         return true
       } catch (error) {
-        setNotice(error.message)
+        setNotice(storageErrorText(error))
         return false
       }
     },
@@ -151,7 +151,7 @@ export function StoreProvider({ storage, children }) {
         syncNow()
         return true
       } catch (error) {
-        setNotice(error.message)
+        setNotice(storageErrorText(error))
         return false
       }
     },
