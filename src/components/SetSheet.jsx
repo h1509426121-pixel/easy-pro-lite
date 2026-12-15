@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { shortDate } from '../core/date.js'
+import { listDate, shortDate } from '../core/date.js'
 import { displayName } from '../core/equipment.js'
 import {
   EQUIPMENT_BY_ID,
@@ -19,6 +19,7 @@ import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, fallbackReference, preferredMode, setReference } from '../core/setReference.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { useStore } from '../state/StoreContext.jsx'
+import DateSheet from './DateSheet.jsx'
 import Icon from './Icon.jsx'
 import PickerSheet from './PickerSheet.jsx'
 import { Sheet } from './Sheet.jsx'
@@ -58,9 +59,10 @@ export const draftError = (weight, reps) => {
 export const skipClickAfterHold = (holdEndedAt, now) => holdEndedAt > 0 && now - holdEndedAt < 400
 
 /** 记组与修改：不区分热身组与正式组；今天第 N 组严格对齐上一次的第 N 组。 */
-export default function SetSheet({ ctx, open, openPicker, onClose, onReplace }) {
+export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onReplace }) {
   const { document, profile, commit } = useStore()
   const picker = usePicker(openPicker)
+  const date = usePicker(openDate)
   const editing = ctx.editId ? document.sets.find((set) => set.id === ctx.editId) : null
   const movementId = editing ? editing.movementId : ctx.movementId
   const name = movementName(movementId, document.movements)
@@ -299,11 +301,14 @@ export default function SetSheet({ ctx, open, openPicker, onClose, onReplace }) 
           </div>
           <details className="more">
             <summary><Icon name="chevron" size={16} /> 更多选项</summary>
-            <label className="field">
+            <div className="field">
               <span>日期</span>
-              {/* 日期被清空后不能当成「空日期」存进去（历史里会多出一条没有日期的记录）：空值直接弹回原来的日期。 */}
-              <input className="input" type="date" value={draft.day} onChange={(event) => event.target.value && retarget({ day: event.target.value })} />
-            </label>
+              {/* 补录历史时改日期：走统一日期弹层，点一下就选定，弹层里没有「清除」，不会存出没有日期的记录。 */}
+              <button type="button" className="picker-btn" onClick={() => date.open({ value: draft.day, onPick: (day) => retarget({ day }) })} aria-label="日期">
+                <span className="picker-label"><Icon name="calendar" size={16} /> {listDate(draft.day)}</span>
+                <Icon name="chevronDown" size={16} />
+              </button>
+            </div>
             <div className="field">
               <span>计重方式</span>
               <button type="button" className="picker-btn" onClick={pickMode} aria-label="计重方式">
@@ -331,6 +336,7 @@ export default function SetSheet({ ctx, open, openPicker, onClose, onReplace }) 
         </footer>
       </Sheet>
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}
+      {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}
     </>
   )
 }

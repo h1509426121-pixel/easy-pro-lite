@@ -26,7 +26,7 @@ public class MainActivity extends CordovaActivity {
     private static final int DARK_BG = 0xFF151311;
     private static final int DARK_NAV = 0xFF211E1B;
     /** 网页迟迟不喊 markReady（弱网）时最多再等这么久，别让开屏一直挡着。 */
-    private static final long SPLASH_TIMEOUT_MS = 3500;
+    private static final long SPLASH_TIMEOUT_MS = 1500;
 
     private boolean darkTheme = false;
     /** 返回键拦截：默认关着（没有弹层时放行给系统），网页有弹层时才由 setCanCloseLayer 打开。 */
@@ -54,19 +54,33 @@ public class MainActivity extends CordovaActivity {
         // 网页有弹层时通过 setCanCloseLayer(true) 打开拦截，这里只负责把返回键交给 window.__easyProBack
         // 同步关掉最上层弹层——不碰 history：快速连按时 history.back() 会和浏览器自己的前进后退队列打架，
         // Chromium 还会跳过脚本 pushState 的记录，返回键时灵时不灵（从设置返回直接回手机桌面就是这个）。
+        // 网页返回 true 才算消费了这次按压；没挂上 __easyProBack、返回 false 或执行出错都放行给系统，返回键不会卡死。
         backCallback = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
-                runOnUiThread(() -> {
-                    View current = appView == null ? null : appView.getView();
-                    if (current instanceof WebView) {
-                        WebView view = (WebView) current;
-                        view.evaluateJavascript("window.__easyProBack && window.__easyProBack()", null);
-                    }
-                });
+                View current = appView == null ? null : appView.getView();
+                if (!(current instanceof WebView)) {
+                    releaseBack();
+                    return;
+                }
+                try {
+                    ((WebView) current).evaluateJavascript("window.__easyProBack ? window.__easyProBack() : false", value -> {
+                        if (!"true".equals(value)) releaseBack();
+                    });
+                } catch (Exception error) {
+                    releaseBack();
+                }
             }
         };
         getOnBackPressedDispatcher().addCallback(this, backCallback);
+    }
+
+    /** 网页没接住这次返回键（没挂上 __easyProBack、或它说没消费）：放开拦截，让系统照常退应用 / 触发预测式返回。 */
+    private void releaseBack() {
+        runOnUiThread(() -> {
+            if (backCallback != null) backCallback.setEnabled(false);
+            getOnBackPressedDispatcher().onBackPressed();
+        });
     }
 
     private boolean isSystemDark() {
@@ -143,7 +157,7 @@ public class MainActivity extends CordovaActivity {
             MainActivity.this.setCanCloseLayer(canClose);
         }
 
-        /** 网页首帧挂载完成：开屏可以平滑退场了（另有 3.5s 超时兜底，弱网也不会一直卡在开屏）。 */
+        /** 网页首帧挂载完成：开屏可以平滑退场了（另有 1.5s 超时兜底，弱网也不会一直卡在开屏）。 */
         @JavascriptInterface
         public void markReady() {
             keepSplash = false;

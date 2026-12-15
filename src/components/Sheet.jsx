@@ -10,6 +10,16 @@ const FLING_MIN = 24
 const FLING_SPEED = 0.5
 const SPRING_MS = 180
 
+/** 松手时收不收：拖过阈值，或者没拖够但甩得快。 */
+export const shouldDismiss = (dy, ms) => dy >= CLOSE_DISTANCE || (dy >= FLING_MIN && dy / Math.max(1, ms) >= FLING_SPEED)
+
+/**
+ * 下拉手势能不能从这次按下起手：小横条与整条标题栏都可以（单手更好够）；
+ * 标题栏里的按钮（关闭叉号、返回键）照常点，弹层正文照常上下滚。
+ */
+export const canGrabFrom = (target) =>
+  Boolean(target?.closest?.('.sheet-grabber, .sheet-head')) && !target?.closest?.('button, a, input, textarea, select, [role="button"]')
+
 // 弹层挂到 body：`.app` 是 overflow: hidden，带 transform 的轨道也会把 position: fixed 甩出视口。
 // 服务端渲染（单测）没有 document，直接内联渲染。
 const portal = (content) => (typeof document === 'undefined' ? content : createPortal(content, document.body))
@@ -90,6 +100,7 @@ export function Sheet({ open, onClose, label, children }) {
 
   const grab = (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (!canGrabFrom(event.target)) return
     const element = node.current
     if (!element) return
     drag.current = { id: event.pointerId, y: event.clientY, t: performance.now(), dy: 0 }
@@ -121,9 +132,8 @@ export function Sheet({ open, onClose, label, children }) {
     const element = node.current
     setDragging(false)
     if (!element) return
-    const speed = state.dy / Math.max(1, performance.now() - state.t)
     // 收：位移留在 --drag 上，退场动画从松手的位置接着往下滑。
-    if (state.dy >= CLOSE_DISTANCE || (state.dy >= FLING_MIN && speed >= FLING_SPEED)) {
+    if (shouldDismiss(state.dy, performance.now() - state.t)) {
       element.style.setProperty('--drag', `${state.dy}px`)
       dismiss()
       return
@@ -146,16 +156,13 @@ export function Sheet({ open, onClose, label, children }) {
         aria-modal="true"
         aria-label={label}
         onAnimationEnd={(event) => event.target === event.currentTarget && setEntering(false)}
+        onPointerDown={grab}
+        onPointerMove={move}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onLostPointerCapture={release}
       >
-        <div
-          className="sheet-grabber"
-          aria-hidden="true"
-          onPointerDown={grab}
-          onPointerMove={move}
-          onPointerUp={release}
-          onPointerCancel={release}
-          onLostPointerCapture={release}
-        />
+        <div className="sheet-grabber" aria-hidden="true" />
         {children}
       </section>
     </div>

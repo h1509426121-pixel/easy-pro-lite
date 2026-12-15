@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 
+import DateSheet from '../components/DateSheet.jsx'
 import Icon from '../components/Icon.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
 import { movementPickerOptions } from '../components/movementPicker.js'
@@ -10,7 +11,6 @@ import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movemen
 import { dayPlan } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
 import { ordinalOnDay, preferredMode } from '../core/setReference.js'
-import useProfileScoped from '../hooks/useProfileScoped.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -22,14 +22,13 @@ const repsOf = (target) => {
 }
 
 /** 今日训练：概览卡 + 极简动作行（定位图标、记一组、更多菜单）+ 自由加练与其它运动。 */
-export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker }) {
+export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate }) {
   const { document, profile, device, commit, updateDevice } = useStore()
   const picker = usePicker(openPicker)
+  const date = usePicker(openDate)
   const plan = dayPlan(document, profile.id, day)
   const subs = device.subs?.[profile.id]?.[day] ?? {}
   const [confirmId, setConfirmId] = useState('')
-  // 日期选择框的展开态跟着训练人走：上一个人翻开的输入框不该挂在下一个人面前。
-  const [showDate, setShowDate] = useProfileScoped(profile.id, false)
   const moveOptions = useMemo(() => movementOptions(document.movements), [document.movements])
   const freeOptions = useMemo(() => movementPickerOptions(moveOptions), [moveOptions])
   const todaySets = document.sets.filter((set) => set.profileId === profile.id && set.day === day)
@@ -106,42 +105,17 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     commit(withoutRecord(document, kind, id))
   }
 
-  // 手指点出来的日期（系统选择器）选完就收起；键盘逐位输入时每敲一位都会触发 change，中途收起就再也打不完。
-  const typing = useRef(false)
-  const pickDay = (value, keepOpen = false) => {
-    // 只拦空值：日期输入框自己只会给出完整日期或空串。
-    if (!value) return
-    onDay(value)
-    if (!keepOpen) setShowDate(false)
-  }
-
   return (
     <div className="stack">
       <header className="card day-head">
         <div className="day-line1">
-          <button type="button" className="day-date" aria-expanded={showDate} onClick={() => setShowDate((open) => !open)}>
+          {/* 点日期直出日期弹层：选完即切日期，不再先展开一行原生日期框。 */}
+          <button type="button" className="day-date" aria-haspopup="dialog" onClick={() => date.open({ value: day, onPick: onDay })}>
             <span>{listDate(day)} · {plan.dayName}</span>
             <Icon name="chevronDown" size={14} />
           </button>
           <span className="tag">{plan.scheme?.name || '无方案'}</span>
         </div>
-        {showDate && (
-          <div className="row">
-            <input
-              className="input"
-              type="date"
-              value={day}
-              aria-label="训练日期"
-              onPointerDown={() => { typing.current = false }}
-              onKeyDown={(event) => {
-                typing.current = true
-                if (event.key === 'Enter') setShowDate(false)
-              }}
-              onChange={(event) => pickDay(event.target.value, typing.current)}
-            />
-            {day !== today && <button type="button" className="btn btn-ghost" onClick={() => pickDay(today)}>回到今天</button>}
-          </div>
-        )}
         <div className="day-line2">
           <h2 className="t-head">{plan.day.title}</h2>
           {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}
@@ -271,6 +245,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       </section>
 
       {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
+      {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}
     </div>
   )
 }

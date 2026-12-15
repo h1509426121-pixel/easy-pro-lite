@@ -1,0 +1,38 @@
+import { useMemo, useState } from 'react'
+
+import { localDate } from '../core/date.js'
+import { historyDays } from '../core/stats.js'
+import { useStore } from '../state/StoreContext.jsx'
+import Icon from './Icon.jsx'
+import MonthCalendar from './MonthCalendar.jsx'
+import { Sheet } from './Sheet.jsx'
+
+/**
+ * 统一日期选择弹层：全站不再用原生日期输入框。
+ * 点一下日期就选定并关闭；没有「清除」——空日期会写出一条没有日期的记录。
+ * 打卡圆点跟着当前训练人走：有力量训练的日子点活力黄，只有其它运动的点次级小圆环。
+ * 先关弹层再回调，保证弹层栈不会把后开的弹层一起关掉。
+ */
+export default function DateSheet({ value, onPick, onClose, open, title = '选择日期' }) {
+  const { document, profile } = useStore()
+  const today = localDate()
+  const [month, setMonth] = useState(() => (value || today).slice(0, 7))
+  const marks = useMemo(() => Object.fromEntries(historyDays(document, profile.id).map((entry) => [entry.day, entry])), [document, profile.id])
+  const choose = (day) => {
+    onClose()
+    onPick(day)
+  }
+
+  return (
+    <Sheet open={open} onClose={onClose} label={title}>
+      <header className="sheet-head">
+        <h2 className="t-head">{title}</h2>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
+      </header>
+      <div className="sheet-body">
+        <MonthCalendar month={month} onMonth={setMonth} value={value} onPick={choose} marks={marks} today={today} label={title} />
+        <button type="button" className="btn btn-ghost block" disabled={value === today} onClick={() => choose(today)}>回到今天</button>
+      </div>
+    </Sheet>
+  )
+}

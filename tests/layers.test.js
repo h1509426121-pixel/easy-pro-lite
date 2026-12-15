@@ -191,4 +191,12 @@ describe('弹层栈与系统返回键（安卓壳直连）', () => {
     stack.open('other')
     expect(seen).toEqual([['history'], ['history', 'set'], []])
   })
+
+  it('返回键的返回值告诉原生有没有消费：关掉一层是 true，栈空了是 false（原生据此放行，返回键不卡死）', () => {
+    const { stack } = setupShell()
+    expect(stack.back()).toBe(false)
+    stack.open('settings')
+    expect(stack.back()).toBe(true)
+    expect(stack.back()).toBe(false)
+  })
 })

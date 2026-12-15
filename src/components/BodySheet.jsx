@@ -1,6 +1,9 @@
 import { useState } from 'react'
 
+import { listDate } from '../core/date.js'
 import { makeBodyStat, withoutRecord, withBodyStat } from '../core/schema.js'
+import { usePicker } from '../hooks/usePicker.js'
+import DateSheet from './DateSheet.jsx'
 import Icon from './Icon.jsx'
 import { Sheet } from './Sheet.jsx'
 import { useStore } from '../state/StoreContext.jsx'
@@ -33,8 +36,9 @@ export const bodyError = (values) => {
  * 身体指标（纯手动）：一天一条，按日期覆盖。
  * 改日期 = 切换到那一天的记录（载入该日已有数值），保存只写这一天，绝不动到原来那天的数据。
  */
-export default function BodySheet({ ctx, open, onClose }) {
+export default function BodySheet({ ctx, open, onClose, openDate }) {
   const { document, profile, commit } = useStore()
+  const date = usePicker(openDate)
   const startDay = ctx.id ? document.bodyStats.find((stat) => stat.id === ctx.id)?.day ?? ctx.day : ctx.day
   const [day, setDay] = useState(startDay)
   const [values, setValues] = useState(() => valuesOf(document.bodyStats.find((stat) => stat.profileId === profile.id && stat.day === startDay)))
@@ -74,39 +78,45 @@ export default function BodySheet({ ctx, open, onClose }) {
   }
 
   return (
-    <Sheet open={open} onClose={onClose} label="身体指标">
-      <header className="sheet-head">
-        <h2 className="t-head">{current ? '修改身体指标' : '记录身体指标'}</h2>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
-      </header>
-      <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
-        <label className="field">
-          <span>日期</span>
-          {/* 清空日期后保存会写出一条没有日期的记录（列表里显示成「NaN月NaN日」）：空值直接弹回原来的日期。 */}
-          <input className="input" type="date" value={day} onChange={(event) => event.target.value && changeDay(event.target.value)} />
-        </label>
-        {BODY_FIELDS.map(({ key, label }) => (
-          <label className="field" key={key}>
-            <span>{label}</span>
-            <input
-              className="input"
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.1"
-              value={values[key]}
-              onChange={(event) => patch(key, event.target.value)}
-              placeholder="可不填"
-            />
-          </label>
-        ))}
-        {error && <p className="error">{error}</p>}
-      </div>
-      <footer className="sheet-foot">
-        {current && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-        <button type="button" className="btn btn-lg btn-ghost" onClick={onClose}>取消</button>
-        <button type="button" className="btn btn-lg btn-primary" onClick={save}>保存</button>
-      </footer>
-    </Sheet>
+    <>
+      <Sheet open={open} onClose={onClose} label="身体指标">
+        <header className="sheet-head">
+          <h2 className="t-head">{current ? '修改身体指标' : '记录身体指标'}</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
+        </header>
+        <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
+          <div className="field">
+            <span>日期</span>
+            {/* 统一日期弹层：点一下就选定，没有「清除」，不会存出没有日期的记录（列表里会显示成「NaN月NaN日」）。 */}
+            <button type="button" className="picker-btn" onClick={() => date.open({ value: day, onPick: changeDay })} aria-label="日期">
+              <span className="picker-label"><Icon name="calendar" size={16} /> {listDate(day)}</span>
+              <Icon name="chevronDown" size={16} />
+            </button>
+          </div>
+          {BODY_FIELDS.map(({ key, label }) => (
+            <label className="field" key={key}>
+              <span>{label}</span>
+              <input
+                className="input"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.1"
+                value={values[key]}
+                onChange={(event) => patch(key, event.target.value)}
+                placeholder="可不填"
+              />
+            </label>
+          ))}
+          {error && <p className="error">{error}</p>}
+        </div>
+        <footer className="sheet-foot">
+          {current && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
+          <button type="button" className="btn btn-lg btn-ghost" onClick={onClose}>取消</button>
+          <button type="button" className="btn btn-lg btn-primary" onClick={save}>保存</button>
+        </footer>
+      </Sheet>
+      {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}
+    </>
   )
 }

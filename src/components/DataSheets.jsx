@@ -10,6 +10,7 @@ import { BODY_FIELDS } from './BodySheet.jsx'
 import Icon from './Icon.jsx'
 import LineChart from './LineChart.jsx'
 import MascotIllustration from './MascotIllustration.jsx'
+import MonthCalendar from './MonthCalendar.jsx'
 import { Sheet } from './Sheet.jsx'
 
 const bodyParts = (stat) =>
@@ -36,29 +37,6 @@ export const weightUnit = (mode) => (mode === 'plates' ? ' kg/侧' : mode === 'd
 
 /** 选中的指标记着是谁选的：换了训练人，旧选择作废，回到默认的体重。 */
 export const metricFor = (state, profileId) => (state.profileId === profileId ? state.value : 'weight')
-
-const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
-
-/** 某个月的日历格（周一起始）：前面补空格，后面是 'YYYY-MM-DD'。 */
-export function monthCells(month) {
-  const [year, m] = month.split('-').map(Number)
-  const leading = (new Date(year, m - 1, 1).getDay() + 6) % 7
-  const total = new Date(year, m, 0).getDate()
-  const cells = Array.from({ length: leading }, () => '')
-  for (let day = 1; day <= total; day += 1) cells.push(`${month}-${String(day).padStart(2, '0')}`)
-  return cells
-}
-
-export function shiftMonth(month, delta) {
-  const [year, m] = month.split('-').map(Number)
-  const date = new Date(year, m - 1 + delta, 1)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-}
-
-const monthLabel = (month) => {
-  const [year, m] = month.split('-')
-  return `${year}年${Number(m)}月`
-}
 
 /**
  * 数据页的三个弹层：全部身体指标、训练历史、趋势图。
@@ -98,7 +76,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
       else next.delete(day)
       return next
     })
-  const dayIndex = useMemo(() => new Map(days.map((entry) => [entry.day, entry])), [days])
+  const marks = useMemo(() => Object.fromEntries(days.map((entry) => [entry.day, entry])), [days])
   const today = localDate()
   const defaultMonth = (days[0]?.day || today).slice(0, 7)
   const [monthState, setMonthState] = useState({ profileId: profile.id, value: defaultMonth })
@@ -204,29 +182,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
               </div>
             ) : (
               <>
-                <div className="cal" role="group" aria-label="打卡月历">
-                  <div className="cal-head">
-                    <button type="button" className="icon-btn is-quiet" aria-label="上个月" onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="back" size={16} /></button>
-                    <strong className="cal-title">{monthLabel(month)}</strong>
-                    <button type="button" className="icon-btn is-quiet" aria-label="下个月" disabled={month >= today.slice(0, 7)} onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="chevron" size={16} /></button>
-                  </div>
-                  <div className="cal-grid">
-                    {WEEKDAYS.map((name) => <span key={name} className="cal-weekday">{name}</span>)}
-                    {monthCells(month).map((day, index) => {
-                      if (!day) return <span key={`blank-${index}`} className="cal-cell" />
-                      const entry = dayIndex.get(day)
-                      const kind = entry ? (entry.sets.length ? 'sets' : 'sports') : ''
-                      const isToday = day === today
-                      if (!kind) return <span key={day} className={isToday ? 'cal-cell is-today' : 'cal-cell'}>{Number(day.slice(8))}</span>
-                      return (
-                        <button key={day} type="button" className={`cal-cell is-${kind}${isToday ? ' is-today' : ''}`} onClick={() => jumpTo(day)} aria-label={`${listDate(day)}，${entry.sets.length ? `力量训练 ${entry.sets.length} 组` : '只有其它运动'}`}>
-                          {Number(day.slice(8))}
-                          <i className="cal-dot" />
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
+                {/* 打卡月历与日期弹层共用同一套网格：点某一天就展开那天并滚过去（记录仍是点开才渲染）。 */}
+                <MonthCalendar month={month} onMonth={setMonth} onPick={jumpTo} marks={marks} today={today} maxMonth={today.slice(0, 7)} onlyMarked />
                 {days.map((entry) => (
                   <details className="day" key={entry.day} data-day={entry.day} open={openDays.has(entry.day)} onToggle={(event) => toggleDay(entry.day, event.currentTarget.open)}>
                     <summary>

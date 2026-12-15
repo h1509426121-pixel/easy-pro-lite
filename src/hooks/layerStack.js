@@ -68,14 +68,15 @@ export function createLayerStack(history, shell = null) {
         push()
       }
     },
-    /** 安卓壳的系统返回键（window.__easyProBack）：同步关掉最上层；栈已经空了就把拦截关掉。 */
+    /** 安卓壳的系统返回键（window.__easyProBack）：同步关掉最上层并返回 true（这次按压被消费）；栈已经空了就把拦截关掉并返回 false。 */
     back() {
       if (!stack.length) {
         shell?.setCanCloseLayer?.(false)
-        return
+        return false
       }
       stack = stack.slice(0, -1)
       emit()
+      return true
     },
   }
 }

@@ -16,6 +16,12 @@ const ICONS = {
   ),
   edit: <path d="M5 19l1-4L16 5l3 3L9 18l-4 1z" />,
   back: <path d="M15 6l-6 6 6 6" />,
+  calendar: (
+    <>
+      <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" />
+      <path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4" />
+    </>
+  ),
   search: (
     <>
       <circle cx="11" cy="11" r="6.5" />

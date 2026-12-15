@@ -3,6 +3,7 @@ import { Suspense, lazy, useEffect, useState } from 'react'
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
 import DataSheets from './components/DataSheets.jsx'
+import DateSheet from './components/DateSheet.jsx'
 import PickerSheet from './components/PickerSheet.jsx'
 import ReplaceSheet from './components/ReplaceSheet.jsx'
 import SetSheet from './components/SetSheet.jsx'
@@ -36,6 +37,7 @@ export default function App() {
   const [sportCtx, setSportCtx] = useState(null)
   const [bodyCtx, setBodyCtx] = useState(null)
   const [picker, setPicker] = useState(null)
+  const [dateCtx, setDateCtx] = useState(null)
   const [chart, setChart] = useState(null)
 
   const goScreen = (next) => {
@@ -44,7 +46,7 @@ export default function App() {
   }
   const swipe = useSwipeTrack({ count: 4, index: screen, onIndex: goScreen, locked: anyOpen })
 
-  // 网页首帧挂载完就告诉原生：带小人的系统开屏可以退场了（原生另有 3.5s 超时兜底，弱网也不会卡死）。
+  // 网页首帧挂载完就告诉原生：带小人的系统开屏可以退场了（原生另有 1.5s 超时兜底，弱网也不会卡死）。
   useEffect(() => {
     window.EasyProShell?.markReady?.()
   }, [])
@@ -89,6 +91,11 @@ export default function App() {
     setPicker(config)
     open('picker')
   }
+  // 日期选择同样走弹层栈；nonce 只用来让每次打开都重建弹层，翻到的月份不会停在上一回。
+  const openDate = (config) => {
+    setDateCtx({ ...config, nonce: Date.now() })
+    open('date')
+  }
 
   // 带上正在看的那一天：补录历史时从地图设的替换器械要记到那一天，不能悄悄记到今天。
   const locate = (equipmentId, moveId = '') => {
@@ -121,7 +128,7 @@ export default function App() {
   return (
     <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} headExtra={screen <= 1 ? trainingTabs : null}>
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
-        <TrainingPage screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} />
+        <TrainingPage screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} />
         <section className="panel" inert={screen !== 2} aria-hidden={screen !== 2}>
           <Suspense fallback={<div className="map-page" />}>
             <MapPage
@@ -161,14 +168,18 @@ export default function App() {
           ctx={setCtx}
           open={isOpen('set')}
           openPicker={openPicker}
+          openDate={openDate}
           onClose={() => close('set')}
           onReplace={openReplace}
         />
       )}
       {isMounted('picker') && picker && <PickerSheet {...picker} open={isOpen('picker')} onClose={() => close('picker')} />}
+      {isMounted('date') && dateCtx && (
+        <DateSheet key={dateCtx.nonce} value={dateCtx.value} onPick={dateCtx.onPick} open={isOpen('date')} onClose={() => close('date')} />
+      )}
       {isMounted('replace') && replaceCtx && <ReplaceSheet ctx={replaceCtx} open={isOpen('replace')} onClose={() => close('replace')} onPick={pickReplacement} />}
-      {isMounted('sport') && sportCtx && <SportSheet ctx={sportCtx} open={isOpen('sport')} onClose={() => close('sport')} />}
-      {isMounted('body') && bodyCtx && <BodySheet ctx={bodyCtx} open={isOpen('body')} onClose={() => close('body')} />}
+      {isMounted('sport') && sportCtx && <SportSheet ctx={sportCtx} open={isOpen('sport')} onClose={() => close('sport')} openDate={openDate} />}
+      {isMounted('body') && bodyCtx && <BodySheet ctx={bodyCtx} open={isOpen('body')} onClose={() => close('body')} openDate={openDate} />}
     </Chrome>
   )
 }

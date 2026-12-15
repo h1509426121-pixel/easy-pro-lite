@@ -1,21 +1,27 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
 import App from '../src/App.jsx'
 import BodySheet, { bodyError } from '../src/components/BodySheet.jsx'
+import DateSheet from '../src/components/DateSheet.jsx'
 import EquipmentCard from '../src/components/EquipmentCard.jsx'
 import LineChart, { labelBaseline } from '../src/components/LineChart.jsx'
+import MonthCalendar, { monthCells, shiftMonth } from '../src/components/MonthCalendar.jsx'
 import PickerSheet from '../src/components/PickerSheet.jsx'
 import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
 import SetSheet, { draftError, skipClickAfterHold } from '../src/components/SetSheet.jsx'
+import { canGrabFrom, shouldDismiss } from '../src/components/Sheet.jsx'
 import SportSheet, { sportError } from '../src/components/SportSheet.jsx'
 import { addDays, localDate, weekdayNumber } from '../src/core/date.js'
 import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
 import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withBodyStat, withProfile, withSet, withSport } from '../src/core/schema.js'
 import { saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
-import DataSheets, { metricFor, monthCells, shiftMonth, weightUnit } from '../src/components/DataSheets.jsx'
+import DataSheets, { metricFor, weightUnit } from '../src/components/DataSheets.jsx'
 import Chrome, { nextProfile, pillText } from '../src/components/Chrome.jsx'
 import MapPage, { readableScale, settleView } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
@@ -411,10 +417,11 @@ describe('数据页', () => {
     expect(html).not.toContain('累计 0 周')
   })
 
-  it('展开态跟着训练人走：进步列表与日期选择框初始都是收起', () => {
+  it('展开态跟着训练人走：进步列表初始是收起，今日页只有日期触发器', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
-    // 日期选择框收起：页面里不出现日期输入框
+    // 日期改成弹层触发器：页面里不再有原生日期框，点一下直出 DateSheet
     expect(html).not.toContain('type="date"')
+    expect(html).toContain('aria-haspopup="dialog"')
     // 进步列表收起：只有预览条数，带「展开全部」入口
     const data = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), seeded())
     expect(data).not.toContain('>收起</button>')
@@ -720,5 +727,104 @@ describe('统一弹层容器', () => {
 
     render(h(DataSheets, { layers: openAll, ...props }), seeded())
     expect(historyDaysSpy).toHaveBeenCalled()
+  })
+})
+
+const SRC_DIR = fileURLToPath(new URL('../src', import.meta.url))
+const sourceFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? sourceFiles(join(dir, entry.name)) : [join(dir, entry.name)]))
+
+/** 带打卡标记的档案：12-08 卧推、12-10 卧推 + 羽毛球、12-09 只有羽毛球（灰环）。 */
+const marked = () => {
+  let document = seeded()
+  const profileId = document.profiles[0].id
+  return withSport(document, makeSport({ profileId, day: '2026-12-09', sportName: '羽毛球', duration: 60 }))
+}
+
+describe('日期弹层与月历', () => {
+  it('源码里 0 处原生日期框：今日 / 记组 / 其它运动 / 身体指标都换成日期弹层触发器', () => {
+    const files = sourceFiles(SRC_DIR)
+    expect(files.length).toBeGreaterThan(10)
+    expect(files.filter((file) => readFileSync(file, 'utf8').includes('type="date"'))).toEqual([])
+
+    const today = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
+    expect(today).not.toContain('type="date"')
+    for (const html of [
+      render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded()),
+      render(h(SportSheet, { ctx: { day: DAY }, onClose: noop }), seeded()),
+      render(h(BodySheet, { ctx: { day: DAY }, onClose: noop }), seeded()),
+    ]) {
+      expect(html).not.toContain('type="date"')
+      // 触发器是带日历图标的 .picker-btn，不再是一整行输入框
+      expect(html).toContain('class="picker-btn"')
+      expect(html).toContain('aria-label="日期"')
+    }
+  })
+
+  it('DateSheet：点日期即选定并关闭，没有「清除」，只有「回到今天」', () => {
+    const html = render(h(DateSheet, { value: DAY, onPick: noop, onClose: noop }), marked())
+    expect(html).toContain('选择日期')
+    expect(html).toContain('回到今天')
+    expect(html).not.toContain('清除')
+    expect(html).not.toContain('<select')
+    expect(html).not.toContain('type="date"')
+    // 12 月 31 天全部可点（前面补 1 个空格），每个按钮都带完整日期：选不出一空日期
+    expect(html.match(/<button type="button" class="cal-cell/g)).toHaveLength(31)
+    expect(html).toContain('aria-label="12月10日，力量训练 2 组"')
+  })
+
+  it('DateSheet：翻月用 < 上月 / 下月 > 按钮；选中那天是活力黄实心圆，今天有标记', () => {
+    const html = render(h(DateSheet, { value: DAY, onPick: noop, onClose: noop }), marked())
+    expect(html).toContain('aria-label="上个月"')
+    expect(html).toContain('aria-label="下个月"')
+    expect(html).toContain('2026年12月')
+    expect(html).toContain('class="cal-cell is-selected"')
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('is-today')
+    // 打卡标记：有力量训练的点是黄点（is-sets），只有其它运动的是灰环（is-sports）
+    expect(html).toContain('class="cal-cell is-sets"')
+    expect(html).toContain('class="cal-cell is-sports"')
+    expect(shiftMonth('2026-12', -1)).toBe('2026-11')
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01')
+  })
+
+  it('训练历史复用同一套月历：只有打过卡的日子可点，点某天展开那天并保留懒渲染', () => {
+    const props = { layers: openAll, chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }
+    const html = render(h(DataSheets, props), marked())
+    const history = html.slice(html.indexOf('训练历史'))
+    expect(history).toContain('打卡月历')
+    expect(history).toContain('class="cal-cell is-sets"')
+    expect(history).toContain('class="cal-cell is-sports"')
+    // 历史里没有「选中」态，也没有可点的空白日子
+    expect(history).not.toContain('is-selected')
+    // 默认只展开最近两天：12-10（2 组 + 1 项）与 12-09（1 项）渲染出记录，12-08 只有标题
+    expect(history).toContain('data-day="2026-12-08"')
+    expect(history.match(/class="record"/g)).toHaveLength(4)
+  })
+})
+
+describe('弹层下拉关闭手势', () => {
+  const node = (matches) => ({ closest: (selector) => (selector.split(',').some((part) => matches.includes(part.trim())) ? {} : null) })
+
+  it('小横条与整条标题栏都能起手下拉；标题栏里的按钮、弹层正文都不拦截', () => {
+    expect(canGrabFrom(node(['.sheet-grabber']))).toBe(true)
+    expect(canGrabFrom(node(['.sheet-head']))).toBe(true)
+    // 关闭叉号 / 返回键照常点
+    expect(canGrabFrom(node(['.sheet-head', 'button']))).toBe(false)
+    expect(canGrabFrom(node(['.sheet-head', 'a']))).toBe(false)
+    // 正文照常上下滚
+    expect(canGrabFrom(node(['.sheet-body']))).toBe(false)
+    expect(canGrabFrom(null)).toBe(false)
+  })
+
+  it('松手时收不收：拖过 72px，或者没拖够但甩得快', () => {
+    expect(shouldDismiss(72, 5000)).toBe(true)
+    expect(shouldDismiss(120, 10)).toBe(true)
+    // 30px / 40ms = 0.75 px/ms，够快
+    expect(shouldDismiss(30, 40)).toBe(true)
+    // 30px / 200ms = 0.15 px/ms，不够快也不够远：回弹
+    expect(shouldDismiss(30, 200)).toBe(false)
+    // 不到起甩距离
+    expect(shouldDismiss(23, 10)).toBe(false)
+    expect(shouldDismiss(0, 0)).toBe(false)
   })
 })

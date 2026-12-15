@@ -58,6 +58,7 @@ export function useLayerStack() {
     const controller = stack()
     const off = controller.subscribe(setOpenIds)
     // 壳环境：原生返回键直接调 window.__easyProBack，不听 popstate（没有守卫记录可退）。
+    // 返回值告诉原生这次按压有没有被消费（关掉了最上层 = true），没消费原生就放行给系统。
     if (typeof window.EasyProShell?.setCanCloseLayer === 'function') {
       window.__easyProBack = () => controller.back()
       return () => {

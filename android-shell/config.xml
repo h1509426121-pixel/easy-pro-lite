@@ -19,7 +19,7 @@
     <!-- Android 12+ 开屏：底色与网页背景色一致，中心图标用项目自己的小人（构建时生成带安全边距的 splash.png）。
          夜间底色由构建流程写进 values-night 目录。
          AutoHideSplashScreen = false：开屏不自动收，MainActivity 接管「什么时候收」——
-         带小人的开屏一直留到网页首帧挂载完调用 EasyProShell.markReady()（另有 3.5s 超时兜底），
+         带小人的开屏一直留到网页首帧挂载完调用 EasyProShell.markReady()（另有 1.5s 超时兜底），
          小人消失后不再白底干等网页加载。 -->
     <preference name="AutoHideSplashScreen" value="false" />
     <preference name="SplashScreenDelay" value="0" />

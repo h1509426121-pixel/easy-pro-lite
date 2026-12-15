@@ -326,8 +326,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .day-line2 { align-items: baseline; }
 .day-date { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); margin: -10px 0; padding: 0; background: none; border: 0; color: var(--ink-2); font-size: var(--fs-sub); }
 .day-date .t-head { color: var(--ink); }
-.day-date .icon { color: var(--ink-3); transition: transform 160ms var(--ease); }
-.day-date[aria-expanded='true'] .icon { transform: rotate(180deg); }
+.day-date .icon { color: var(--ink-3); }
 .day-line1 .tag { margin-left: 0; }
 .day-count { flex: none; }
 .day-count.is-full { color: var(--ok); }
@@ -391,9 +390,14 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .cal-weekday { padding: 2px 0 4px; color: var(--ink-3); font-size: var(--fs-cap); text-align: center; }
 .cal-cell { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: var(--tap); padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-3); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
 button.cal-cell { color: var(--ink); font-weight: 500; }
-.cal-cell.is-today { color: var(--accent-text); font-weight: 600; }
+/* 今天：加粗 + 品牌文字色 + 一圈活力黄细环，一眼能认出来。 */
+.cal-cell.is-today { color: var(--accent-text); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .cal-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .cal-cell.is-sports .cal-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+/* 选中的那天：活力黄实心圆 + 墨黑数字（写在 is-today 之后，今天被选中时也走这一套）。 */
+.cal-cell.is-selected { justify-self: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 600; box-shadow: none; }
+.cal-cell.is-selected .cal-dot { background: var(--accent-ink); }
+.cal-cell.is-selected.is-sports .cal-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
 
 .chart { display: block; width: 100%; height: auto; margin-top: 8px; }
 .chart-axis { stroke: var(--line); stroke-width: 1; }
@@ -424,6 +428,8 @@ button.cal-cell { color: var(--ink); font-weight: 500; }
 .sheet-grabber { display: flex; flex: none; justify-content: center; height: 22px; padding-top: 8px; touch-action: none; cursor: grab; }
 .sheet-grabber::before { content: ''; width: 36px; height: 4px; border-radius: 999px; background: var(--ink-3); opacity: 0.35; }
 .sheet-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 10px var(--pad); border-bottom: 1px solid var(--line); }
+/* 标题栏整条都能起手下拉收起（单手更好够）：touch-action: none 只管标题栏，正文照常上下滚。 */
+.sheet > .sheet-head { touch-action: none; }
 .sheet-body { flex: 1; min-height: 0; padding: 12px var(--pad); overflow-y: auto; overscroll-behavior: contain; }
 .sheet-foot { display: flex; flex: none; gap: 8px; padding: 10px var(--pad) calc(10px + var(--safe-bottom)); border-top: 1px solid var(--line); }
 .sheet-foot .btn { flex: 1; }
