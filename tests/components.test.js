@@ -5,7 +5,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
-import App, { startSetFromMap } from '../src/App.jsx'
+import App, { beginMapPick, pickedSetContext, startSetFromMap } from '../src/App.jsx'
 import BodySheet, { bodyError } from '../src/components/BodySheet.jsx'
 import DateSheet from '../src/components/DateSheet.jsx'
 import EquipmentCard, { activeMove } from '../src/components/EquipmentCard.jsx'
@@ -16,7 +16,7 @@ import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
 import SetSheet, { draftError, planEquipmentSubs, prefillFor, savedToast, skipClickAfterHold } from '../src/components/SetSheet.jsx'
 import { canGrabFrom, shouldDismiss } from '../src/components/Sheet.jsx'
 import SportSheet, { sportError } from '../src/components/SportSheet.jsx'
-import { addDays, localDate, weekdayNumber } from '../src/core/date.js'
+import { addDays, listDate, localDate, weekdayNumber } from '../src/core/date.js'
 import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
 import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withBodyStat, withProfile, withSet, withSport } from '../src/core/schema.js'
 import { saveDevice, saveDocument } from '../src/core/store.js'
@@ -68,9 +68,21 @@ const seeded = () => {
   return document
 }
 
+/** 把今天所在的星期几改成训练日：默认模板周三 / 周六 / 周日是休息日，断言不能跟着当天日期变。 */
+const trainingToday = (document) => {
+  const weekday = weekdayNumber(localDate())
+  const moves = [{ id: 'preset:bench-press', name: '平板杠铃卧推', targetSets: 3, target: '3 组 × 10–12 次' }]
+  return {
+    ...document,
+    plans: document.plans.map((plan) =>
+      plan.entryType === 'planScheme' ? { ...plan, days: { ...plan.days, [weekday]: { title: '今日训练', isFreeDay: false, note: '', moves } } } : plan,
+    ),
+  }
+}
+
 describe('全局壳', () => {
   it('首次打开是干净的「我」档案，三个主 Tab、默认自动同步与设置入口齐备', () => {
-    const html = render(h(App))
+    const html = render(h(App), trainingToday(newDeviceDocument()))
     for (const text of ['训练', '地图', '数据', '设置', '今日', '周计划', '记一组', '定位', '自由加练', '记其它运动']) {
       expect(html).toContain(text)
     }
@@ -133,7 +145,7 @@ describe('训练页', () => {
   })
 
   it('每周可管理多套方案并逐日编辑', () => {
-    const html = render(h(WeekPlanView), seeded())
+    const html = render(h(WeekPlanView), trainingToday(seeded()))
     for (const text of ['当前生效方案', '方案管理', '周一', '周日', '编辑', '3 组 × 10–12 次']) {
       expect(html).toContain(text)
     }
@@ -1024,5 +1036,76 @@ describe('跨夜、防记串与调休', () => {
     expect(shifted).toContain('按周二计划练')
     expect(shifted).toContain('上肢A：胸部＋背部')
     expect(shifted).toContain('12月16日 · 周三')
+  })
+})
+
+describe('终局升级：4 处交互修复', () => {
+  it('去地图自选：换器械与记组两层一起关掉，并带走还原记组所需的全部上下文', () => {
+    const closed = []
+    // 从「修改已有组」的记组弹层里点换器械 → 去地图自选：弹层会整个重建，上下文全靠这里带走
+    const pending = { movementId: 'preset:bench-press', title: '平板杠铃卧推', day: '2026-12-10', editId: 'set-1', onPick: noop }
+    const pick = beginMapPick({ close: (id) => closed.push(id), pending, day: '2026-12-16' })
+    // 记组弹层可能还开在换器械弹层下面：两层都关，地图和顶部提示条才不会被盖住
+    expect(closed).toEqual(['replace', 'set'])
+    // 日期以记组里改过的为准，不退回正在看的那一天
+    expect(pick).toEqual({ movementId: 'preset:bench-press', title: '平板杠铃卧推', day: '2026-12-10', editId: 'set-1' })
+    // 选定器械回来仍是「修改已有组」，并用新选的那台
+    expect(pickedSetContext(pick, 'eq-28')).toEqual({ movementId: 'preset:bench-press', equipmentId: 'eq-28', day: '2026-12-10', editId: 'set-1' })
+
+    // 从今日页换器械进来的没有 editId：回来是新记一组，日期用正在看的那一天
+    const fresh = beginMapPick({ close: noop, pending: { movementId: 'preset:leg-press' }, day: '2026-12-16' })
+    expect(fresh).toEqual({ movementId: 'preset:leg-press', title: '', day: '2026-12-16', editId: '' })
+    expect(pickedSetContext(fresh, 'eq-15')).toEqual({ movementId: 'preset:leg-press', equipmentId: 'eq-15', day: '2026-12-16' })
+  })
+
+  it('记组：从地图自选器械回来，按带回来的日期与器械重建「修改已有组」的草稿', () => {
+    const document = seeded()
+    const editId = document.sets[2].id
+    // 12-10 的那组 45×10；用户在记组里把日期改成了 12-14，又去地图换成了 eq-28
+    const html = render(h(SetSheet, { ctx: { editId, day: DAY, equipmentId: 'eq-28' }, onClose: noop, onReplace: noop }), document)
+    // 仍是修改态：重量次数来自那条记录，删除按钮还在
+    expect(html).toContain('value="45"')
+    expect(html).toContain('value="10"')
+    expect(html).toContain('删除')
+    // 日期与器械按带回来的上下文还原，不退回记录本身的 12-10 / eq-29
+    expect(html).toContain(listDate(DAY))
+    expect(html).toContain(EQUIPMENT_BY_ID['eq-28'].displayCode)
+    // 不带 day 的老用法照旧：仍是记录自己的那天
+    expect(render(h(SetSheet, { ctx: { editId }, onClose: noop, onReplace: noop }), document)).toContain(listDate('2026-12-10'))
+  })
+
+  it('AI 模板导入弹层统一由 App 挂载并走弹层栈；页面里不再有局部开关与 190ms 定时器', () => {
+    const app = readFileSync(join(SRC_DIR, 'App.jsx'), 'utf8')
+    expect(app).toContain("open('planImport')")
+    expect(app).toContain("close('planImport')")
+    expect(app).toContain("isMounted('planImport')")
+    for (const page of ['pages/TodayView.jsx', 'pages/WeekPlanView.jsx']) {
+      const source = readFileSync(join(SRC_DIR, page), 'utf8')
+      expect(source).not.toContain('PlanImportSheet')
+      expect(source).not.toMatch(/setTimeout\([^)]*190/)
+    }
+    // 周计划页点「AI 模板」带上当前选中的星期几，不再写死周一
+    const week = readFileSync(join(SRC_DIR, 'pages/WeekPlanView.jsx'), 'utf8')
+    expect(week).toContain("openExchange({ mode: 'week', weekday })")
+    expect(week).not.toMatch(/weekday:\s*1\b/)
+    // 单日粘贴替换成功后清掉当天的调休覆盖；整周导入用 switchScheme 同步拨旧方案的 updatedAt
+    const today = readFileSync(join(SRC_DIR, 'pages/TodayView.jsx'), 'utf8')
+    expect(today).toContain('clearDayOverride(device, profile.id, day)')
+    const importer = readFileSync(join(SRC_DIR, 'components/PlanImportSheet.jsx'), 'utf8')
+    expect(importer).toContain('switchScheme(named, result.scheme.id)')
+    expect(importer).not.toMatch(/\bactivateScheme\(/)
+  })
+
+  it('弹层遮罩只过渡背景色：父容器不做 opacity 动画，白色卡片始终 100% 不透明', () => {
+    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+    const backdrop = css.match(/^\.sheet-backdrop, \.drawer-backdrop \{.*$/m)?.[0] || ''
+    expect(backdrop).toContain('background-color: var(--backdrop)')
+    expect(backdrop).not.toContain('opacity')
+    expect(backdrop).not.toContain('fade-in')
+    expect(css).not.toMatch(/@keyframes fade-(in|out)/)
+    expect(css).toMatch(/@keyframes backdrop-in \{ from \{ background-color: rgba\(31, 27, 24, 0\); \}/)
+    expect(css).toMatch(/@keyframes backdrop-out \{ from \{ background-color: var\(--backdrop\); \}/)
+    // 窄屏全宽抽屉仍然不压暗
+    expect(css).toContain('.drawer-backdrop { --backdrop: transparent; }')
   })
 })

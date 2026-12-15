@@ -5,6 +5,7 @@ import Chrome from './components/Chrome.jsx'
 import DataSheets from './components/DataSheets.jsx'
 import DateSheet from './components/DateSheet.jsx'
 import PickerSheet from './components/PickerSheet.jsx'
+import PlanImportSheet from './components/PlanImportSheet.jsx'
 import ReplaceSheet from './components/ReplaceSheet.jsx'
 import SetSheet from './components/SetSheet.jsx'
 import SportSheet from './components/SportSheet.jsx'
@@ -27,6 +28,24 @@ const SCREEN_TAB = ['training', 'training', 'map', 'data']
 /** 从地图开始记组：带上训练页正在看的那一天——补录历史时不能悄悄记到系统今天。 */
 export const startSetFromMap = (day, equipmentId, movementId) => ({ movementId, equipmentId, day: day || localDate() })
 
+/**
+ * 「去地图自选其它器械」：换器械弹层和可能压在它下面的记组弹层一起关掉（不关的话记组会盖住地图和顶部提示条），
+ * 并带走还原记组所需的全部上下文：来自修改已有组的 editId、用户在记组里改过的日期 day。
+ */
+export const beginMapPick = ({ close, pending, day }) => {
+  close('replace')
+  close('set')
+  return { movementId: pending.movementId, title: pending.title || '', day: pending.day || day || localDate(), editId: pending.editId || '' }
+}
+
+/** 地图选定器械后还原记组上下文：修改已有组的那一路回来仍是「修改」，日期沿用带过来的那一天。 */
+export const pickedSetContext = (pending, equipmentId) => ({
+  movementId: pending.movementId,
+  equipmentId,
+  day: pending.day,
+  ...(pending.editId ? { editId: pending.editId } : {}),
+})
+
 /** 应用壳：4 屏横向轨道（今日 / 周计划 / 地图 / 数据）+ 一组弹层（全部走弹层栈，系统返回键先关最上层）。 */
 export default function App() {
   const { device, profile, updateDevice } = useStore()
@@ -44,6 +63,8 @@ export default function App() {
   const [picker, setPicker] = useState(null)
   const [dateCtx, setDateCtx] = useState(null)
   const [chart, setChart] = useState(null)
+  // AI 模板导入弹层由 App 统一挂载（走弹层栈）：系统返回键先关它，横滑也由 anyOpen 锁住。
+  const [planImport, setPlanImport] = useState(null)
 
   const goScreen = (next) => {
     if (next !== 2) {
@@ -121,6 +142,11 @@ export default function App() {
     setDateCtx({ ...config, nonce: Date.now() })
     open('date')
   }
+  // AI 模板导入（整周 / 单日共用一个弹层）也走弹层栈；页面只管把上下文交给 App，导入成功的收尾由调用方自己接。
+  const openPlanImport = (config) => {
+    setPlanImport({ ...config, nonce: Date.now() })
+    open('planImport')
+  }
 
   // 带上正在看的那一天：补录历史时从地图设的替换器械要记到那一天，不能悄悄记到今天。
   const locate = (equipmentId, moveId = '') => {
@@ -146,8 +172,7 @@ export default function App() {
   const pickFromMap = () => {
     const pending = replaceCtx
     if (!pending) return
-    close('replace')
-    setMapPick({ movementId: pending.movementId, title: pending.title || '', day: day || localDate(), nonce: Date.now() })
+    setMapPick({ ...beginMapPick({ close, pending, day }), nonce: Date.now() })
     setScreen(2)
   }
 
@@ -159,7 +184,7 @@ export default function App() {
     setMapPick(null)
     close('equipment')
     setScreen(0)
-    openSet({ movementId: pending.movementId, equipmentId, day: pending.day })
+    openSet(pickedSetContext(pending, equipmentId))
   }
 
   // 「今日 | 周计划」并进标题行，省掉单独一行，顶部更紧凑。
@@ -173,7 +198,7 @@ export default function App() {
   return (
     <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} headExtra={screen <= 1 ? trainingTabs : null}>
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
-        <TrainingPage screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} />
+        <TrainingPage screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
         <section className="panel" inert={screen !== 2} aria-hidden={screen !== 2}>
           <Suspense fallback={<div className="map-page" />}>
             <MapPage
@@ -228,6 +253,17 @@ export default function App() {
         <DateSheet key={dateCtx.nonce} value={dateCtx.value} onPick={dateCtx.onPick} open={isOpen('date')} onClose={() => close('date')} />
       )}
       {isMounted('replace') && replaceCtx && <ReplaceSheet ctx={replaceCtx} open={isOpen('replace')} onClose={() => close('replace')} onPick={pickReplacement} onPickFromMap={pickFromMap} />}
+      {isMounted('planImport') && planImport && (
+        <PlanImportSheet
+          key={planImport.nonce}
+          mode={planImport.mode}
+          weekday={planImport.weekday}
+          scheme={planImport.scheme}
+          open={isOpen('planImport')}
+          onClose={() => close('planImport')}
+          onImported={planImport.onImported}
+        />
+      )}
       {isMounted('sport') && sportCtx && <SportSheet ctx={sportCtx} open={isOpen('sport')} onClose={() => close('sport')} openDate={openDate} />}
       {isMounted('body') && bodyCtx && <BodySheet ctx={bodyCtx} open={isOpen('body')} onClose={() => close('body')} openDate={openDate} />}
     </Chrome>

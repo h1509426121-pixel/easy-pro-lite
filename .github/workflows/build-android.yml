@@ -28,13 +28,15 @@ jobs:
           npm ci
           npm test
           npm run build
+          # 壳靠它做后台原子热更新，缺了就没法静默升级
+          test -f dist/manifest-ota.json || { echo "::error::dist 里没有 manifest-ota.json"; exit 1; }
           # 泄露特征串检查：私人训练记录备份、任何多余 JSON 都不许进 dist
           hit=$(find dist -type f \( -name 'training-schema1*' -o -name '*backup*.json' \))
           if [ -n "$hit" ]; then
             echo "::error::私人数据被打进 dist：$hit"
             exit 1
           fi
-          extra=$(find dist -type f -name '*.json' ! -name 'manifest.webmanifest')
+          extra=$(find dist -type f -name '*.json' ! -name 'manifest.webmanifest' ! -name 'manifest-ota.json')
           if [ -n "$extra" ]; then
             echo "::error::dist 里出现预期外的 JSON：$extra"
             exit 1
@@ -45,6 +47,19 @@ jobs:
       - name: Install Cordova
         run: npm install -g cordova@12
 
+      - name: Resolve GitHub Pages URL
+        id: pages
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          if [[ "$REPO" == *.github.io ]]; then
+            url="https://$OWNER.github.io/"
+          else
+            url="https://$OWNER.github.io/$REPO/"
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
       # 开屏中心图标：把小人缩进 512 画布的中心安全圆（四周留 22% 透明边距），避免被 Android 12+ 圆形遮罩裁角。
       # 工具装在仓库外的临时目录，保持仓库根目录干净，cordova create 不受影响。
       - name: Prepare splash icon
@@ -54,15 +69,19 @@ jobs:
           node -e "const sharp=require('/tmp/splash-tool/node_modules/sharp');(async()=>{const inner=await sharp('public/icons/mascot-completed.png').resize(288,288,{fit:'inside',background:{r:0,g:0,b:0,alpha:0}}).png().toBuffer();await sharp({create:{width:512,height:512,channels:4,background:{r:0,g:0,b:0,alpha:0}}}).composite([{input:inner,gravity:'center'}]).png().toFile('/tmp/splash.png')})()"
 
       - name: Create Cordova shell
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.url }}
         run: |
           cp public/icons/app-icon.png android-shell/icon.png
+          # 入口统一成线上域：壳始终跑在 GitHub Pages 上（localStorage 不换域），首帧由原生从本机秒开。
+          sed -i "s#__PAGES_URL__#$PAGES_URL#g" android-shell/config.xml
           cordova create shell io.github.h1509426121pixel.easypro.lite EasyPro
           cp android-shell/config.xml shell/config.xml
           cp android-shell/icon.png shell/icon.png
           cp /tmp/splash.png shell/splash.png
-          # 内置完整前端：先清掉 cordova create 生成的示例页，再把 dist 整份拷进去。
-          # 这样 index.html / assets/* / icons/* / manifest.webmanifest 全部打进 APK 的 assets/www/，
-          # 断网、无 VPN 也能本地直开（云同步才需要连 Supabase）。
+          # 内置完整前端作为永久本地保底：先清掉 cordova create 生成的示例页，再把 dist 整份拷进去。
+          # 这样 index.html / assets/* / icons/* / manifest.webmanifest / manifest-ota.json 全部打进 APK 的 assets/www/，
+          # 首次安装、无 VPN、断网也能秒开（云同步才需要连 Supabase）。
           rm -rf shell/www
           mkdir -p shell/www
           cp -a dist/. shell/www/
@@ -102,7 +121,7 @@ jobs:
             cp "$out/debug/app-debug.apk" "$out/easy-pro.apk"
           fi
 
-      # 确认前端真的被打进包里：assets/www/index.html 与打包资源都在，才算「本地直开」。
+      # 确认前端真的被打进包里：assets/www/index.html、manifest-ota.json 与打包资源都在，才算「本地秒开 + 能热更」。
       - name: Verify APK contents
         run: |
           apk=shell/platforms/android/app/build/outputs/apk/easy-pro.apk
@@ -112,8 +131,9 @@ jobs:
           echo "包内 www 资源："
           grep 'assets/www/' apk-listing.txt | head -30
           grep -q 'assets/www/index.html' apk-listing.txt || { echo "::error::APK 里没有 assets/www/index.html"; exit 1; }
+          grep -q 'assets/www/manifest-ota.json' apk-listing.txt || { echo "::error::APK 里没有 assets/www/manifest-ota.json"; exit 1; }
           grep -q 'assets/www/assets/' apk-listing.txt || { echo "::error::APK 里没有打包后的 JS/CSS 资源"; exit 1; }
-          echo "已确认：APK 内含 assets/www/index.html 与 assets/www/assets/ 资源"
+          echo "已确认：APK 内含 assets/www/index.html、assets/www/manifest-ota.json 与 assets/www/assets/ 资源"
 
       - uses: actions/upload-artifact@v4
         with:

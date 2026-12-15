@@ -131,7 +131,8 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
   const [draft, setDraft] = useState(() => {
     if (editing) {
       return {
-        day: editing.day,
+        // ctx.day 来自「去地图自选器械」：弹层重建时要把用户在记组里改过的日期还原回来。
+        day: ctx.day || editing.day,
         equipmentId: ctx.equipmentId ?? editing.equipmentId,
         mode: editing.mode,
         perSide: editing.perSide,
@@ -355,7 +356,8 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
             <div className="row">
               <span className="field-value">{item ? `${item.displayCode} ${displayName(item)}` : '未指定器械'}</span>
               {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
-              <button type="button" className="btn btn-ghost" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, onPick: (equipmentId) => retarget({ equipmentId }) })}>换器械</button>
+              {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，这两项是还原草稿的全部上下文。 */}
+              <button type="button" className="btn btn-ghost" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', onPick: (equipmentId) => retarget({ equipmentId }) })}>换器械</button>
             </div>
           </div>
           <details className="more">

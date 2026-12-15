@@ -30,6 +30,20 @@ jobs:
           # 可选：仓库变量里配了就把 Supabase 地址与 anon key 打进前端；不配就在 App 设置里填。
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      # 与 APK 同口径：热更清单必须生成（壳靠它静默升级），dist 里不许混进私人数据。
+      - name: Verify build output
+        run: |
+          test -f dist/manifest-ota.json || { echo "::error::dist 里没有 manifest-ota.json"; exit 1; }
+          hit=$(find dist -type f \( -name 'training-schema1*' -o -name '*backup*.json' \))
+          if [ -n "$hit" ]; then
+            echo "::error::私人数据被打进 dist：$hit"
+            exit 1
+          fi
+          extra=$(find dist -type f -name '*.json' ! -name 'manifest.webmanifest' ! -name 'manifest-ota.json')
+          if [ -n "$extra" ]; then
+            echo "::error::dist 里出现预期外的 JSON：$extra"
+            exit 1
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

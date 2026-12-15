@@ -6,7 +6,6 @@ import Icon from '../components/Icon.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
 import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
-import PlanImportSheet from '../components/PlanImportSheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
 import { buildPlanPrompt } from '../core/planExchange.js'
@@ -50,7 +49,7 @@ function SetRows({ rows, sets, equipmentId, confirmId, onEdit, onRemove }) {
 }
 
 /** 今日训练：概览卡 + 极简动作行（定位图标、记一组、更多菜单）+ 自由加练与其它运动。 */
-export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate }) {
+export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate, openPlanImport }) {
   const { document, profile, device, commit, updateDevice, touch } = useStore()
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
@@ -59,17 +58,6 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   const plan = dayPlan(document, profile.id, day, overrideWeekday)
   const subs = device.subs?.[profile.id]?.[day] ?? {}
   const [confirmId, setConfirmId] = useState('')
-  // AI 模板导入（单日）：关掉后多留一小会儿播退场动画。
-  const [exchange, setExchange] = useState(null)
-  const [exchangeOpen, setExchangeOpen] = useState(false)
-  const openExchange = (config) => {
-    setExchange(config)
-    setExchangeOpen(true)
-  }
-  const closeExchange = () => {
-    setExchangeOpen(false)
-    setTimeout(() => setExchange(null), 190)
-  }
   const moveOptions = useMemo(() => movementOptions(document.movements), [document.movements])
   const freeOptions = useMemo(() => movementPickerOptions(moveOptions), [moveOptions])
   const todaySets = document.sets.filter((set) => set.profileId === profile.id && set.day === day)
@@ -163,6 +151,15 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   }
 
   // 长按概览卡的快捷入口：AI 模板导出 / 粘贴替换今日计划 / 调休换天收在一个菜单里。
+  // 导入弹层由 App 统一挂载（走弹层栈）；导入成功后清掉当天可能生效的调休覆盖，否则界面还被覆盖着的周几计划遮住。
+  const openDayImport = () =>
+    openPlanImport?.({
+      mode: 'day',
+      weekday: plan.naturalWeekday,
+      scheme: plan.scheme,
+      onImported: () => updateDevice({ dayOverrides: clearDayOverride(device, profile.id, day) }),
+    })
+
   const copyTodayPrompt = async () => {
     const prompt = buildPlanPrompt({ document, mode: 'day', weekday: plan.naturalWeekday, scheme: plan.scheme })
     try {
@@ -170,7 +167,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       showToast('已复制模板，去 AI 里粘贴吧')
     } catch {
       // 复制被拦：打开导入弹层，模板在文本框里可以手动全选复制
-      openExchange({ mode: 'day', weekday: plan.naturalWeekday })
+      openDayImport()
     }
   }
 
@@ -184,7 +181,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       ],
       onPick: (action) => {
         if (action === 'copy') copyTodayPrompt()
-        else if (action === 'import') openExchange({ mode: 'day', weekday: plan.naturalWeekday })
+        else if (action === 'import') openDayImport()
         else openOverride()
       },
     })
@@ -441,7 +438,6 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
 
       {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}
-      {exchange && <PlanImportSheet mode="day" weekday={exchange.weekday} scheme={plan.scheme} open={exchangeOpen} onClose={closeExchange} />}
     </div>
   )
 }

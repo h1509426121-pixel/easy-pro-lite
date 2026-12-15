@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react'
 
 import { DAY_NAMES } from '../core/date.js'
 import { movementOptions } from '../core/movements.js'
-import { activateScheme, saveSchemeDay, schemesOf } from '../core/plans.js'
+import { saveSchemeDay, schemesOf } from '../core/plans.js'
 import { buildImport, buildPlanPrompt, parsePlanText } from '../core/planExchange.js'
-import { uniqueSchemeName } from '../state/session.js'
+import { switchScheme, uniqueSchemeName } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
 import { Sheet } from './Sheet.jsx'
@@ -15,7 +15,7 @@ import { showToast } from './toast.js'
  * 复制模板给 AI → 把 AI 回的 JSON 整段粘回来 → 预览（方案名、每日练休、匹配数、将新增的自定义动作）→ 确认导入。
  * 整周会新建一套方案并设为本周（旧方案随时切回）；单日只覆盖那一天的方案数据，不动其他天与历史记录。
  */
-export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, open, onClose }) {
+export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, open, onClose, onImported }) {
   const { document, profile, commit, touch } = useStore()
   const [text, setText] = useState('')
   const [parsed, setParsed] = useState(null)
@@ -71,7 +71,8 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
       const others = schemesOf(next, profile.id).filter((plan) => plan.id !== result.scheme.id)
       const name = uniqueSchemeName(others, result.scheme.name)
       const named = name === result.scheme.name ? next : { ...next, plans: next.plans.map((plan) => (plan.id === result.scheme.id ? { ...plan, name } : plan)) }
-      next = activateScheme(named, result.scheme.id)
+      // 用 switchScheme 而不是 activateScheme：同档案的旧方案也要一起拨 updatedAt，云端的 active 状态才一致。
+      next = switchScheme(named, result.scheme.id)
     } else {
       next = saveSchemeDay(next, scheme.id, parsed.weekday, result.days[parsed.weekday])
     }
@@ -81,6 +82,8 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
     showToast(parsed.mode === 'week' ? '已导入并设为本周计划' : '已替换这一天的计划')
     setParsed(null)
     setText('')
+    // 调用方收尾：周计划页退出编辑态，今日页清掉当天的调休覆盖。
+    onImported?.(parsed)
     onClose()
   }
 

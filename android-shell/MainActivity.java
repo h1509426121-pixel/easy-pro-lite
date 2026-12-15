@@ -1,12 +1,17 @@
 package io.github.h1509426121pixel.easypro.lite;
 
+import android.content.res.AssetManager;
 import android.content.res.Configuration;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
@@ -14,11 +19,34 @@ import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import org.apache.cordova.CordovaActivity;
+import org.apache.cordova.engine.SystemWebViewClient;
+import org.apache.cordova.engine.SystemWebViewEngine;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Map;
 
 /**
- * 极薄 WebView 壳：加载地址写在 config.xml 的 &lt;content src&gt;，现在是内置在包里的 index.html
- * （cordova-android 12 默认用 WebViewAssetLoader 以 https://localhost 加载），断网也能秒开。
- * 没有 Service Worker：网页版推新后，重新打开网页就是最新版；APK 内置的前端要重打 APK 才会更新。
+ * 混合更新壳：入口永远写 config.xml 里的线上地址（GitHub Pages），但首帧由原生从本机秒开。
+ *
+ * 1. 本地优先：同源、同路径前缀的 GET 请求由 shouldInterceptRequest 直接从本机返回——
+ *    先看已激活的热更目录 filesDir/ota/active/，没有再用 APK 内置的 assets/www/，完全不等待网络。
+ * 2. 后台热更：启动 / 回到前台时在后台线程拉线上 manifest-ota.json，连得上就把新版本整包下载到 staging，
+ *    逐个校验 SHA-256 全部通过才原子切换到 active；中途任何失败都删掉 staging，当前版本不受影响。
+ * 3. 兜底自愈：跑的是热更包却迟迟等不到网页喊 markReady，就把这一版拉黑、回退到 APK 内置前端并重载。
+ *
+ * 没有 Service Worker：网页版推新后，热更包下完再打开就是新版；连不上 GitHub 也照常能用。
  */
 public class MainActivity extends CordovaActivity {
     // 与网页 --bg / .tabs 完全一致：浅色暖白 + 纯白导航栏，深色暖黑 + 暖黑导航栏。
@@ -29,19 +57,52 @@ public class MainActivity extends CordovaActivity {
     /** 网页迟迟不喊 markReady（弱网）时最多再等这么久，别让开屏一直挡着。 */
     private static final long SPLASH_TIMEOUT_MS = 1500;
 
+    private static final String OTA_DIR = "ota";
+    private static final String ACTIVE_DIR = "active";
+    private static final String STAGING_DIR = "staging";
+    private static final String BLACKLIST_FILE = "blacklist.txt";
+    private static final String MANIFEST = "manifest-ota.json";
+    private static final String ASSET_ROOT = "www/";
+    /** 两次热更检查之间至少隔这么久，避免来回切前台反复拉。 */
+    private static final long OTA_CHECK_INTERVAL_MS = 60000L;
+    /** 跑的是热更包时，网页超过这么久还没喊 markReady 就判定这个包有问题。 */
+    private static final long OTA_READY_TIMEOUT_MS = 5000L;
+    private static final int CONNECT_TIMEOUT_MS = 4000;
+    private static final int READ_TIMEOUT_MS = 6000;
+
     private boolean darkTheme = false;
     /** 返回键拦截：默认关着（没有弹层时放行给系统），网页有弹层时才由 setCanCloseLayer 打开。 */
     private OnBackPressedCallback backCallback;
     /** 系统开屏是否继续留在屏幕上；网页首帧挂载（markReady）或超时后置 false。 */
     private volatile boolean keepSplash = true;
+    /** 网页是否已经喊过 markReady（热更包兜底自愈靠它判断）。 */
+    private volatile boolean pageReady = false;
+
+    // 线上域与路径前缀：全部从 launchUrl 动态解析，换仓库 / 换 Pages 地址都不用改代码。
+    private volatile String launchScheme = "https";
+    private volatile String launchHost = "";
+    private volatile String basePath = "/";
+    private volatile String origin = "";
+    /** 拉清单与文件用的根地址（launchUrl 末尾一定带 /，拼相对路径才不会粘在一起）。 */
+    private volatile String baseUrl = "";
+
+    // 当前生效的版本：otaRoot 非空表示这次启动跑的是热更包，否则跑 APK 内置前端。
+    private volatile File otaRoot = null;
+    private volatile boolean servingOta = false;
+    private volatile String currentVersion = "";
+    private volatile long currentBuiltAt = 0L;
+    private String apkVersion = "";
+    private long apkBuiltAt = 0L;
+    private long lastOtaCheck = 0L;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         // 页面加载前先按系统深浅把窗口与系统栏上色，避免开屏结束后闪白。
         applyChrome(isSystemDark());
-        // CordovaActivity 只把 WebView 建好，不会自己加载页面；缺这一句真机打开就是白屏。
-        loadUrl(launchUrl);
+        // 先把 appView 建好（init 不会加载页面）：桥接与拦截器必须在第一次导航之前装上。
+        init();
+        prepareLocal();
         View web = appView == null ? null : appView.getView();
         if (web instanceof WebView) {
             WebView view = (WebView) web;
@@ -49,6 +110,10 @@ public class MainActivity extends CordovaActivity {
             view.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
             // 网页切主题 / 开关弹层拦截 / 首帧就绪都通过它通知原生。
             view.addJavascriptInterface(new ShellBridge(), "EasyProShell");
+            // 自己的 WebViewClient 仍然继承 Cordova 的：它该干的（插件重映射、页面回调）一件不少。
+            if (appView.getEngine() instanceof SystemWebViewEngine) {
+                view.setWebViewClient(new LocalFirstClient((SystemWebViewEngine) appView.getEngine()));
+            }
         }
         // 返回键走 OnBackPressedCallback：新版安卓（预测式返回）不再调用 onBackPressed()。
         // 初始 enabled = false：没有弹层时系统返回照常退应用 / 触发预测式返回。
@@ -74,6 +139,10 @@ public class MainActivity extends CordovaActivity {
             }
         };
         getOnBackPressedDispatcher().addCallback(this, backCallback);
+        // 最后才加载：第一次导航就走本地优先拦截，首帧不依赖网络。
+        loadUrl(launchUrl);
+        maybeCheckOta();
+        scheduleOtaFallback();
     }
 
     /** 网页没接住这次返回键（没挂上 __easyProBack、或它说没消费）：放开拦截，让系统照常退应用 / 触发预测式返回。 */
@@ -94,6 +163,8 @@ public class MainActivity extends CordovaActivity {
         super.onResume();
         // 系统栏插件与开屏退出都会重刷系统栏，回到前台再按当前主题对齐一次。
         applyChrome(darkTheme);
+        // 回到前台顺手看看线上有没有新版本（60 秒节流，后台线程跑，不挡首屏）。
+        maybeCheckOta();
     }
 
     /** 状态栏、导航栏与窗口底色一起跟随主题；保持 cordova-android 的 edge-to-edge 布局，由 statusBarView 承担状态栏颜色。 */
@@ -129,6 +200,7 @@ public class MainActivity extends CordovaActivity {
         } else if ("onPageStarted".equals(id)) {
             // 页面重载后网页侧的弹层栈清零，原生这边也要把拦截放开，否则会卡在壳里退不出去。
             setCanCloseLayer(false);
+            pageReady = false;
         } else if ("setupSplashScreen".equals(id) && data instanceof SplashScreen) {
             // Cordova 底层已经装好系统开屏（不要再调 installSplashScreen），这里只接管「什么时候收」：
             // 带小人的开屏一直留到网页首帧挂载完喊 markReady，再走插件自己的淡出。
@@ -144,6 +216,344 @@ public class MainActivity extends CordovaActivity {
         runOnUiThread(() -> {
             if (backCallback != null) backCallback.setEnabled(canClose);
         });
+    }
+
+    // ---------- 本地优先：解析线上域、决定这次启动用哪一份前端 ----------
+
+    /** 解析 launchUrl 的 host 与路径前缀，并决定用「已激活的热更包」还是 APK 内置前端。 */
+    private void prepareLocal() {
+        try {
+            Uri uri = Uri.parse(launchUrl);
+            if (uri.getScheme() != null && uri.getHost() != null) {
+                launchScheme = uri.getScheme();
+                launchHost = uri.getHost();
+                origin = launchScheme + "://" + launchHost;
+            }
+            String path = uri.getPath();
+            if (path == null || path.isEmpty()) basePath = "/";
+            else basePath = path.endsWith("/") ? path : path + "/";
+            baseUrl = launchUrl.endsWith("/") ? launchUrl : launchUrl + "/";
+        } catch (Exception ignored) {
+            // launchUrl 解析不了就按默认值走：只认根路径下的同源请求
+        }
+
+        JSONObject apk = readAssetManifest();
+        apkVersion = apk == null ? "" : apk.optString("version", "");
+        apkBuiltAt = apk == null ? 0L : apk.optLong("builtAt", 0L);
+        currentVersion = apkVersion;
+        currentBuiltAt = apkBuiltAt;
+
+        File active = activeDir();
+        JSONObject ota = readFileManifest(new File(active, MANIFEST));
+        if (ota == null) return;
+        String version = ota.optString("version", "");
+        long builtAt = ota.optLong("builtAt", 0L);
+        // 拉黑过的版本直接清掉；重装新版 APK 后也不能被旧热更包盖住：只认比 APK 内置那份更新的包。
+        if (version.isEmpty() || isBlacklisted(version) || builtAt <= apkBuiltAt || !isComplete(active, ota)) {
+            deleteTree(active);
+            return;
+        }
+        otaRoot = active;
+        servingOta = true;
+        currentVersion = version;
+        currentBuiltAt = builtAt;
+    }
+
+    /** 热更包是否完整：清单里列的文件一个都不能少、不能是空文件。 */
+    private static boolean isComplete(File root, JSONObject manifest) {
+        JSONObject files = manifest.optJSONObject("files");
+        if (files == null || files.length() == 0) return false;
+        Iterator<String> names = files.keys();
+        while (names.hasNext()) {
+            String name = names.next();
+            if (!isSafeRelative(name)) return false;
+            File file = new File(root, name);
+            if (!file.isFile() || file.length() <= 0) return false;
+        }
+        return true;
+    }
+
+    /** 路径只能是包内的相对路径：不允许绝对路径、目录穿越与反斜杠。 */
+    private static boolean isSafeRelative(String name) {
+        if (name == null || name.isEmpty() || name.startsWith("/") || name.contains("\\")) return false;
+        for (String part : name.split("/")) {
+            if (part.equals("..")) return false;
+        }
+        return true;
+    }
+
+    private File otaDir() {
+        return new File(getFilesDir(), OTA_DIR);
+    }
+
+    private File activeDir() {
+        return new File(otaDir(), ACTIVE_DIR);
+    }
+
+    /** 本机已激活的热更包优先，没有（或这次启动不认它）就直接用 APK 内置的 assets/www/。 */
+    private final class LocalFirstClient extends SystemWebViewClient {
+        LocalFirstClient(SystemWebViewEngine engine) {
+            super(engine);
+        }
+
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            WebResourceResponse local = serveLocal(request.getMethod(), request.getUrl());
+            // 外部接口（*.supabase.co 等）与本地没有的资源一律交给 Cordova / 网络，绝不拦截。
+            return local != null ? local : super.shouldInterceptRequest(view, request);
+        }
+    }
+
+    /** 同源、同路径前缀的 GET 才拦截；返回 null 表示交给网络。 */
+    private WebResourceResponse serveLocal(String method, Uri uri) {
+        if (uri == null || !"GET".equalsIgnoreCase(method)) return null;
+        if (!launchScheme.equals(uri.getScheme()) || !launchHost.equals(uri.getHost())) return null;
+        String path = uri.getPath();
+        if (path == null) return null;
+        String relative;
+        if (path.startsWith(basePath)) relative = path.substring(basePath.length());
+        else if (path.equals(trimTrailingSlash(basePath))) relative = "";
+        else return null;
+        if (relative.isEmpty() || relative.equals("/")) relative = "index.html";
+        if (!isSafeRelative(relative)) return null;
+
+        File root = otaRoot;
+        if (root != null) {
+            File file = new File(root, relative);
+            if (file.isFile()) {
+                try {
+                    return response(mimeOf(relative), new FileInputStream(file));
+                } catch (IOException error) {
+                    // 读不到就当没有，落到 APK 内置那份
+                }
+            }
+        }
+        try {
+            return response(mimeOf(relative), getAssets().open(ASSET_ROOT + relative, AssetManager.ACCESS_STREAMING));
+        } catch (IOException error) {
+            return null;
+        }
+    }
+
+    private static String trimTrailingSlash(String path) {
+        return path.length() > 1 && path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+    }
+
+    /** 正确的 MIME 与 CORS 头：<script type="module" crossorigin> 在 WebView 里才 100% 正常执行。 */
+    private WebResourceResponse response(String mime, InputStream data) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        headers.put("Access-Control-Allow-Origin", origin);
+        return new WebResourceResponse(mime, null, 200, "OK", headers, data);
+    }
+
+    private static String mimeOf(String path) {
+        String lower = path.toLowerCase(Locale.US);
+        if (lower.endsWith(".html")) return "text/html; charset=utf-8";
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript; charset=utf-8";
+        if (lower.endsWith(".css")) return "text/css; charset=utf-8";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".json") || lower.endsWith(".webmanifest")) return "application/json; charset=utf-8";
+        String guess = MimeTypeMap.getSingleton().getMimeTypeFromExtension(lower.substring(lower.lastIndexOf('.') + 1));
+        return guess != null ? guess : "application/octet-stream";
+    }
+
+    // ---------- 后台静默热更新 ----------
+
+    private void maybeCheckOta() {
+        long now = System.currentTimeMillis();
+        if (now - lastOtaCheck < OTA_CHECK_INTERVAL_MS) return;
+        lastOtaCheck = now;
+        new Thread(this::checkOta, "easy-pro-ota").start();
+    }
+
+    /** 连不上直接静默结束：绝不弹窗，也绝不阻塞首屏。 */
+    private void checkOta() {
+        File staging = null;
+        boolean activated = false;
+        try {
+            byte[] raw = fetch(baseUrl + MANIFEST + "?_t=" + System.currentTimeMillis());
+            if (raw == null) return;
+            JSONObject remote = new JSONObject(new String(raw, "UTF-8"));
+            String version = remote.optString("version", "");
+            long builtAt = remote.optLong("builtAt", 0L);
+            JSONObject files = remote.optJSONObject("files");
+            if (version.isEmpty() || files == null || files.length() == 0) return;
+            if (version.equals(currentVersion) || builtAt < currentBuiltAt || isBlacklisted(version)) return;
+
+            staging = new File(new File(otaDir(), STAGING_DIR), version);
+            deleteTree(staging);
+            if (!staging.mkdirs()) return;
+            Iterator<String> names = files.keys();
+            while (names.hasNext()) {
+                String name = names.next();
+                String want = files.optString(name, "");
+                if (!isSafeRelative(name) || want.isEmpty()) return;
+                byte[] body = fetch(baseUrl + name);
+                if (body == null || body.length == 0 || !want.equals(sha256(body))) return;
+                File target = new File(staging, name);
+                File parent = target.getParentFile();
+                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return;
+                writeBytes(target, body);
+            }
+            // 清单自身也落进包里：下次启动才知道这一版有哪些文件、什么时候构建的。
+            writeBytes(new File(staging, MANIFEST), raw);
+            activated = activate(staging);
+            if (!activated) return;
+            // 记下已装好的版本：这次运行仍跑旧的那份，再下次打开才是新版；比较基准同步推进，避免重复下载。
+            currentVersion = version;
+            currentBuiltAt = builtAt;
+        } catch (Exception ignored) {
+            // 静默失败：当前运行的版本不受丝毫影响
+        } finally {
+            // 中途任何文件失败都直接删掉 staging，绝不留下半成品
+            if (!activated) deleteTree(staging);
+        }
+    }
+
+    /** 原子切换：旧包先挪到备份位，新包顶上去，顶不上去就原样回滚；切换完成再清理 staging。 */
+    private boolean activate(File staging) {
+        File active = activeDir();
+        File backup = new File(otaDir(), ACTIVE_DIR + ".bak");
+        deleteTree(backup);
+        if (active.exists() && !active.renameTo(backup)) return false;
+        if (!staging.renameTo(active)) {
+            if (backup.exists()) backup.renameTo(active);
+            return false;
+        }
+        deleteTree(backup);
+        deleteTree(new File(otaDir(), STAGING_DIR));
+        return true;
+    }
+
+    /** 拉一个文件：短超时，连不上或非 200 一律返回 null。 */
+    private byte[] fetch(String url) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setInstanceFollowRedirects(true);
+            connection.setUseCaches(false);
+            connection.connect();
+            if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) return null;
+            try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = input.read(buffer)) > 0) output.write(buffer, 0, read);
+                return output.toByteArray();
+            }
+        } catch (Exception error) {
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    // ---------- 热更包首次启动兜底 ----------
+
+    /** 跑的是热更包却迟迟等不到网页喊 markReady：拉黑这一版，回退到 APK 内置前端并重载。 */
+    private void scheduleOtaFallback() {
+        if (!servingOta) return;
+        // 现在跑的是哪一版要先定住：后台线程可能已经把比较基准推进到刚下好的新版，拉黑错了就白回退。
+        final String servedVersion = currentVersion;
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (pageReady) return;
+            blacklist(servedVersion);
+            deleteTree(activeDir());
+            otaRoot = null;
+            servingOta = false;
+            currentVersion = apkVersion;
+            currentBuiltAt = apkBuiltAt;
+            View web = appView == null ? null : appView.getView();
+            if (web instanceof WebView) ((WebView) web).loadUrl(launchUrl);
+        }, OTA_READY_TIMEOUT_MS);
+    }
+
+    private boolean isBlacklisted(String version) {
+        File file = new File(otaDir(), BLACKLIST_FILE);
+        if (!file.isFile() || version.isEmpty()) return false;
+        try {
+            return readText(file).contains(version);
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private void blacklist(String version) {
+        if (version == null || version.isEmpty()) return;
+        try {
+            File dir = otaDir();
+            if (!dir.isDirectory() && !dir.mkdirs()) return;
+            File file = new File(dir, BLACKLIST_FILE);
+            String existing = file.isFile() ? readText(file) : "";
+            if (existing.contains(version)) return;
+            writeBytes(file, (existing.isEmpty() ? "" : existing + "\n" + version + "\n").getBytes("UTF-8"));
+        } catch (Exception ignored) {
+            // 写不进去就算了：最坏情况是下次还跑这个包，仍然有 5 秒兜底再回退
+        }
+    }
+
+    // ---------- 小工具 ----------
+
+    private JSONObject readAssetManifest() {
+        try (InputStream input = getAssets().open(ASSET_ROOT + MANIFEST)) {
+            return new JSONObject(new String(readAll(input), "UTF-8"));
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private static JSONObject readFileManifest(File file) {
+        if (!file.isFile()) return null;
+        try (InputStream input = new FileInputStream(file)) {
+            return new JSONObject(new String(readAll(input), "UTF-8"));
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private static String readText(File file) throws IOException {
+        try (InputStream input = new FileInputStream(file)) {
+            return new String(readAll(input), "UTF-8");
+        }
+    }
+
+    private static byte[] readAll(InputStream input) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int read;
+        while ((read = input.read(buffer)) > 0) output.write(buffer, 0, read);
+        return output.toByteArray();
+    }
+
+    private static void writeBytes(File file, byte[] data) throws IOException {
+        try (FileOutputStream output = new FileOutputStream(file)) {
+            output.write(data);
+        }
+    }
+
+    private static String sha256(byte[] data) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder text = new StringBuilder(hash.length * 2);
+            for (byte value : hash) text.append(String.format(Locale.US, "%02x", value));
+            return text.toString();
+        } catch (Exception error) {
+            return "";
+        }
+    }
+
+    private static void deleteTree(File node) {
+        if (node == null || !node.exists()) return;
+        File[] children = node.listFiles();
+        if (children != null) {
+            for (File child : children) deleteTree(child);
+        }
+        node.delete();
     }
 
     private final class ShellBridge {
@@ -162,6 +572,7 @@ public class MainActivity extends CordovaActivity {
         @JavascriptInterface
         public void markReady() {
             keepSplash = false;
+            pageReady = true;
         }
     }
 }

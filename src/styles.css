@@ -422,13 +422,14 @@ button.cal-cell { color: var(--ink); font-weight: 500; }
 
 /* ---------- 弹层 / 抽屉 ---------- */
 /* 遮罩与面板各占一个合成层：位移一律 translate3d、动画 both、will-change + backface-visibility，
-   首帧就落在屏幕外，不会先画在原位再开始动（点「设置」时那道黑闪就是它）。 */
-.sheet-backdrop, .drawer-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; background: rgba(31, 27, 24, 0.4); animation: fade-in 200ms var(--ease) both; }
-.sheet-backdrop.is-leaving, .drawer-backdrop.is-leaving { animation: fade-out 180ms var(--ease) both; }
+   首帧就落在屏幕外，不会先画在原位再开始动（点「设置」时那道黑闪就是它）。
+   遮罩只过渡 background-color：父容器一旦做 opacity 动画，里面的白色卡片会跟着变半透明、透出底下的页面。 */
+.sheet-backdrop, .drawer-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; --backdrop: rgba(31, 27, 24, 0.4); background-color: var(--backdrop); animation: backdrop-in 200ms var(--ease) both; }
+.sheet-backdrop.is-leaving, .drawer-backdrop.is-leaving { animation: backdrop-out 180ms var(--ease) both; }
 .sheet-backdrop { align-items: flex-end; justify-content: center; }
 .drawer-backdrop { justify-content: flex-end; }
 /* 窄屏抽屉铺满整屏：遮罩完全被盖住，强暗色和全屏抽屉叠在一起会在首帧闪一层黑，全宽时干脆不压暗。 */
-@media (max-width: 420px) { .drawer-backdrop { background: transparent; } }
+@media (max-width: 420px) { .drawer-backdrop { --backdrop: transparent; } }
 /* 顶部留 52px：弹层顶边落在页头大标题下方，不再把半透明的大标题拦腰压住。 */
 .sheet { display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: calc(100vh - 52px - var(--safe-top) - var(--kb, 0px)); max-height: calc(100dvh - 52px - var(--safe-top) - var(--kb, 0px)); background: var(--surface); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; box-shadow: var(--shadow-float); transform: translate3d(0, calc(-1 * var(--kb, 0px) + var(--drag, 0px)), 0); will-change: transform; backface-visibility: hidden; }
 .sheet.is-entering { animation: sheet-up 240ms var(--ease) both; }
@@ -451,8 +452,8 @@ button.cal-cell { color: var(--ink); font-weight: 500; }
 .drawer .sheet-head .is-back { margin-left: -8px; }
 .drawer-body { flex: 1; min-height: 0; padding: 6px var(--pad) 16px; overflow-y: auto; overscroll-behavior: contain; }
 
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes backdrop-in { from { background-color: rgba(31, 27, 24, 0); } to { background-color: var(--backdrop); } }
+@keyframes backdrop-out { from { background-color: var(--backdrop); } to { background-color: rgba(31, 27, 24, 0); } }
 /* 退场从松手的位置（--drag）接着滑下去，不会先弹回原位再消失。 */
 @keyframes sheet-up { from { transform: translate3d(0, 100%, 0); } to { transform: translate3d(0, calc(-1 * var(--kb, 0px)), 0); } }
 @keyframes sheet-down { from { transform: translate3d(0, calc(-1 * var(--kb, 0px) + var(--drag, 0px)), 0); } to { transform: translate3d(0, 100%, 0); } }
