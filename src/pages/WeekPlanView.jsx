@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import Icon from '../components/Icon.jsx'
+import { createCustomMovement } from '../components/createMovement.js'
 import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
 import { DAY_NAMES, localDate, shortDate, weekDates, weekdayNumber } from '../core/date.js'
@@ -35,7 +36,7 @@ function parseTarget(move) {
 
 /** 每周计划：轻量方案头 + 7 天日历条 + 单日计划卡；点铅笔进入该日编辑（编辑时锁定横向切页）。 */
 export default function WeekPlanView({ openPicker }) {
-  const { document, profile, commit } = useStore()
+  const { document, profile, commit, touch } = useStore()
   const picker = usePicker(openPicker)
   const schemes = schemesOf(document, profile.id)
   const scheme = activeScheme(document, profile.id)
@@ -118,9 +119,11 @@ export default function WeekPlanView({ openPicker }) {
   const patchMove = (index, fields) =>
     setEditing((current) => ({ ...current, day: { ...current.day, moves: current.day.moves.map((move, i) => (i === index ? { ...move, ...fields } : move)) } }))
   const dropMove = (index) => setEditing((current) => ({ ...current, day: { ...current.day, moves: current.day.moves.filter((_, i) => i !== index) } }))
-  const addMove = (id) => {
+  // 新建的动作此刻还不在 moveOptions 里（档案刚写入，下一帧才有），所以名字可以由调用方直接带上。
+  const addMove = (id, name = '') => {
     const option = moveOptions.find((entry) => entry.id === id)
-    if (option) patchDay({ moves: [...editing.day.moves, { id: option.id, name: option.name, targetSets: 3, target: '3 组 × 10–12 次' }] })
+    const label = option?.name || name
+    if (label) patchDay({ moves: [...editing.day.moves, { id, name: label, targetSets: 3, target: '3 组 × 10–12 次' }] })
   }
   const saveDay = () => {
     if (commit(saveSchemeDay(document, scheme.id, editing.weekday, editing.day))) setEditing(null)
@@ -144,8 +147,13 @@ export default function WeekPlanView({ openPicker }) {
       title: '添加动作',
       options: addOptions.items,
       filters: addOptions.filters,
-      searchPlaceholder: '搜索动作',
+      searchPlaceholder: '搜索动作，或输入新动作名称',
       onPick: addMove,
+      // 新建自定义动作：写进档案并给云同步记一笔，然后直接加进当天计划。
+      onCreate: (name) => {
+        const created = createCustomMovement({ document, name, commit, touch })
+        if (created) addMove(created.id, created.name)
+      },
     })
   // 低频管理操作全部收进「更多」菜单。
   const openMenu = () => {

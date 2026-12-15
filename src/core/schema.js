@@ -59,6 +59,11 @@ export function makeProfile(name) {
   return { id: newId(), name: String(name ?? '').trim() || '我' }
 }
 
+/** 自定义动作：只有 id 与 name（Schema-1 原样，不加多余字段）；没有时间戳，云同步靠 touch('movement', id) 记一笔。 */
+export function makeMovement(name) {
+  return { id: `custom:${newId()}`, name: String(name ?? '').trim() }
+}
+
 export function makeSet({ profileId, day, movementId, movementName, equipmentId = '', mode, weight = null, reps = null, perSide = false, note = '' }) {
   return {
     id: newId(),
@@ -289,6 +294,14 @@ export function withProfile(document, profile) {
   const next = [...document.profiles]
   next[index] = profile
   return withArray(document, 'profiles', next)
+}
+
+export function withMovement(document, movement) {
+  const index = document.movements.findIndex((m) => m.id === movement.id)
+  if (index < 0) return withArray(document, 'movements', [...document.movements, movement])
+  const next = [...document.movements]
+  next[index] = movement
+  return withArray(document, 'movements', next)
 }
 
 export function countProfileRecords(document, profileId) {

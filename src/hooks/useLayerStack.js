@@ -74,8 +74,18 @@ export function useLayerStack() {
     }
   }, [])
 
-  const open = useCallback((id) => stack().open(id), [])
-  const close = useCallback((id) => stack().close(id), [])
+  // 订阅要等挂载后的 effect 才生效：首帧刚画完就点按钮时，栈已经变了但界面还没收到通知，
+  // 所以这里顺手把快照同步进 state，弹层不会「点了没反应」。
+  const open = useCallback((id) => {
+    const controller = stack()
+    controller.open(id)
+    setOpenIds(controller.stack)
+  }, [])
+  const close = useCallback((id) => {
+    const controller = stack()
+    controller.close(id)
+    setOpenIds(controller.stack)
+  }, [])
   const isOpen = useCallback((id) => openIds.includes(id), [openIds])
   /** 渲染用的开关：关掉后还会多留一小会儿（退场动画），逻辑判断仍然只看 isOpen。 */
   const isMounted = useCallback((id) => openIds.includes(id) || leaving.includes(id), [openIds, leaving])

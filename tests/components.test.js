@@ -8,12 +8,12 @@ import { describe, expect, it, vi } from 'vitest'
 import App from '../src/App.jsx'
 import BodySheet, { bodyError } from '../src/components/BodySheet.jsx'
 import DateSheet from '../src/components/DateSheet.jsx'
-import EquipmentCard from '../src/components/EquipmentCard.jsx'
+import EquipmentCard, { activeMove } from '../src/components/EquipmentCard.jsx'
 import LineChart, { labelBaseline } from '../src/components/LineChart.jsx'
 import MonthCalendar, { monthCells, shiftMonth } from '../src/components/MonthCalendar.jsx'
-import PickerSheet from '../src/components/PickerSheet.jsx'
+import PickerSheet, { createCandidate } from '../src/components/PickerSheet.jsx'
 import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
-import SetSheet, { draftError, skipClickAfterHold } from '../src/components/SetSheet.jsx'
+import SetSheet, { draftError, prefillFor, savedToast, skipClickAfterHold } from '../src/components/SetSheet.jsx'
 import { canGrabFrom, shouldDismiss } from '../src/components/Sheet.jsx'
 import SportSheet, { sportError } from '../src/components/SportSheet.jsx'
 import { addDays, localDate, weekdayNumber } from '../src/core/date.js'
@@ -22,6 +22,7 @@ import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withB
 import { saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
 import DataSheets, { metricFor, weightUnit } from '../src/components/DataSheets.jsx'
+import { createCustomMovement } from '../src/components/createMovement.js'
 import Chrome, { nextProfile, pillText } from '../src/components/Chrome.jsx'
 import MapPage, { readableScale, settleView } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
@@ -599,21 +600,28 @@ describe('弹层', () => {
     expect(html).not.toContain('A 区')
   })
 
-  it('器械详情卡：多动作器械按最近练过排序，主按钮钉在底部，其余动作只写名字', () => {
+  it('器械详情卡：多动作器械顶部横向胶囊切换，默认选中最近练过的那个', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
     document = withSet(document, makeSet({ profileId, day: '2026-12-12', movementId: 'preset:dumbbell-curl', movementName: '哑铃弯举', equipmentId: 'eq-31', mode: 'dumbbell', weight: 12, reps: 10 }))
     const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-31'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), document)
-    // 主按钮在卡片底部（eq-card-foot），其余 9 个动作是只写动作名的小胶囊
+    // 全部动作都在内容区顶部的胶囊里，默认选中最近练过的哑铃弯举
+    const chips = [...html.matchAll(/class="chip[^"]*"[^>]*>([^<]+)</g)].map((match) => match[1])
+    expect(chips).toHaveLength(10)
+    expect(html).toContain('class="chip is-active">哑铃弯举</button>')
+    expect(html.indexOf('class="chips"')).toBeLessThan(html.indexOf('class="hints"'))
+    // 底部只有一个主按钮，写的是当前选中的动作
     const foot = html.slice(html.indexOf('eq-card-foot'))
     expect(foot).toContain('class="btn btn-primary">开始记组 · 哑铃弯举</button>')
-    const chips = [...html.matchAll(/class="btn btn-sm btn-ghost"[^>]*>([^<]+)</g)].map((match) => match[1])
-    expect(chips).toHaveLength(9)
-    expect(chips).not.toContain('哑铃弯举')
-    expect(html.match(/开始记组 · /g)).toHaveLength(10)
-    // 要点换成主动作自己的（哑铃弯举），不再是器械第一个动作（坐姿哑铃推肩）的
+    expect(html.match(/开始记组 · /g)).toHaveLength(1)
+    // 要点与上次记录都跟着选中的动作走，不再是器械第一个动作（坐姿哑铃推肩）的
     expect(html).toContain('保持上臂稳定，弯肘提起再控制下降。')
     expect(html).not.toContain('调稳靠背，脚踩地')
+    expect(html).toContain('上次 12月12日：哑铃弯举 12 kg/只 × 10 次')
+    // 选中的动作不在当前器械的动作表里时（换了器械 / 换了人），回到排第一的那个
+    expect(activeMove(['a', 'b'], 'b')).toBe('b')
+    expect(activeMove(['a', 'b'], 'zzz')).toBe('a')
+    expect(activeMove([], '')).toBe('')
   })
 })
 
@@ -826,5 +834,97 @@ describe('弹层下拉关闭手势', () => {
     // 不到起甩距离
     expect(shouldDismiss(23, 10)).toBe(false)
     expect(shouldDismiss(0, 0)).toBe(false)
+  })
+})
+
+describe('顺手度与自由加练', () => {
+  it('今日自由加练：计划外已练动作固定在今日列表可直接续加，计划内动作不重复出现', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    const add = (movementId, movementName, equipmentId, weight, reps) =>
+      withSet(document, makeSet({ profileId, day: DAY, movementId, movementName, equipmentId, mode: 'total', weight, reps }))
+    // 计划里的倒蹬今天记过一组：仍然归计划动作行
+    document = add('preset:leg-press', '倒蹬', 'eq-26', 60, 12)
+    // 计划外的哑铃弯举记了两组：固定在自由加练里
+    document = add('preset:dumbbell-curl', '哑铃弯举', 'eq-31', 12, 10)
+    document = add('preset:dumbbell-curl', '哑铃弯举', 'eq-31', 12.5, 10)
+    const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
+    const free = html.slice(html.indexOf('今日自由加练'))
+    expect(free).toContain('哑铃弯举')
+    expect(free).toContain('2 组')
+    expect(free).toContain('aria-label="记一组 哑铃弯举"')
+    expect(free).toContain('aria-label="定位 哑铃弯举"')
+    expect(free).toContain('aria-label="哑铃弯举 更多操作"')
+    expect(free).toContain('第 1 组')
+    expect(free).toContain('第 2 组')
+    // 计划内动作不重复出现在自由加练里；触发器还在，续加之外还能再选别的动作
+    expect(free).not.toContain('倒蹬')
+    expect(free).toContain('选择自由加练动作')
+  })
+
+  it('新增自定义动作：只写 id 与 name，写进档案并给云同步记一笔', () => {
+    const document = newDeviceDocument()
+    const commit = vi.fn(() => true)
+    const touch = vi.fn()
+    const created = createCustomMovement({ document, name: '  农夫行走  ', commit, touch })
+    expect(Object.keys(created)).toEqual(['id', 'name'])
+    expect(created.id.startsWith('custom:')).toBe(true)
+    expect(created.name).toBe('农夫行走')
+    expect(commit).toHaveBeenCalledTimes(1)
+    expect(commit.mock.calls[0][0].movements).toEqual([created])
+    expect(touch).toHaveBeenCalledWith('movement', created.id)
+    // 写入失败（存储已满等）就不往下走，也不给云同步记笔；空名字不建
+    expect(createCustomMovement({ document, name: '农夫行走', commit: () => false, touch })).toBeNull()
+    expect(touch).toHaveBeenCalledTimes(1)
+    expect(createCustomMovement({ document, name: '   ', commit, touch })).toBeNull()
+  })
+
+  it('动作选择器：打了没有同名项的名字才给「新增并选择」，重名不给；能新建的选择器有入口', () => {
+    const options = [{ value: 'a', label: '卧推' }]
+    expect(createCandidate('  农夫行走 ', options)).toBe('农夫行走')
+    expect(createCandidate('卧推', options)).toBe('')
+    expect(createCandidate('卧推 ', options)).toBe('')
+    expect(createCandidate('   ', options)).toBe('')
+
+    const html = render(h(PickerSheet, { title: '添加动作', options, onPick: noop, onClose: noop, onCreate: noop }))
+    expect(html).toContain('新增动作')
+    // 没传 onCreate 的选择器（切换方案、更多菜单等）不受影响
+    expect(render(h(PickerSheet, { title: '切换方案', options, onPick: noop, onClose: noop }))).not.toContain('新增动作')
+  })
+
+  it('记组预填：有历史仍严格对齐上次第 N 组；无历史但今天记过就沿用今天上一组；全新动作只给 12 次', () => {
+    expect(prefillFor({ aligned: { weight: 42.5, reps: 12 }, today: [] }, false)).toEqual({ weight: 42.5, reps: 12 })
+    expect(prefillFor({ aligned: null, today: [{ weight: 40, reps: 10 }, { weight: 42.5, reps: 11 }] }, false)).toEqual({ weight: 42.5, reps: 11 })
+    expect(prefillFor({ aligned: null, today: [] }, false)).toEqual({ weight: '', reps: '12' })
+    // 计时动作的时长不猜
+    expect(prefillFor({ aligned: null, today: [] }, true)).toEqual({ weight: '', reps: '' })
+
+    // 全新动作的第 1 组：重量留空，次数给 12
+    const fresh = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), newDeviceDocument())
+    expect(fresh).toContain('上次没有同条件记录')
+    expect(fresh).toContain('value="12"')
+
+    // 今天已经记过两组、没有历史：第 3 组沿用今天上一组
+    let document = newDeviceDocument()
+    const profileId = document.profiles[0].id
+    const row = (weight, reps) => makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight, reps })
+    document = withSet(document, row(40, 10))
+    document = withSet(document, row(42.5, 11))
+    const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), document)
+    expect(html).toContain('平板杠铃卧推 · 第 3 组')
+    expect(html).toContain('上次没有同条件记录')
+    expect(html).toContain('value="42.5"')
+    expect(html).toContain('value="11"')
+  })
+
+  it('保存成功才给绿色轻提示：新记一组带正向差值，修改只说已更新', () => {
+    expect(savedToast({ editing: false, ordinal: 2 })).toBe('已记第 2 组')
+    expect(savedToast({ editing: true, ordinal: 2, diff: { weight: 2.5, reps: 1 } })).toBe('已更新第 2 组')
+    expect(savedToast({ editing: false, ordinal: 2, diff: { weight: 2.5, reps: 1 }, weightUnit: ' kg', repsUnit: ' 次' })).toBe('已记第 2 组 · +2.5 kg · +1 次')
+    // 退步不带
+    expect(savedToast({ editing: false, ordinal: 2, diff: { weight: -2.5, reps: 0 } })).toBe('已记第 2 组')
+    // 助力模式相反：助力减少才是进步
+    expect(savedToast({ editing: false, ordinal: 2, diff: { weight: -5, reps: 0 }, mode: 'assisted' })).toBe('已记第 2 组 · −5 kg')
+    expect(savedToast({ editing: false, ordinal: 2, diff: { weight: 5, reps: 0 }, mode: 'assisted' })).toBe('已记第 2 组')
   })
 })

@@ -335,6 +335,8 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .day-progress i.is-full { background: var(--ok); }
 
 .moves { padding: 2px var(--pad); }
+/* 今日自由加练：已记过的计划外动作，和计划动作同一套行样式，排在「选择动作」触发器上面。 */
+.free-moves { margin: 6px 0 8px; }
 .move { padding: 10px 0; }
 .move + .move { border-top: 1px solid var(--line); }
 .move-line { display: flex; align-items: center; gap: 8px; }
@@ -472,6 +474,13 @@ button.cal-cell { color: var(--ink); font-weight: 500; }
 .picker-search:focus-within { outline: 2px solid var(--accent-text); outline-offset: 1px; }
 .picker-group { margin: 12px 0 4px; padding: 0 4px; }
 .picker-list { margin-top: 8px; }
+.picker-create { margin-top: 12px; }
+
+/* 保存成功的轻提示：浮在底部导航之上，不拦截点击（pointer-events: none），1.6 秒后自己淡出。 */
+.toast { position: fixed; left: 50%; bottom: calc(72px + var(--safe-bottom)); z-index: 60; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--ok); font-size: var(--fs-sub); font-weight: 600; white-space: nowrap; box-shadow: var(--shadow-pop); pointer-events: none; transform: translate3d(-50%, 0, 0); animation: toast-in 180ms var(--ease) both; }
+.toast.is-leaving { animation: toast-out 200ms var(--ease) both; }
+@keyframes toast-in { from { opacity: 0; transform: translate3d(-50%, 10px, 0); } to { opacity: 1; transform: translate3d(-50%, 0, 0); } }
+@keyframes toast-out { from { opacity: 1; transform: translate3d(-50%, 0, 0); } to { opacity: 0; transform: translate3d(-50%, 10px, 0); } }
 
 .option-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface); text-align: left; }
@@ -545,8 +554,8 @@ button.cal-cell { color: var(--ink); font-weight: 500; }
 .eq-card-body { padding: 8px 12px; overflow-y: auto; overscroll-behavior: contain; }
 .eq-card-foot { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
 .eq-card-foot .btn { width: 100%; }
-/* 其余动作：只写动作名的小胶囊，一行最多三个；行距 10px 正好让上下相邻的热区不重叠。 */
-.eq-moves { display: flex; flex-wrap: wrap; gap: 10px 6px; margin-top: 8px; }
+/* 器械卡顶部：全部可做动作的横向胶囊（可横滑），选中的那个走 .chip.is-active。 */
+.eq-card-body .chips { margin-bottom: 6px; }
 .hints { margin: 4px 0; padding-left: 18px; list-style: disc; color: var(--ink-2); font-size: var(--fs-sub); }
 .last-line { margin: 4px 0; font-size: var(--fs-sub); font-weight: 600; }
 

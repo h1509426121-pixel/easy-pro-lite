@@ -23,6 +23,7 @@ import DateSheet from './DateSheet.jsx'
 import Icon from './Icon.jsx'
 import PickerSheet from './PickerSheet.jsx'
 import { Sheet } from './Sheet.jsx'
+import { showToast } from './toast.js'
 
 const toWeight = (text) => {
   const value = Number(text)
@@ -57,6 +58,29 @@ export const draftError = (weight, reps) => {
  * 没连发过的轻点（holdEndedAt 为 0）与之后的键盘触发都不受影响。
  */
 export const skipClickAfterHold = (holdEndedAt, now) => holdEndedAt > 0 && now - holdEndedAt < 400
+
+/**
+ * 预填：有历史就严格对齐上次的第 N 组（递增负荷习惯不动）；
+ * 没有历史但今天已经记过前面几组，就沿用今天上一组，少点几下；
+ * 全新动作的第 1 组只给次数 12，重量留给用户输入；计时动作的时长不猜。
+ */
+export const prefillFor = (ref, timed) => {
+  if (ref.aligned) return { weight: ref.aligned.weight ?? '', reps: ref.aligned.reps ?? '' }
+  const last = ref.today.at(-1)
+  if (last) return { weight: last.weight ?? '', reps: last.reps ?? '' }
+  return { weight: '', reps: timed ? '' : '12' }
+}
+
+/** 保存成功的提示文案：修改只说「已更新第 N 组」；新记一组在有提升时带上正向差值。 */
+export const savedToast = ({ editing, ordinal, diff = null, mode = '', weightUnit = ' kg', repsUnit = ' 次' }) => {
+  if (editing) return `已更新第 ${ordinal} 组`
+  const gains = []
+  // 助力模式相反：助力减少才是进步。
+  const weightUp = diff && (mode === 'assisted' ? diff.weight < 0 : diff.weight > 0)
+  if (weightUp) gains.push(signed(diff.weight, weightUnit))
+  if (diff && diff.reps > 0) gains.push(signed(diff.reps, repsUnit))
+  return [`已记第 ${ordinal} 组`, ...gains].join(' · ')
+}
 
 /** 记组与修改：不区分热身组与正式组；今天第 N 组严格对齐上一次的第 N 组。 */
 export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onReplace }) {
@@ -94,8 +118,7 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
     const equipmentId = ctx.equipmentId || ''
     const mode = preferredMode(document.sets, { profileId: profile.id, movementId, equipmentId, day: ctx.day }) || defaultMode(movementId, equipmentId)
     const state = { day: ctx.day, equipmentId, mode, perSide: isPerSide(movementId), note: '' }
-    const aligned = reference(state).aligned
-    return { ...state, weight: aligned?.weight ?? '', reps: aligned?.reps ?? '' }
+    return { ...state, ...prefillFor(reference(state), timed) }
   })
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
@@ -110,8 +133,7 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
     setDraft((current) => {
       const next = { ...current, ...fields }
       if (editing) return next
-      const aligned = reference(next).aligned
-      return { ...next, weight: aligned?.weight ?? '', reps: aligned?.reps ?? '' }
+      return { ...next, ...prefillFor(reference(next), timed) }
     })
   }
 
@@ -218,7 +240,10 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
       note: draft.note.trim(),
     }
     const next = editing ? patchSet(document, editing.id, fields) : withSet(document, makeSet(fields))
-    if (commit(next)) onClose()
+    if (!commit(next)) return
+    // 真正写入成功才给提示：调重量、点步进都不弹，免得长按连发时刷屏挡视线。
+    showToast(savedToast({ editing: Boolean(editing), ordinal: ref.ordinal, diff, mode: draft.mode, weightUnit, repsUnit }))
+    onClose()
   }
 
   const remove = () => {
@@ -238,8 +263,8 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
         </header>
         <div className="sheet-body" onFocusCapture={keepVisible}>
           <p className="ref-line">{referenceText}</p>
-          {/* 重量、次数都还空着时才给：填过之后就不再占位置。 */}
-          {fallback && draft.weight === '' && draft.reps === '' && (
+          {/* 重量还空着时才给：预填已经填了重量就不必再占位置。 */}
+          {fallback && draft.weight === '' && (
             <button
               type="button"
               className="btn btn-sm btn-ghost fill-btn"

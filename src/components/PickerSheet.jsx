@@ -4,16 +4,30 @@ import Icon from './Icon.jsx'
 import { Sheet } from './Sheet.jsx'
 
 /**
+ * 能不能拿这个词新建一个动作：非空、且选项里没有同名项（避免重名）。
+ * 返回要新建的名字；不该新建时返回空串。
+ */
+export function createCandidate(query, options = []) {
+  const name = String(query ?? '').trim()
+  if (!name) return ''
+  const clash = options.some((option) => String(option.label ?? '').trim().toLowerCase() === name.toLowerCase())
+  return clash ? '' : name
+}
+
+/**
  * 通用底部选择器：全站不再用原生 <select>。
  * options: [{ value, label, sub?, badge?, category? }]；选项超过 8 条自动出搜索框；
  * filters 传入部位筛选胶囊；没有筛选胶囊但选项带 category 时按分组渲染。
+ * 传入 onCreate 时支持新建：搜索框里打了没有同名项的名字，就出现一键「新增并选择 “xxx”」。
  * 先关弹层再回调，保证弹层栈不会把后开的弹层一起关掉。
  */
-export default function PickerSheet({ title, options = [], value, onPick, onClose, open, filters = [], searchPlaceholder = '搜索', search }) {
+export default function PickerSheet({ title, options = [], value, onPick, onClose, open, filters = [], searchPlaceholder = '搜索', search, onCreate }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
   const searchRef = useRef(null)
-  const showSearch = search ?? options.length > 8
+  // 能新建时搜索框必须一直在：它就是新动作名字的输入框。
+  const showSearch = onCreate ? true : (search ?? options.length > 8)
+  const candidate = onCreate ? createCandidate(query, options) : ''
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase()
     return options.filter((option) => (!filter || option.category === filter) && (!text || `${option.label} ${option.sub || ''}`.toLowerCase().includes(text)))
@@ -31,6 +45,11 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   const choose = (picked) => {
     onClose()
     onPick(picked)
+  }
+  const create = () => {
+    if (!candidate) return
+    onClose()
+    onCreate(candidate)
   }
 
   return (
@@ -82,6 +101,14 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
               </ul>
             </div>
           ))
+        )}
+        {/* 新建入口：没打字时给个入口把焦点送进搜索框；打了没有同名项的名字就直接一键新建并选中。 */}
+        {candidate ? (
+          <button type="button" className="btn btn-ghost block picker-create" onClick={create}>{`新增并选择 “${candidate}”`}</button>
+        ) : (
+          onCreate && !query.trim() && (
+            <button type="button" className="btn btn-ghost block picker-create" onClick={() => searchRef.current?.focus()}><Icon name="plus" size={16} /> 新增动作</button>
+          )
         )}
       </div>
     </Sheet>

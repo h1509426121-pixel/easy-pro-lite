@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 
+import { createCustomMovement } from '../components/createMovement.js'
 import DateSheet from '../components/DateSheet.jsx'
 import Icon from '../components/Icon.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
@@ -7,7 +8,7 @@ import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
 import { listDate, localDate } from '../core/date.js'
 import { displayName, resolveEquipmentForMove } from '../core/equipment.js'
-import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementOptions } from '../core/movements.js'
+import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
 import { dayPlan } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
 import { ordinalOnDay, preferredMode } from '../core/setReference.js'
@@ -21,9 +22,33 @@ const repsOf = (target) => {
   return part ? part.split('（')[0].trim().replace(/\s+/g, '') : ''
 }
 
+/** 已记组明细：点一下修改，删除要二次确认。计划动作与今日自由加练共用这一套。 */
+function SetRows({ rows, sets, equipmentId, confirmId, onEdit, onRemove }) {
+  return (
+    <ul className="record-list">
+      {rows.map((set, index) => {
+        // 组序按「同器械 + 同计重方式」数，和记组弹层标题一致；中途换器械就是另一条序列，从第 1 组数起。
+        const ordinal = ordinalOnDay(sets, set) || index + 1
+        // 换过器械时，和当前这台不同的记录行标出器械编码：否则两行「第 1 组 31 kg × 10 次」一模一样，分不清是哪台。
+        const rowItem = EQUIPMENT_BY_ID[set.equipmentId]
+        const onOther = rowItem && set.equipmentId !== equipmentId
+        return (
+          <li key={set.id}>
+            <button type="button" className="record" onClick={() => onEdit(set.id)}>
+              <span>第 {ordinal} 组{onOther && <span className="tag">{rowItem.displayCode}</span>}</span>
+              <span className="t-sub">{describeSet(set)}</span>
+            </button>
+            <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => onRemove(set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="close" size={18} />}</button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 /** 今日训练：概览卡 + 极简动作行（定位图标、记一组、更多菜单）+ 自由加练与其它运动。 */
 export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate }) {
-  const { document, profile, device, commit, updateDevice } = useStore()
+  const { document, profile, device, commit, updateDevice, touch } = useStore()
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
   const plan = dayPlan(document, profile.id, day)
@@ -88,12 +113,33 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       title: '选择自由加练动作',
       options: freeOptions.items,
       filters: freeOptions.filters,
-      searchPlaceholder: '搜索动作',
+      searchPlaceholder: '搜索动作，或输入新动作名称',
       onPick: (movementId) => {
         const equipmentId = resolveEquipmentForMove(document.sets, { profileId: profile.id, move: { id: movementId } })
         onOpenSet({ movementId, equipmentId, day })
       },
+      // 新建自定义动作：写进档案并给云同步记一笔，然后直接进记组弹层。
+      onCreate: (name) => {
+        const created = createCustomMovement({ document, name, commit, touch })
+        if (!created) return
+        const equipmentId = resolveEquipmentForMove(document.sets, { profileId: profile.id, move: { id: created.id } })
+        onOpenSet({ movementId: created.id, equipmentId, day })
+      },
     })
+  }
+
+  // 今日计划外的已练动作：自由加练记完第 1 组就固定在今日列表里，直接点「记一组」续加，不用再回动作库搜一遍。
+  const planIds = new Set(plan.moves.flatMap(({ move }) => [canonicalMovementId(move.id), move.altId ? canonicalMovementId(move.altId) : '']).filter(Boolean))
+  const freeGroups = []
+  const freeIndex = new Map()
+  for (const set of todaySets) {
+    const key = canonicalMovementId(set.movementId)
+    if (planIds.has(key)) continue
+    if (!freeIndex.has(key)) {
+      freeIndex.set(key, freeGroups.length)
+      freeGroups.push([])
+    }
+    freeGroups[freeIndex.get(key)].push(set)
   }
 
   const remove = (kind, id) => {
@@ -187,24 +233,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                   </div>
                 </div>
                 {rows.length > 0 && (
-                  <ul className="record-list">
-                    {rows.map((set, index) => {
-                      // 组序按「同器械 + 同计重方式」数，和记组弹层标题一致；中途换器械就是另一条序列，从第 1 组数起。
-                      const ordinal = ordinalOnDay(document.sets, set) || index + 1
-                      // 换过器械时，和当前这台不同的记录行标出器械编码：否则两行「第 1 组 31 kg × 10 次」一模一样，分不清是哪台。
-                      const rowItem = EQUIPMENT_BY_ID[set.equipmentId]
-                      const onOther = rowItem && set.equipmentId !== equipmentId
-                      return (
-                        <li key={set.id}>
-                          <button type="button" className="record" onClick={() => onOpenSet({ editId: set.id })}>
-                            <span>第 {ordinal} 组{onOther && <span className="tag">{rowItem.displayCode}</span>}</span>
-                            <span className="t-sub">{describeSet(set)}</span>
-                          </button>
-                          <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('set', set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="close" size={18} />}</button>
-                        </li>
-                      )
-                    })}
-                  </ul>
+                  <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
                 )}
               </article>
             )
@@ -214,6 +243,43 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
 
       <section className="card">
         <h3 className="t-head">自由加练</h3>
+        {freeGroups.length > 0 && (
+          <div className="free-moves" aria-label="今日自由加练">
+            {freeGroups.map((rows) => {
+              // 续加就接着今天最后一组的那台器械、那个动作 id 记：组序与对齐序列才和记组弹层一致。
+              const last = rows[rows.length - 1]
+              const movementId = last.movementId
+              const name = movementName(movementId, document.movements)
+              const equipmentId = subs[movementId] || last.equipmentId
+              const item = EQUIPMENT_BY_ID[equipmentId]
+              return (
+                <article className="move" key={canonicalMovementId(movementId)}>
+                  <div className="move-line">
+                    <div className="move-title">
+                      <h3 className="t-head">{name}</h3>
+                      <div className="move-meta">
+                        <span className="pill">{rows.length} 组</span>
+                        {subs[movementId] && <span className="tag">已替换</span>}
+                      </div>
+                    </div>
+                    <div className="move-icons">
+                      {item && (
+                        <button type="button" className="icon-btn is-quiet" onClick={() => onLocate(equipmentId, movementId)} aria-label={`定位 ${name}`}>
+                          <Icon name="pin" size={16} />
+                        </button>
+                      )}
+                      <button type="button" className="btn btn-sm btn-primary" aria-label={`记一组 ${name}`} onClick={() => onOpenSet({ movementId, equipmentId, day })}>记一组</button>
+                      <button type="button" className="icon-btn is-quiet" onClick={() => openMenu({ id: movementId, name }, equipmentId, item)} aria-label={`${name} 更多操作`}>
+                        <Icon name="more" size={18} />
+                      </button>
+                    </div>
+                  </div>
+                  <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
+                </article>
+              )
+            })}
+          </div>
+        )}
         <div className="row">
           <button type="button" className="picker-btn" onClick={startFree} aria-label="选择自由加练动作">
             <span className="picker-label picker-placeholder"><Icon name="plus" size={16} /> 选择动作</span>
