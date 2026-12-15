@@ -5,7 +5,7 @@ const HEIGHT = 180
 const PAD = { left: 36, right: 12, top: 14, bottom: 24 }
 const round = (value) => Math.round(value * 100) / 100
 
-export default function LineChart({ points = [], unit = '', emptyText = '暂无数据' }) {
+export default function LineChart({ points = [], unit = '', emptyText = '暂无数据', markLast = true }) {
   if (!points.length) return <p className="empty">{emptyText}</p>
   const values = points.map((point) => point.value)
   const min = Math.min(...values)
@@ -35,6 +35,12 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       <text className="chart-label" x={PAD.left} y={HEIGHT - 6}>{points[0].label}</text>
       {last > 0 && <text className="chart-label" x={WIDTH - PAD.right} y={HEIGHT - 6} textAnchor="end">{points[last].label}</text>}
       {last === 0 && <text className="chart-value" x={x(0)} y={y(points[0].value) - 8} textAnchor="middle">{round(points[0].value)}{unit}</text>}
+      {/* 多点时标出最新值：只看坐标轴的最大 / 最小值读不出「现在是多少」。点贴着顶时文字改放到点的下方。 */}
+      {last > 0 && markLast && (
+        <text className="chart-value" x={WIDTH - PAD.right} y={y(points[last].value) < PAD.top + 12 ? y(points[last].value) + 16 : y(points[last].value) - 8} textAnchor="end">
+          {round(points[last].value)}{unit}
+        </text>
+      )}
     </svg>
   )
 }

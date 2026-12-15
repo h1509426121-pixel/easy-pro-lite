@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { shortDate } from '../core/date.js'
 import { displayName } from '../core/equipment.js'
@@ -108,6 +108,31 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
     })
   }
 
+  // 长按连发：按住 0.45 秒后每 0.09 秒走一步；抬手、滑走、被系统打断都立刻停。
+  const hold = useRef(null)
+  const stopHold = () => {
+    clearTimeout(hold.current?.delay)
+    clearInterval(hold.current?.repeat)
+    hold.current = null
+  }
+  const startHold = (tick) => {
+    stopHold()
+    const timers = { delay: null, repeat: null }
+    timers.delay = setTimeout(() => {
+      tick()
+      timers.repeat = setInterval(tick, 90)
+    }, 450)
+    hold.current = timers
+  }
+  useEffect(() => stopHold, [])
+  const holdProps = (tick) => ({
+    onPointerDown: (event) => event.button === 0 && startHold(tick),
+    onPointerUp: stopHold,
+    onPointerLeave: stopHold,
+    onPointerCancel: stopHold,
+    onContextMenu: (event) => event.preventDefault(),
+  })
+
   const ref = reference(draft)
   // 没有同条件记录时（换了器械、第一次练这个动作），给一条别的器械上最近的记录做一键沿用。
   const fallback = useMemo(
@@ -137,8 +162,13 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
   const weightStep = weightIncrement(draft.mode)
   const weightLabel = weightFieldLabel(draft.mode)
   const repsLabel = timed ? '时长（秒）' : draft.perSide ? '每侧次数' : '次数'
-  const stepWeight = (direction) => patch({ weight: stepped(draft.weight, direction * weightStep) })
-  const stepReps = (direction) => patch({ reps: stepped(draft.reps, direction) })
+  // 步进按最新草稿算：长按连发时每一拍都接着上一步的结果，不能用闭包里的旧值。
+  const step = (field, delta) => {
+    setError('')
+    setDraft((current) => ({ ...current, [field]: stepped(current[field], delta) }))
+  }
+  const stepWeight = (direction) => step('weight', direction * weightStep)
+  const stepReps = (direction) => step('reps', direction)
   const pickMode = () =>
     picker.open({
       title: '计重方式',
@@ -207,7 +237,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
               <div className="field">
                 <span>{weightLabel}</span>
                 <div className="stepper">
-                  <button type="button" className="step-btn" aria-label={`减少${weightLabel}`} disabled={draft.weight === ''} onClick={() => stepWeight(-1)}><Icon name="minus" /></button>
+                  <button type="button" className="step-btn" aria-label={`减少${weightLabel}`} disabled={draft.weight === ''} onClick={() => stepWeight(-1)} {...holdProps(() => stepWeight(-1))}><Icon name="minus" /></button>
                   <input
                     className="input step-input"
                     type="number"
@@ -219,14 +249,14 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
                     onFocus={(event) => event.target.select()}
                     onChange={(event) => patch({ weight: event.target.value })}
                   />
-                  <button type="button" className="step-btn" aria-label={`增加${weightLabel}`} onClick={() => stepWeight(1)}><Icon name="plus" /></button>
+                  <button type="button" className="step-btn" aria-label={`增加${weightLabel}`} onClick={() => stepWeight(1)} {...holdProps(() => stepWeight(1))}><Icon name="plus" /></button>
                 </div>
               </div>
             )}
             <div className="field">
               <span>{repsLabel}</span>
               <div className="stepper">
-                <button type="button" className="step-btn" aria-label={`减少${repsLabel}`} disabled={draft.reps === ''} onClick={() => stepReps(-1)}><Icon name="minus" /></button>
+                <button type="button" className="step-btn" aria-label={`减少${repsLabel}`} disabled={draft.reps === ''} onClick={() => stepReps(-1)} {...holdProps(() => stepReps(-1))}><Icon name="minus" /></button>
                 <input
                   className="input step-input"
                   type="number"
@@ -237,7 +267,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
                   onFocus={(event) => event.target.select()}
                   onChange={(event) => patch({ reps: event.target.value })}
                 />
-                <button type="button" className="step-btn" aria-label={`增加${repsLabel}`} onClick={() => stepReps(1)}><Icon name="plus" /></button>
+                <button type="button" className="step-btn" aria-label={`增加${repsLabel}`} onClick={() => stepReps(1)} {...holdProps(() => stepReps(1))}><Icon name="plus" /></button>
               </div>
             </div>
             <div className="field">

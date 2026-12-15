@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import Icon from '../components/Icon.jsx'
 import { movementPickerOptions } from '../components/movementPicker.js'
@@ -57,6 +57,11 @@ export default function WeekPlanView({ openPicker }) {
     setNameDraft(null)
     setPending(null)
   }
+
+  // 换了训练人就是另一套方案：编辑到一半的草稿、删除确认都不能带过去，否则「保存」会把旧档案的改动写进新档案。
+  useEffect(() => {
+    reset()
+  }, [profile.id])
 
   const run = (action) => {
     setPending(null)
@@ -212,7 +217,7 @@ export default function WeekPlanView({ openPicker }) {
             <>
               <label className="field">
                 <span>说明</span>
-                <input className="input" value={editing.day.note || ''} onChange={(event) => patchDay({ note: event.target.value })} />
+                <input className="input" value={editing.day.note || ''} placeholder="可不填" onChange={(event) => patchDay({ note: event.target.value })} />
               </label>
               <ul className="plan-moves">
                 {editing.day.moves.map((move, index) => (
@@ -244,7 +249,8 @@ export default function WeekPlanView({ openPicker }) {
               </div>
             </>
           )}
-          <div className="row">
+          {/* 保存栏吸在面板底部：动作一多，滚到卡片底才看得到保存就太远了。 */}
+          <div className="row editor-actions">
             <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>取消</button>
             <button type="button" className="btn btn-primary" onClick={saveDay}>保存</button>
           </div>

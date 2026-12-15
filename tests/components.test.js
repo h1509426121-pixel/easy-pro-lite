@@ -123,8 +123,11 @@ describe('训练页', () => {
     document = withSet(document, legPress('eq-26', 'plates', 45))
     document = withSet(document, legPress('eq-15', 'total', 30))
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
-    expect(html.match(/<span>第 1 组<\/span>/g)).toHaveLength(2)
-    expect(html.match(/<span>第 2 组<\/span>/g)).toHaveLength(1)
+    // 当前器械是最近用的那台（eq-15）；另一台上的两组各带自己的器械编码，不会和它混成两个「第 1 组」
+    const other = EQUIPMENT_BY_ID['eq-26'].displayCode
+    expect(html).toContain(`<span>第 1 组<span class="tag">${other}</span></span>`)
+    expect(html).toContain(`<span>第 2 组<span class="tag">${other}</span></span>`)
+    expect(html.match(/<span>第 1 组<\/span>/g)).toHaveLength(1)
   })
 
   it('计划日一个动作都没有时，不显示「0 / 0 组」和空进度条', () => {
@@ -502,6 +505,12 @@ describe('设置抽屉与折线图', () => {
     expect(html).toContain('class="chart-line"')
     expect(html).toContain('chart-dot is-unmarked')
     expect(renderToStaticMarkup(h(LineChart, { points: [] }))).toContain('暂无数据')
+  })
+
+  it('折线图：多点时标出最新值，上方已经写着大数字时可以关掉', () => {
+    const points = [{ label: '12月8日', value: 40 }, { label: '12月10日', value: 42.5 }]
+    expect(renderToStaticMarkup(h(LineChart, { points, unit: ' kg' }))).toContain('42.5 kg')
+    expect(renderToStaticMarkup(h(LineChart, { points, unit: ' kg', markLast: false }))).not.toContain('42.5 kg')
   })
 
   it('折线图：点太密时只留折线、空心点与最后一个点', () => {

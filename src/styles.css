@@ -201,7 +201,7 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 .track img { -webkit-user-drag: none; }
 .track input, .track textarea { -webkit-user-select: text; user-select: text; }
 .track.is-dragging { transition: none; }
-.panel { flex: 0 0 25%; min-width: 0; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.panel { flex: 0 0 25%; min-width: 0; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; scroll-padding-bottom: 96px; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .card { padding: var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-card); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -374,7 +374,8 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 .chart-dot { fill: var(--chart-ink); }
 .chart-dot.is-unmarked { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1.5; }
 .chart-label { fill: var(--ink-3); font-size: var(--fs-cap); }
-.chart-value { fill: var(--ink); font-size: var(--fs-cap); font-weight: 600; }
+/* 数值标签压在折线上也要读得清：描一圈与卡片同色的边。 */
+.chart-value { fill: var(--ink); font-size: var(--fs-cap); font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
 
 /* ---------- 弹层 / 抽屉 ---------- */
 .sheet-backdrop, .drawer-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; background: rgba(31, 27, 24, 0.4); animation: fade-in 200ms var(--ease); }
@@ -402,7 +403,7 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 
 /* 记组首屏：两侧大号步进按钮 + 中间数值，单手点按就能改。 */
 .stepper { display: flex; align-items: center; gap: 8px; }
-.step-btn { display: inline-grid; flex: none; place-items: center; width: var(--step); height: var(--step); border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink); }
+.step-btn { display: inline-grid; flex: none; place-items: center; width: var(--step); height: var(--step); border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* 中间的重量 / 次数是弹层的主角：字号与字重都高过正文，等宽数字对齐。 */
 .step-input { flex: 1; width: auto; min-width: 0; height: var(--step); text-align: center; font-size: var(--fs-head); font-weight: 600; -moz-appearance: textfield; appearance: textfield; }
 .step-input::-webkit-outer-spin-button, .step-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -516,6 +517,10 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 .week-day.is-active { background: var(--surface-2); }
 .week-day.is-today strong { color: var(--accent-text); }
 .day-meta { font-size: var(--fs-sub); color: var(--ink-2); }
+/* 编辑卡的保存栏吸在面板底部：动作再多也不用滚到卡片底才能保存。
+   吸住时保存栏底边就是面板底边，底部 16px 内边距把按钮和 Tab 栏隔开；不吸时它落在卡片底部，负外边距抵消卡片自己的内边距。 */
+.editor-actions { position: sticky; bottom: 0; z-index: 1; margin: 12px -16px -16px; padding: 10px 16px 16px; background: var(--surface); border-top: 1px solid var(--line); border-radius: 0 0 15px 15px; }
+.editor-actions .btn { flex: 1; }
 
 /* 数据页：3 列核心身体指标 + 入口行 + 进步数值 */
 .body-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }

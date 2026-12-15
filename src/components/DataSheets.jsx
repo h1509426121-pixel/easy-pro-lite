@@ -115,7 +115,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
                   <span className="t-sub">{shortDate(latest.day)}</span>
                 </p>
               )}
-              <LineChart points={bodyPoints} emptyText={`还没有${metricLabel}记录`} />
+              {/* 最新值已经在上方用大数字写着，图上不再重复标一遍。 */}
+              <LineChart points={bodyPoints} emptyText={`还没有${metricLabel}记录`} markLast={false} />
               {bodyStats.length > 0 && (
                 <ul className="record-list">
                   {bodyStats.map((stat) => (

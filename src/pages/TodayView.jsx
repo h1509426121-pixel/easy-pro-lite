@@ -215,10 +215,13 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                     {rows.map((set, index) => {
                       // 组序按「同器械 + 同计重方式」数，和记组弹层标题一致；中途换器械就是另一条序列，从第 1 组数起。
                       const ordinal = ordinalOnDay(document.sets, set) || index + 1
+                      // 换过器械时，和当前这台不同的记录行标出器械编码：否则两行「第 1 组 31 kg × 10 次」一模一样，分不清是哪台。
+                      const rowItem = EQUIPMENT_BY_ID[set.equipmentId]
+                      const onOther = rowItem && set.equipmentId !== equipmentId
                       return (
                         <li key={set.id}>
                           <button type="button" className="record" onClick={() => onOpenSet({ editId: set.id })}>
-                            <span>第 {ordinal} 组</span>
+                            <span>第 {ordinal} 组{onOther && <span className="tag">{rowItem.displayCode}</span>}</span>
                             <span className="t-sub">{describeSet(set)}</span>
                           </button>
                           <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('set', set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="close" size={18} />}</button>
