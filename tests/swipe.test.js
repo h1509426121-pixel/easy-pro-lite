@@ -1,19 +1,39 @@
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useSwipeTrack } from '../src/hooks/useSwipeTrack.js'
 
 globalThis.window = { innerWidth: 390 }
 
-const fakeNode = () => ({
-  classList: { add() {}, remove() {} },
-  style: {},
-  clientWidth: 1560,
-  addEventListener() {},
-  removeEventListener() {},
-  setPointerCapture() {},
-})
+// 跟手写 DOM 走 requestAnimationFrame：单测里自己排队、自己 flush，才能断言「这一帧还没写、下一帧才写」。
+let nextFrame = 0
+const frames = new Map()
+globalThis.requestAnimationFrame = (fn) => {
+  nextFrame += 1
+  frames.set(nextFrame, fn)
+  return nextFrame
+}
+globalThis.cancelAnimationFrame = (id) => frames.delete(id)
+const flushFrames = () => {
+  const queued = [...frames.values()]
+  frames.clear()
+  queued.forEach((fn) => fn())
+}
+beforeEach(() => frames.clear())
+
+const fakeNode = () => {
+  const classes = []
+  return {
+    classes,
+    classList: { add: (name) => classes.push(name), remove: () => {} },
+    style: {},
+    clientWidth: 1560,
+    addEventListener() {},
+    removeEventListener() {},
+    setPointerCapture() {},
+  }
+}
 const target = { closest: () => null }
 
 const mount = (index) => {
@@ -24,8 +44,9 @@ const mount = (index) => {
     return null
   }
   renderToStaticMarkup(h(Harness))
-  api.ref.current = fakeNode()
-  return { ...api, onIndex }
+  const node = fakeNode()
+  api.ref.current = node
+  return { ...api, node, onIndex }
 }
 
 const gesture = (api, from, to, end = 'up') => {
@@ -82,5 +103,52 @@ describe('横向轨道手势', () => {
     api.handlers.onPointerDown({ ...base, pointerId: 2, clientX: 100, clientY: 300, isPrimary: false })
     api.handlers.onPointerUp({ ...base, clientX: 200, clientY: 400, isPrimary: true })
     expect(api.onIndex).not.toHaveBeenCalled()
+  })
+
+  it('轴向锁定的死区收到 8px：横着蹭 9px 就开始跟手，不再等 10px', () => {
+    const api = mount(1)
+    const base = { pointerId: 1, pointerType: 'touch', button: 0, target, currentTarget: api.ref.current }
+    api.handlers.onPointerDown({ ...base, clientX: 300, clientY: 400 })
+    api.handlers.onPointerMove({ ...base, clientX: 291, clientY: 400 })
+    expect(api.node.classes).toContain('is-dragging')
+    // 7px 还落在死区里：既不跟手也不锁轴
+    const idle = mount(1)
+    idle.handlers.onPointerDown({ ...base, clientX: 300, clientY: 400 })
+    idle.handlers.onPointerMove({ ...base, clientX: 293, clientY: 400 })
+    expect(idle.node.classes).not.toContain('is-dragging')
+  })
+
+  it('略斜的横滑也算横向（判定比从 1.3 放宽到 1.1），明确偏竖的仍然让给滚动', () => {
+    const slanted = (dx, dy) => {
+      const api = mount(1)
+      const base = { pointerId: 1, pointerType: 'touch', button: 0, target, currentTarget: api.ref.current }
+      api.handlers.onPointerDown({ ...base, clientX: 300, clientY: 400 })
+      api.handlers.onPointerMove({ ...base, clientX: 300 - dx, clientY: 400 + dy })
+      api.handlers.onPointerUp({ ...base, clientX: 300 - dx, clientY: 400 + dy })
+      return api
+    }
+    // 横竖比约 1.3：按老规则会被判成竖向，现在算横向并翻页
+    expect(slanted(130, 100).onIndex).toHaveBeenCalledWith(2)
+    // 横竖比不到 1.1、或者竖向先到：仍然让给页面滚动
+    expect(slanted(100, 95).onIndex).not.toHaveBeenCalled()
+    expect(slanted(60, 120).onIndex).not.toHaveBeenCalled()
+  })
+
+  it('跟手只写轨道自己的 transform，且等到下一帧才写（rAF + translate3d）', () => {
+    const api = mount(1)
+    const base = { pointerId: 1, pointerType: 'touch', button: 0, target, currentTarget: api.ref.current }
+    api.handlers.onPointerDown({ ...base, clientX: 300, clientY: 400 })
+    api.handlers.onPointerMove({ ...base, clientX: 200, clientY: 400 })
+    // 同一帧里连续移动也只排一帧，不会把主线程塞满
+    api.handlers.onPointerMove({ ...base, clientX: 180, clientY: 400 })
+    expect(frames.size).toBe(1)
+    expect(api.node.style.transform).toBeUndefined()
+    flushFrames()
+    expect(api.node.style.transform).toBe('translate3d(calc(-25% + -120px), 0, 0)')
+    // 抬手复位：transform 清空，排队的那一帧也一起作废
+    api.handlers.onPointerMove({ ...base, clientX: 150, clientY: 400 })
+    api.handlers.onPointerUp({ ...base, clientX: 150, clientY: 400 })
+    flushFrames()
+    expect(api.node.style.transform).toBe('')
   })
 })

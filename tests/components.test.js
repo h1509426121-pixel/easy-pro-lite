@@ -1,6 +1,6 @@
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import App from '../src/App.jsx'
 import BodySheet, { bodyError } from '../src/components/BodySheet.jsx'
@@ -16,16 +16,24 @@ import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withB
 import { saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
 import DataSheets, { metricFor, monthCells, shiftMonth, weightUnit } from '../src/components/DataSheets.jsx'
-import Chrome, { nextProfile } from '../src/components/Chrome.jsx'
+import Chrome, { nextProfile, pillText } from '../src/components/Chrome.jsx'
 import MapPage, { readableScale, settleView } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
 import WeekPlanView, { withTargetSets } from '../src/pages/WeekPlanView.jsx'
 import { StoreProvider } from '../src/state/StoreContext.jsx'
 
+// 数据弹层关着时不该扫训练历史：historyDays 套一层计数，其余测试照常走真实实现。
+const { historyDaysSpy } = vi.hoisted(() => ({ historyDaysSpy: vi.fn() }))
+vi.mock('../src/core/stats.js', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, historyDays: (...args) => (historyDaysSpy(...args), actual.historyDays(...args)) }
+})
+
 const DAY = '2026-12-14' // 周一
 const noop = () => {}
 const layers = { open: noop, close: noop, isOpen: () => false }
+const openAll = { open: noop, close: noop, isOpen: () => true }
 
 const memoryStorage = () => {
   const map = new Map()
@@ -88,6 +96,18 @@ describe('全局壳', () => {
     // 组数只在「备份与恢复」行里写一次，档案卡不再重复
     expect(html).not.toContain('当前训练人 · 0 组')
     expect(html).not.toContain('训练人管理')
+  })
+
+  it('顶栏切人胶囊：首字撞车时改显示前两个字，免得两位长得一模一样', () => {
+    const base = newDeviceDocument()
+    const clash = { ...base, profiles: [{ ...base.profiles[0], name: '张三' }, { id: 'p2', name: '张四' }] }
+    // 首字没人撞：仍然只放首字
+    expect(pillText(base.profiles, base.profiles[0].id)).toBe('我')
+    expect(pillText(clash.profiles, clash.profiles[0].id)).toBe('张三')
+    expect(pillText(clash.profiles, 'p2')).toBe('张四')
+    // 名字是空的也给出占位，不渲染一个空胶囊
+    expect(pillText([{ id: 'p1', name: '  ' }], 'p1')).toBe('?')
+    expect(render(h(App), clash)).toMatch(/class="switch-pill"[^>]*>张三</)
   })
 })
 
@@ -668,5 +688,37 @@ describe('设置抽屉与折线图', () => {
     expect(html).toContain('腿部')
     expect(html).toContain('is-picked')
     expect(html).not.toContain('<select')
+  })
+})
+
+describe('统一弹层容器', () => {
+  it('底部弹层统一走 Sheet：遮罩 + 顶部小横条 + 进场类名，内容原样在里面', () => {
+    const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
+    expect(html).toContain('class="sheet-backdrop"')
+    expect(html).toContain('class="sheet is-entering"')
+    expect(html).toContain('sheet-grabber')
+    expect(html).toContain('aria-label="记组"')
+    expect(html).toContain('平板杠铃卧推 · 第 1 组')
+  })
+
+  it('设置抽屉统一走 Drawer；open 为 false 时弹层与抽屉都不渲染', () => {
+    const drawer = render(h(SettingsDrawer, { onClose: noop }), seeded())
+    expect(drawer).toContain('class="drawer-backdrop"')
+    expect(drawer).toContain('class="drawer is-entering"')
+    expect(drawer).toContain('aria-label="设置"')
+    expect(render(h(SettingsDrawer, { open: false, onClose: noop }), seeded())).not.toContain('drawer-backdrop')
+    expect(render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, open: false, onClose: noop, onReplace: noop }), seeded())).not.toContain('sheet-backdrop')
+  })
+
+  it('三个数据弹层都关着时：不扫训练历史、不渲染任何弹层；打开历史才扫', () => {
+    const props = { chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }
+    historyDaysSpy.mockClear()
+    const closed = render(h(DataSheets, { layers, ...props }), seeded())
+    expect(historyDaysSpy).not.toHaveBeenCalled()
+    expect(closed).not.toContain('sheet-backdrop')
+    expect(closed).not.toContain('训练历史')
+
+    render(h(DataSheets, { layers: openAll, ...props }), seeded())
+    expect(historyDaysSpy).toHaveBeenCalled()
   })
 })

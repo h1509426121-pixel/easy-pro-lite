@@ -3,8 +3,9 @@
 全新包名 `io.github.h1509426121pixel.easypro.lite`，应用名 `Easy Pro`。壳里没有业务代码，只做三件事：
 
 1. 用系统 WebView 打开本仓库的 GitHub Pages 线上地址（`config.xml` 的 `<content src>`）。
-2. 系统返回键先回退网页历史（逐层关闭弹层），网页没有历史可退时才退出应用。
-3. **不带 `sw.js`**：前端推新后，手机重新打开就是最新版，不存在多版本缓存。
+2. 系统返回键：网页有弹层时（`EasyProShell.setCanCloseLayer(true)`）先交给 `window.__easyProBack` 关掉最上层；没有弹层时直接退应用。不再借网页 history 维护守卫记录。
+3. 带小人的系统开屏一直留到网页首帧挂载完调用 `EasyProShell.markReady()`（另有 3.5s 超时兜底），小人消失后不再白底干等。
+4. **不带 `sw.js`**：前端推新后，手机重新打开就是最新版，不存在多版本缓存。
 
 | 文件 | 作用 |
 | --- | --- |

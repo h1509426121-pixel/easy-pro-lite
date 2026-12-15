@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { version } from '../../package.json'
 import Icon from '../components/Icon.jsx'
 import PickerSheet from '../components/PickerSheet.jsx'
+import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText } from '../components/syncText.js'
 import { localDate } from '../core/date.js'
 import { countProfileRecords, exportBackup, parseBackup, summarize, withProfile, withoutProfile } from '../core/schema.js'
@@ -26,7 +27,7 @@ const exportFile = (document) => {
 }
 
 /** 设置抽屉：主列表只放单行入口与状态摘要，低频操作进二级子视图；系统返回键先退回主列表。 */
-export default function SettingsDrawer({ onClose, layers }) {
+export default function SettingsDrawer({ open, onClose, layers }) {
   const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
   const [view, setView] = useState('main')
   const [newName, setNewName] = useState('')
@@ -111,9 +112,15 @@ export default function SettingsDrawer({ onClose, layers }) {
     layers?.open?.('settings-menu')
   }
   const closeMenu = () => {
-    setMenu(null)
-    layers?.close?.('settings-menu')
+    // 配置留到退场动画播完再清：现在就 setMenu(null) 的话弹层会被立刻卸载，动画没机会播。
+    if (layers) layers.close?.('settings-menu')
+    else setMenu(null)
   }
+  const menuOpen = Boolean(menu) && (layers ? layers.isOpen('settings-menu') : true)
+  const menuShown = Boolean(menu) && (layers ? (layers.isMounted ? layers.isMounted('settings-menu') : layers.isOpen('settings-menu')) : true)
+  useEffect(() => {
+    if (menu && !menuShown) setMenu(null)
+  }, [menu, menuShown])
 
   const onFile = async (event) => {
     const file = event.target.files?.[0]
@@ -157,8 +164,8 @@ export default function SettingsDrawer({ onClose, layers }) {
   )
 
   return (
-    <div className="drawer-backdrop">
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label="设置">
+    <>
+      <Drawer open={open} onClose={onClose} label="设置">
         <header className="sheet-head">
           {view !== 'main' && <button type="button" className="icon-btn is-back" onClick={back} aria-label="返回"><Icon name="back" size={20} /></button>}
           <h2 className={view === 'main' ? 't-title' : 't-head'}>{view === 'main' ? '设置' : VIEWS[view]}</h2>
@@ -336,9 +343,9 @@ export default function SettingsDrawer({ onClose, layers }) {
             </section>
           )}
         </div>
-      </aside>
+      </Drawer>
       {/* 菜单自己会挂到 body，不受抽屉的 fixed 影响；返回键先关菜单（它在弹层栈顶）。 */}
-      {menu && (!layers || layers.isOpen('settings-menu')) && <PickerSheet {...menu} onClose={closeMenu} />}
-    </div>
+      {menuShown && <PickerSheet {...menu} open={menuOpen} onClose={closeMenu} />}
+    </>
   )
 }

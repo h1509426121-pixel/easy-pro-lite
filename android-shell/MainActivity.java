@@ -2,12 +2,15 @@ package io.github.h1509426121pixel.easypro.lite;
 
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import org.apache.cordova.CordovaActivity;
@@ -22,8 +25,14 @@ public class MainActivity extends CordovaActivity {
     private static final int LIGHT_NAV = 0xFFFFFFFF;
     private static final int DARK_BG = 0xFF151311;
     private static final int DARK_NAV = 0xFF211E1B;
+    /** 网页迟迟不喊 markReady（弱网）时最多再等这么久，别让开屏一直挡着。 */
+    private static final long SPLASH_TIMEOUT_MS = 3500;
 
     private boolean darkTheme = false;
+    /** 返回键拦截：默认关着（没有弹层时放行给系统），网页有弹层时才由 setCanCloseLayer 打开。 */
+    private OnBackPressedCallback backCallback;
+    /** 系统开屏是否继续留在屏幕上；网页首帧挂载（markReady）或超时后置 false。 */
+    private volatile boolean keepSplash = true;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -37,22 +46,27 @@ public class MainActivity extends CordovaActivity {
             WebView view = (WebView) web;
             // 标准 HTTP 缓存：二次启动直接用缓存渲染，缩短等待。
             view.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
-            // 网页切主题时通过它通知原生同步系统栏颜色。
+            // 网页切主题 / 开关弹层拦截 / 首帧就绪都通过它通知原生。
             view.addJavascriptInterface(new ShellBridge(), "EasyProShell");
         }
-        // 返回键统一走 OnBackPressedCallback：新版安卓（预测式返回）不再调用 onBackPressed()。
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+        // 返回键走 OnBackPressedCallback：新版安卓（预测式返回）不再调用 onBackPressed()。
+        // 初始 enabled = false：没有弹层时系统返回照常退应用 / 触发预测式返回。
+        // 网页有弹层时通过 setCanCloseLayer(true) 打开拦截，这里只负责把返回键交给 window.__easyProBack
+        // 同步关掉最上层弹层——不碰 history：快速连按时 history.back() 会和浏览器自己的前进后退队列打架，
+        // Chromium 还会跳过脚本 pushState 的记录，返回键时灵时不灵（从设置返回直接回手机桌面就是这个）。
+        backCallback = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
-                // 系统返回键先回退网页历史（逐层关闭弹层），网页没有历史可退时才退出应用。
-                if (appView != null && appView.canGoBack()) {
-                    appView.backHistory();
-                    return;
-                }
-                setEnabled(false);
-                getOnBackPressedDispatcher().onBackPressed();
+                runOnUiThread(() -> {
+                    View current = appView == null ? null : appView.getView();
+                    if (current instanceof WebView) {
+                        WebView view = (WebView) current;
+                        view.evaluateJavascript("window.__easyProBack && window.__easyProBack()", null);
+                    }
+                });
             }
-        });
+        };
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
     }
 
     private boolean isSystemDark() {
@@ -97,14 +111,42 @@ public class MainActivity extends CordovaActivity {
         Object result = super.onMessage(id, data);
         if ("updateSystemBars".equals(id) || "onPageFinished".equals(id)) {
             getWindow().getDecorView().post(() -> applyChrome(darkTheme));
+        } else if ("onPageStarted".equals(id)) {
+            // 页面重载后网页侧的弹层栈清零，原生这边也要把拦截放开，否则会卡在壳里退不出去。
+            setCanCloseLayer(false);
+        } else if ("setupSplashScreen".equals(id) && data instanceof SplashScreen) {
+            // Cordova 底层已经装好系统开屏（不要再调 installSplashScreen），这里只接管「什么时候收」：
+            // 带小人的开屏一直留到网页首帧挂载完喊 markReady，再走插件自己的淡出。
+            SplashScreen splashScreen = (SplashScreen) data;
+            keepSplash = true;
+            splashScreen.setKeepOnScreenCondition(() -> keepSplash);
+            new Handler(Looper.getMainLooper()).postDelayed(() -> keepSplash = false, SPLASH_TIMEOUT_MS);
         }
         return result;
+    }
+
+    private void setCanCloseLayer(boolean canClose) {
+        runOnUiThread(() -> {
+            if (backCallback != null) backCallback.setEnabled(canClose);
+        });
     }
 
     private final class ShellBridge {
         @JavascriptInterface
         public void setTheme(String theme) {
             applyChrome("dark".equals(theme));
+        }
+
+        /** 弹层栈有弹层时拦下返回键；关空了就放行，下一次返回直接退应用。 */
+        @JavascriptInterface
+        public void setCanCloseLayer(boolean canClose) {
+            MainActivity.this.setCanCloseLayer(canClose);
+        }
+
+        /** 网页首帧挂载完成：开屏可以平滑退场了（另有 3.5s 超时兜底，弱网也不会一直卡在开屏）。 */
+        @JavascriptInterface
+        public void markReady() {
+            keepSplash = false;
         }
     }
 }

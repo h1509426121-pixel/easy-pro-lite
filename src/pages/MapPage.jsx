@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import floorplanSvg from '../assets/floorplan.svg?raw'
 import EquipmentCard from '../components/EquipmentCard.jsx'
@@ -39,7 +39,7 @@ export function settleView(view, size, content, fitScale, maxScale) {
 }
 
 /** 手机竖屏示意：390×592 的双行短名称布局；训练凳按需出现，收纳架画符号。 */
-function PortraitMap({ visibleIds, selectedId, filtered }) {
+const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered }) {
   return (
     <svg className="portrait-map" width={PORTRAIT_FLOOR.width} height={PORTRAIT_FLOOR.height} viewBox={`0 0 ${PORTRAIT_FLOOR.width} ${PORTRAIT_FLOOR.height}`}>
       <rect className="map-floor" width={PORTRAIT_FLOOR.width} height={PORTRAIT_FLOOR.height} rx="8" />
@@ -68,10 +68,10 @@ function PortraitMap({ visibleIds, selectedId, filtered }) {
       })}
     </svg>
   )
-}
+})
 
 /** 真实平面图：内联 floorplan.svg，再叠加 equipment.json 的定位框。 */
-function FloorPlan({ visibleIds, selectedId }) {
+const FloorPlan = memo(function FloorPlan({ visibleIds, selectedId }) {
   return (
     <div className="floorplan" style={{ width: REAL_SIZE.width, height: REAL_SIZE.height }}>
       <div className="floorplan-art" dangerouslySetInnerHTML={{ __html: floorplanSvg }} />
@@ -82,7 +82,7 @@ function FloorPlan({ visibleIds, selectedId }) {
       </svg>
     </div>
   )
-}
+})
 
 /** 「地图」页：视口自管单指平移 + 双指缩放（touch-action: none），不与页面滚动冲突。 */
 export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement }) {
@@ -99,14 +99,17 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
   // 首帧先按默认视口算全览：量到真实尺寸前不会闪一下 1:1 的图。
   const [transform, setTransform] = useState(() => ({ x: 0, y: 0, scale: Math.min(DEFAULT_SIZE.width / content.width, DEFAULT_SIZE.height / content.height) }))
   const viewportRef = useRef(null)
+  const contentRef = useRef(null)
   const pointers = useRef(new Map())
   const gesture = useRef(null)
   const tap = useRef(null)
   const handled = useRef('')
   const sizeRef = useRef(size)
   sizeRef.current = size
+  // transformRef 是唯一的实时视图：手势期间直接写 DOM，state 只在手势结束 / 按钮缩放 / 跨过 zoomed 阈值时同步。
   const transformRef = useRef(transform)
-  transformRef.current = transform
+  const frame = useRef(0)
+  const dirty = useRef(false)
   // 每种模式各自记住上次的缩放与位置：切到示意图再切回平面图，还在原处。
   const views = useRef({})
   const prevMode = useRef(mode)
@@ -118,6 +121,9 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
   const maxScale = Math.max(fitScale * 6, 2.5)
   const zoomScale = readableScale(mode, size, fitScale, maxScale)
   const zoomed = transform.scale > fitScale * 1.02
+  // 手势期间实时缩放已经领先 state：阈值对不上时才补一次 setTransform，让 data-zoomed 跟着变。
+  const zoomedRef = useRef(zoomed)
+  zoomedRef.current = zoomed
 
   // visibleHeight：详情卡打开时只把器械放在卡片上方的可见区域内。
   const clamp = useCallback(
@@ -135,15 +141,67 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     [content.width, content.height],
   )
 
-  const apply = useCallback(
+  // 把视图直接写进 .map-content 的合成层：手势期间只走这里，整个组件不重渲染。
+  const paint = useCallback((view) => {
+    transformRef.current = view
+    const node = contentRef.current
+    if (node) node.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})`
+  }, [])
+
+  // 非手势路径（按钮缩放、定位、夹紧）：写 DOM 的同时同步 state。
+  const commit = useCallback(
+    (view) => {
+      paint(view)
+      setTransform(view)
+    },
+    [paint],
+  )
+
+  // 手势跟手：只改 transformRef 与 DOM（rAF 合帧），手势结束再由 flush 同步 state。
+  const applyLive = useCallback(
     (factor, dx, dy, px, py) => {
-      setTransform((current) => {
-        const scale = Math.min(maxScale, Math.max(fitScale, current.scale * factor))
-        const ratio = scale / current.scale
-        return clamp({ scale, x: px - (px - current.x) * ratio + dx, y: py - (py - current.y) * ratio + dy })
-      })
+      const current = transformRef.current
+      const scale = Math.min(maxScale, Math.max(fitScale, current.scale * factor))
+      const ratio = scale / current.scale
+      const next = clamp({ scale, x: px - (px - current.x) * ratio + dx, y: py - (py - current.y) * ratio + dy })
+      transformRef.current = next
+      dirty.current = true
+      if (!frame.current) {
+        frame.current = requestAnimationFrame(() => {
+          frame.current = 0
+          const node = contentRef.current
+          if (node) node.style.transform = `translate3d(${transformRef.current.x}px, ${transformRef.current.y}px, 0) scale(${transformRef.current.scale})`
+        })
+      }
+      // 只有跨过「已放大」阈值才补一次 setState：轨道横滑靠 data-zoomed 决定让不让位，其余时间不重渲染。
+      const nowZoomed = next.scale > fitScale * 1.02
+      if (nowZoomed !== zoomedRef.current) {
+        zoomedRef.current = nowZoomed
+        setTransform(next)
+      }
     },
     [clamp, fitScale, maxScale],
+  )
+
+  // 手势收尾：把跟手的结果落回 state（之后按钮缩放、定位都从 state 出发）。
+  const flush = useCallback(() => {
+    if (!dirty.current) return
+    dirty.current = false
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+    commit(transformRef.current)
+  }, [commit])
+
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+
+  const apply = useCallback(
+    (factor, dx, dy, px, py) => {
+      const current = transformRef.current
+      const scale = Math.min(maxScale, Math.max(fitScale, current.scale * factor))
+      const ratio = scale / current.scale
+      commit(clamp({ scale, x: px - (px - current.x) * ratio + dx, y: py - (py - current.y) * ratio + dy }))
+    },
+    [clamp, commit, fitScale, maxScale],
   )
 
   // 把一个视图收回合法范围：缩放不低于全览、不超过上限，位置不露空白。
@@ -157,7 +215,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     const visible = visibleHeight ?? node.clientHeight * 0.54
     // 缩放从 ref 读最新值：切换模式那一帧的闭包里还是旧模式的缩放，直接用会把平面图放大 5 倍。
     const scale = zoom ? zoomScale : transformRef.current.scale
-    setTransform(clamp({ scale, x: width / 2 - (b.x + b.width / 2) * scale, y: visible / 2 - (b.y + b.height / 2) * scale }, visible))
+    commit(clamp({ scale, x: width / 2 - (b.x + b.width / 2) * scale, y: visible / 2 - (b.y + b.height / 2) * scale }, visible))
   }
 
   // 把器械放在「详情卡上方」的黄金可见区：按卡片实际高度算，而不是固定比例。
@@ -207,18 +265,18 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     if (prevMode.current !== mode) {
       views.current[prevMode.current] = transformRef.current
       prevMode.current = mode
-      setTransform(settle(views.current[mode] ?? { scale: fitScale, x: 0, y: 0 }))
+      commit(settle(views.current[mode] ?? { scale: fitScale, x: 0, y: 0 }))
       return
     }
     if (!ready) return
     if (!sized.current) {
       sized.current = true
-      setTransform(settle({ scale: fitScale, x: 0, y: 0 }))
+      commit(settle({ scale: fitScale, x: 0, y: 0 }))
       return
     }
     // 视口尺寸变了（搜索结果弹出、软键盘、旋转）：只把视图收回合法范围，绝不重置缩放——重置等于把用户刚放大的视图丢掉。
-    setTransform((current) => settle(current))
-  }, [mode, clamp, fitScale, maxScale, ready, size])
+    commit(settle(transformRef.current))
+  }, [mode, clamp, commit, fitScale, maxScale, ready, size])
 
   // 📍 跳转：选中、居中、展开详情卡；每次跳转只处理一次。
   useEffect(() => {
@@ -240,13 +298,15 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     if (isOpen('equipment')) return
     setSelectedId('')
     // 卡片关掉后按整个视口把地图夹回原位：开卡时为了给卡片让位把它挪偏了，全览下又拖不回去。
-    setTransform((current) => settle(current))
+    commit(settle(transformRef.current))
   }, [isOpen])
 
   // 换人后器械卡已经没了，弹层状态也要一起关掉——否则翻页锁还挂着；视图同样回到全览，不把上一个人的缩放位置带过来。
   useEffect(() => {
     close('equipment')
-    setTransform(settle({ scale: fitScale, x: 0, y: 0 }))
+    // 两种模式各自记住的视图也一并清掉：否则切到另一种地图模式时，会冒出上一个人的缩放位置。
+    views.current = {}
+    commit(settle({ scale: fitScale, x: 0, y: 0 }))
   }, [profile.id])
 
   useEffect(() => {
@@ -275,7 +335,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     // 记下屏幕坐标：轨道跟手滑动时画布会跟着手指走，用本地坐标判断会把拖动误认成点选。
     if (pointers.current.size === 1) tap.current = { ...point, clientX: event.clientX, clientY: event.clientY }
     // 只有地图已放大或进入双指缩放时才由地图接管指针；未放大的单指留给轨道横滑。
-    if (pointers.current.size > 1 || transform.scale > fitScale * 1.02) event.currentTarget.setPointerCapture(event.pointerId)
+    if (pointers.current.size > 1 || transformRef.current.scale > fitScale * 1.02) event.currentTarget.setPointerCapture(event.pointerId)
   }
 
   const onPointerMove = (event) => {
@@ -284,7 +344,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     const point = local(event)
     pointers.current.set(event.pointerId, point)
     if (pointers.current.size === 1) {
-      apply(1, point.x - previous.x, point.y - previous.y, 0, 0)
+      applyLive(1, point.x - previous.x, point.y - previous.y, 0, 0)
       return
     }
     if (pointers.current.size !== 2) return
@@ -292,18 +352,19 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
     const dist = Math.hypot(a.x - b.x, a.y - b.y)
     if (gesture.current && dist > 0 && gesture.current.dist > 0) {
-      apply(dist / gesture.current.dist, mid.x - gesture.current.mid.x, mid.y - gesture.current.mid.y, gesture.current.mid.x, gesture.current.mid.y)
+      applyLive(dist / gesture.current.dist, mid.x - gesture.current.mid.x, mid.y - gesture.current.mid.y, gesture.current.mid.x, gesture.current.mid.y)
     }
     gesture.current = { mid, dist }
   }
 
   const onPointerUp = (event) => {
     const start = tap.current
-    const point = local(event)
     const isTap = event.type === 'pointerup' && pointers.current.size === 1 && start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 8
     pointers.current.delete(event.pointerId)
     gesture.current = null
     tap.current = null
+    // 手指全抬起来了：把手势期间只写在 DOM 上的视图同步回 state（没拖动过就不触发重渲染）。
+    if (pointers.current.size === 0) flush()
     if (!isTap) return
     const hit = window.document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-eq]')
     // 平面图全览下点中器械：顺手放大到可读比例，不然详情卡说的那台器械只是图中间的一个小点。
@@ -365,7 +426,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
           onPointerCancel={onPointerUp}
           onLostPointerCapture={onPointerUp}
         >
-          <div className="map-content" style={{ width: content.width, height: content.height, transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}>
+          <div ref={contentRef} className="map-content" style={{ width: content.width, height: content.height, transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale})` }}>
             {mode === 'real' ? <FloorPlan visibleIds={visibleIds} selectedId={selectedId} /> : <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />}
           </div>
         </div>

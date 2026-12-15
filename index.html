@@ -17,9 +17,25 @@
     <link rel="icon" type="image/png" href="./icons/app-icon.png" />
     <link rel="apple-touch-icon" href="./icons/app-icon.png" />
     <title>Easy Pro</title>
+    <style>
+      /* 首屏骨架：React 挂载时整体替换掉，开屏退场到网页首帧之间不再是一片空白。颜色只用中性占位，深浅各一套。 */
+      .boot { padding: calc(6px + env(safe-area-inset-top)) 16px 16px; }
+      .boot i { display: block; border-radius: 12px; background: rgba(31, 27, 24, 0.08); }
+      .boot-title { width: 84px; height: 34px; margin-bottom: 14px; }
+      .boot-card { height: 96px; margin-bottom: 12px; border-radius: 16px; }
+      .boot-row { height: 44px; margin-bottom: 8px; }
+      @media (prefers-color-scheme: dark) { .boot i { background: rgba(245, 241, 235, 0.1); } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" aria-hidden="true">
+        <i class="boot-title"></i>
+        <i class="boot-card"></i>
+        <i class="boot-row"></i>
+        <i class="boot-row"></i>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
