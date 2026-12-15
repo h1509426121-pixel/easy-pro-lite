@@ -343,20 +343,33 @@ public class MainActivity extends CordovaActivity {
     private WebResourceResponse response(String mime, InputStream data) {
         Map<String, String> headers = new HashMap<>();
         headers.put("Cache-Control", "no-store");
-        headers.put("Access-Control-Allow-Origin", origin);
-        return new WebResourceResponse(mime, null, 200, "OK", headers, data);
+        if (!origin.isEmpty()) headers.put("Access-Control-Allow-Origin", origin);
+        // mimeType 必须是纯净 MIME：带上 "; charset=utf-8" 会被 WebView 当成未知类型，直接把 index.html 的源码当纯文本印在屏幕上，
+        // 严格校验的 Chromium 也会因此拒掉 module 脚本与 CSS。字符集单独走第二个参数 encoding。
+        return new WebResourceResponse(mime, isText(mime) ? "UTF-8" : null, 200, "OK", headers, data);
     }
 
+    /** 文本资源才需要声明字符集；png / webp 等二进制传 null。 */
+    private static boolean isText(String mime) {
+        return mime.startsWith("text/")
+            || "application/javascript".equals(mime)
+            || "application/json".equals(mime)
+            || "image/svg+xml".equals(mime);
+    }
+
+    /** 纯净 MIME 类型（不带 charset 参数）。 */
     private static String mimeOf(String path) {
         String lower = path.toLowerCase(Locale.US);
-        if (lower.endsWith(".html")) return "text/html; charset=utf-8";
-        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript; charset=utf-8";
-        if (lower.endsWith(".css")) return "text/css; charset=utf-8";
+        if (lower.endsWith(".html")) return "text/html";
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript";
+        if (lower.endsWith(".css")) return "text/css";
         if (lower.endsWith(".svg")) return "image/svg+xml";
         if (lower.endsWith(".png")) return "image/png";
         if (lower.endsWith(".webp")) return "image/webp";
-        if (lower.endsWith(".json") || lower.endsWith(".webmanifest")) return "application/json; charset=utf-8";
-        String guess = MimeTypeMap.getSingleton().getMimeTypeFromExtension(lower.substring(lower.lastIndexOf('.') + 1));
+        if (lower.endsWith(".json") || lower.endsWith(".webmanifest")) return "application/json";
+        int dot = lower.lastIndexOf('.');
+        if (dot < 0 || dot == lower.length() - 1) return "application/octet-stream";
+        String guess = MimeTypeMap.getSingleton().getMimeTypeFromExtension(lower.substring(dot + 1));
         return guess != null ? guess : "application/octet-stream";
     }
 
