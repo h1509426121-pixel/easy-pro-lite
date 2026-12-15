@@ -3,16 +3,16 @@
     <name>Easy Pro</name>
     <description>Easy Pro 极简训练记录</description>
     <author email="h1509426121pixel@users.noreply.github.com" href="https://github.com/h1509426121pixel">Easy Pro</author>
-    <!-- 线上地址：GitHub Actions 会把 __PAGES_URL__ 换成本仓库的 GitHub Pages 地址；本地打包请手动替换。
-         保持远程加载：以后只推前端代码，手机重新打开就是最新版，不用重装 APK。 -->
-    <content src="__PAGES_URL__" />
+    <!-- 本地直开：构建流程把 dist/ 整份拷进 www/，壳通过 cordova-android 12 默认的 WebViewAssetLoader
+         以 https://localhost/index.html 加载（不开 AndroidInsecureFileModeEnabled，ES 模块与 CORS 都正常）。
+         打开 App 不再依赖 GitHub 网络：无 VPN、地下室断网也能秒开；只有云同步需要连 Supabase。 -->
+    <content src="index.html" />
     <icon src="icon.png" />
     <allow-intent href="http://*/*" />
     <allow-intent href="https://*/*" />
-    <!-- 网络请求放行：页面自身的 GitHub Pages 资源与 Supabase 云同步 RPC；没有 <access> 时壳会拦掉全部请求。 -->
-    <access origin="https://*.github.io" />
+    <!-- 网络请求放行：Supabase 云同步 RPC 与本地 https://localhost 资源；没有 <access> 时壳会拦掉全部请求。 -->
     <access origin="https://*.supabase.co" />
-    <allow-navigation href="https://*.github.io/*" />
+    <access origin="https://localhost/*" />
     <preference name="Orientation" value="portrait" />
     <preference name="Fullscreen" value="false" />
     <preference name="MixedContentMode" value="never" />

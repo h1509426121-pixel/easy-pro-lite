@@ -13,26 +13,37 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
+      # 前端与网页版同口径：先测试再编译；公开云同步配置一并打进本地包（不配就走内置兜底）。
+      - name: Build web app
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+          # 泄露特征串检查：私人训练记录备份、任何多余 JSON 都不许进 dist
+          hit=$(find dist -type f \( -name 'training-schema1*' -o -name '*backup*.json' \))
+          if [ -n "$hit" ]; then
+            echo "::error::私人数据被打进 dist：$hit"
+            exit 1
+          fi
+          extra=$(find dist -type f -name '*.json' ! -name 'manifest.webmanifest')
+          if [ -n "$extra" ]; then
+            echo "::error::dist 里出现预期外的 JSON：$extra"
+            exit 1
+          fi
+          echo "dist 内容："
+          find dist -type f | sort
+
       - name: Install Cordova
         run: npm install -g cordova@12
-
-      - name: Resolve GitHub Pages URL
-        id: pages
-        env:
-          OWNER: ${{ github.repository_owner }}
-          REPO: ${{ github.event.repository.name }}
-        run: |
-          if [[ "$REPO" == *.github.io ]]; then
-            url="https://$OWNER.github.io/"
-          else
-            url="https://$OWNER.github.io/$REPO/"
-          fi
-          echo "url=$url" >> "$GITHUB_OUTPUT"
 
       # 开屏中心图标：把小人缩进 512 画布的中心安全圆（四周留 22% 透明边距），避免被 Android 12+ 圆形遮罩裁角。
       # 工具装在仓库外的临时目录，保持仓库根目录干净，cordova create 不受影响。
@@ -43,15 +54,18 @@ jobs:
           node -e "const sharp=require('/tmp/splash-tool/node_modules/sharp');(async()=>{const inner=await sharp('public/icons/mascot-completed.png').resize(288,288,{fit:'inside',background:{r:0,g:0,b:0,alpha:0}}).png().toBuffer();await sharp({create:{width:512,height:512,channels:4,background:{r:0,g:0,b:0,alpha:0}}}).composite([{input:inner,gravity:'center'}]).png().toFile('/tmp/splash.png')})()"
 
       - name: Create Cordova shell
-        env:
-          PAGES_URL: ${{ steps.pages.outputs.url }}
         run: |
           cp public/icons/app-icon.png android-shell/icon.png
-          sed -i "s#__PAGES_URL__#$PAGES_URL#g" android-shell/config.xml
           cordova create shell io.github.h1509426121pixel.easypro.lite EasyPro
           cp android-shell/config.xml shell/config.xml
           cp android-shell/icon.png shell/icon.png
           cp /tmp/splash.png shell/splash.png
+          # 内置完整前端：先清掉 cordova create 生成的示例页，再把 dist 整份拷进去。
+          # 这样 index.html / assets/* / icons/* / manifest.webmanifest 全部打进 APK 的 assets/www/，
+          # 断网、无 VPN 也能本地直开（云同步才需要连 Supabase）。
+          rm -rf shell/www
+          mkdir -p shell/www
+          cp -a dist/. shell/www/
           cd shell
           cordova platform add android
           # 系统栏与开屏颜色：cordova 的 SystemBarPlugin 读 cdv_background_color，开屏读 cdv_splashscreen_background。
@@ -87,6 +101,19 @@ jobs:
             cordova build android
             cp "$out/debug/app-debug.apk" "$out/easy-pro.apk"
           fi
+
+      # 确认前端真的被打进包里：assets/www/index.html 与打包资源都在，才算「本地直开」。
+      - name: Verify APK contents
+        run: |
+          apk=shell/platforms/android/app/build/outputs/apk/easy-pro.apk
+          ls -l "$apk"
+          du -h "$apk"
+          python3 -m zipfile -l "$apk" > apk-listing.txt
+          echo "包内 www 资源："
+          grep 'assets/www/' apk-listing.txt | head -30
+          grep -q 'assets/www/index.html' apk-listing.txt || { echo "::error::APK 里没有 assets/www/index.html"; exit 1; }
+          grep -q 'assets/www/assets/' apk-listing.txt || { echo "::error::APK 里没有打包后的 JS/CSS 资源"; exit 1; }
+          echo "已确认：APK 内含 assets/www/index.html 与 assets/www/assets/ 资源"
 
       - uses: actions/upload-artifact@v4
         with:

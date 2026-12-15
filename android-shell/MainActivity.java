@@ -16,8 +16,9 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import org.apache.cordova.CordovaActivity;
 
 /**
- * 极薄 WebView 壳：加载地址写在 config.xml 的 &lt;content src&gt;，指向本仓库的 GitHub Pages。
- * 没有 Service Worker：前端发布后，手机重新打开就是最新版。
+ * 极薄 WebView 壳：加载地址写在 config.xml 的 &lt;content src&gt;，现在是内置在包里的 index.html
+ * （cordova-android 12 默认用 WebViewAssetLoader 以 https://localhost 加载），断网也能秒开。
+ * 没有 Service Worker：网页版推新后，重新打开网页就是最新版；APK 内置的前端要重打 APK 才会更新。
  */
 public class MainActivity extends CordovaActivity {
     // 与网页 --bg / .tabs 完全一致：浅色暖白 + 纯白导航栏，深色暖黑 + 暖黑导航栏。
