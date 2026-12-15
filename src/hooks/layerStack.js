@@ -1,17 +1,29 @@
-// 弹层栈与系统返回键的纯逻辑（不依赖 React，history 由调用方注入，方便单测）。
+// 弹层栈与系统返回键的纯逻辑（不依赖 React，history / 壳桥接由调用方注入，方便单测）。
 //
-// 规则：栈里有弹层时，history 里恰好只有一条「守卫记录」。
+// 浏览器 / PWA：栈里有弹层时，history 里恰好只有一条「守卫记录」。
 // - 从没有弹层到有弹层：pushState 占一条；
 // - 系统返回键（popstate）：关掉最上层，栈里还有弹层就再补一条；
 // - 界面把栈关空：用 history.back() 消费掉这一条。
-// 这样无论连开几层、怎么开关，历史里都不会留下「按了没反应」的死记录。
-export function createLayerStack(history) {
+//
+// 安卓壳（检测到 shell.setCanCloseLayer）：不碰 history —— 快速连按时 history.back() 会和
+// 浏览器自己的前进后退队列打架，Chromium 还会跳过脚本 pushState 的记录，返回键时灵时不灵。
+// 改为栈每次变化都同步告诉原生「现在有没有弹层可关」，原生把返回键直接交给 window.__easyProBack。
+
+/** 退场动画时长（ms）：弹层关掉后多留这么久，让下滑 / 滑出动画播完再卸载。 */
+export const EXIT_MS = 190
+
+export function createLayerStack(history, shell = null) {
+  const native = typeof shell?.setCanCloseLayer === 'function'
   let stack = []
   let pending = 0
   let queued = false
   const listeners = new Set()
-  const emit = () => listeners.forEach((listener) => listener([...stack]))
   const push = () => history.pushState({ easyProLayer: stack[stack.length - 1] || '' }, '')
+  // 栈每次变化都同步通知原生：有弹层才拦返回键，栈空了就放行（否则会卡死在壳里退不出去）。
+  const emit = () => {
+    if (native) shell.setCanCloseLayer(stack.length > 0)
+    listeners.forEach((listener) => listener([...stack]))
+  }
 
   return {
     get stack() {
@@ -24,7 +36,7 @@ export function createLayerStack(history) {
     open(id) {
       if (stack.includes(id)) return
       // 只有「从空到有」才占记录；主动返回还没落地时排队，等 popstate 落地再补。
-      if (stack.length === 0) {
+      if (!native && stack.length === 0) {
         if (pending > 0) queued = true
         else push()
       }
@@ -36,13 +48,13 @@ export function createLayerStack(history) {
       if (index < 0) return
       stack = stack.slice(0, index)
       emit()
-      if (stack.length) return
+      if (native || stack.length) return
       queued = false
       if (pending > 0) return
       pending = 1
       history.back()
     },
-    /** popstate：系统返回键，或界面 close 触发的 history.back() 落地。 */
+    /** popstate：系统返回键，或界面 close 触发的 history.back() 落地。只在浏览器 / PWA 下用。 */
     pop() {
       if (pending > 0) {
         pending -= 1
@@ -55,6 +67,15 @@ export function createLayerStack(history) {
         queued = false
         push()
       }
+    },
+    /** 安卓壳的系统返回键（window.__easyProBack）：同步关掉最上层；栈已经空了就把拦截关掉。 */
+    back() {
+      if (!stack.length) {
+        shell?.setCanCloseLayer?.(false)
+        return
+      }
+      stack = stack.slice(0, -1)
+      emit()
     },
   }
 }

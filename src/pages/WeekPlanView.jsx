@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import Icon from '../components/Icon.jsx'
 import { movementPickerOptions } from '../components/movementPicker.js'
@@ -41,6 +41,7 @@ export default function WeekPlanView({ openPicker }) {
   const week = useMemo(() => weekDates(today), [today])
   const [weekday, setWeekday] = useState(() => weekdayNumber(today))
   const [editing, setEditing] = useState(null)
+  const noteRef = useRef(null)
   const [nameDraft, setNameDraft] = useState(null)
   const [confirm, setConfirm] = useState(false)
   // 编辑态里有未保存改动时，切天 / 切方案 / 新建方案先停下来问一句，别把改动悄悄丢掉。
@@ -62,6 +63,14 @@ export default function WeekPlanView({ openPicker }) {
   useEffect(() => {
     reset()
   }, [profile.id])
+
+  // 日说明按内容自己长高：iOS Safari 不认 field-sizing: content，只能按 scrollHeight 手动同步。
+  useEffect(() => {
+    const node = noteRef.current
+    if (!node) return
+    node.style.height = 'auto'
+    node.style.height = `${node.scrollHeight}px`
+  }, [editing?.day.note])
 
   const run = (action) => {
     setPending(null)
@@ -218,7 +227,7 @@ export default function WeekPlanView({ openPicker }) {
               <label className="field">
                 <span>说明</span>
                 {/* 多行自适应：说明常有一两句话，单行输入框会把后半句横向截掉。 */}
-                <textarea className="input" rows={2} value={editing.day.note || ''} placeholder="可不填" onChange={(event) => patchDay({ note: event.target.value })} />
+                <textarea ref={noteRef} className="input" rows={2} value={editing.day.note || ''} placeholder="可不填" onChange={(event) => patchDay({ note: event.target.value })} />
               </label>
               <ul className="plan-moves">
                 {editing.day.moves.map((move, index) => (
@@ -290,7 +299,7 @@ export default function WeekPlanView({ openPicker }) {
         </section>
       )}
 
-      {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
+      {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}
     </div>
   )
 }

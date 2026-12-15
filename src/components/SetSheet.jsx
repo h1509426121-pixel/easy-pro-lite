@@ -17,11 +17,11 @@ import {
 } from '../core/movements.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, fallbackReference, preferredMode, setReference } from '../core/setReference.js'
-import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
 import PickerSheet from './PickerSheet.jsx'
+import { Sheet } from './Sheet.jsx'
 
 const toWeight = (text) => {
   const value = Number(text)
@@ -58,9 +58,8 @@ export const draftError = (weight, reps) => {
 export const skipClickAfterHold = (holdEndedAt, now) => holdEndedAt > 0 && now - holdEndedAt < 400
 
 /** 记组与修改：不区分热身组与正式组；今天第 N 组严格对齐上一次的第 N 组。 */
-export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
+export default function SetSheet({ ctx, open, openPicker, onClose, onReplace }) {
   const { document, profile, commit } = useStore()
-  const inset = useKeyboardInset()
   const picker = usePicker(openPicker)
   const editing = ctx.editId ? document.sets.find((set) => set.id === ctx.editId) : null
   const movementId = editing ? editing.movementId : ctx.movementId
@@ -230,110 +229,108 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
 
   return (
     <>
-      <div className="sheet-backdrop">
-        <section className="sheet" style={{ '--kb': `${inset}px` }} role="dialog" aria-modal="true" aria-label="记组">
-          <header className="sheet-head">
-            <h2 className="t-head">{name} · 第 {ref.ordinal} 组</h2>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
-          </header>
-          <div className="sheet-body" onFocusCapture={keepVisible}>
-            <p className="ref-line">{referenceText}</p>
-            {/* 重量、次数都还空着时才给：填过之后就不再占位置。 */}
-            {fallback && draft.weight === '' && draft.reps === '' && (
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost fill-btn"
-                onClick={() => patch({ weight: Number.isFinite(fallback.weight) ? fallback.weight : '', reps: Number.isInteger(fallback.reps) ? fallback.reps : '' })}
-              >
-                沿用 {shortDate(fallback.day)} {fallback.equipmentId ? '其它器械' : '未标器械'}：{describeSet(fallback)}
-              </button>
-            )}
-            {changed.length > 0 && (
-              <p className="diff-row">
-                {diff.weight !== null && diff.weight !== 0 && <span className={weightIsProgress ? 'pill is-up' : 'pill'}>{signed(diff.weight, weightUnit)}</span>}
-                {diff.reps !== null && diff.reps !== 0 && <span className={diff.reps > 0 ? 'pill is-up' : 'pill'}>{signed(diff.reps, repsUnit)}</span>}
-              </p>
-            )}
-            {weighted && (
-              <div className="field">
-                <span>{weightLabel}</span>
-                <div className="stepper">
-                  <button type="button" className="step-btn" aria-label={`减少${weightLabel}`} disabled={draft.weight === ''} onClick={tapStep(() => stepWeight(-1))} {...holdProps(() => stepWeight(-1))}><Icon name="minus" /></button>
-                  <input
-                    className="input step-input"
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step={weightStep}
-                    value={draft.weight}
-                    aria-label={weightLabel}
-                    onFocus={(event) => event.target.select()}
-                    onChange={(event) => patch({ weight: event.target.value })}
-                  />
-                  <button type="button" className="step-btn" aria-label={`增加${weightLabel}`} onClick={tapStep(() => stepWeight(1))} {...holdProps(() => stepWeight(1))}><Icon name="plus" /></button>
-                </div>
-              </div>
-            )}
+      <Sheet open={open} onClose={onClose} label="记组">
+        <header className="sheet-head">
+          <h2 className="t-head">{name} · 第 {ref.ordinal} 组</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
+        </header>
+        <div className="sheet-body" onFocusCapture={keepVisible}>
+          <p className="ref-line">{referenceText}</p>
+          {/* 重量、次数都还空着时才给：填过之后就不再占位置。 */}
+          {fallback && draft.weight === '' && draft.reps === '' && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost fill-btn"
+              onClick={() => patch({ weight: Number.isFinite(fallback.weight) ? fallback.weight : '', reps: Number.isInteger(fallback.reps) ? fallback.reps : '' })}
+            >
+              沿用 {shortDate(fallback.day)} {fallback.equipmentId ? '其它器械' : '未标器械'}：{describeSet(fallback)}
+            </button>
+          )}
+          {changed.length > 0 && (
+            <p className="diff-row">
+              {diff.weight !== null && diff.weight !== 0 && <span className={weightIsProgress ? 'pill is-up' : 'pill'}>{signed(diff.weight, weightUnit)}</span>}
+              {diff.reps !== null && diff.reps !== 0 && <span className={diff.reps > 0 ? 'pill is-up' : 'pill'}>{signed(diff.reps, repsUnit)}</span>}
+            </p>
+          )}
+          {weighted && (
             <div className="field">
-              <span>{repsLabel}</span>
+              <span>{weightLabel}</span>
               <div className="stepper">
-                <button type="button" className="step-btn" aria-label={`减少${repsLabel}`} disabled={draft.reps === ''} onClick={tapStep(() => stepReps(-1))} {...holdProps(() => stepReps(-1))}><Icon name="minus" /></button>
+                <button type="button" className="step-btn" aria-label={`减少${weightLabel}`} disabled={draft.weight === ''} onClick={tapStep(() => stepWeight(-1))} {...holdProps(() => stepWeight(-1))}><Icon name="minus" /></button>
                 <input
                   className="input step-input"
                   type="number"
-                  inputMode="numeric"
+                  inputMode="decimal"
                   min="0"
-                  value={draft.reps}
-                  aria-label={repsLabel}
+                  step={weightStep}
+                  value={draft.weight}
+                  aria-label={weightLabel}
                   onFocus={(event) => event.target.select()}
-                  onChange={(event) => patch({ reps: event.target.value })}
+                  onChange={(event) => patch({ weight: event.target.value })}
                 />
-                <button type="button" className="step-btn" aria-label={`增加${repsLabel}`} onClick={tapStep(() => stepReps(1))} {...holdProps(() => stepReps(1))}><Icon name="plus" /></button>
+                <button type="button" className="step-btn" aria-label={`增加${weightLabel}`} onClick={tapStep(() => stepWeight(1))} {...holdProps(() => stepWeight(1))}><Icon name="plus" /></button>
               </div>
             </div>
-            <div className="field">
-              <span>器械</span>
-              <div className="row">
-                <span className="field-value">{item ? `${item.displayCode} ${displayName(item)}` : '未指定器械'}</span>
-                {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
-                <button type="button" className="btn btn-ghost" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, onPick: (equipmentId) => retarget({ equipmentId }) })}>换器械</button>
-              </div>
+          )}
+          <div className="field">
+            <span>{repsLabel}</span>
+            <div className="stepper">
+              <button type="button" className="step-btn" aria-label={`减少${repsLabel}`} disabled={draft.reps === ''} onClick={tapStep(() => stepReps(-1))} {...holdProps(() => stepReps(-1))}><Icon name="minus" /></button>
+              <input
+                className="input step-input"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                value={draft.reps}
+                aria-label={repsLabel}
+                onFocus={(event) => event.target.select()}
+                onChange={(event) => patch({ reps: event.target.value })}
+              />
+              <button type="button" className="step-btn" aria-label={`增加${repsLabel}`} onClick={tapStep(() => stepReps(1))} {...holdProps(() => stepReps(1))}><Icon name="plus" /></button>
             </div>
-            <details className="more">
-              <summary><Icon name="chevron" size={16} /> 更多选项</summary>
-              <label className="field">
-                <span>日期</span>
-                {/* 日期被清空后不能当成「空日期」存进去（历史里会多出一条没有日期的记录）：空值直接弹回原来的日期。 */}
-                <input className="input" type="date" value={draft.day} onChange={(event) => event.target.value && retarget({ day: event.target.value })} />
-              </label>
-              <div className="field">
-                <span>计重方式</span>
-                <button type="button" className="picker-btn" onClick={pickMode} aria-label="计重方式">
-                  <span className="picker-label">{modeLabel(draft.mode)}</span>
-                  <Icon name="chevronDown" size={16} />
-                </button>
-              </div>
-              {!timed && (
-                <label className="check">
-                  <input type="checkbox" checked={draft.perSide} onChange={(event) => retarget({ perSide: event.target.checked })} />
-                  每侧分别计数
-                </label>
-              )}
-              <label className="field">
-                <span>备注</span>
-                <input className="input" type="text" value={draft.note} onChange={(event) => patch({ note: event.target.value })} placeholder="可不填" />
-              </label>
-            </details>
-            {error && <p className="error">{error}</p>}
           </div>
-          <footer className="sheet-foot">
-            {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-            <button type="button" className="btn btn-lg btn-ghost" onClick={onClose}>取消</button>
-            <button type="button" className="btn btn-lg btn-primary" onClick={save}>保存</button>
-          </footer>
-        </section>
-      </div>
-      {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
+          <div className="field">
+            <span>器械</span>
+            <div className="row">
+              <span className="field-value">{item ? `${item.displayCode} ${displayName(item)}` : '未指定器械'}</span>
+              {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
+              <button type="button" className="btn btn-ghost" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, onPick: (equipmentId) => retarget({ equipmentId }) })}>换器械</button>
+            </div>
+          </div>
+          <details className="more">
+            <summary><Icon name="chevron" size={16} /> 更多选项</summary>
+            <label className="field">
+              <span>日期</span>
+              {/* 日期被清空后不能当成「空日期」存进去（历史里会多出一条没有日期的记录）：空值直接弹回原来的日期。 */}
+              <input className="input" type="date" value={draft.day} onChange={(event) => event.target.value && retarget({ day: event.target.value })} />
+            </label>
+            <div className="field">
+              <span>计重方式</span>
+              <button type="button" className="picker-btn" onClick={pickMode} aria-label="计重方式">
+                <span className="picker-label">{modeLabel(draft.mode)}</span>
+                <Icon name="chevronDown" size={16} />
+              </button>
+            </div>
+            {!timed && (
+              <label className="check">
+                <input type="checkbox" checked={draft.perSide} onChange={(event) => retarget({ perSide: event.target.checked })} />
+                每侧分别计数
+              </label>
+            )}
+            <label className="field">
+              <span>备注</span>
+              <input className="input" type="text" value={draft.note} onChange={(event) => patch({ note: event.target.value })} placeholder="可不填" />
+            </label>
+          </details>
+          {error && <p className="error">{error}</p>}
+        </div>
+        <footer className="sheet-foot">
+          {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
+          <button type="button" className="btn btn-lg btn-ghost" onClick={onClose}>取消</button>
+          <button type="button" className="btn btn-lg btn-primary" onClick={save}>保存</button>
+        </footer>
+      </Sheet>
+      {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}
     </>
   )
 }

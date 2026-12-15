@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 
 const EDGE = 24
-const LOCK = 10
+const LOCK = 8
 const RUBBER = 0.25
 const FLING_MIN = 36
 const FLING_SPEED = 0.3
@@ -13,7 +13,7 @@ const blocked = (target) =>
 
 /**
  * 横向轨道手势：跟手拖动、轻甩翻页、首末屏橡皮筋阻尼。
- * 前 10px 做轴向锁定（明确横向才切页）；屏幕左右 24px 内放行给系统侧滑返回。
+ * 前 8px 做轴向锁定（明确横向才切页）；屏幕左右 24px 内放行给系统侧滑返回。
  * 只有真实抬起（pointerup / touchend）才允许翻页：pointercancel 与冒泡的 lostpointercapture 只复位，
  * 绝不用取消事件的 clientX（常为 0）算方向，否则「右滑回退」会被误判成「左滑前进」。
  */
@@ -21,12 +21,18 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
   const ref = useRef(null)
   const drag = useRef(null)
   const suppressClick = useRef(0)
+  const frame = useRef(0)
+  const pending = useRef('')
   const latest = useRef({ index, onIndex, locked })
   latest.current = { index, onIndex, locked }
 
   const reset = useCallback(() => {
     const node = ref.current
     drag.current = null
+    if (frame.current) {
+      cancelAnimationFrame(frame.current)
+      frame.current = 0
+    }
     if (!node) return
     node.classList.remove('is-dragging')
     node.style.transform = ''
@@ -58,7 +64,7 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
     if (state.axis === null) {
       if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return
       const verticalFirst = Math.abs(dy) >= LOCK && Math.abs(dy) >= Math.abs(dx) * 0.8
-      const clearlyHorizontal = Math.abs(dx) > Math.abs(dy) * 1.3
+      const clearlyHorizontal = Math.abs(dx) > Math.abs(dy) * 1.1
       state.axis = clearlyHorizontal && !verticalFirst ? 'x' : 'y'
       if (state.axis !== 'x') {
         drag.current = null
@@ -68,7 +74,14 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
     }
     const base = latest.current.index
     const atEdge = (base === 0 && dx > 0) || (base === count - 1 && dx < 0)
-    node.style.transform = `translateX(calc(${base * -25}% + ${atEdge ? dx * RUBBER : dx}px))`
+    // 跟手只写轨道自己的合成层（rAF 合帧、translate3d），页面其余部分不跟着重绘。
+    pending.current = `translate3d(calc(${base * -25}% + ${atEdge ? dx * RUBBER : dx}px), 0, 0)`
+    if (frame.current) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      const current = ref.current
+      if (current) current.style.transform = pending.current
+    })
   }, [count])
 
   // 真实抬起：用最后记录的真实坐标判断翻页。

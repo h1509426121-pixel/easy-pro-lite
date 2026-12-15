@@ -16,8 +16,13 @@ export const nextProfile = (profiles, currentId) => {
   return profiles[(profiles.findIndex((item) => item.id === currentId) + 1) % profiles.length]
 }
 
-/** 胶囊里只放当前训练人的首字，窄屏也占不了多少宽度。 */
-const initialOf = (name) => [...name.trim()][0] || '?'
+/** 胶囊文字：默认只放当前训练人的首字，窄屏也占不了多少宽度；有人首字相同就改成前两个字，免得两位长得一模一样分不出谁是谁。 */
+export const pillText = (profiles, id) => {
+  const chars = [...(profiles.find((entry) => entry.id === id)?.name || '').trim()]
+  if (!chars.length) return '?'
+  const clash = profiles.some((entry) => entry.id !== id && [...entry.name.trim()][0] === chars[0])
+  return clash ? chars.slice(0, 2).join('') : chars[0]
+}
 
 /** 全局壳：页面大标题 + 极简切人胶囊 + 设置入口；底部固定 3 个主 Tab；只在同步失败或存储告警时弹提示条。 */
 export default function Chrome({ tab, onTab, onOpenSettings, headExtra, children }) {
@@ -41,7 +46,7 @@ export default function Chrome({ tab, onTab, onOpenSettings, headExtra, children
         {headExtra && <div className="head-extra">{headExtra}</div>}
         <div className="head-actions">
           {next && (
-            <button type="button" className="switch-pill" onClick={() => switchProfile(next.id)} aria-label={`切换训练人，当前：${profile.name}`}>{initialOf(profile.name)}</button>
+            <button type="button" className="switch-pill" onClick={() => switchProfile(next.id)} aria-label={`切换训练人，当前：${profile.name}`}>{pillText(document.profiles, profile.id)}</button>
           )}
           <button type="button" className="icon-btn" onClick={onOpenSettings} aria-label="设置"><Icon name="gear" size={22} /></button>
         </div>

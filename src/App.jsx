@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
@@ -11,11 +11,13 @@ import { localDate } from './core/date.js'
 import { useLayerStack } from './hooks/useLayerStack.js'
 import { useSwipeTrack } from './hooks/useSwipeTrack.js'
 import DataPage from './pages/DataPage.jsx'
-import MapPage from './pages/MapPage.jsx'
 import SettingsDrawer from './pages/SettingsDrawer.jsx'
 import TrainingPage from './pages/TrainingPage.jsx'
 import { rememberSubstitution } from './state/session.js'
 import { useStore } from './state/StoreContext.jsx'
+
+// 地图页连同 58KB 的平面图按需加载：首屏只等主包，开屏不再多等这一块。
+const MapPage = lazy(() => import('./pages/MapPage.jsx'))
 
 const THEME_COLORS = { light: '#F6F4EF', dark: '#151311' }
 const TAB_SCREEN = { training: 0, map: 2, data: 3 }
@@ -25,7 +27,7 @@ const SCREEN_TAB = ['training', 'training', 'map', 'data']
 export default function App() {
   const { device, profile, updateDevice } = useStore()
   const layers = useLayerStack()
-  const { open, close, isOpen, anyOpen } = layers
+  const { open, close, isOpen, isMounted, anyOpen } = layers
   const [screen, setScreen] = useState(0)
   const [day, setDay] = useState(() => localDate())
   const [mapFocus, setMapFocus] = useState(null)
@@ -41,6 +43,11 @@ export default function App() {
     setScreen(next)
   }
   const swipe = useSwipeTrack({ count: 4, index: screen, onIndex: goScreen, locked: anyOpen })
+
+  // 网页首帧挂载完就告诉原生：带小人的系统开屏可以退场了（原生另有 3.5s 超时兜底，弱网也不会卡死）。
+  useEffect(() => {
+    window.EasyProShell?.markReady?.()
+  }, [])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -116,12 +123,14 @@ export default function App() {
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <TrainingPage screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} />
         <section className="panel" inert={screen !== 2} aria-hidden={screen !== 2}>
-          <MapPage
-            focus={mapFocus}
-            layers={layers}
-            onStartSet={(equipmentId, movementId) => openSet({ movementId, equipmentId, day: localDate() })}
-            onUseAsReplacement={useAsReplacement}
-          />
+          <Suspense fallback={<div className="map-page" />}>
+            <MapPage
+              focus={mapFocus}
+              layers={layers}
+              onStartSet={(equipmentId, movementId) => openSet({ movementId, equipmentId, day: localDate() })}
+              onUseAsReplacement={useAsReplacement}
+            />
+          </Suspense>
         </section>
         <section className="panel" inert={screen !== 3} aria-hidden={screen !== 3}>
           <DataPage
@@ -144,20 +153,22 @@ export default function App() {
         onOpenSport={openSport}
         onOpenBody={openBody}
       />
-      {isOpen('settings') && <SettingsDrawer layers={layers} onClose={() => close('settings')} />}
-      {isOpen('set') && setCtx && (
+      {/* 弹层用 isMounted 挂载：关掉后还会多留一小会儿播退场动画，open 则告诉它现在该不该退场。 */}
+      {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} />}
+      {isMounted('set') && setCtx && (
         <SetSheet
           key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}`}
           ctx={setCtx}
+          open={isOpen('set')}
           openPicker={openPicker}
           onClose={() => close('set')}
           onReplace={openReplace}
         />
       )}
-      {isOpen('picker') && picker && <PickerSheet {...picker} onClose={() => close('picker')} />}
-      {isOpen('replace') && replaceCtx && <ReplaceSheet ctx={replaceCtx} onClose={() => close('replace')} onPick={pickReplacement} />}
-      {isOpen('sport') && sportCtx && <SportSheet ctx={sportCtx} onClose={() => close('sport')} />}
-      {isOpen('body') && bodyCtx && <BodySheet ctx={bodyCtx} onClose={() => close('body')} />}
+      {isMounted('picker') && picker && <PickerSheet {...picker} open={isOpen('picker')} onClose={() => close('picker')} />}
+      {isMounted('replace') && replaceCtx && <ReplaceSheet ctx={replaceCtx} open={isOpen('replace')} onClose={() => close('replace')} onPick={pickReplacement} />}
+      {isMounted('sport') && sportCtx && <SportSheet ctx={sportCtx} open={isOpen('sport')} onClose={() => close('sport')} />}
+      {isMounted('body') && bodyCtx && <BodySheet ctx={bodyCtx} open={isOpen('body')} onClose={() => close('body')} />}
     </Chrome>
   )
 }

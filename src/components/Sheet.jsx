@@ -1,0 +1,189 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+
+import { EXIT_MS } from '../hooks/layerStack.js'
+import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
+
+/** 拖过这么远就收；没拖够但甩得快（px/ms）也收。 */
+const CLOSE_DISTANCE = 72
+const FLING_MIN = 24
+const FLING_SPEED = 0.5
+const SPRING_MS = 180
+
+// 弹层挂到 body：`.app` 是 overflow: hidden，带 transform 的轨道也会把 position: fixed 甩出视口。
+// 服务端渲染（单测）没有 document，直接内联渲染。
+const portal = (content) => (typeof document === 'undefined' ? content : createPortal(content, document.body))
+
+/**
+ * 退场：传了 open（受控）就跟着 open 走——关掉的那一帧先播动画，父层留够 EXIT_MS 再卸载；
+ * 没传 open（不受控）就自己播完退场动画再 onClose。
+ */
+function useLeaving(open, onClose) {
+  const controlled = open !== undefined
+  const [leaving, setLeaving] = useState(false)
+  const wasOpen = useRef(controlled ? open : true)
+  const closing = useRef(false)
+  const timer = useRef(0)
+
+  // 渲染期派生：open 变 false 的这一帧就带上退场类——等 effect 的话会先渲染成 null 再挂回来，白闪一下。
+  if (controlled && wasOpen.current !== open) {
+    wasOpen.current = open
+    closing.current = !open
+    setLeaving(!open)
+  }
+
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const dismiss = useCallback(() => {
+    if (closing.current) return
+    closing.current = true
+    if (controlled) {
+      onClose?.()
+      return
+    }
+    setLeaving(true)
+    timer.current = setTimeout(() => {
+      closing.current = false
+      setLeaving(false)
+      onClose?.()
+    }, EXIT_MS)
+  }, [controlled, onClose])
+
+  return [leaving, dismiss]
+}
+
+/** 点空白关闭：按下和抬起都落在遮罩自己身上才算数——在弹层里按住拖到遮罩上再松手不关。 */
+function useBackdrop(dismiss) {
+  const started = useRef(false)
+  return {
+    onPointerDown: (event) => {
+      started.current = event.target === event.currentTarget
+    },
+    onClick: (event) => {
+      const hit = started.current && event.target === event.currentTarget
+      started.current = false
+      if (hit) dismiss()
+    },
+  }
+}
+
+/**
+ * 统一底部弹层：挂到 body、点遮罩关闭、顶部小横条下拉跟手收起、关闭先播退场动画。
+ * open 不传就是「一直开着」，关闭时自己播完动画再 onClose。
+ */
+export function Sheet({ open, onClose, label, children }) {
+  const inset = useKeyboardInset()
+  const [leaving, dismiss] = useLeaving(open, onClose)
+  // 进场动画只播一次：拖动或退场之后不再重新触发，否则会从屏幕外再滑进来一次。
+  const [entering, setEntering] = useState(true)
+  const [dragging, setDragging] = useState(false)
+  const node = useRef(null)
+  const drag = useRef(null)
+  const frame = useRef(0)
+  const backdrop = useBackdrop(dismiss)
+
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  // 退场结束（不受控时父层未必卸载）把跟手位移归零，别把弹层停在松手的位置。
+  useEffect(() => {
+    if (!leaving) node.current?.style.setProperty('--drag', '0px')
+  }, [leaving])
+
+  const grab = (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    const element = node.current
+    if (!element) return
+    drag.current = { id: event.pointerId, y: event.clientY, t: performance.now(), dy: 0 }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    element.style.transition = ''
+    setDragging(true)
+    setEntering(false)
+  }
+
+  // 跟手只写 CSS 变量（rAF 合帧），整个弹层不重渲染。
+  const move = (event) => {
+    const state = drag.current
+    if (!state || event.pointerId !== state.id) return
+    state.dy = Math.max(0, event.clientY - state.y)
+    if (frame.current) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      const current = drag.current
+      if (current) node.current?.style.setProperty('--drag', `${current.dy}px`)
+    })
+  }
+
+  const release = (event) => {
+    const state = drag.current
+    if (!state || event.pointerId !== state.id) return
+    drag.current = null
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+    const element = node.current
+    setDragging(false)
+    if (!element) return
+    const speed = state.dy / Math.max(1, performance.now() - state.t)
+    // 收：位移留在 --drag 上，退场动画从松手的位置接着往下滑。
+    if (state.dy >= CLOSE_DISTANCE || (state.dy >= FLING_MIN && speed >= FLING_SPEED)) {
+      element.style.setProperty('--drag', `${state.dy}px`)
+      dismiss()
+      return
+    }
+    element.style.transition = `transform ${SPRING_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`
+    element.style.setProperty('--drag', '0px')
+    setTimeout(() => {
+      if (node.current === element) element.style.transition = ''
+    }, SPRING_MS + 40)
+  }
+
+  const className = ['sheet', entering ? 'is-entering' : '', dragging ? 'is-dragging' : '', leaving ? 'is-leaving' : ''].filter(Boolean).join(' ')
+  const content = (
+    <div className={leaving ? 'sheet-backdrop is-leaving' : 'sheet-backdrop'} {...backdrop}>
+      <section
+        ref={node}
+        className={className}
+        style={{ '--kb': `${inset}px` }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        onAnimationEnd={(event) => event.target === event.currentTarget && setEntering(false)}
+      >
+        <div
+          className="sheet-grabber"
+          aria-hidden="true"
+          onPointerDown={grab}
+          onPointerMove={move}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onLostPointerCapture={release}
+        />
+        {children}
+      </section>
+    </div>
+  )
+  if (open === false && !leaving) return null
+  return portal(content)
+}
+
+/** 统一右侧抽屉：挂到 body、点遮罩关闭、关闭先播退场动画；open 的用法与 Sheet 一致。 */
+export function Drawer({ open, onClose, label, children }) {
+  const [leaving, dismiss] = useLeaving(open, onClose)
+  const [entering, setEntering] = useState(true)
+  const backdrop = useBackdrop(dismiss)
+
+  const className = ['drawer', entering ? 'is-entering' : '', leaving ? 'is-leaving' : ''].filter(Boolean).join(' ')
+  const content = (
+    <div className={leaving ? 'drawer-backdrop is-leaving' : 'drawer-backdrop'} {...backdrop}>
+      <aside
+        className={className}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        onAnimationEnd={(event) => event.target === event.currentTarget && setEntering(false)}
+      >
+        {children}
+      </aside>
+    </div>
+  )
+  if (open === false && !leaving) return null
+  return portal(content)
+}
