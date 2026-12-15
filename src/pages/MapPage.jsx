@@ -378,7 +378,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
       {/* 换器械弹窗的「去地图自选」：顶部一行极简提示，选中器械即记住为当日替换并直接进记组。 */}
       {pick && (
         <div className="map-pick-bar" role="status">
-          <span className="t-sub">正在为「{pick.title}」选择器械</span>
+          <span className="t-sub">正在为「{pick.title}」选择替换器械</span>
           <button type="button" className="text-btn" onClick={onCancelPick}>取消</button>
         </div>
       )}
