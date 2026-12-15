@@ -95,3 +95,18 @@ export function rememberSubstitution(device, profileId, day, moveId, equipmentId
   const mine = device.subs?.[profileId] ?? {}
   return { ...device.subs, [profileId]: { ...mine, [day]: { ...(mine[day] ?? {}), [moveId]: equipmentId } } }
 }
+
+/** 记住某人某天跳过的计划动作（device.skipped）：只影响当天，不写进同步文档。 */
+export function rememberSkip(device, profileId, day, moveId) {
+  const mine = device.skipped?.[profileId] ?? {}
+  return { ...device.skipped, [profileId]: { ...mine, [day]: { ...(mine[day] ?? {}), [moveId]: true } } }
+}
+
+/** 撤销某人某天某动作的跳过。 */
+export function clearSkip(device, profileId, day, moveId) {
+  const mine = { ...(device.skipped?.[profileId] ?? {}) }
+  const forDay = { ...(mine[day] ?? {}) }
+  delete forDay[moveId]
+  mine[day] = forDay
+  return { ...device.skipped, [profileId]: mine }
+}

@@ -85,7 +85,7 @@ const FloorPlan = memo(function FloorPlan({ visibleIds, selectedId }) {
 })
 
 /** 「地图」页：视口自管单指平移 + 双指缩放（touch-action: none），不与页面滚动冲突。 */
-export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement }) {
+export default function MapPage({ focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement }) {
   const { device, profile, updateDevice } = useStore()
   const { open, close, isOpen } = layers
   const mode = device.mapMode === 'real' ? 'real' : 'portrait'
@@ -375,6 +375,13 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
 
   return (
     <div className="map-page">
+      {/* 换器械弹窗的「去地图自选」：顶部一行极简提示，选中器械即记住为当日替换并直接进记组。 */}
+      {pick && (
+        <div className="map-pick-bar" role="status">
+          <span className="t-sub">正在为「{pick.title}」选择器械</span>
+          <button type="button" className="text-btn" onClick={onCancelPick}>取消</button>
+        </div>
+      )}
       <div className="map-tools">
         <div className="row">
           <div className="segmented">
@@ -439,7 +446,7 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
         {selected && (
           <EquipmentCard
             item={selected}
-            pendingMoveId={focus?.moveId || ''}
+            pendingMoveId={pick?.movementId || focus?.moveId || ''}
             onClose={() => close('equipment')}
             onStartSet={(movementId) => onStartSet(selected.id, movementId)}
             onUseAsReplacement={onUseAsReplacement}

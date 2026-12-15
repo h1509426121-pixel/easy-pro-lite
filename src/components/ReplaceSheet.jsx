@@ -5,8 +5,8 @@ import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet } from '../core/movem
 import { Sheet } from './Sheet.jsx'
 import { useStore } from '../state/StoreContext.jsx'
 
-/** 器材被占时的一键替换：同动作 > 同部位 > 同肌群，带位置编码与该人上次记录。 */
-export default function ReplaceSheet({ ctx, open, onClose, onPick }) {
+/** 器材被占时的一键替换：同动作 > 同部位 > 同肌群，带位置编码与该人上次记录；候选里没有合适的就去地图自选。 */
+export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap }) {
   const { document, profile } = useStore()
   const current = EQUIPMENT_BY_ID[ctx.equipmentId]
   const list = alternatives(document.sets, { profileId: profile.id, movementId: ctx.movementId, equipmentId: ctx.equipmentId, mode: ctx.mode })
@@ -40,6 +40,8 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick }) {
             ))}
           </ul>
         )}
+        {/* 候选里没有合适的（或者一台都没匹配上）：去地图自己挑。 */}
+        <button type="button" className="btn btn-ghost block" onClick={() => onPickFromMap?.()}>去地图自选其它器械</button>
       </div>
     </Sheet>
   )

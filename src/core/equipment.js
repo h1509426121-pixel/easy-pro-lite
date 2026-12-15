@@ -94,12 +94,17 @@ export function lastEquipmentForMove(sets, { profileId, movementId }) {
   return found?.equipmentId || ''
 }
 
-/** 📍 定位目标：计划指定器械 > 该人该动作最近用过的器械 > 支持该动作的器械。 */
+/**
+ * 📍 定位目标：个人习惯优先于模板写死。
+ * 该人该动作最近实际记录过的器械 > 计划模板指定器械（pointId） > 动作自带器械（equipment:） > 任意支持该动作的器械。
+ * 模板 pointId 只在从没练过这个动作时兜底推荐；用顺手的机器一旦保存过记录，之后每次自动记住。
+ * 单日偶发换机器仍走当天「换器械」（device.subs）临时覆盖。
+ */
 export function resolveEquipmentForMove(sets, { profileId, move }) {
-  if (move.pointId && EQUIPMENT_BY_ID[move.pointId]) return move.pointId
-  if (move.id.startsWith('equipment:')) return move.id.slice(10)
   const last = lastEquipmentForMove(sets, { profileId, movementId: move.id })
   if (last) return last
+  if (move.pointId && EQUIPMENT_BY_ID[move.pointId]) return move.pointId
+  if (move.id.startsWith('equipment:')) return move.id.slice(10)
   const canonical = canonicalMovementId(move.id)
   return EQUIPMENT.find((item) => equipmentMoves(item.id).includes(canonical))?.id || ''
 }

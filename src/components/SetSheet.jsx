@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { listDate, shortDate } from '../core/date.js'
-import { displayName } from '../core/equipment.js'
+import { displayName, resolveEquipmentForMove } from '../core/equipment.js'
 import {
   EQUIPMENT_BY_ID,
   MODE_ORDER,
+  canonicalMovementId,
   defaultMode,
   describeSet,
   isPerSide,
@@ -15,9 +16,11 @@ import {
   weightFieldLabel,
   weightIncrement,
 } from '../core/movements.js'
+import { dayPlan } from '../core/plans.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, fallbackReference, preferredMode, setReference } from '../core/setReference.js'
 import { usePicker } from '../hooks/usePicker.js'
+import { rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 import DateSheet from './DateSheet.jsx'
 import Icon from './Icon.jsx'
@@ -82,9 +85,24 @@ export const savedToast = ({ editing, ordinal, diff = null, mode = '', weightUni
   return [`已记第 ${ordinal} 组`, ...gains].join(' · ')
 }
 
+/**
+ * 记完一组后反哺当日计划行：这台器械和该行原本显示的不一样，就记成当天的替换器械，
+ * 训练页立刻显示成今天实际在练的那台（定位目标也跟着走）。返回要写进 device.subs 的新值；不需要改返回 null。
+ */
+export function planEquipmentSubs({ document, device, profileId, set }) {
+  if (!set?.equipmentId) return null
+  const entry = dayPlan(document, profileId, set.day).moves.find(({ move }) =>
+    [canonicalMovementId(move.id), move.altId ? canonicalMovementId(move.altId) : ''].includes(canonicalMovementId(set.movementId)),
+  )
+  if (!entry) return null
+  const shown = device.subs?.[profileId]?.[set.day]?.[entry.move.id] || resolveEquipmentForMove(document.sets, { profileId, move: entry.move })
+  if (shown === set.equipmentId) return null
+  return rememberSubstitution(device, profileId, set.day, entry.move.id, set.equipmentId)
+}
+
 /** 记组与修改：不区分热身组与正式组；今天第 N 组严格对齐上一次的第 N 组。 */
 export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onReplace }) {
-  const { document, profile, commit } = useStore()
+  const { document, profile, commit, device, updateDevice } = useStore()
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
   const editing = ctx.editId ? document.sets.find((set) => set.id === ctx.editId) : null
@@ -241,6 +259,9 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
     }
     const next = editing ? patchSet(document, editing.id, fields) : withSet(document, makeSet(fields))
     if (!commit(next)) return
+    // 实际用的器械和当日计划行显示的不一样：记成当天的替换器械，训练页立刻显示成今天真正在练的那台。
+    const subs = planEquipmentSubs({ document, device, profileId: profile.id, set: fields })
+    if (subs) updateDevice({ subs })
     // 真正写入成功才给提示：调重量、点步进都不弹，免得长按连发时刷屏挡视线。
     showToast(savedToast({ editing: Boolean(editing), ordinal: ref.ordinal, diff, mode: draft.mode, weightUnit, repsUnit }))
     onClose()

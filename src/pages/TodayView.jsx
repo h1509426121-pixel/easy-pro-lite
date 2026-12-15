@@ -13,7 +13,7 @@ import { dayPlan } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
 import { ordinalOnDay, preferredMode } from '../core/setReference.js'
 import { usePicker } from '../hooks/usePicker.js'
-import { rememberSubstitution } from '../state/session.js'
+import { clearSkip, rememberSkip, rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 
 /** 目标里的次数 / 时长部分：「3 组 × 10–12 次（…）」→「10–12次」；没有就留空。 */
@@ -61,11 +61,25 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   const today = localDate()
   // 这一页也能翻到别的日期（补录、看历史），文案里的「今天」只在真的是今天时才说。
   const isToday = day === today
-  const total = plan.moves.reduce((sum, entry) => sum + (entry.target || 0), 0)
-  const done = plan.moves.reduce((sum, entry) => sum + entry.done, 0)
-  const allDone = plan.moves.length > 0 && plan.moves.every((entry) => entry.target && entry.done >= entry.target)
+  // 今日跳过只存在本机 device 里（按人按天），不写进同步文档，也不改周计划模板。
+  const skippedForDay = device.skipped?.[profile.id]?.[day] ?? {}
+  const activeMoves = plan.moves.filter((entry) => !skippedForDay[entry.move.id])
+  const skippedMoves = plan.moves.filter((entry) => skippedForDay[entry.move.id])
+  // 被跳过的动作不计入当天目标，也不再拖累进度；全部跳过时不算「已完成」。
+  const total = activeMoves.reduce((sum, entry) => sum + (entry.target || 0), 0)
+  const done = activeMoves.reduce((sum, entry) => sum + entry.done, 0)
+  const counted = activeMoves.filter((entry) => entry.target > 0)
+  const allDone = counted.length > 0 && counted.every((entry) => entry.done >= entry.target)
   const percent = total ? Math.min(100, Math.round((done / total) * 100)) : 0
   const full = percent >= 100
+
+  const skipMove = (moveId) => {
+    updateDevice({ skipped: rememberSkip(device, profile.id, day, moveId) })
+  }
+
+  const unskipMove = (moveId) => {
+    updateDevice({ skipped: clearSkip(device, profile.id, day, moveId) })
+  }
 
   const rememberSub = (moveId, equipmentId) => {
     updateDevice({ subs: rememberSubstitution(device, profile.id, day, moveId, equipmentId) })
@@ -94,14 +108,17 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   }
 
   // 动作行只留图标：次级操作收进「更多」菜单，器械编号与名称不再占一行。
-  const openMenu = (move, equipmentId, item) => {
+  // canSkip 只给计划动作：自由加练本来就不在计划里，没有「今日跳过」可言。
+  const openMenu = (move, equipmentId, item, canSkip = false) => {
     const options = [{ value: 'replace', label: '换器械', sub: item ? `${item.displayCode} ${displayName(item)}` : '' }]
     if (subs[move.id]) options.push({ value: 'reset', label: '恢复默认器械', sub: '取消当天的临时替换' })
+    if (canSkip) options.push({ value: 'skip', label: '今日跳过', sub: '只影响今天，不改周计划' })
     picker.open({
       title: move.name,
       options,
       onPick: (action) => {
         if (action === 'replace') replaceMove(move, equipmentId)
+        else if (action === 'skip') skipMove(move.id)
         else clearSub(move.id)
       },
     })
@@ -195,7 +212,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
 
       {plan.moves.length > 0 && (
         <section className="card moves" aria-label="今日动作">
-          {plan.moves.map(({ move, done: moveDone, target }) => {
+          {activeMoves.map(({ move, done: moveDone, target }) => {
             const equipmentId = subs[move.id] || resolveEquipmentForMove(document.sets, { profileId: profile.id, move })
             const item = EQUIPMENT_BY_ID[equipmentId]
             const ids = new Set([canonicalMovementId(move.id), move.altId ? canonicalMovementId(move.altId) : ''])
@@ -227,7 +244,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                     >
                       {finished ? <><Icon name="check" size={14} /> 已完成</> : '记一组'}
                     </button>
-                    <button type="button" className="icon-btn is-quiet" onClick={() => openMenu(move, equipmentId, item)} aria-label={`${move.name} 更多操作`}>
+                    <button type="button" className="icon-btn is-quiet" onClick={() => openMenu(move, equipmentId, item, true)} aria-label={`${move.name} 更多操作`}>
                       <Icon name="more" size={18} />
                     </button>
                   </div>
@@ -238,6 +255,17 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
               </article>
             )
           })}
+          {/* 跳过的动作折叠在卡片底部：浅色小字 + 一键恢复，恢复后立刻回到进度里。 */}
+          {skippedMoves.length > 0 && (
+            <ul className="skip-list" aria-label="今日已跳过的动作">
+              {skippedMoves.map(({ move }) => (
+                <li key={move.id}>
+                  <span className="t-sub">已跳过：{move.name}</span>
+                  <button type="button" className="text-btn" onClick={() => unskipMove(move.id)} aria-label={`恢复 ${move.name}`}>恢复</button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
 

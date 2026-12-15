@@ -5,7 +5,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
-import App from '../src/App.jsx'
+import App, { startSetFromMap } from '../src/App.jsx'
 import BodySheet, { bodyError } from '../src/components/BodySheet.jsx'
 import DateSheet from '../src/components/DateSheet.jsx'
 import EquipmentCard, { activeMove } from '../src/components/EquipmentCard.jsx'
@@ -13,13 +13,13 @@ import LineChart, { labelBaseline } from '../src/components/LineChart.jsx'
 import MonthCalendar, { monthCells, shiftMonth } from '../src/components/MonthCalendar.jsx'
 import PickerSheet, { createCandidate } from '../src/components/PickerSheet.jsx'
 import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
-import SetSheet, { draftError, prefillFor, savedToast, skipClickAfterHold } from '../src/components/SetSheet.jsx'
+import SetSheet, { draftError, planEquipmentSubs, prefillFor, savedToast, skipClickAfterHold } from '../src/components/SetSheet.jsx'
 import { canGrabFrom, shouldDismiss } from '../src/components/Sheet.jsx'
 import SportSheet, { sportError } from '../src/components/SportSheet.jsx'
 import { addDays, localDate, weekdayNumber } from '../src/core/date.js'
 import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
 import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withBodyStat, withProfile, withSet, withSport } from '../src/core/schema.js'
-import { saveDocument } from '../src/core/store.js'
+import { saveDevice, saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
 import DataSheets, { metricFor, weightUnit } from '../src/components/DataSheets.jsx'
 import { createCustomMovement } from '../src/components/createMovement.js'
@@ -47,9 +47,10 @@ const memoryStorage = () => {
   return { getItem: (key) => (map.has(key) ? map.get(key) : null), setItem: (key, value) => void map.set(key, String(value)) }
 }
 
-const render = (ui, document) => {
+const render = (ui, document, device) => {
   const storage = memoryStorage()
   if (document) saveDocument(storage, document)
+  if (device) saveDevice(storage, device)
   return renderToStaticMarkup(h(StoreProvider, { storage }, ui))
 }
 
@@ -926,5 +927,63 @@ describe('顺手度与自由加练', () => {
     // 助力模式相反：助力减少才是进步
     expect(savedToast({ editing: false, ordinal: 2, diff: { weight: -5, reps: 0 }, mode: 'assisted' })).toBe('已记第 2 组 · −5 kg')
     expect(savedToast({ editing: false, ordinal: 2, diff: { weight: 5, reps: 0 }, mode: 'assisted' })).toBe('已记第 2 组')
+  })
+})
+
+describe('临场变动与个人习惯', () => {
+  it('今日跳过：跳过的动作不计入进度、可一键恢复；全部跳过不算完成', () => {
+    const document = seeded()
+    const profileId = document.profiles[0].id
+    const props = { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }
+    const device = (skipped) => ({ theme: 'light', defaultProfileId: profileId, lastProfileId: profileId, mapMode: 'portrait', subs: {}, skipped })
+    const skip = (...ids) => ({ [profileId]: { [DAY]: Object.fromEntries(ids.map((id) => [id, true])) } })
+
+    // 周一计划：倒蹬 / 坐姿腿弯举 / 器械臀桥 / 核心训练，各 3 组
+    expect(render(h(TrainingPage, props), document, device({}))).toContain('0 / 12 组')
+
+    const one = render(h(TrainingPage, props), document, device(skip('preset:leg-press')))
+    // 跳过的动作不再出现在主列表，只在卡片底部的折叠行里，可一键恢复
+    expect(one).not.toContain('aria-label="记一组 倒蹬"')
+    expect(one).toContain('已跳过：倒蹬')
+    expect(one).toContain('aria-label="恢复 倒蹬"')
+    // 进度不再把它算进去
+    expect(one).toContain('0 / 9 组')
+
+    // 全部跳过：没有进度条，也不误判为已完成
+    const all = render(h(TrainingPage, props), document, device(skip('preset:leg-press', 'preset:seated-leg-curl', 'equipment:eq-16', 'preset:core-training')))
+    expect(all).not.toContain('day-progress')
+    expect(all).not.toContain('计划已完成')
+
+    // 剩下的都练完了：跳过的那几项不拖累进度，庆祝小人照常出现
+    // （每次 seeded() 都是新档案，id 随机：这一份要用它自己的 profileId）
+    let done = seeded()
+    const doneProfileId = done.profiles[0].id
+    for (let i = 0; i < 3; i += 1) done = withSet(done, makeSet({ profileId: doneProfileId, day: DAY, movementId: 'preset:core-training', movementName: '核心训练', equipmentId: '', mode: 'total', weight: 20, reps: 12 }))
+    const doneDevice = { theme: 'light', defaultProfileId: doneProfileId, lastProfileId: doneProfileId, mapMode: 'portrait', subs: {}, skipped: { [doneProfileId]: { [DAY]: { 'preset:leg-press': true, 'preset:seated-leg-curl': true, 'equipment:eq-16': true } } } }
+    expect(render(h(TrainingPage, props), done, doneDevice)).toContain('计划已完成')
+  })
+
+  it('补录日期跟随：地图开始记组沿用训练页正在看的那一天', () => {
+    expect(startSetFromMap('2026-12-10', 'eq-29', 'preset:bench-press')).toEqual({ movementId: 'preset:bench-press', equipmentId: 'eq-29', day: '2026-12-10' })
+    // 没有指定日期才回到系统今天
+    expect(startSetFromMap('', 'eq-29', 'preset:bench-press').day).toBe(localDate())
+  })
+
+  it('地图开记反哺：记完一组后，当日计划行同步显示实际用的那台器械', () => {
+    const base = newDeviceDocument()
+    const profileId = base.profiles[0].id
+    const withHistory = withSet(base, makeSet({ profileId, day: '2026-12-08', movementId: 'preset:leg-press', movementName: '倒蹬', equipmentId: 'eq-26', mode: 'total', weight: 60, reps: 12 }))
+    // 倒蹬是周一的计划动作，原本显示 eq-26；今天在 eq-15 上记了一组
+    expect(planEquipmentSubs({ document: withHistory, device: { subs: {} }, profileId, set: { day: DAY, movementId: 'preset:leg-press', equipmentId: 'eq-15' } })).toEqual({ [profileId]: { [DAY]: { 'preset:leg-press': 'eq-15' } } })
+    // 用的就是原本显示的那台：不重复写
+    expect(planEquipmentSubs({ document: withHistory, device: { subs: {} }, profileId, set: { day: DAY, movementId: 'preset:leg-press', equipmentId: 'eq-26' } })).toBeNull()
+    // 自由加练的动作不在计划里、没标器械：都不写
+    expect(planEquipmentSubs({ document: withHistory, device: { subs: {} }, profileId, set: { day: DAY, movementId: 'preset:dumbbell-curl', equipmentId: 'eq-31' } })).toBeNull()
+    expect(planEquipmentSubs({ document: withHistory, device: { subs: {} }, profileId, set: { day: DAY, movementId: 'preset:leg-press', equipmentId: '' } })).toBeNull()
+  })
+
+  it('换器械弹窗：候选为空也有「去地图自选其它器械」兜底入口', () => {
+    const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop, onPickFromMap: noop }), seeded())
+    expect(html).toContain('去地图自选其它器械')
   })
 })

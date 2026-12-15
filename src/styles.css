@@ -335,6 +335,10 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .day-progress i.is-full { background: var(--ok); }
 
 .moves { padding: 2px var(--pad); }
+/* 今日跳过的计划动作：折叠在卡片底部，浅色小字 + 一键恢复。 */
+.skip-list { margin-top: 8px; border-top: 1px solid var(--line); }
+.skip-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.skip-list .t-sub { color: var(--ink-3); }
 /* 今日自由加练：已记过的计划外动作，和计划动作同一套行样式，排在「选择动作」触发器上面。 */
 .free-moves { margin: 6px 0 8px; }
 .move { padding: 10px 0; }
@@ -503,6 +507,9 @@ button.cal-cell { color: var(--ink); font-weight: 500; }
 
 /* ---------- 地图 ---------- */
 .map-page { display: flex; flex-direction: column; height: 100%; }
+/* 替换器械选择态的提示条：极简一行，右侧「取消」。 */
+.map-pick-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 4px var(--pad); background: var(--accent-soft); border-bottom: 1px solid var(--line); }
+.map-pick-bar .t-sub { color: var(--ink); font-weight: 500; }
 .map-tools { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 4px var(--pad) 8px; }
 .map-tools .row { margin-top: 0; }
 .map-tools .row > .segmented { flex: none; }

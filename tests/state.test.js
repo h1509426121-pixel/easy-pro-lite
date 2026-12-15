@@ -5,9 +5,11 @@ import { exportBackup, makeSet, newDeviceDocument, normalizeSchemes, withSet } f
 import { BACKUP_KEY, CORRUPT_KEY, DEVICE_KEY, STORE_KEY, saveDevice, saveDocument, snapshotDocument } from '../src/core/store.js'
 import {
   addProfile,
+  clearSkip,
   commitDevice,
   commitDocument,
   openSession,
+  rememberSkip,
   rememberSubstitution,
   removeScheme,
   replaceDocument,
@@ -126,6 +128,17 @@ describe('落盘提交', () => {
       p1: { '2026-12-13': { 'preset:bench-press': 'eq-28' }, '2026-12-14': { 'preset:bench-press': 'eq-43' } },
     })
     expect(rememberSubstitution({}, 'p1', '2026-12-14', 'preset:leg-press', 'eq-26')).toEqual({ p1: { '2026-12-14': { 'preset:leg-press': 'eq-26' } } })
+  })
+
+  it('今日跳过只存在本机 device 里，按人按天存，可撤销', () => {
+    const skipped = rememberSkip({}, 'p1', '2026-12-14', 'preset:leg-press')
+    expect(skipped).toEqual({ p1: { '2026-12-14': { 'preset:leg-press': true } } })
+    // 同一天再跳一个：前一个留着
+    expect(rememberSkip({ skipped }, 'p1', '2026-12-14', 'preset:plank')).toEqual({ p1: { '2026-12-14': { 'preset:leg-press': true, 'preset:plank': true } } })
+    // 别的日子互不影响
+    expect(rememberSkip({ skipped }, 'p1', '2026-12-15', 'preset:plank')).toEqual({ p1: { '2026-12-14': { 'preset:leg-press': true }, '2026-12-15': { 'preset:plank': true } } })
+    // 撤销只删这一条
+    expect(clearSkip({ skipped: { p1: { '2026-12-14': { 'preset:leg-press': true, 'preset:plank': true } } } }, 'p1', '2026-12-14', 'preset:leg-press')).toEqual({ p1: { '2026-12-14': { 'preset:plank': true } } })
   })
 })
 

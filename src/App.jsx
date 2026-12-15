@@ -24,6 +24,9 @@ const THEME_COLORS = { light: '#F6F4EF', dark: '#151311' }
 const TAB_SCREEN = { training: 0, map: 2, data: 3 }
 const SCREEN_TAB = ['training', 'training', 'map', 'data']
 
+/** 从地图开始记组：带上训练页正在看的那一天——补录历史时不能悄悄记到系统今天。 */
+export const startSetFromMap = (day, equipmentId, movementId) => ({ movementId, equipmentId, day: day || localDate() })
+
 /** 应用壳：4 屏横向轨道（今日 / 周计划 / 地图 / 数据）+ 一组弹层（全部走弹层栈，系统返回键先关最上层）。 */
 export default function App() {
   const { device, profile, updateDevice } = useStore()
@@ -32,6 +35,8 @@ export default function App() {
   const [screen, setScreen] = useState(0)
   const [day, setDay] = useState(() => localDate())
   const [mapFocus, setMapFocus] = useState(null)
+  // 换器械弹窗里点「去地图自选」后的选择态：地图顶部挂一行提示，选中器械即记住替换并直接进记组。
+  const [mapPick, setMapPick] = useState(null)
   const [setCtx, setSetCtx] = useState(null)
   const [replaceCtx, setReplaceCtx] = useState(null)
   const [sportCtx, setSportCtx] = useState(null)
@@ -41,7 +46,10 @@ export default function App() {
   const [chart, setChart] = useState(null)
 
   const goScreen = (next) => {
-    if (next !== 2) setMapFocus(null)
+    if (next !== 2) {
+      setMapFocus(null)
+      setMapPick(null)
+    }
     setScreen(next)
   }
   const swipe = useSwipeTrack({ count: 4, index: screen, onIndex: goScreen, locked: anyOpen })
@@ -68,6 +76,7 @@ export default function App() {
   // 换人后，地图上「设为当前替换器械」不能再指向上一位的动作。
   useEffect(() => {
     setMapFocus(null)
+    setMapPick(null)
   }, [profile.id])
 
   const openSet = (ctx) => {
@@ -117,6 +126,26 @@ export default function App() {
     replaceCtx?.onPick(equipmentId)
   }
 
+  // 换器械弹窗里的「去地图自选其它器械」：关掉弹层、切到地图进入替换器械选择态。
+  const pickFromMap = () => {
+    const pending = replaceCtx
+    if (!pending) return
+    close('replace')
+    setMapPick({ movementId: pending.movementId, title: pending.title || '', day: day || localDate(), nonce: Date.now() })
+    setScreen(2)
+  }
+
+  // 选择态下在地图确认使用这台器械：记住为当日替换，并直接进记组（用正在看的那一天）。
+  const usePickedEquipment = (equipmentId) => {
+    const pending = mapPick
+    if (!pending) return
+    updateDevice({ subs: rememberSubstitution(device, profile.id, pending.day, pending.movementId, equipmentId) })
+    setMapPick(null)
+    close('equipment')
+    setScreen(0)
+    openSet({ movementId: pending.movementId, equipmentId, day: pending.day })
+  }
+
   // 「今日 | 周计划」并进标题行，省掉单独一行，顶部更紧凑。
   const trainingTabs = (
     <div className="segmented" role="tablist" aria-label="训练视图">
@@ -134,8 +163,13 @@ export default function App() {
             <MapPage
               focus={mapFocus}
               layers={layers}
-              onStartSet={(equipmentId, movementId) => openSet({ movementId, equipmentId, day: localDate() })}
-              onUseAsReplacement={useAsReplacement}
+              pick={mapPick}
+              onCancelPick={() => {
+                setMapPick(null)
+                setScreen(0)
+              }}
+              onStartSet={(equipmentId, movementId) => (mapPick ? usePickedEquipment(equipmentId) : openSet(startSetFromMap(day, equipmentId, movementId)))}
+              onUseAsReplacement={(equipmentId) => (mapPick ? usePickedEquipment(equipmentId) : useAsReplacement(equipmentId))}
             />
           </Suspense>
         </section>
@@ -177,7 +211,7 @@ export default function App() {
       {isMounted('date') && dateCtx && (
         <DateSheet key={dateCtx.nonce} value={dateCtx.value} onPick={dateCtx.onPick} open={isOpen('date')} onClose={() => close('date')} />
       )}
-      {isMounted('replace') && replaceCtx && <ReplaceSheet ctx={replaceCtx} open={isOpen('replace')} onClose={() => close('replace')} onPick={pickReplacement} />}
+      {isMounted('replace') && replaceCtx && <ReplaceSheet ctx={replaceCtx} open={isOpen('replace')} onClose={() => close('replace')} onPick={pickReplacement} onPickFromMap={pickFromMap} />}
       {isMounted('sport') && sportCtx && <SportSheet ctx={sportCtx} open={isOpen('sport')} onClose={() => close('sport')} openDate={openDate} />}
       {isMounted('body') && bodyCtx && <BodySheet ctx={bodyCtx} open={isOpen('body')} onClose={() => close('body')} openDate={openDate} />}
     </Chrome>

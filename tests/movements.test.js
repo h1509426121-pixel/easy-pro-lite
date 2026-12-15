@@ -117,11 +117,16 @@ describe('器械检索与替代', () => {
     expect(hintsFor(eq29).category).toBe('胸')
   })
 
-  it('📍 目标：计划指定 > 最近用过 > 支持该动作的器械', () => {
+  it('📍 目标：个人常用器械 > 计划指定 > 动作自带 > 支持该动作的器械', () => {
     let doc = emptyDocument()
     doc = withSet(doc, makeSet({ profileId: 'p1', day: '2026-12-10', movementId: 'preset:lat-pulldown', movementName: '高位下拉', equipmentId: 'eq-22', mode: 'total', weight: 30, reps: 12 }))
+    // 有个人历史记录：优先回到实际练过的那台，模板写死的 pointId 不再抢回来
     expect(resolveEquipmentForMove(doc.sets, { profileId: 'p1', move: { id: 'preset:lat-pulldown' } })).toBe('eq-22')
-    expect(resolveEquipmentForMove(doc.sets, { profileId: 'p1', move: { id: 'preset:lat-pulldown', pointId: 'eq-03a-2' } })).toBe('eq-03a-2')
+    expect(resolveEquipmentForMove(doc.sets, { profileId: 'p1', move: { id: 'preset:lat-pulldown', pointId: 'eq-03a-2' } })).toBe('eq-22')
+    // 从没练过：模板 pointId 兜底推荐
+    expect(resolveEquipmentForMove([], { profileId: 'p1', move: { id: 'preset:lat-pulldown', pointId: 'eq-03a-2' } })).toBe('eq-03a-2')
+    // 别人的记录不算数
+    expect(resolveEquipmentForMove(doc.sets, { profileId: 'p2', move: { id: 'preset:lat-pulldown', pointId: 'eq-03a-2' } })).toBe('eq-03a-2')
     expect(resolveEquipmentForMove(doc.sets, { profileId: 'p1', move: { id: 'equipment:eq-16' } })).toBe('eq-16')
     expect(resolveEquipmentForMove([], { profileId: 'p1', move: { id: 'preset:bench-press' } })).toBe('eq-29')
   })
