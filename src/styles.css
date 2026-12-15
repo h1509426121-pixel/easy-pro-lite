@@ -151,7 +151,9 @@ button { cursor: pointer; }
 h1, h2, h3, p, ul { margin: 0; }
 h1, h2, h3, strong { font-weight: 600; }
 ul { padding: 0; list-style: none; }
-:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+button, a, label, summary { -webkit-tap-highlight-color: transparent; }
+button:focus, button:focus-visible, summary:focus, summary:focus-visible, [role="button"]:focus-visible { outline: none; }
+input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
 
 /* 细滚动条：不显示浏览器默认的厚重灰条。 */
 html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
@@ -171,14 +173,15 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .icon { display: block; flex: none; }
 .is-picked { color: var(--ok); }
 
-/* 轻压反馈：缩 2%（100ms）+ 一层柔和底色。只缩 2% 的小按钮几乎看不出变化，按下去像按在死图上，底色才是主角。 */
-.btn, .icon-btn, .chip, .segmented button, .tab, .option, .step-btn, .day-date, .text-btn, .picker-btn, .week-day, .entry-row, .profile-card, .map-hint, .cal-cell, .switch-pill { transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out); }
-.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .tab:active, .option:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .week-day:active, .entry-row:active, .map-hint:active, .cal-cell:active, .switch-pill:active { transform: scale(0.98); }
+/* 苹果式轻压反馈：去掉 0ms 硬闪的遮罩与图层抖动的微缩动画，按钮只做柔和透明度渐变，列表行只做背景色渐变。 */
+.btn, .icon-btn, .chip, .segmented button, .tab, .step-btn, .day-date, .text-btn, .picker-btn, .map-hint, .cal-cell, .switch-pill { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out); }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .tab:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .map-hint:active, .cal-cell:active, .switch-pill:active { opacity: 0.65; }
 /* 长列表行只留底色反馈：按下缩 2% 会让整行重绘，列表里滑动时跟着卡一下。 */
-.record, .list-row { transition: background-color 160ms var(--ease-out); }
-/* 底色用 background-image 叠一层半透明色：不管控件原本是透明、浅灰还是品牌黄，按下都立刻有回应。大卡片与折叠标题只变底色、不缩放。
-   每条都带 html 前缀：后面的 `.chip.is-active`、`.segmented button.is-active` 这类 `background` 简写会把 background-image 清掉，前缀多出的特异度保证按下态不被覆盖。 */
-html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chip:active, html .segmented button:active, html .tab:active, html .record:active, html .option:active, html .step-btn:active:not(:disabled), html .day-date:active, html .text-btn:active:not(:disabled), html .list-row:active, html .picker-btn:active, html .week-day:active, html .entry-row:active, html .profile-card:active, html .more summary:active, html .day summary:active, html .map-hint:active, html .cal-cell:active, html .switch-pill:active { background-image: linear-gradient(var(--press), var(--press)); }
+.record, .list-row, .option, .week-day, .entry-row, .profile-card, .more summary, .day summary { transition: background-color 160ms var(--ease-out); }
+.record:active, .list-row:active, .option:active, .week-day:active, .entry-row:active, .profile-card:active, .more summary:active, .day summary:active { background-color: var(--surface-3); }
+
+
+
 
 .app { display: flex; flex-direction: column; width: 100%; max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto; overflow: hidden; background: var(--bg); }
 
@@ -336,7 +339,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .day-head { display: flex; flex-direction: column; gap: 6px; }
 .day-line1, .day-line2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .day-line2 { align-items: baseline; }
-.day-date { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: var(--tap); margin: -10px 0; padding: 0; background: none; border: 0; color: var(--ink-2); font-size: var(--fs-sub); line-height: 1; }
+.day-date { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: var(--tap); margin: -10px 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-size: var(--fs-sub); line-height: 1; }
 .day-date .t-head { color: var(--ink); }
 .day-date .icon { color: var(--ink-3); }
 .day-line1 .tag { margin-left: 0; }

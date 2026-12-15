@@ -30,6 +30,8 @@ const exportFile = (document) => {
 export default function SettingsDrawer({ open, onClose, layers }) {
   const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
   const [view, setView] = useState('main')
+  // 初次打开抽屉保持静止，只有真正切进子页或从子页返回时才播方向动画（避免停稳瞬间再闪第二下）。
+  const [nav, setNav] = useState('')
   const [newName, setNewName] = useState('')
   const [renameId, setRenameId] = useState('')
   const [nameDraft, setNameDraft] = useState('')
@@ -42,14 +44,14 @@ export default function SettingsDrawer({ open, onClose, layers }) {
   const patchCloud = (fields) => setCloudForm((current) => ({ ...current, ...fields }))
   const subOpen = layers ? layers.isOpen('settings-sub') : false
   useEffect(() => {
-    if (layers && view !== 'main' && !subOpen) setView('main')
+    if (layers && view !== 'main' && !subOpen) { setNav('back'); setView('main') }
   }, [layers, subOpen, view])
   const enter = (next) => {
-    setView(next)
+    setNav('forward'); setView(next)
     layers?.open?.('settings-sub')
   }
   const back = () => {
-    setView('main')
+    setNav('back'); setView('main')
     layers?.close?.('settings-sub')
   }
 
@@ -170,8 +172,8 @@ export default function SettingsDrawer({ open, onClose, layers }) {
           <h2 className={view === 'main' ? 't-title' : 't-head'}>{view === 'main' ? '设置' : VIEWS[view]}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={20} /></button>
         </header>
-        {/* key={view}：换视图时内容区重新挂载并播一遍纯 CSS 入场（进子页从右、回主页从左）；不动 view 状态机与返回栈。 */}
-        <div key={view} className={view === 'main' ? 'drawer-body stack is-back' : 'drawer-body stack is-forward'}>
+        {/* key={view}：只在真正切换子页时播方向转场；刚打开抽屉停在主页时不挂动画类，避免停稳后二次淡入闪屏。 */}
+        <div key={view} className={['drawer-body stack', nav === 'forward' ? 'is-forward' : nav === 'back' ? 'is-back' : ''].filter(Boolean).join(' ')}>
           {view === 'main' && (
             <>
               <button type="button" className="profile-card" onClick={() => enter('profiles')}>

@@ -900,7 +900,8 @@ describe('顺手度与自由加练', () => {
     expect(createCandidate('   ', options)).toBe('')
 
     const html = render(h(PickerSheet, { title: '添加动作', options, onPick: noop, onClose: noop, onCreate: noop }))
-    expect(html).toContain('新增动作')
+    expect(html).not.toContain('新增动作')
+    expect(html).not.toContain('class="sheet-foot"')
     // 没传 onCreate 的选择器（切换方案、更多菜单等）不受影响
     expect(render(h(PickerSheet, { title: '切换方案', options, onPick: noop, onClose: noop }))).not.toContain('新增动作')
   })
@@ -1206,13 +1207,10 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(tall).toContain('sheet-tall')
     expect(tall).toContain('class="sheet-tools"')
     expect(tall).toContain('class="sheet-body"')
-    expect(tall).toContain('class="sheet-foot"')
-    // 工具区 → 滚动区 → 底栏，顺序固定
     expect(tall.indexOf('sheet-tools')).toBeLessThan(tall.indexOf('sheet-body'))
-    expect(tall.indexOf('sheet-body')).toBeLessThan(tall.indexOf('sheet-foot'))
-    // 「新增动作」常驻在底栏，不再沉在长列表底下
-    expect(tall).toContain('新增动作')
-    expect(tall).not.toContain('picker-create block')
+    // 平时不放只会跳光标闪屏的「新增动作」底栏
+    expect(tall).not.toContain('新增动作')
+    expect(tall).not.toContain('class="sheet-foot"')
 
     const short = render(h(PickerSheet, { title: '切换方案', options, onPick: noop, onClose: noop }))
     expect(short).not.toContain('sheet-tall')
@@ -1235,7 +1233,9 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
 
   it('动画：入场 / 切屏 / 按压统一非线性，退场恒 180ms（严守 EXIT_MS = 190）', () => {
     expect(css).toContain('--ease-out: cubic-bezier(0.22, 1, 0.36, 1)')
-    expect(css).toContain('transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out)')
+    expect(css).toContain('transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out)')
+    expect(css).not.toContain('background-image: linear-gradient(var(--press)')
+    expect(css).not.toContain('scale(0.98)')
     expect(css).toContain('transition: transform 340ms var(--ease-out)')
     expect(css).toContain('animation: sheet-up 320ms var(--ease-out) both')
     expect(css).toContain('animation: drawer-in 320ms var(--ease-out) both')
@@ -1254,7 +1254,8 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
 
   it('设置子页转场：内容区按 view 重新挂载并带方向类', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    expect(html).toContain('class="drawer-body stack is-back"')
+    expect(html).toContain('class="drawer-body stack"')
+    expect(html).not.toContain('is-back')
     const source = readFileSync(join(SRC_DIR, 'pages/SettingsDrawer.jsx'), 'utf8')
     expect(source).toContain('key={view}')
     expect(css).toContain('.drawer:not(.is-entering) .drawer-body.is-forward { animation: view-in 260ms var(--ease-out) both; }')

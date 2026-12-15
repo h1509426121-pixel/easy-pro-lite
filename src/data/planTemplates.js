@@ -29,7 +29,7 @@ const HE_DAYS = {
     isFreeDay: false,
   },
   3: {
-    title: '周三自由日（不设计划）',
+    title: '自由日',
     category: '休息',
     note: '今天不排固定任务，歇着、散步或随便动动都行；要记录用下面的入口。',
     moves: [],
@@ -62,14 +62,14 @@ const HE_DAYS = {
     isFreeDay: false,
   },
   6: {
-    title: '周末自由日（不设计划）',
+    title: '自由日',
     category: '休息',
     note: '今天不排项目，歇着、加练或随便动动都行；要记录用下面三个入口。',
     moves: [],
     isFreeDay: true,
   },
   7: {
-    title: '周末自由日（不设计划）',
+    title: '自由日',
     category: '休息',
     note: '今天不排项目，歇着、加练或随便动动都行；要记录用下面三个入口。',
     moves: [],

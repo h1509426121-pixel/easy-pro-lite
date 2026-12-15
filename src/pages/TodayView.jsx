@@ -278,7 +278,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
         </div>
         {overrideWeekday && <p className="t-sub override-hint">按{DAY_NAMES[overrideWeekday]}计划练</p>}
         <div className="day-line2">
-          <h2 className="t-head">{plan.day.title}</h2>
+          <h2 className="t-head">{plan.day.isFreeDay ? '自由日' : plan.day.title}</h2>
           {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}
           {!plan.day.isFreeDay && total > 0 && (
             <span className={full ? 't-sub day-count is-full' : 't-sub day-count'}>

@@ -78,12 +78,10 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
       </div>
     ))
   )
-  // 新建入口常驻在底部操作栏：没打字时把焦点送进搜索框；打了没有同名项的名字就直接一键新建并选中。
-  const createButton = !onCreate ? null : candidate ? (
-    <button type="button" className="btn btn-ghost picker-create" onClick={create}>{`新增并选择 “${candidate}”`}</button>
-  ) : (
-    <button type="button" className="btn btn-ghost picker-create" onClick={() => searchRef.current?.focus()}><Icon name="plus" size={16} /> 新增动作</button>
-  )
+  // 只在搜不到、输入了新动作名时出现「新增并选择」，平时不放只会跳光标闪屏的占位按钮。
+  const createButton = onCreate && candidate ? (
+    <button type="button" className="btn btn-primary picker-create" onClick={create}>{`新增并选择 “${candidate}”`}</button>
+  ) : null
 
   return (
     <Sheet open={open} onClose={onClose} label={title} className={tall ? 'sheet-tall' : ''}>
