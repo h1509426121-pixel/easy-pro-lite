@@ -80,6 +80,17 @@ export default function App() {
     window.EasyProShell?.markReady?.()
   }, [])
 
+  // 首屏挂载后空闲时静默预取地图页：首次滑进地图不会现场解析大块 SVG 把滑屏动画卡在半路。
+  useEffect(() => {
+    const load = () => { import('./pages/MapPage.jsx').catch(() => {}) }
+    if (typeof requestIdleCallback === 'function') {
+      const id = requestIdleCallback(load)
+      return () => cancelIdleCallback?.(id)
+    }
+    const timer = setTimeout(load, 1200)
+    return () => clearTimeout(timer)
+  }, [])
+
   // 跨夜：隔夜没杀后台时，切回前台发现系统日期已经变了、而页面还停在旧的「今天」，自动跟到新的一天；
   // 正在补录历史日期的一律不动。
   const todayRef = useRef(localDate())

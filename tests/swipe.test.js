@@ -167,4 +167,33 @@ describe('横向轨道手势', () => {
     expect(event.stopPropagation).toHaveBeenCalled()
     now.mockRestore()
   })
+
+  it('翻页时先把目标页写进 --screen，再清空跟手 transform（松手没有反向回抽的一帧）', () => {
+    const api = mount(0)
+    const written = []
+    api.node.style.setProperty = (name, value) => written.push([name, value])
+    gesture(api, 300, 100)
+    expect(written).toEqual([['--screen', '1']])
+    expect(api.onIndex).toHaveBeenCalledWith(1)
+    expect(api.node.style.transform).toBe('')
+  })
+
+  it('不翻页时绝不写 --screen：取消、捕获丢失与没拖够阈值都只复位', () => {
+    for (const end of ['cancel', 'bubble', 'self']) {
+      const api = mount(1)
+      const written = []
+      api.node.style.setProperty = (name, value) => written.push([name, value])
+      gesture(api, 100, 300, end)
+      expect(written).toEqual([])
+      expect(api.onIndex).not.toHaveBeenCalled()
+    }
+    const api = mount(1)
+    const written = []
+    api.node.style.setProperty = (name, value) => written.push([name, value])
+    gesture(api, 200, 190)
+    expect(written).toEqual([])
+    expect(api.onIndex).not.toHaveBeenCalled()
+    // 真的抬手复位过：跟手 transform 被清空
+    expect(api.node.style.transform).toBe('')
+  })
 })

@@ -42,8 +42,9 @@ export default function Chrome({ tab, onTab, onOpenSettings, headExtra, children
   return (
     <div className="app">
       <header className="page-head">
-        <h1 className="t-title">{title}</h1>
-        {headExtra && <div className="head-extra">{headExtra}</div>}
+        {/* 标题与分段各自用独立 key，防止兄弟节点同 key 导致切换视图后旧 h1 残留在 DOM 中。 */}
+        <h1 key={`title-${tab}`} className="t-title">{title}</h1>
+        {headExtra && <div key={`extra-${tab}`} className="head-extra">{headExtra}</div>}
         <div className="head-actions">
           {next && (
             <button type="button" className="switch-pill" onClick={() => switchProfile(next.id)} aria-label={`切换训练人，当前：${profile.name}`}>{pillText(document.profiles, profile.id)}</button>

@@ -1125,8 +1125,11 @@ describe('强迫症级 UI 精修', () => {
       expect(text, selector).toContain('justify-content: center')
       expect(text, selector).toContain('line-height: 1')
     }
-    // 安卓中文字体对 500 会伪加粗：只留大标题 700、卡片标题 / 选中态 / 主按钮 600 与关键数字
-    expect(css).not.toMatch(/font-weight:\s*500/)
+    // 安卓中文字体对 500 会伪加粗：界面文字只留大标题 700、卡片标题 / 选中态 / 主按钮 600 与关键数字；
+    // 全站唯一的 500 是平面图 SVG 里的器械编号与区域名（SVG 文字不走安卓伪加粗那条路）。
+    expect(css.match(/font-weight:\s*500/g) || []).toHaveLength(1)
+    const floorplanRule = css.slice(css.indexOf('.floorplan .floorplan-drawing [data-map-text-role'))
+    expect(floorplanRule.slice(0, floorplanRule.indexOf('}'))).toContain('font-weight: 500')
     // 允许折行的按钮保留多行行高
     expect(rule('.fill-btn')).toContain('line-height: 1.35')
   })
@@ -1187,5 +1190,88 @@ describe('强迫症级 UI 精修', () => {
     // 合成层只在手势期间临时开
     expect(rule('.map-content')).not.toContain('will-change')
     expect(rule('.map-content.is-gesturing')).toContain('will-change: transform')
+  })
+})
+
+describe('终局精修：选择器三段固定 + 非线性动画', () => {
+  const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+  const rule = (selector) => {
+    const match = css.match(new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`, 'm'))
+    return match ? match[0] : ''
+  }
+  const options = [{ value: 'm1', label: '平板杠铃卧推', category: '胸部' }]
+
+  it('选择器：带搜索 / 筛选时固定三段，短菜单保持紧凑', () => {
+    const tall = render(h(PickerSheet, { title: '选择动作', options, filters: ['胸部', '腿部'], onPick: noop, onClose: noop, onCreate: noop }))
+    expect(tall).toContain('sheet-tall')
+    expect(tall).toContain('class="sheet-tools"')
+    expect(tall).toContain('class="sheet-body"')
+    expect(tall).toContain('class="sheet-foot"')
+    // 工具区 → 滚动区 → 底栏，顺序固定
+    expect(tall.indexOf('sheet-tools')).toBeLessThan(tall.indexOf('sheet-body'))
+    expect(tall.indexOf('sheet-body')).toBeLessThan(tall.indexOf('sheet-foot'))
+    // 「新增动作」常驻在底栏，不再沉在长列表底下
+    expect(tall).toContain('新增动作')
+    expect(tall).not.toContain('picker-create block')
+
+    const short = render(h(PickerSheet, { title: '切换方案', options, onPick: noop, onClose: noop }))
+    expect(short).not.toContain('sheet-tall')
+    expect(short).not.toContain('sheet-tools')
+    expect(short).not.toContain('sheet-foot')
+    // 高度锁死 + 软键盘避让
+    expect(rule('.sheet-tall')).toContain('height: min(78dvh, calc(100dvh - 52px - var(--safe-top) - var(--kb, 0px)))')
+    expect(rule('.sheet-tools')).toContain('flex: none')
+    expect(rule('.sheet-tools')).toContain('gap: 10px')
+  })
+
+  it('胶囊收瘦到 34px，44px 点击范围用透明伪元素保住', () => {
+    expect(rule('.chip')).toContain('min-height: 34px')
+    expect(rule('.chip')).toContain('padding: 1px 14px 0')
+    expect(rule('.chip::after')).toContain('inset: -5px 0')
+    // 外层上下留 5px，否则 overflow-x 会把超出 padding 的热区裁掉
+    expect(rule('.chips')).toContain('padding: 5px 0')
+    expect(rule('.chips')).toContain('margin: -3px 0')
+  })
+
+  it('动画：入场 / 切屏 / 按压统一非线性，退场恒 180ms（严守 EXIT_MS = 190）', () => {
+    expect(css).toContain('--ease-out: cubic-bezier(0.22, 1, 0.36, 1)')
+    expect(css).toContain('transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out)')
+    expect(css).toContain('transition: transform 340ms var(--ease-out)')
+    expect(css).toContain('animation: sheet-up 320ms var(--ease-out) both')
+    expect(css).toContain('animation: drawer-in 320ms var(--ease-out) both')
+    expect(css).toContain('animation: backdrop-in 320ms var(--ease-out) both')
+    // 退场一律 180ms：超过 190 会被卸载截断
+    expect(css).toContain('animation: sheet-down 180ms')
+    expect(css).toContain('animation: drawer-out 180ms')
+    expect(css).toContain('animation: backdrop-out 180ms')
+    // 全站不再有线性过渡：唯一保留的是胶囊横滑的滚动时间线遮罩
+    const linear = [...css.matchAll(/[^\n]*\slinear\s[^\n]*/g)].map((match) => match[0])
+    expect(linear.length).toBeGreaterThan(0)
+    expect(linear.every((line) => line.includes('animation-timeline'))).toBe(true)
+    // 无障碍关闭动效规则保留
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)')
+  })
+
+  it('设置子页转场：内容区按 view 重新挂载并带方向类', () => {
+    const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
+    expect(html).toContain('class="drawer-body stack is-back"')
+    const source = readFileSync(join(SRC_DIR, 'pages/SettingsDrawer.jsx'), 'utf8')
+    expect(source).toContain('key={view}')
+    expect(css).toContain('.drawer:not(.is-entering) .drawer-body.is-forward { animation: view-in 260ms var(--ease-out) both; }')
+    expect(css).toContain('.drawer:not(.is-entering) .drawer-body.is-back { animation: view-back 240ms var(--ease-out) both; }')
+  })
+
+  it('细节排版：历史数字右对齐、地图搜索结果左对齐、列表标题降字重', () => {
+    expect(rule('.entry-row small')).toContain('margin-left: auto')
+    expect(rule('.map-results .record')).toContain('justify-content: flex-start')
+    expect(rule('.map-results .record')).toContain('gap: 10px')
+    expect(css).toContain('.option-main strong, .day summary strong { font-weight: 400; }')
+    expect(rule('.day-line1-right')).toContain('min-width: 0')
+    expect(rule('.day-line1-right .tag')).toContain('max-width: 11em')
+    // 顶栏标题与分段在切视图时重新挂载播一遍渐显，且兄弟节点 key 必须互相区分
+    const chrome = readFileSync(join(SRC_DIR, 'components/Chrome.jsx'), 'utf8')
+    expect(chrome).toContain('<h1 key={`title-${tab}`} className="t-title">{title}</h1>')
+    expect(chrome).toContain('key={`extra-${tab}`}')
+    expect(rule('.head-extra')).toContain('animation: head-in 240ms var(--ease-out) both')
   })
 })

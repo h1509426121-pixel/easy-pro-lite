@@ -52,65 +52,76 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
     onCreate(candidate)
   }
 
+  // 带搜索或部位筛选的选择器固定成三段（顶部工具区 / 中间滚动区 / 底部操作栏）：
+  // 切任何部位，弹窗、胶囊条与「新增动作」都纹丝不动，不会随列表条数上下跳。
+  const tall = showSearch || filters.length > 0
+  const list = visible.length === 0 ? (
+    <p className="empty">没有匹配的选项</p>
+  ) : (
+    groups.map(([category, items]) => (
+      <div key={category || 'all'}>
+        {category && <p className="t-cap picker-group">{category}</p>}
+        <ul className="list-group picker-list">
+          {items.map((option) => (
+            <li key={option.value}>
+              <button type="button" className="list-row" onClick={() => choose(option.value)}>
+                <span className="list-main">
+                  <span className="list-title">{option.label}</span>
+                  {option.sub && <span className="t-sub">{option.sub}</span>}
+                </span>
+                {option.badge && <span className="tag">{option.badge}</span>}
+                {option.value === value && <Icon name="check" size={18} className="is-picked" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))
+  )
+  // 新建入口常驻在底部操作栏：没打字时把焦点送进搜索框；打了没有同名项的名字就直接一键新建并选中。
+  const createButton = !onCreate ? null : candidate ? (
+    <button type="button" className="btn btn-ghost picker-create" onClick={create}>{`新增并选择 “${candidate}”`}</button>
+  ) : (
+    <button type="button" className="btn btn-ghost picker-create" onClick={() => searchRef.current?.focus()}><Icon name="plus" size={16} /> 新增动作</button>
+  )
+
   return (
-    <Sheet open={open} onClose={onClose} label={title}>
+    <Sheet open={open} onClose={onClose} label={title} className={tall ? 'sheet-tall' : ''}>
       <header className="sheet-head">
         <h2 className="t-head">{title}</h2>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
-      <div className="sheet-body">
-        {showSearch && (
-          <label className="picker-search">
-            <Icon name="search" size={16} />
-            <input ref={searchRef} className="input" type="search" value={query} placeholder={searchPlaceholder} aria-label={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
-            {/* 清空后把焦点还给输入框：软键盘不收起，可以接着打下一个词。 */}
-            {query && (
-              <button type="button" className="icon-btn is-quiet" onClick={() => { setQuery(''); searchRef.current?.focus() }} aria-label="清空搜索">
-                <Icon name="close" size={16} />
-              </button>
+      {tall ? (
+        <>
+          {/* 顶部固定工具区：不随列表滚动，搜索框与胶囊之间留出清楚的一档。 */}
+          <div className="sheet-tools">
+            {showSearch && (
+              <label className="picker-search">
+                <Icon name="search" size={16} />
+                <input ref={searchRef} className="input" type="search" value={query} placeholder={searchPlaceholder} aria-label={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
+                {/* 清空后把焦点还给输入框：软键盘不收起，可以接着打下一个词。 */}
+                {query && (
+                  <button type="button" className="icon-btn is-quiet" onClick={() => { setQuery(''); searchRef.current?.focus() }} aria-label="清空搜索">
+                    <Icon name="close" size={16} />
+                  </button>
+                )}
+              </label>
             )}
-          </label>
-        )}
-        {filters.length > 0 && (
-          <div className="chips">
-            <button type="button" className={filter ? 'chip' : 'chip is-active'} onClick={() => setFilter('')}>全部</button>
-            {filters.map((entry) => (
-              <button key={entry} type="button" className={filter === entry ? 'chip is-active' : 'chip'} onClick={() => setFilter(filter === entry ? '' : entry)}>{entry}</button>
-            ))}
-          </div>
-        )}
-        {visible.length === 0 ? (
-          <p className="empty">没有匹配的选项</p>
-        ) : (
-          groups.map(([category, items]) => (
-            <div key={category || 'all'}>
-              {category && <p className="t-cap picker-group">{category}</p>}
-              <ul className="list-group picker-list">
-                {items.map((option) => (
-                  <li key={option.value}>
-                    <button type="button" className="list-row" onClick={() => choose(option.value)}>
-                      <span className="list-main">
-                        <span className="list-title">{option.label}</span>
-                        {option.sub && <span className="t-sub">{option.sub}</span>}
-                      </span>
-                      {option.badge && <span className="tag">{option.badge}</span>}
-                      {option.value === value && <Icon name="check" size={18} className="is-picked" />}
-                    </button>
-                  </li>
+            {filters.length > 0 && (
+              <div className="chips">
+                <button type="button" className={filter ? 'chip' : 'chip is-active'} onClick={() => setFilter('')}>全部</button>
+                {filters.map((entry) => (
+                  <button key={entry} type="button" className={filter === entry ? 'chip is-active' : 'chip'} onClick={() => setFilter(filter === entry ? '' : entry)}>{entry}</button>
                 ))}
-              </ul>
-            </div>
-          ))
-        )}
-        {/* 新建入口：没打字时给个入口把焦点送进搜索框；打了没有同名项的名字就直接一键新建并选中。 */}
-        {candidate ? (
-          <button type="button" className="btn btn-ghost block picker-create" onClick={create}>{`新增并选择 “${candidate}”`}</button>
-        ) : (
-          onCreate && !query.trim() && (
-            <button type="button" className="btn btn-ghost block picker-create" onClick={() => searchRef.current?.focus()}><Icon name="plus" size={16} /> 新增动作</button>
-          )
-        )}
-      </div>
+              </div>
+            )}
+          </div>
+          <div className="sheet-body">{list}</div>
+          {createButton && <div className="sheet-foot">{createButton}</div>}
+        </>
+      ) : (
+        <div className="sheet-body">{list}</div>
+      )}
     </Sheet>
   )
 }

@@ -95,12 +95,14 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
     const horizontal = state.axis === 'x'
     // 轨道跟手移动，抬手时手指仍停在起手那个按钮上，浏览器会补发 click；横滑后一律吞掉，别把按钮点开。
     if (horizontal) suppressClick.current = performance.now()
+    const turn = horizontal && (Math.abs(dx) >= (node.clientWidth / count) * TURN_RATIO || (Math.abs(dx) >= FLING_MIN && speed >= FLING_SPEED))
+    const next = turn ? latest.current.index + (dx < 0 ? 1 : -1) : -1
+    const page = next >= 0 && next < count ? next : -1
+    // 翻页时先把目标页写进 --screen，再清掉跟手的内联 transform：轨道直接从松手位置滑到下一页，没有反向回抽的一帧。
+    // 可选链兼容单测里的 mock style: {}；取消 / 捕获丢失路径不写 --screen，只复位。
+    if (page >= 0) node.style.setProperty?.('--screen', String(page))
     reset()
-    if (!horizontal) return
-    const turn = Math.abs(dx) >= (node.clientWidth / count) * TURN_RATIO || (Math.abs(dx) >= FLING_MIN && speed >= FLING_SPEED)
-    if (!turn) return
-    const next = latest.current.index + (dx < 0 ? 1 : -1)
-    if (next >= 0 && next < count) latest.current.onIndex(next)
+    if (page >= 0) latest.current.onIndex(page)
   }, [count, reset])
 
   // 取消一律复位，不翻页。

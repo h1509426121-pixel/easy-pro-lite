@@ -286,7 +286,7 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
                 </button>
               </div>
               {/* 不习惯长按今日卡片的人：在单日编辑页也能导入 / 导出这一天。 */}
-              <button type="button" className="text-btn" onClick={() => openExchange({ mode: 'day', weekday: editing.weekday })} aria-label="导入/导出这一天">导入/导出这一天</button>
+              <button type="button" className="text-btn" style={{ marginTop: 8 }} onClick={() => openExchange({ mode: 'day', weekday: editing.weekday })} aria-label="导入/导出这一天">导入/导出这一天</button>
             </>
           )}
           {/* 保存栏吸在面板底部：动作一多，滚到卡片底才看得到保存就太远了。 */}

@@ -8,7 +8,7 @@ import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 const CLOSE_DISTANCE = 72
 const FLING_MIN = 24
 const FLING_SPEED = 0.5
-const SPRING_MS = 180
+const SPRING_MS = 280
 
 /** 松手时收不收：拖过阈值，或者没拖够但甩得快。 */
 export const shouldDismiss = (dy, ms) => dy >= CLOSE_DISTANCE || (dy >= FLING_MIN && dy / Math.max(1, ms) >= FLING_SPEED)
@@ -81,7 +81,7 @@ function useBackdrop(dismiss) {
  * 统一底部弹层：挂到 body、点遮罩关闭、顶部小横条下拉跟手收起、关闭先播退场动画。
  * open 不传就是「一直开着」，关闭时自己播完动画再 onClose。
  */
-export function Sheet({ open, onClose, label, children }) {
+export function Sheet({ open, onClose, label, className, children }) {
   const inset = useKeyboardInset()
   const [leaving, dismiss] = useLeaving(open, onClose)
   // 进场动画只播一次：拖动或退场之后不再重新触发，否则会从屏幕外再滑进来一次。
@@ -145,12 +145,12 @@ export function Sheet({ open, onClose, label, children }) {
     }, SPRING_MS + 40)
   }
 
-  const className = ['sheet', entering ? 'is-entering' : '', dragging ? 'is-dragging' : '', leaving ? 'is-leaving' : ''].filter(Boolean).join(' ')
+  const classes = ['sheet', entering ? 'is-entering' : '', dragging ? 'is-dragging' : '', leaving ? 'is-leaving' : '', className || ''].filter(Boolean).join(' ')
   const content = (
     <div className={leaving ? 'sheet-backdrop is-leaving' : 'sheet-backdrop'} {...backdrop}>
       <section
         ref={node}
-        className={className}
+        className={classes}
         style={{ '--kb': `${inset}px` }}
         role="dialog"
         aria-modal="true"

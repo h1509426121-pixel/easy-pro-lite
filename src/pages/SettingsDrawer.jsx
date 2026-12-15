@@ -170,7 +170,8 @@ export default function SettingsDrawer({ open, onClose, layers }) {
           <h2 className={view === 'main' ? 't-title' : 't-head'}>{view === 'main' ? '设置' : VIEWS[view]}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={20} /></button>
         </header>
-        <div className="drawer-body stack">
+        {/* key={view}：换视图时内容区重新挂载并播一遍纯 CSS 入场（进子页从右、回主页从左）；不动 view 状态机与返回栈。 */}
+        <div key={view} className={view === 'main' ? 'drawer-body stack is-back' : 'drawer-body stack is-forward'}>
           {view === 'main' && (
             <>
               <button type="button" className="profile-card" onClick={() => enter('profiles')}>

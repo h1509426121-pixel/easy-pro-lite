@@ -59,6 +59,8 @@
   --step: 56px;
   --pad: 16px;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  /* 主减速曲线：前段快速响应、后段丝滑渐停（入场 / 切屏 / 按压都用它，退场仍是干脆的 180ms）。 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Noto Sans SC', 'Noto Sans CJK SC', system-ui, sans-serif;
 }
 
@@ -170,10 +172,10 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .is-picked { color: var(--ok); }
 
 /* 轻压反馈：缩 2%（100ms）+ 一层柔和底色。只缩 2% 的小按钮几乎看不出变化，按下去像按在死图上，底色才是主角。 */
-.btn, .icon-btn, .chip, .segmented button, .tab, .option, .step-btn, .day-date, .text-btn, .picker-btn, .week-day, .entry-row, .profile-card, .map-hint, .cal-cell, .switch-pill { transition: transform 100ms var(--ease), background-color 120ms linear; }
+.btn, .icon-btn, .chip, .segmented button, .tab, .option, .step-btn, .day-date, .text-btn, .picker-btn, .week-day, .entry-row, .profile-card, .map-hint, .cal-cell, .switch-pill { transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out); }
 .btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .tab:active, .option:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .week-day:active, .entry-row:active, .map-hint:active, .cal-cell:active, .switch-pill:active { transform: scale(0.98); }
 /* 长列表行只留底色反馈：按下缩 2% 会让整行重绘，列表里滑动时跟着卡一下。 */
-.record, .list-row { transition: background-color 120ms linear; }
+.record, .list-row { transition: background-color 160ms var(--ease-out); }
 /* 底色用 background-image 叠一层半透明色：不管控件原本是透明、浅灰还是品牌黄，按下都立刻有回应。大卡片与折叠标题只变底色、不缩放。
    每条都带 html 前缀：后面的 `.chip.is-active`、`.segmented button.is-active` 这类 `background` 简写会把 background-image 清掉，前缀多出的特异度保证按下态不被覆盖。 */
 html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chip:active, html .segmented button:active, html .tab:active, html .record:active, html .option:active, html .step-btn:active:not(:disabled), html .day-date:active, html .text-btn:active:not(:disabled), html .list-row:active, html .picker-btn:active, html .week-day:active, html .entry-row:active, html .profile-card:active, html .more summary:active, html .day summary:active, html .map-hint:active, html .cal-cell:active, html .switch-pill:active { background-image: linear-gradient(var(--press), var(--press)); }
@@ -182,12 +184,14 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 
 /* ---------- 页面头部：大标题 + 切人胶囊 + 设置；不是通栏，没有底色和分隔线 ---------- */
 .page-head { display: flex; flex: none; align-items: center; gap: 8px; padding: calc(6px + var(--safe-top)) var(--pad) 6px; }
-.page-head h1 { flex: none; line-height: 1.15; }
+.page-head h1 { flex: none; line-height: 1.15; animation: head-in 240ms var(--ease-out) both; }
 .head-actions { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 /* 顶栏极简切人：只放当前训练人的首字，点一下切到下一位；只有一位训练人时不出现。 */
 .switch-pill { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--tap); height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: var(--fs-sub); font-weight: 600; line-height: 1; }
 .switch-pill::after { content: ''; position: absolute; inset: -6px 0; }
-.head-extra { display: flex; flex: 0 1 auto; min-width: 0; }
+.head-extra { display: flex; flex: 0 1 auto; min-width: 0; animation: head-in 240ms var(--ease-out) both; }
+/* 切主视图时标题与顶栏分段轻量渐显：纯 CSS 入场，不阻塞点击、不改布局高度。 */
+@keyframes head-in { from { opacity: 0; transform: translate3d(0, 4px, 0); } to { opacity: 1; transform: none; } }
 .head-extra .segmented { margin: 0; }
 .head-extra .segmented button { flex: none; min-height: 34px; padding: 0 12px; font-size: var(--fs-sub); }
 .banner { display: flex; flex: none; align-items: center; gap: 8px; margin: 0 var(--pad) 8px; padding: 6px 8px 6px 12px; border-radius: var(--radius-btn); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-sub); }
@@ -201,12 +205,12 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 .page { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
 .page-inner { padding: 0 var(--pad) 16px; }
 /* 4 屏横向轨道：今日 / 周计划 / 地图 / 数据；视口本身不横向溢出，每屏各自滚动。 */
-.track { display: flex; flex: 1; min-height: 0; width: 400%; transform: translateX(calc(var(--screen, 0) * -25%)); transition: transform 220ms var(--ease); will-change: transform; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.track { display: flex; flex: 1; min-height: 0; width: 400%; transform: translateX(calc(var(--screen, 0) * -25%)); transition: transform 340ms var(--ease-out); will-change: transform; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
 /* 禁止原生图片拖拽与文字选中：否则浏览器会接管手势并发出 pointercancel，切页被打断。 */
 .track img { -webkit-user-drag: none; }
 .track input, .track textarea { -webkit-user-select: text; user-select: text; }
 .track.is-dragging { transition: none; }
-.panel { flex: 0 0 25%; min-width: 0; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; scroll-padding-bottom: 96px; }
+.panel { flex: 0 0 25%; min-width: 0; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; scroll-padding-bottom: 96px; contain: layout style; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .card { padding: var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-card); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -265,7 +269,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .segmented button::after { content: ''; position: absolute; inset: -2px 0; }
 .head-extra .segmented button::after { inset: -5px 0; }
 .segmented button.is-active { background: var(--track-on); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-seg); }
-.chips { display: flex; gap: 6px; padding: 2px 0; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+.chips { display: flex; gap: 6px; padding: 5px 0; margin: -3px 0; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
 /* 横滑胶囊的右缘渐隐：右边还有内容时淡出最后 28px，提示可以横滑；滑到底（或本来就不溢出）时渐隐消失，不再硬切。
    遮罩比容器宽 28px，默认把透明那段停在容器外；滚动进度从 0 到 1 时把它拉进视野，滚动时间线不生效的浏览器保持原样。 */
 @supports (animation-timeline: scroll()) {
@@ -273,7 +277,10 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
   @keyframes chips-edge { from { -webkit-mask-position: -28px 0; mask-position: -28px 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
 }
 .chips::-webkit-scrollbar { display: none; }
-.chip { display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: var(--tap); padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: var(--fs-sub); font-weight: 400; line-height: 1; }
+/* 胶囊视觉收瘦到 34px；1px 顶部补偿抵消安卓系统字体（MiSans / HarmonyOS / Noto Sans CJK）汉字天然偏上。
+   44px 的点击范围用透明伪元素保住（外层 .chips 上下各留 5px padding，否则 overflow-x 会把热区裁掉）。 */
+.chip { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: 34px; padding: 1px 14px 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: var(--fs-sub); font-weight: 400; line-height: 1; }
+.chip::after { content: ''; position: absolute; inset: -5px 0; }
 .chip.is-active { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 
 .pill { display: inline-flex; flex: none; align-items: center; justify-content: center; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-cap); font-weight: 400; line-height: 1; }
@@ -333,7 +340,9 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .day-date .t-head { color: var(--ink); }
 .day-date .icon { color: var(--ink-3); }
 .day-line1 .tag { margin-left: 0; }
-.day-line1-right { display: flex; align-items: center; gap: 4px; }
+.day-line1-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
+/* 方案名再长也不能把左侧日期挤窄：最多 11em，超出用省略号。 */
+.day-line1-right .tag { max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 调休覆盖生效时的一行极浅提示。 */
 .override-hint { margin-top: 2px; color: var(--ink-3); }
 .day-count { flex: none; }
@@ -435,7 +444,7 @@ button.cal-cell { color: var(--ink); font-weight: 400; }
 /* 遮罩与面板各占一个合成层：位移一律 translate3d、动画 both、will-change + backface-visibility，
    首帧就落在屏幕外，不会先画在原位再开始动（点「设置」时那道黑闪就是它）。
    遮罩只过渡 background-color：父容器一旦做 opacity 动画，里面的白色卡片会跟着变半透明、透出底下的页面。 */
-.sheet-backdrop, .drawer-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; --backdrop: rgba(31, 27, 24, 0.4); background-color: var(--backdrop); animation: backdrop-in 200ms var(--ease) both; }
+.sheet-backdrop, .drawer-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; --backdrop: rgba(31, 27, 24, 0.4); background-color: var(--backdrop); animation: backdrop-in 320ms var(--ease-out) both; }
 .sheet-backdrop.is-leaving, .drawer-backdrop.is-leaving { animation: backdrop-out 180ms var(--ease) both; }
 .sheet-backdrop { align-items: flex-end; justify-content: center; }
 .drawer-backdrop { justify-content: flex-end; }
@@ -443,7 +452,7 @@ button.cal-cell { color: var(--ink); font-weight: 400; }
 @media (max-width: 420px) { .drawer-backdrop { --backdrop: transparent; } }
 /* 顶部留 52px：弹层顶边落在页头大标题下方，不再把半透明的大标题拦腰压住。 */
 .sheet { display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: calc(100vh - 52px - var(--safe-top) - var(--kb, 0px)); max-height: calc(100dvh - 52px - var(--safe-top) - var(--kb, 0px)); background: var(--surface); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; box-shadow: var(--shadow-float); transform: translate3d(0, calc(-1 * var(--kb, 0px) + var(--drag, 0px)), 0); will-change: transform; backface-visibility: hidden; }
-.sheet.is-entering { animation: sheet-up 240ms var(--ease) both; }
+.sheet.is-entering { animation: sheet-up 320ms var(--ease-out) both; }
 .sheet.is-dragging { animation: none; }
 .sheet.is-leaving { animation: sheet-down 180ms var(--ease) both; }
 /* 顶部小横条：按住往下拖跟手收起。热区 22px 高、整行可按，视觉上只有一根 4px 的小短线。 */
@@ -453,15 +462,29 @@ button.cal-cell { color: var(--ink); font-weight: 400; }
 /* 标题栏整条都能起手下拉收起（单手更好够）：touch-action: none 只管标题栏，正文照常上下滚。 */
 .sheet > .sheet-head { touch-action: none; }
 .sheet-body { flex: 1; min-height: 0; padding: 12px var(--pad); overflow-y: auto; overscroll-behavior: contain; }
+/* 带搜索 / 部位筛选的选择器：高度锁死成三段，切换筛选时弹窗、胶囊条与底部按钮都不随列表条数上下跳。
+   软键盘弹起时 --kb 会把高度压回去，底栏不会被挤出屏幕。 */
+.sheet-tall { height: min(78dvh, calc(100vh - 52px - var(--safe-top) - var(--kb, 0px))); height: min(78dvh, calc(100dvh - 52px - var(--safe-top) - var(--kb, 0px))); }
+/* 顶部固定工具区：搜索框与部位胶囊不随列表滚动，两者之间留一档清楚的距离。 */
+.sheet-tools { display: flex; flex: none; flex-direction: column; gap: 10px; padding: 12px var(--pad) 8px; }
+.sheet-tall .sheet-body { padding: 2px var(--pad) 12px; }
+.sheet-tall .picker-list { margin-top: 0; }
 .sheet-foot { display: flex; flex: none; gap: 8px; padding: 10px var(--pad) calc(10px + var(--safe-bottom)); border-top: 1px solid var(--line); }
 .sheet-foot .btn { flex: 1; }
+.sheet-foot .picker-create { margin-top: 0; }
 .drawer { display: flex; flex-direction: column; width: min(100%, 420px); height: 100%; background: var(--bg); transform: translate3d(0, 0, 0); will-change: transform; backface-visibility: hidden; }
-.drawer.is-entering { animation: drawer-in 240ms var(--ease) both; }
+.drawer.is-entering { animation: drawer-in 320ms var(--ease-out) both; }
 .drawer.is-leaving { animation: drawer-out 180ms var(--ease) both; }
 .drawer .sheet-head { padding: calc(8px + var(--safe-top)) 12px 6px var(--pad); border-bottom: 0; }
 .drawer .sheet-head h2 { flex: 1; min-width: 0; }
 .drawer .sheet-head .is-back { margin-left: -8px; }
 .drawer-body { flex: 1; min-height: 0; padding: 6px var(--pad) 16px; overflow-y: auto; overscroll-behavior: contain; }
+/* 设置子页转场：进子页从右侧切入、回主页从左侧滑回；纯 CSS 入场，不动 view 状态机与返回栈。
+   抽屉自己还在入场（is-entering）时不叠加，避免开抽屉那一刻内容再动一次。 */
+.drawer:not(.is-entering) .drawer-body.is-forward { animation: view-in 260ms var(--ease-out) both; }
+.drawer:not(.is-entering) .drawer-body.is-back { animation: view-back 240ms var(--ease-out) both; }
+@keyframes view-in { from { opacity: 0; transform: translate3d(16px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes view-back { from { opacity: 0; transform: translate3d(-12px, 0, 0); } to { opacity: 1; transform: none; } }
 
 @keyframes backdrop-in { from { background-color: rgba(31, 27, 24, 0); } to { background-color: var(--backdrop); } }
 @keyframes backdrop-out { from { background-color: var(--backdrop); } to { background-color: rgba(31, 27, 24, 0); } }
@@ -517,6 +540,8 @@ button.cal-cell { color: var(--ink); font-weight: 400; }
 .option { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface); text-align: left; }
 .option-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .option-main strong { font-size: var(--fs-body); }
+/* 列表项标题不再靠粗体撑层级：字号 + 颜色已经够区分，安卓上 600 会显得发闷。 */
+.option-main strong, .day summary strong { font-weight: 400; }
 .option-main small { color: var(--ink-2); font-size: var(--fs-sub); }
 .preview { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-btn); background: var(--surface-2); font-size: var(--fs-sub); }
 .file-btn { position: relative; overflow: hidden; cursor: pointer; }
@@ -547,6 +572,8 @@ button.cal-cell { color: var(--ink); font-weight: 400; }
 /* 清空按钮要压过 .icon-btn.is-quiet 的 position: relative（特异度更高），否则会被排到输入框外面去。 */
 .search-box .icon-btn.search-clear { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); }
 .map-results { max-height: 132px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+/* 搜索结果：编号紧挨器械名排列，不再被两端对齐拉开一大段空白。 */
+.map-results .record { justify-content: flex-start; gap: 10px; }
 .map-stage { position: relative; flex: 1; min-height: 0; }
 .map-viewport { position: absolute; inset: 0; overflow: hidden; background: var(--bg); touch-action: none; }
 /* 停稳态不挂合成层：容器按真实缩放尺寸重绘，SVG 文字与边线始终按矢量轮廓光栅化，放大也清晰。
@@ -583,6 +610,8 @@ button.cal-cell { color: var(--ink); font-weight: 400; }
 /* 平面图内联 SVG 自带字体栈（.floorplan-drawing text）会盖掉页面的中文字体，统一拉回 --font，字形与界面一致。
    内联 <style> 在文档里更靠后、同特异性会赢，所以这里多挂一层 .floorplan 提高特异性。 */
 .floorplan .floorplan-drawing text { font-family: var(--font); }
+/* 平面图里的器械编号与区域名：字重微调到 500，和竖屏示意图一样清爽（SVG 文字不走安卓伪加粗那条路）。 */
+.floorplan .floorplan-drawing [data-map-text-role="code"], .floorplan .floorplan-drawing [data-map-text-role="area"] { font-weight: 500; }
 .floorplan-hit .station { fill: transparent; stroke: transparent; stroke-width: 3; }
 .floorplan-hit .station.is-dim { fill: var(--bg); fill-opacity: 0.78; }
 .floorplan-hit .station.is-selected { fill: var(--map-pick); fill-opacity: 0.4; stroke: var(--map-pick); stroke-width: 6; }
@@ -636,7 +665,7 @@ button.cal-cell { color: var(--ink); font-weight: 400; }
 .body-value span { font-size: var(--fs-cap); color: var(--ink-2); }
 .entry-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); margin-top: 8px; padding: 0 4px; background: none; border: 0; color: var(--ink); font-size: var(--fs-body); text-align: left; }
 .entry-row .icon { color: var(--ink-3); }
-.entry-row small { color: var(--ink-2); font-size: var(--fs-sub); }
+.entry-row small { margin-left: auto; color: var(--ink-2); font-size: var(--fs-sub); }
 .delta { flex: none; font-size: var(--fs-head); font-weight: 700; color: var(--ok); font-variant-numeric: tabular-nums; }
 
 /* 设置：当前训练人概览卡 + 子视图返回 */
