@@ -35,6 +35,8 @@ export function StoreProvider({ storage, children }) {
   const cloudRef = useRef(cloud)
   const timer = useRef(0)
   const schedule = useRef(() => {})
+  /** 上一次同步结束的时刻：切回前台 / 恢复联网时用它做 5 秒冷却，避免来回切屏反复拉。 */
+  const lastSyncAt = useRef(0)
   documentRef.current = session.document
   deviceRef.current = session.device
   cloudRef.current = cloud
@@ -117,6 +119,8 @@ export function StoreProvider({ storage, children }) {
       setSync({ status: 'ok', message: `已同步：上传 ${result.pushed} 条，下载 ${result.pulled} 条` })
     } catch (error) {
       setSync({ status: 'error', message: error.message })
+    } finally {
+      lastSyncAt.current = Date.now()
     }
   }, [commit, persistCloud])
 
@@ -196,6 +200,25 @@ export function StoreProvider({ storage, children }) {
   useEffect(() => {
     if (cloudRef.current.roomKey) syncNow()
     return () => clearTimeout(timer.current)
+  }, [syncNow])
+
+  // 切回前台 / 恢复联网时静默拉一次远端：两台设备轮流记时，回来就能看到对方刚记的组。
+  // 只在已启用云同步、且距上次同步结束超过 5 秒时触发；状态与失败提示仍走现有逻辑，不弹多余弹窗。
+  useEffect(() => {
+    const wake = () => {
+      if (!cloudRef.current.roomKey) return
+      if (Date.now() - lastSyncAt.current < 5000) return
+      syncNow()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') wake()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('online', wake)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('online', wake)
+    }
   }, [syncNow])
 
   const value = useMemo(() => {

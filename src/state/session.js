@@ -110,3 +110,16 @@ export function clearSkip(device, profileId, day, moveId) {
   mine[day] = forDay
   return { ...device.skipped, [profileId]: mine }
 }
+
+/** 记住某人某天临时套用周几的计划（device.dayOverrides）：调休顺延用，不写进同步文档。 */
+export function rememberDayOverride(device, profileId, day, weekday) {
+  const mine = device.dayOverrides?.[profileId] ?? {}
+  return { ...device.dayOverrides, [profileId]: { ...mine, [day]: weekday } }
+}
+
+/** 撤销某人某天的调休覆盖，回到日历当天的原计划。 */
+export function clearDayOverride(device, profileId, day) {
+  const mine = { ...(device.dayOverrides?.[profileId] ?? {}) }
+  delete mine[day]
+  return { ...device.dayOverrides, [profileId]: mine }
+}

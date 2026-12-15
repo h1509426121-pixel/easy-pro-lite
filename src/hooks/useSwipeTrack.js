@@ -20,7 +20,8 @@ const blocked = (target) =>
 export function useSwipeTrack({ count, index, onIndex, locked }) {
   const ref = useRef(null)
   const drag = useRef(null)
-  const suppressClick = useRef(0)
+  // 初值不能是 0：performance.now() 在页面刚加载的头 400ms 内还不到 400，会把这一段的所有点击都当成「横滑后补发的 click」吞掉。
+  const suppressClick = useRef(Number.NEGATIVE_INFINITY)
   const frame = useRef(0)
   const pending = useRef('')
   const latest = useRef({ index, onIndex, locked })
@@ -128,7 +129,7 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
     if (performance.now() - suppressClick.current < 400) {
       event.preventDefault()
       event.stopPropagation()
-      suppressClick.current = 0
+      suppressClick.current = Number.NEGATIVE_INFINITY
     }
   }, [])
 

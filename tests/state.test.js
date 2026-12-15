@@ -5,10 +5,12 @@ import { exportBackup, makeSet, newDeviceDocument, normalizeSchemes, withSet } f
 import { BACKUP_KEY, CORRUPT_KEY, DEVICE_KEY, STORE_KEY, saveDevice, saveDocument, snapshotDocument } from '../src/core/store.js'
 import {
   addProfile,
+  clearDayOverride,
   clearSkip,
   commitDevice,
   commitDocument,
   openSession,
+  rememberDayOverride,
   rememberSkip,
   rememberSubstitution,
   removeScheme,
@@ -139,6 +141,13 @@ describe('落盘提交', () => {
     expect(rememberSkip({ skipped }, 'p1', '2026-12-15', 'preset:plank')).toEqual({ p1: { '2026-12-14': { 'preset:leg-press': true }, '2026-12-15': { 'preset:plank': true } } })
     // 撤销只删这一条
     expect(clearSkip({ skipped: { p1: { '2026-12-14': { 'preset:leg-press': true, 'preset:plank': true } } } }, 'p1', '2026-12-14', 'preset:leg-press')).toEqual({ p1: { '2026-12-14': { 'preset:plank': true } } })
+  })
+
+  it('调休覆盖只存本机 device，按人按天存，可撤销', () => {
+    const dayOverrides = rememberDayOverride({}, 'p1', '2026-12-16', 2)
+    expect(dayOverrides).toEqual({ p1: { '2026-12-16': 2 } })
+    expect(rememberDayOverride({ dayOverrides }, 'p1', '2026-12-17', 5)).toEqual({ p1: { '2026-12-16': 2, '2026-12-17': 5 } })
+    expect(clearDayOverride({ dayOverrides }, 'p1', '2026-12-16')).toEqual({ p1: {} })
   })
 })
 

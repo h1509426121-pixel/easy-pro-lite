@@ -46,3 +46,11 @@ export function listDate(iso, today = localDate()) {
 }
 
 export const isoNow = () => new Date().toISOString()
+
+/**
+ * 跨夜：系统今天已经变了，且当前停留的正是旧的系统今天（说明不是在补录历史日期），才跟着换到新的一天；
+ * 用户正在翻看别的日期时一律不动。
+ */
+export function rolloverDay(previousToday, currentDay, nowToday) {
+  return nowToday !== previousToday && currentDay === previousToday ? nowToday : currentDay
+}

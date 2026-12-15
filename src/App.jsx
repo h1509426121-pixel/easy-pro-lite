@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
@@ -8,7 +8,7 @@ import PickerSheet from './components/PickerSheet.jsx'
 import ReplaceSheet from './components/ReplaceSheet.jsx'
 import SetSheet from './components/SetSheet.jsx'
 import SportSheet from './components/SportSheet.jsx'
-import { localDate } from './core/date.js'
+import { localDate, rolloverDay } from './core/date.js'
 import { useLayerStack } from './hooks/useLayerStack.js'
 import { useSwipeTrack } from './hooks/useSwipeTrack.js'
 import DataPage from './pages/DataPage.jsx'
@@ -57,6 +57,22 @@ export default function App() {
   // 网页首帧挂载完就告诉原生：带小人的系统开屏可以退场了（原生另有 1.5s 超时兜底，弱网也不会卡死）。
   useEffect(() => {
     window.EasyProShell?.markReady?.()
+  }, [])
+
+  // 跨夜：隔夜没杀后台时，切回前台发现系统日期已经变了、而页面还停在旧的「今天」，自动跟到新的一天；
+  // 正在补录历史日期的一律不动。
+  const todayRef = useRef(localDate())
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return
+      const now = localDate()
+      const previous = todayRef.current
+      if (now === previous) return
+      todayRef.current = now
+      setDay((current) => rolloverDay(previous, current, now))
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
   useEffect(() => {

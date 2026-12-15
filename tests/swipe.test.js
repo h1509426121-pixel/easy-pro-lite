@@ -151,4 +151,20 @@ describe('横向轨道手势', () => {
     flushFrames()
     expect(api.node.style.transform).toBe('')
   })
+
+  it('刚加载的头 400ms 内的点击不会被误吞；横滑后补发的那次 click 才吞', () => {
+    const api = mount(0)
+    const now = vi.spyOn(performance, 'now').mockReturnValue(120)
+    const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() }
+    // 页面刚加载（performance.now() 还不到 400）：普通点击必须照常放行
+    api.handlers.onClickCapture(event)
+    expect(event.preventDefault).not.toHaveBeenCalled()
+    // 真实横滑一次：抬手那一刻记下时刻，紧跟着补发的 click 要吞掉，别把按钮点开
+    now.mockReturnValue(1000)
+    gesture(api, 300, 100)
+    api.handlers.onClickCapture(event)
+    expect(event.preventDefault).toHaveBeenCalled()
+    expect(event.stopPropagation).toHaveBeenCalled()
+    now.mockRestore()
+  })
 })

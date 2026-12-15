@@ -6,14 +6,14 @@ import Icon from '../components/Icon.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
 import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
-import { listDate, localDate } from '../core/date.js'
+import { DAY_NAMES, listDate, localDate } from '../core/date.js'
 import { displayName, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
-import { dayPlan } from '../core/plans.js'
+import { dayOfWeek, dayPlan } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
 import { ordinalOnDay, preferredMode } from '../core/setReference.js'
 import { usePicker } from '../hooks/usePicker.js'
-import { clearSkip, rememberSkip, rememberSubstitution } from '../state/session.js'
+import { clearDayOverride, clearSkip, rememberDayOverride, rememberSkip, rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 
 /** 目标里的次数 / 时长部分：「3 组 × 10–12 次（…）」→「10–12次」；没有就留空。 */
@@ -51,7 +51,9 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   const { document, profile, device, commit, updateDevice, touch } = useStore()
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
-  const plan = dayPlan(document, profile.id, day)
+  // 调休顺延：今天临时套用周几的计划（只存本机 device，按人按天）。
+  const overrideWeekday = device.dayOverrides?.[profile.id]?.[day]
+  const plan = dayPlan(document, profile.id, day, overrideWeekday)
   const subs = device.subs?.[profile.id]?.[day] ?? {}
   const [confirmId, setConfirmId] = useState('')
   const moveOptions = useMemo(() => movementOptions(document.movements), [document.movements])
@@ -112,14 +114,36 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   const openMenu = (move, equipmentId, item, canSkip = false) => {
     const options = [{ value: 'replace', label: '换器械', sub: item ? `${item.displayCode} ${displayName(item)}` : '' }]
     if (subs[move.id]) options.push({ value: 'reset', label: '恢复默认器械', sub: '取消当天的临时替换' })
+    // 计划自带的备选动作（如卧推 ↔ 坐姿器械推胸）：直接改练，组数照样计入同一个目标。
+    if (move.altId) options.push({ value: 'alt', label: `改练：${move.altName || '备选动作'}` })
     if (canSkip) options.push({ value: 'skip', label: '今日跳过', sub: '只影响今天，不改周计划' })
     picker.open({
       title: move.name,
       options,
       onPick: (action) => {
         if (action === 'replace') replaceMove(move, equipmentId)
-        else if (action === 'skip') skipMove(move.id)
+        else if (action === 'alt') {
+          const altEquipmentId = resolveEquipmentForMove(document.sets, { profileId: profile.id, move: { id: move.altId } })
+          onOpenSet({ movementId: move.altId, equipmentId: altEquipmentId, day })
+        } else if (action === 'skip') skipMove(move.id)
         else clearSub(move.id)
+      },
+    })
+  }
+
+  // 调休换天：今天没去成、想直接套用另一天的计划。覆盖只影响今天，不改周计划模板。
+  const openOverride = () => {
+    const options = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+      value: weekday,
+      label: `按${DAY_NAMES[weekday]}练（${dayOfWeek(plan.scheme, weekday).title}）`,
+      badge: weekday === plan.naturalWeekday ? '今天' : '',
+    }))
+    if (overrideWeekday) options.push({ value: 'reset', label: '恢复今日原计划' })
+    picker.open({
+      title: '调休换天',
+      options,
+      onPick: (value) => {
+        updateDevice({ dayOverrides: value === 'reset' ? clearDayOverride(device, profile.id, day) : rememberDayOverride(device, profile.id, day, value) })
       },
     })
   }
@@ -172,13 +196,17 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     <div className="stack">
       <header className="card day-head">
         <div className="day-line1">
-          {/* 点日期直出日期弹层：选完即切日期，不再先展开一行原生日期框。 */}
+          {/* 点日期直出日期弹层：选完即切日期，不再先展开一行原生日期框。日期行永远写日历上的星期几。 */}
           <button type="button" className="day-date" aria-haspopup="dialog" onClick={() => date.open({ value: day, onPick: onDay })}>
-            <span>{listDate(day)} · {plan.dayName}</span>
+            <span>{listDate(day)} · {DAY_NAMES[plan.naturalWeekday]}</span>
             <Icon name="chevronDown" size={14} />
           </button>
-          <span className="tag">{plan.scheme?.name || '无方案'}</span>
+          <span className="day-line1-right">
+            <span className="tag">{plan.scheme?.name || '无方案'}</span>
+            <button type="button" className="text-btn" onClick={openOverride} aria-label="调休换天">调休换天</button>
+          </span>
         </div>
+        {overrideWeekday && <p className="t-sub override-hint">按{DAY_NAMES[overrideWeekday]}计划练</p>}
         <div className="day-line2">
           <h2 className="t-head">{plan.day.title}</h2>
           {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}

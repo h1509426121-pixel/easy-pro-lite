@@ -328,6 +328,9 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .day-date .t-head { color: var(--ink); }
 .day-date .icon { color: var(--ink-3); }
 .day-line1 .tag { margin-left: 0; }
+.day-line1-right { display: flex; align-items: center; gap: 4px; }
+/* 调休覆盖生效时的一行极浅提示。 */
+.override-hint { margin-top: 2px; color: var(--ink-3); }
 .day-count { flex: none; }
 .day-count.is-full { color: var(--ok); }
 .day-progress { height: 4px; overflow: hidden; background: var(--surface-2); border-radius: 999px; }
@@ -456,6 +459,10 @@ button.cal-cell { color: var(--ink); font-weight: 500; }
 @keyframes drawer-out { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(100%, 0, 0); } }
 
 .ref-line { font-size: var(--fs-sub); color: var(--ink-2); }
+/* 上次整轮的各组阶梯：更轻的一行小字，不抢参考行的视线。 */
+.ref-ladder { margin-top: 2px; color: var(--ink-3); font-size: var(--fs-cap); }
+/* 记组标题旁的训练人角标：多档案时一眼看清在给谁记。 */
+.who-tag { flex: none; }
 /* 没有同条件记录时的一键沿用：宽度跟着文字走，窄屏上宁可折行也不截断。 */
 .fill-btn { display: flex; width: fit-content; max-width: 100%; margin-top: 8px; padding: 6px 12px; line-height: 1.35; white-space: normal; }
 .diff-row { display: flex; gap: 6px; margin-top: 6px; }

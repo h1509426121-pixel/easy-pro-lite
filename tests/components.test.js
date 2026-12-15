@@ -987,3 +987,42 @@ describe('临场变动与个人习惯', () => {
     expect(html).toContain('去地图自选其它器械')
   })
 })
+
+describe('跨夜、防记串与调休', () => {
+  it('记组标题旁标出当前训练人：多档案才显示，单档案保持极简', () => {
+    const ctx = { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }
+    expect(render(h(SetSheet, { ctx, onClose: noop, onReplace: noop }), seeded())).not.toContain('who-tag')
+    const base = seeded()
+    const two = { ...base, profiles: [...base.profiles, { id: 'p2', name: '玉' }] }
+    const html = render(h(SetSheet, { ctx, onClose: noop, onReplace: noop }), two)
+    expect(html).toContain('who-tag')
+    expect(html).toContain('>我</span>')
+  })
+
+  it('记组参考：上次整轮超过一组时补一行各组阶梯', () => {
+    // seeded：12-10 卧推两组 42.5×12 与 45×10
+    const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
+    expect(html).toContain('上次全轮：42.5×12 · 45×10')
+    // 上次只有一组：不加这一行
+    const base = newDeviceDocument()
+    const one = withSet(base, makeSet({ profileId: base.profiles[0].id, day: '2026-12-10', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 42.5, reps: 12 }))
+    expect(render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), one)).not.toContain('上次全轮')
+  })
+
+  it('调休换天：入口常在，覆盖生效时显示极浅提示并按覆盖的周几取计划', () => {
+    const document = seeded()
+    const profileId = document.profiles[0].id
+    const props = { day: '2026-12-16', onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }
+    const device = (dayOverrides) => ({ theme: 'light', defaultProfileId: profileId, lastProfileId: profileId, mapMode: 'portrait', subs: {}, skipped: {}, dayOverrides })
+    // 12-16 是周三：默认自由日，没有提示行
+    const base = render(h(TrainingPage, props), document, device({}))
+    expect(base).toContain('调休换天')
+    expect(base).toContain('12月16日 · 周三')
+    expect(base).not.toContain('override-hint')
+    // 套用周二的计划：提示行出现，计划卡换成周二的内容，日期行仍写日历上的周三
+    const shifted = render(h(TrainingPage, props), document, device({ [profileId]: { '2026-12-16': 2 } }))
+    expect(shifted).toContain('按周二计划练')
+    expect(shifted).toContain('上肢A：胸部＋背部')
+    expect(shifted).toContain('12月16日 · 周三')
+  })
+})

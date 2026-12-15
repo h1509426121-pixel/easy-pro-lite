@@ -82,10 +82,15 @@ export function moveProgress(sets, { profileId, day, move }) {
   return { done, target: targetSets(move) }
 }
 
-export function dayPlan(document, profileId, dayIso) {
-  const weekday = weekdayNumber(dayIso)
+/**
+ * 某天的计划：默认按日历星期几取；overrideWeekday（1–7）有效时按它取——调休顺延用。
+ * 覆盖值只决定「查方案里的哪一天」，记录与完成度仍然按 dayIso 本身统计。
+ */
+export function dayPlan(document, profileId, dayIso, overrideWeekday) {
+  const natural = weekdayNumber(dayIso)
+  const weekday = Number.isInteger(overrideWeekday) && overrideWeekday >= 1 && overrideWeekday <= 7 ? overrideWeekday : natural
   const scheme = activeScheme(document, profileId)
   const day = scheme ? dayOfWeek(scheme, weekday) : { ...FREE_DAY, moves: [] }
   const moves = (day.moves || []).map((move) => ({ move, ...moveProgress(document.sets, { profileId, day: dayIso, move }) }))
-  return { weekday, dayName: DAY_NAMES[weekday], scheme, day, moves }
+  return { weekday, naturalWeekday: natural, dayName: DAY_NAMES[weekday], scheme, day, moves }
 }

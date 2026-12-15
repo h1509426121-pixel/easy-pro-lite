@@ -74,6 +74,13 @@ export const prefillFor = (ref, timed) => {
   return { weight: '', reps: timed ? '' : '12' }
 }
 
+/** 上次整轮的轻量简写：30×12；重量 / 次数缺失时按文字呈现。 */
+export const shortSet = (set) => {
+  const weight = set.mode === 'bar' ? '空杆' : set.mode === 'body' ? '自重' : Number.isFinite(set.weight) ? set.weight : '重量未填'
+  const reps = Number.isInteger(set.reps) ? set.reps : isTimed(set.movementId) ? '时长未填' : '次数未填'
+  return `${weight}×${reps}`
+}
+
 /** 保存成功的提示文案：修改只说「已更新第 N 组」；新记一组在有提升时带上正向差值。 */
 export const savedToast = ({ editing, ordinal, diff = null, mode = '', weightUnit = ' kg', repsUnit = ' 次' }) => {
   if (editing) return `已更新第 ${ordinal} 组`
@@ -91,7 +98,7 @@ export const savedToast = ({ editing, ordinal, diff = null, mode = '', weightUni
  */
 export function planEquipmentSubs({ document, device, profileId, set }) {
   if (!set?.equipmentId) return null
-  const entry = dayPlan(document, profileId, set.day).moves.find(({ move }) =>
+  const entry = dayPlan(document, profileId, set.day, device.dayOverrides?.[profileId]?.[set.day]).moves.find(({ move }) =>
     [canonicalMovementId(move.id), move.altId ? canonicalMovementId(move.altId) : ''].includes(canonicalMovementId(set.movementId)),
   )
   if (!entry) return null
@@ -279,11 +286,17 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
     <>
       <Sheet open={open} onClose={onClose} label="记组">
         <header className="sheet-head">
-          <h2 className="t-head">{name} · 第 {ref.ordinal} 组</h2>
+          <h2 className="t-head">
+            {name} · 第 {ref.ordinal} 组
+            {/* 同机代记防记串：多档案时在标题旁标出当前训练人；只有一个档案时保持极简。 */}
+            {document.profiles.length > 1 && <span className="tag who-tag">{profile.name}</span>}
+          </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body" onFocusCapture={keepVisible}>
           <p className="ref-line">{referenceText}</p>
+          {/* 上次整轮的各组阶梯：一眼看出上次的加减重节奏。 */}
+          {ref.rows.length > 1 && <p className="ref-line ref-ladder">上次全轮：{ref.rows.map(shortSet).join(' · ')}</p>}
           {/* 重量还空着时才给：预填已经填了重量就不必再占位置。 */}
           {fallback && draft.weight === '' && (
             <button

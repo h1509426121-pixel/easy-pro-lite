@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { TEMPLATES } from '../src/data/planTemplates.js'
+import { rolloverDay } from '../src/core/date.js'
 import { newDeviceDocument, withSet, makeSet } from '../src/core/schema.js'
 import { activateScheme, addScheme, dayOfWeek, dayPlan, deleteScheme, moveProgress, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../src/core/plans.js'
 
@@ -89,5 +90,28 @@ describe('目标组数与完成度', () => {
     expect(plan.day.isFreeDay).toBe(false)
     expect(plan.moves.length).toBeGreaterThan(0)
     expect(dayPlan(doc, id, '2026-12-16').day.isFreeDay).toBe(true)
+  })
+
+  it('调休覆盖：按覆盖的周几查方案，日历星期几原样保留', () => {
+    const doc = newDeviceDocument()
+    const id = doc.profiles[0].id
+    // 12-16 是周三（自由日），套用周二的计划
+    const shifted = dayPlan(doc, id, '2026-12-16', 2)
+    expect(shifted.weekday).toBe(2)
+    expect(shifted.naturalWeekday).toBe(3)
+    expect(shifted.dayName).toBe('周二')
+    expect(shifted.day.isFreeDay).toBe(false)
+    expect(shifted.moves.length).toBeGreaterThan(0)
+    // 覆盖值非法（越界 / 不是整数 / 没传）时回到日历星期几
+    expect(dayPlan(doc, id, '2026-12-16', 0).weekday).toBe(3)
+    expect(dayPlan(doc, id, '2026-12-16', 8).weekday).toBe(3)
+    expect(dayPlan(doc, id, '2026-12-16', '2').weekday).toBe(3)
+    expect(dayPlan(doc, id, '2026-12-16').weekday).toBe(3)
+  })
+
+  it('跨夜：只有原本停在旧的系统今天才跟着换，补录历史日期不动', () => {
+    expect(rolloverDay('2026-12-14', '2026-12-14', '2026-12-15')).toBe('2026-12-15')
+    expect(rolloverDay('2026-12-14', '2026-12-10', '2026-12-15')).toBe('2026-12-10')
+    expect(rolloverDay('2026-12-14', '2026-12-14', '2026-12-14')).toBe('2026-12-14')
   })
 })
