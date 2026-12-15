@@ -51,6 +51,12 @@ export const draftError = (weight, reps) => {
   return ''
 }
 
+/**
+ * 长按连发结束后，浏览器会在松手时补发一次 click；400ms 内紧跟着的那次要跳过，否则松手瞬间多跳 1 步。
+ * 没连发过的轻点（holdEndedAt 为 0）与之后的键盘触发都不受影响。
+ */
+export const skipClickAfterHold = (holdEndedAt, now) => holdEndedAt > 0 && now - holdEndedAt < 400
+
 /** 记组与修改：不区分热身组与正式组；今天第 N 组严格对齐上一次的第 N 组。 */
 export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
   const { document, profile, commit } = useStore()
@@ -110,15 +116,21 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
 
   // 长按连发：按住 0.45 秒后每 0.09 秒走一步；抬手、滑走、被系统打断都立刻停。
   const hold = useRef(null)
+  const holdEnd = useRef(0)
   const stopHold = () => {
+    const repeated = Boolean(hold.current?.repeated)
     clearTimeout(hold.current?.delay)
     clearInterval(hold.current?.repeat)
     hold.current = null
+    // 连发过的这次按压，松手时浏览器还会补发一次 click：记下时刻，紧跟着的那次 click 跳过。
+    if (repeated) holdEnd.current = performance.now()
   }
   const startHold = (tick) => {
     stopHold()
-    const timers = { delay: null, repeat: null }
+    holdEnd.current = 0
+    const timers = { delay: null, repeat: null, repeated: false }
     timers.delay = setTimeout(() => {
+      timers.repeated = true
       tick()
       timers.repeat = setInterval(tick, 90)
     }, 450)
@@ -132,6 +144,14 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
     onPointerCancel: stopHold,
     onContextMenu: (event) => event.preventDefault(),
   })
+  // 轻点照常走一步；长按连发之后紧跟着的那次 click 不再重复计数。
+  const tapStep = (tick) => () => {
+    if (skipClickAfterHold(holdEnd.current, performance.now())) {
+      holdEnd.current = 0
+      return
+    }
+    tick()
+  }
 
   const ref = reference(draft)
   // 没有同条件记录时（换了器械、第一次练这个动作），给一条别的器械上最近的记录做一键沿用。
@@ -147,9 +167,10 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
   const reps = toReps(draft.reps)
   const diff = compareToAligned(ref.aligned, { weight, reps })
   const item = EQUIPMENT_BY_ID[draft.equipmentId]
+  // 参考写明是上次的第几组：器械卡上看到的是「最近那一组」的重量，两处不标组序容易让人以为读错了数。
   const referenceText = !ref.aligned
     ? '上次没有同条件记录'
-    : `上次：${describeSet(ref.aligned)}（${ref.lastDay.slice(5).replace('-', '/')}）`
+    : `上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组：${describeSet(ref.aligned)}（${ref.lastDay.slice(5).replace('-', '/')}）`
   // 只有相对上次真的变了才给差值胶囊；持平时不显示任何噪音。
   const changed = diff ? [diff.weight, diff.reps].filter((value) => value !== null && value !== 0) : []
   // 差值胶囊的单位与方向跟着计重方式走：计时是秒、每侧要写清是哪一侧；
@@ -237,7 +258,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
               <div className="field">
                 <span>{weightLabel}</span>
                 <div className="stepper">
-                  <button type="button" className="step-btn" aria-label={`减少${weightLabel}`} disabled={draft.weight === ''} onClick={() => stepWeight(-1)} {...holdProps(() => stepWeight(-1))}><Icon name="minus" /></button>
+                  <button type="button" className="step-btn" aria-label={`减少${weightLabel}`} disabled={draft.weight === ''} onClick={tapStep(() => stepWeight(-1))} {...holdProps(() => stepWeight(-1))}><Icon name="minus" /></button>
                   <input
                     className="input step-input"
                     type="number"
@@ -249,14 +270,14 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
                     onFocus={(event) => event.target.select()}
                     onChange={(event) => patch({ weight: event.target.value })}
                   />
-                  <button type="button" className="step-btn" aria-label={`增加${weightLabel}`} onClick={() => stepWeight(1)} {...holdProps(() => stepWeight(1))}><Icon name="plus" /></button>
+                  <button type="button" className="step-btn" aria-label={`增加${weightLabel}`} onClick={tapStep(() => stepWeight(1))} {...holdProps(() => stepWeight(1))}><Icon name="plus" /></button>
                 </div>
               </div>
             )}
             <div className="field">
               <span>{repsLabel}</span>
               <div className="stepper">
-                <button type="button" className="step-btn" aria-label={`减少${repsLabel}`} disabled={draft.reps === ''} onClick={() => stepReps(-1)} {...holdProps(() => stepReps(-1))}><Icon name="minus" /></button>
+                <button type="button" className="step-btn" aria-label={`减少${repsLabel}`} disabled={draft.reps === ''} onClick={tapStep(() => stepReps(-1))} {...holdProps(() => stepReps(-1))}><Icon name="minus" /></button>
                 <input
                   className="input step-input"
                   type="number"
@@ -267,7 +288,7 @@ export default function SetSheet({ ctx, openPicker, onClose, onReplace }) {
                   onFocus={(event) => event.target.select()}
                   onChange={(event) => patch({ reps: event.target.value })}
                 />
-                <button type="button" className="step-btn" aria-label={`增加${repsLabel}`} onClick={() => stepReps(1)} {...holdProps(() => stepReps(1))}><Icon name="plus" /></button>
+                <button type="button" className="step-btn" aria-label={`增加${repsLabel}`} onClick={tapStep(() => stepReps(1))} {...holdProps(() => stepReps(1))}><Icon name="plus" /></button>
               </div>
             </div>
             <div className="field">

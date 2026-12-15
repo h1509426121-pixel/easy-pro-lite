@@ -5,17 +5,18 @@ import { describe, expect, it } from 'vitest'
 import App from '../src/App.jsx'
 import BodySheet, { bodyError } from '../src/components/BodySheet.jsx'
 import EquipmentCard from '../src/components/EquipmentCard.jsx'
-import LineChart from '../src/components/LineChart.jsx'
+import LineChart, { labelBaseline } from '../src/components/LineChart.jsx'
 import PickerSheet from '../src/components/PickerSheet.jsx'
 import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
-import SetSheet, { draftError } from '../src/components/SetSheet.jsx'
+import SetSheet, { draftError, skipClickAfterHold } from '../src/components/SetSheet.jsx'
 import SportSheet, { sportError } from '../src/components/SportSheet.jsx'
 import { addDays, localDate, weekdayNumber } from '../src/core/date.js'
 import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
-import { makeBodyStat, makeSet, makeSport, newDeviceDocument, withBodyStat, withSet, withSport } from '../src/core/schema.js'
+import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withBodyStat, withProfile, withSet, withSport } from '../src/core/schema.js'
 import { saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
-import DataSheets from '../src/components/DataSheets.jsx'
+import DataSheets, { metricFor, monthCells, shiftMonth, weightUnit } from '../src/components/DataSheets.jsx'
+import Chrome, { nextProfile } from '../src/components/Chrome.jsx'
 import MapPage, { readableScale } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
@@ -67,10 +68,20 @@ describe('全局壳', () => {
     expect(html.match(/class="panel"/g)).toHaveLength(4)
   })
 
-  it('顶栏不再有切人胶囊，设置首屏是当前训练人概览且没有重复入口', () => {
+  it('顶栏切人胶囊只在多人时出现，只显示当前训练人首字；设置首屏仍是当前训练人概览', () => {
     const base = newDeviceDocument()
     const withTwo = { ...base, profiles: [...base.profiles, { id: 'p2', name: '玉' }] }
-    expect(render(h(App), withTwo)).not.toContain('who-switch')
+    // 只有一位训练人：胶囊不出现
+    expect(render(h(App), base)).not.toContain('switch-pill')
+    const shell = render(h(App), withTwo)
+    expect(shell).toMatch(/class="switch-pill"[^>]*>我</)
+    expect(shell).toContain('aria-label="切换训练人，当前：我"')
+    // 不再带「点一下切到 X」这类废话文案
+    expect(shell).not.toContain('点一下切到')
+    // 点一下切到下一位，到最后一位再绕回第一位
+    expect(nextProfile(withTwo.profiles, base.profiles[0].id).id).toBe('p2')
+    expect(nextProfile(withTwo.profiles, 'p2').id).toBe(base.profiles[0].id)
+    expect(nextProfile(base.profiles, base.profiles[0].id)).toBeNull()
     const html = render(h(SettingsDrawer, { onClose: noop }), withTwo)
     expect(html).toContain('当前训练人')
     expect(html).toContain('共 2 人')
@@ -272,6 +283,54 @@ describe('数据页', () => {
     expect(history).toContain('<span class="tag">F01</span>')
   })
 
+  it('趋势图：重量单位跟着计重方式走（挂片按每侧、哑铃按每只）', () => {
+    expect(weightUnit('plates')).toBe(' kg/侧')
+    expect(weightUnit('dumbbell')).toBe(' kg/只')
+    expect(weightUnit('total')).toBe(' kg')
+    expect(weightUnit('assisted')).toBe(' kg')
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    const legPress = (day, weight) => makeSet({ profileId, day, movementId: 'preset:leg-press', movementName: '器械倒蹬', equipmentId: 'eq-26', mode: 'plates', perSide: true, weight, reps: 12 })
+    document = withSet(document, legPress('2026-12-08', 25))
+    document = withSet(document, legPress('2026-12-10', 30))
+    const openAll = { open: noop, close: noop, isOpen: () => true }
+    const chart = { set: { id: 's1', movementId: 'preset:leg-press', mode: 'plates', day: '2026-12-10' } }
+    const html = render(h(DataSheets, { layers: openAll, chart, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), document)
+    // 进步列表里写的是「+5 kg/侧」，图上终点也得是「30 kg/侧」
+    expect(html).toContain('30 kg/侧')
+    expect(html).not.toContain('30 kg<')
+  })
+
+  it('全部身体指标：换了训练人后回到默认的体重', () => {
+    expect(metricFor({ profileId: 'p1', value: 'bodyFat' }, 'p1')).toBe('bodyFat')
+    expect(metricFor({ profileId: 'p1', value: 'bodyFat' }, 'p2')).toBe('weight')
+  })
+
+  it('训练历史月历：周一起始，有力量训练的日子点黄点，只有其它运动的日子点灰环', () => {
+    // 2026-12-01 是周二：前面补 1 个空格；12 月有 31 天
+    const cells = monthCells('2026-12')
+    expect(cells[0]).toBe('')
+    expect(cells[1]).toBe('2026-12-01')
+    expect(cells).toHaveLength(32)
+    expect(cells.at(-1)).toBe('2026-12-31')
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01')
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12')
+
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    document = withSport(document, makeSport({ profileId, day: '2026-12-09', sportName: '羽毛球', duration: 60 }))
+    const openAll = { open: noop, close: noop, isOpen: () => true }
+    const html = render(h(DataSheets, { layers: openAll, chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), document)
+    const history = html.slice(html.indexOf('训练历史'))
+    expect(history).toContain('打卡月历')
+    expect(history).toContain('2026年12月')
+    expect(history).toContain('class="cal-cell is-sets"')
+    expect(history).toContain('class="cal-cell is-sports"')
+    // 每天的折叠标题带着日期，月历点选后靠它定位
+    expect(history).toContain('data-day="2026-12-09"')
+    expect(history).toContain('data-day="2026-12-08"')
+  })
+
   it('趋势图只画打开那条记录的计重方式，并说明其余的没画', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
@@ -306,7 +365,7 @@ describe('弹层', () => {
   it('记组：今天第 1 组对齐上次第 1 组并预填', () => {
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
     expect(html).toContain('平板杠铃卧推 · 第 1 组')
-    expect(html).toContain('上次：42.5 kg × 12 次（12/10）')
+    expect(html).toContain('上次第 1 组：42.5 kg × 12 次（12/10）')
     expect(html).toContain('value="42.5"')
     expect(html).toContain('value="12"')
     expect(html).toContain('保存')
@@ -321,7 +380,7 @@ describe('弹层', () => {
     const today = makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 42.5, reps: 12 })
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), withSet(document, today))
     expect(html).toContain('平板杠铃卧推 · 第 2 组')
-    expect(html).toContain('上次：45 kg × 10 次（12/10）')
+    expect(html).toContain('上次第 2 组：45 kg × 10 次（12/10）')
   })
 
   it('记组：没有同条件记录时，给出别的器械上最近的一组做一键沿用', () => {
@@ -334,8 +393,17 @@ describe('弹层', () => {
 
   it('记组：有同条件记录时不给沿用', () => {
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
-    expect(html).toContain('上次：42.5 kg × 12 次（12/10）')
+    expect(html).toContain('上次第 1 组：42.5 kg × 12 次（12/10）')
     expect(html).not.toContain('沿用')
+  })
+
+  it('记组：长按连发之后松手补发的那次 click 跳过，轻点不受影响', () => {
+    // 没连发过（没记下结束时刻）：照常走一步
+    expect(skipClickAfterHold(0, 1000)).toBe(false)
+    // 连发结束 10ms 后紧跟着的 click：跳过，松手瞬间不多跳 1 步
+    expect(skipClickAfterHold(5000, 5010)).toBe(true)
+    // 之后（比如键盘触发）的 click：照常
+    expect(skipClickAfterHold(5000, 6000)).toBe(false)
   })
 
   it('记组：修改已有的一组', () => {
@@ -354,7 +422,7 @@ describe('弹层', () => {
     document = withSet(document, today(45, 10))
     const html = render(h(SetSheet, { ctx: { editId: document.sets[document.sets.length - 2].id }, onClose: noop, onReplace: noop }), document)
     expect(html).toContain('平板杠铃卧推 · 第 1 组')
-    expect(html).toContain('上次：42.5 kg × 12 次（12/10）')
+    expect(html).toContain('上次第 1 组：42.5 kg × 12 次（12/10）')
     // 与对齐组持平，不该冒出差值胶囊
     expect(html).not.toContain('diff-row')
   })
@@ -511,6 +579,25 @@ describe('设置抽屉与折线图', () => {
     const points = [{ label: '12月8日', value: 40 }, { label: '12月10日', value: 42.5 }]
     expect(renderToStaticMarkup(h(LineChart, { points, unit: ' kg' }))).toContain('42.5 kg')
     expect(renderToStaticMarkup(h(LineChart, { points, unit: ' kg', markLast: false }))).not.toContain('42.5 kg')
+  })
+
+  it('折线图：终点标签避开折线，文字带不压线', () => {
+    const place = (values) => {
+      const xs = values.map((_, index) => 36 + (index / (values.length - 1)) * 272)
+      const ys = values.map((value) => 156 - ((value - 10) / 10) * 130)
+      return { xs, ys, baseline: labelBaseline(xs, ys, `${values[values.length - 1]} kg`) }
+    }
+    // 只看标签横向范围内（终点左侧 40px）的数据点：文字带 [基线 −13, 基线 +5] 里不能有折线经过
+    const clear = ({ xs, ys, baseline }) => {
+      const near = xs.map((x, index) => [x, ys[index]]).filter(([x]) => x >= xs[xs.length - 1] - 40)
+      return near.every(([, y]) => y <= baseline - 13 || y >= baseline + 5) && baseline - 13 >= 2 && baseline + 5 <= 156
+    }
+    // 一路升到右上角：标签放在点的上方（顶部留白里），不放下方被上升的线穿过
+    expect(clear(place([10, 11, 12, 13, 14, 15]))).toBe(true)
+    // 一路降到右下角：标签既不能压线，也不能掉到横轴日期上
+    expect(clear(place([15, 14, 13, 12, 11, 10]))).toBe(true)
+    // 终点前一段剧烈震荡：上下都放不下时退到顶部留白
+    expect(clear(place([10, 20, 10, 20, 10, 20, 10, 20, 10, 20, 10, 20]))).toBe(true)
   })
 
   it('折线图：点太密时只留折线、空心点与最后一个点', () => {

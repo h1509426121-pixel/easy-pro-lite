@@ -2,8 +2,39 @@
 
 const WIDTH = 320
 const HEIGHT = 180
-const PAD = { left: 36, right: 12, top: 14, bottom: 24 }
+// 顶部留 26px：终点数值标签放在点的上方时，不会顶出图外。
+const PAD = { left: 36, right: 12, top: 26, bottom: 24 }
 const round = (value) => Math.round(value * 100) / 100
+// 终点标签的文字带：基线以上 11px、以下 3px，上下再各留 2px 余量。
+const LABEL_UP = 13
+const LABEL_DOWN = 5
+const textWidth = (text) => [...text].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x2e7f ? 12 : ch === ' ' ? 3.5 : 6.8), 0)
+
+/**
+ * 终点数值标签放在哪条基线上：先试点的上方、下方（紧贴数据点），文字带会碰到折线或出界就跳过；
+ * 都不行就贴着这段折线的上沿（或下沿）放——按构造不会压线，又比挪到图顶更靠近终点。
+ * xs / ys 是各数据点的坐标，text 是标签文字（用来估算宽度）。
+ */
+export function labelBaseline(xs, ys, text) {
+  const last = ys.length - 1
+  const yLast = ys[last]
+  const left = Math.max(PAD.left, xs[last] - textWidth(text) - 4)
+  const lineAt = (px) => {
+    const t = ((px - PAD.left) / (WIDTH - PAD.left - PAD.right)) * last
+    const i = Math.min(last - 1, Math.max(0, Math.floor(t)))
+    const f = t - i
+    return ys[i] * (1 - f) + ys[i + 1] * f
+  }
+  const lines = []
+  for (let px = left; px <= xs[last]; px += 2) lines.push(lineAt(px))
+  const top = Math.min(...lines)
+  const bottom = Math.max(...lines)
+  const clear = (baseline) => {
+    if (baseline - LABEL_UP < 2 || baseline + LABEL_DOWN > HEIGHT - PAD.bottom) return false
+    return lines.every((line) => line <= baseline - LABEL_UP || line >= baseline + LABEL_DOWN)
+  }
+  return [yLast - 8, yLast + 16, Math.max(15, top - 16), bottom + 18].find(clear) ?? 15
+}
 
 export default function LineChart({ points = [], unit = '', emptyText = '暂无数据', markLast = true }) {
   if (!points.length) return <p className="empty">{emptyText}</p>
@@ -14,9 +45,10 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const plotW = WIDTH - PAD.left - PAD.right
   const plotH = HEIGHT - PAD.top - PAD.bottom
   const last = points.length - 1
-  const x = (index) => PAD.left + (last ? (index / last) * plotW : plotW / 2)
-  const y = (value) => (max === min ? PAD.top + plotH / 2 : PAD.top + plotH - ((value - min) / span) * plotH)
-  const path = points.map((point, index) => `${index ? 'L' : 'M'}${x(index).toFixed(1)} ${y(point.value).toFixed(1)}`).join(' ')
+  const xs = points.map((_, index) => PAD.left + (last ? (index / last) * plotW : plotW / 2))
+  const ys = points.map((point) => (max === min ? PAD.top + plotH / 2 : PAD.top + plotH - ((point.value - min) / span) * plotH))
+  const path = points.map((_, index) => `${index ? 'L' : 'M'}${xs[index].toFixed(1)} ${ys[index].toFixed(1)}`).join(' ')
+  const lastText = `${round(points[last].value)}${unit}`
   // 点太密（一百多组）时圆点会连成一片把趋势盖住：只留折线，外加空心点与最后一个点。
   const dense = points.length > 40
 
@@ -29,16 +61,16 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       {last > 0 && <path className="chart-line" d={path} />}
       {points.map((point, index) =>
         dense && !point.unmarked && index !== last ? null : (
-          <circle key={`${point.label}-${index}`} className={point.unmarked ? 'chart-dot is-unmarked' : 'chart-dot'} cx={x(index)} cy={y(point.value)} r="3" />
+          <circle key={`${point.label}-${index}`} className={point.unmarked ? 'chart-dot is-unmarked' : 'chart-dot'} cx={xs[index]} cy={ys[index]} r="3" />
         ),
       )}
       <text className="chart-label" x={PAD.left} y={HEIGHT - 6}>{points[0].label}</text>
       {last > 0 && <text className="chart-label" x={WIDTH - PAD.right} y={HEIGHT - 6} textAnchor="end">{points[last].label}</text>}
-      {last === 0 && <text className="chart-value" x={x(0)} y={y(points[0].value) - 8} textAnchor="middle">{round(points[0].value)}{unit}</text>}
-      {/* 多点时标出最新值：只看坐标轴的最大 / 最小值读不出「现在是多少」。点贴着顶时文字改放到点的下方。 */}
+      {last === 0 && <text className="chart-value" x={xs[0]} y={ys[0] - 8} textAnchor="middle">{lastText}</text>}
+      {/* 多点时标出最新值：只看坐标轴的最大 / 最小值读不出「现在是多少」。位置避开折线，不压线。 */}
       {last > 0 && markLast && (
-        <text className="chart-value" x={WIDTH - PAD.right} y={y(points[last].value) < PAD.top + 12 ? y(points[last].value) + 16 : y(points[last].value) - 8} textAnchor="end">
-          {round(points[last].value)}{unit}
+        <text className="chart-value" x={WIDTH - PAD.right} y={labelBaseline(xs, ys, lastText)} textAnchor="end">
+          {lastText}
         </text>
       )}
     </svg>

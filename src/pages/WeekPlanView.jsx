@@ -217,7 +217,8 @@ export default function WeekPlanView({ openPicker }) {
             <>
               <label className="field">
                 <span>说明</span>
-                <input className="input" value={editing.day.note || ''} placeholder="可不填" onChange={(event) => patchDay({ note: event.target.value })} />
+                {/* 多行自适应：说明常有一两句话，单行输入框会把后半句横向截掉。 */}
+                <textarea className="input" rows={2} value={editing.day.note || ''} placeholder="可不填" onChange={(event) => patchDay({ note: event.target.value })} />
               </label>
               <ul className="plan-moves">
                 {editing.day.moves.map((move, index) => (
