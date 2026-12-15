@@ -10,6 +10,7 @@ import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movemen
 import { dayPlan } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
 import { ordinalOnDay, preferredMode } from '../core/setReference.js'
+import useProfileScoped from '../hooks/useProfileScoped.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -27,7 +28,8 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   const plan = dayPlan(document, profile.id, day)
   const subs = device.subs?.[profile.id]?.[day] ?? {}
   const [confirmId, setConfirmId] = useState('')
-  const [showDate, setShowDate] = useState(false)
+  // 日期选择框的展开态跟着训练人走：上一个人翻开的输入框不该挂在下一个人面前。
+  const [showDate, setShowDate] = useProfileScoped(profile.id, false)
   const moveOptions = useMemo(() => movementOptions(document.movements), [document.movements])
   const freeOptions = useMemo(() => movementPickerOptions(moveOptions), [moveOptions])
   const todaySets = document.sets.filter((set) => set.profileId === profile.id && set.day === day)

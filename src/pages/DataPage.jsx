@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
 import { BODY_FIELDS } from '../components/BodySheet.jsx'
 import Icon from '../components/Icon.jsx'
@@ -7,6 +7,7 @@ import { addDays, localDate, shortDate } from '../core/date.js'
 import { growthSummary } from '../core/growth.js'
 import { isTimed, movementName } from '../core/movements.js'
 import { historyDays, totalStats, weekStats } from '../core/stats.js'
+import useProfileScoped from '../hooks/useProfileScoped.js'
 import { useStore } from '../state/StoreContext.jsx'
 
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
@@ -31,7 +32,8 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
     () => document.bodyStats.filter((stat) => stat.profileId === profile.id).sort((a, b) => b.day.localeCompare(a.day)),
     [document.bodyStats, profile.id],
   )
-  const [showAll, setShowAll] = useState(false)
+  // 「展开全部」跟着训练人走：上一个人展开的列表不能原样摊在下一个人面前。
+  const [showAll, setShowAll] = useProfileScoped(profile.id, false)
   const visibleGrowth = showAll ? growth : growth.slice(0, GROWTH_PREVIEW)
   const dimensions = [...new Set(visibleGrowth.map((entry) => DIMENSION[entry.type]).filter(Boolean))].join(' · ')
 

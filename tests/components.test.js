@@ -377,6 +377,15 @@ describe('数据页', () => {
     expect(html).not.toContain('近 30 天还没有新纪录')
     expect(html).not.toContain('累计 0 周')
   })
+
+  it('展开态跟着训练人走：进步列表与日期选择框初始都是收起', () => {
+    const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
+    // 日期选择框收起：页面里不出现日期输入框
+    expect(html).not.toContain('type="date"')
+    // 进步列表收起：只有预览条数，带「展开全部」入口
+    const data = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), seeded())
+    expect(data).not.toContain('>收起</button>')
+  })
 })
 
 describe('弹层', () => {
