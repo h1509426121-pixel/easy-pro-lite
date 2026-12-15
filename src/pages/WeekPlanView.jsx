@@ -195,7 +195,7 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
             <Icon name="chevronDown" size={14} />
           </button>
           <span className="card-head-actions">
-            <button type="button" className="text-btn" onClick={() => openExchange({ mode: 'week', weekday })} aria-label="AI 模板导入">AI 模板</button>
+            {/* AI 模板导入只留在 ···（方案管理）菜单里：卡片头再放一个文字按钮是重复入口。 */}
             <button type="button" className="icon-btn is-quiet" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
           </span>
         </div>

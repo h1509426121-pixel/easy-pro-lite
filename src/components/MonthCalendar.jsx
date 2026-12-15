@@ -46,11 +46,12 @@ export default function MonthCalendar({ month, onMonth, value = '', onPick, mark
           const kind = mark ? (mark.sets.length ? 'sets' : 'sports') : ''
           const classes = ['cal-cell', kind ? `is-${kind}` : '', day === today ? 'is-today' : '', day === value ? 'is-selected' : ''].filter(Boolean).join(' ')
           const text = Number(day.slice(8))
-          if (!onPick || (onlyMarked && !kind)) return <span key={day} className={classes}>{text}</span>
+          // 数字单独包一层、固定居中；打点圆点走绝对定位，结构上有 / 没有点、是否选中都一样。
+          if (!onPick || (onlyMarked && !kind)) return <span key={day} className={classes}><span className="cal-num">{text}</span></span>
           const spoken = [listDate(day), kind === 'sets' ? `力量训练 ${mark.sets.length} 组` : kind === 'sports' ? '只有其它运动' : ''].filter(Boolean).join('，')
           return (
             <button key={day} type="button" className={classes} onClick={() => onPick(day)} aria-label={spoken} aria-pressed={value ? day === value : undefined}>
-              {text}
+              <span className="cal-num">{text}</span>
               {kind && <i className="cal-dot" />}
             </button>
           )

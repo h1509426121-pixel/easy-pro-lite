@@ -15,7 +15,7 @@ const THEMES = [
   ['light', '浅色'],
   ['dark', '深色'],
 ]
-const VIEWS = { profiles: '训练人管理', sync: '数据与同步', appearance: '外观', backup: '备份与恢复', about: '关于 Easy Pro' }
+const VIEWS = { profiles: '训练人管理', sync: '数据与同步', backup: '备份与恢复', about: '关于 Easy Pro' }
 
 const exportFile = (document) => {
   const url = URL.createObjectURL(new Blob([exportBackup(document)], { type: 'application/json' }))
@@ -66,7 +66,6 @@ export default function SettingsDrawer({ open, onClose, layers }) {
   const syncLabel = sync.status === 'off' || !cloud.roomKey ? '本机模式' : sync.status === 'syncing' ? '同步中' : sync.status === 'error' ? '同步失败' : '已同步'
   // 状态摘要按状态着色：失败一眼可见，同步中是品牌色，已同步是成功绿。
   const syncTone = sync.status === 'error' ? 'is-error' : sync.status === 'syncing' ? 'is-syncing' : sync.status === 'ok' ? 'is-ok' : ''
-  const themeLabel = THEMES.find(([value]) => value === device.theme)?.[1] || '跟随系统'
 
   const add = () => {
     const { document: next, profile: created } = addProfile(document, newName)
@@ -187,7 +186,17 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                 <h3 className="t-sub group-title">通用</h3>
                 <ul className="list-group">
                   {row('数据与同步', syncLabel, 'sync', syncTone)}
-                  {row('外观', themeLabel, 'appearance')}
+                  {/* 外观直接内嵌紧凑分段控制器：只有三个选项，不值得为它多跳一层二级页。 */}
+                  <li>
+                    <div className="list-row">
+                      <span className="list-main"><span className="list-title">外观</span></span>
+                      <div className="segmented is-compact" role="group" aria-label="外观">
+                        {THEMES.map(([value, label]) => (
+                          <button key={value} type="button" className={device.theme === value ? 'is-active' : ''} aria-pressed={device.theme === value} onClick={() => updateDevice({ theme: value })}>{label}</button>
+                        ))}
+                      </div>
+                    </div>
+                  </li>
                   {row('备份与恢复', `${countProfileRecords(document, profile.id).sets} 组`, 'backup')}
                 </ul>
               </section>
@@ -285,18 +294,6 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                   </div>
                 </div>
               </details>
-            </section>
-          )}
-
-          {view === 'appearance' && (
-            <section className="group">
-              <div className="card">
-                <div className="segmented">
-                  {THEMES.map(([value, label]) => (
-                    <button key={value} type="button" className={device.theme === value ? 'is-active' : ''} onClick={() => updateDevice({ theme: value })}>{label}</button>
-                  ))}
-                </div>
-              </div>
             </section>
           )}
 

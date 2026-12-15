@@ -104,7 +104,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
           aria-label="AI 计划文本"
           onChange={(event) => setText(event.target.value)}
         />
-        <button type="button" className="btn btn-sm btn-ghost" onClick={() => preview(text)}>识别预览</button>
+        <button type="button" className="btn btn-primary block" onClick={() => preview(text)}>识别预览</button>
         {error && <p className="error">{error}</p>}
         {parsed && (
           <div className="plan-preview">

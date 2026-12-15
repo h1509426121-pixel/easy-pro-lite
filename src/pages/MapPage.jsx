@@ -38,10 +38,25 @@ export function settleView(view, size, content, fitScale, maxScale) {
   }
 }
 
+/** 停稳态的容器样式：按当前倍率直接长到真实尺寸，transform 只留位移（不带 scale），浏览器才会按 SVG 矢量轮廓重新光栅化。 */
+export function settledStyle(content, view) {
+  return { width: content.width * view.scale, height: content.height * view.scale, transform: settledTransform(view) }
+}
+
+/** 停稳态的 transform：只有位移，零 scale()。 */
+export function settledTransform(view) {
+  return `translate3d(${view.x}px, ${view.y}px, 0)`
+}
+
+/** 手势中的合成层 transform：以已落盘的尺寸为基准补一个相对 scale，容器宽高不动，缩放瞬间不跳闪。 */
+export function liveTransform(view, settledScale) {
+  return `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale / settledScale})`
+}
+
 /** 手机竖屏示意：390×592 的双行短名称布局；训练凳按需出现，收纳架画符号。 */
 const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered }) {
   return (
-    <svg className="portrait-map" width={PORTRAIT_FLOOR.width} height={PORTRAIT_FLOOR.height} viewBox={`0 0 ${PORTRAIT_FLOOR.width} ${PORTRAIT_FLOOR.height}`}>
+    <svg className="portrait-map" width="100%" height="100%" viewBox={`0 0 ${PORTRAIT_FLOOR.width} ${PORTRAIT_FLOOR.height}`}>
       <rect className="map-floor" width={PORTRAIT_FLOOR.width} height={PORTRAIT_FLOOR.height} rx="8" />
       {PORTRAIT_STAIRS.map((b, index) => <rect key={index} className="map-stairs" x={b.x} y={b.y} width={b.width} height={b.height} rx="4" />)}
       <text className="map-stairs-text" x="137" y="452" textAnchor="middle">楼梯口</text>
@@ -73,7 +88,7 @@ const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered
 /** 真实平面图：内联 floorplan.svg，再叠加 equipment.json 的定位框。 */
 const FloorPlan = memo(function FloorPlan({ visibleIds, selectedId }) {
   return (
-    <div className="floorplan" style={{ width: REAL_SIZE.width, height: REAL_SIZE.height }}>
+    <div className="floorplan" style={{ width: '100%', height: '100%' }}>
       <div className="floorplan-art" dangerouslySetInnerHTML={{ __html: floorplanSvg }} />
       <svg className="floorplan-hit" width={REAL_SIZE.width} height={REAL_SIZE.height} viewBox={`0 0 ${REAL_SIZE.width} ${REAL_SIZE.height}`}>
         {EQUIPMENT.filter((item) => item.bounds).map((item) => (
@@ -108,6 +123,8 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   sizeRef.current = size
   // transformRef 是唯一的实时视图：手势期间直接写 DOM，state 只在手势结束 / 按钮缩放 / 跨过 zoomed 阈值时同步。
   const transformRef = useRef(transform)
+  // 容器当前真正落盘的倍率：手势中只在这上面叠相对 scale，停稳后再由 commit 把它写成真实尺寸（矢量重绘）。
+  const settledScaleRef = useRef(transform.scale)
   const frame = useRef(0)
   const dirty = useRef(false)
   // 每种模式各自记住上次的缩放与位置：切到示意图再切回平面图，还在原处。
@@ -141,11 +158,12 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     [content.width, content.height],
   )
 
-  // 把视图直接写进 .map-content 的合成层：手势期间只走这里，整个组件不重渲染。
+  // 停稳态：只写位移，容器宽高由 React 按真实倍率重绘——SVG 文字与边线重新按矢量轮廓光栅化，放大也清晰。
   const paint = useCallback((view) => {
     transformRef.current = view
+    settledScaleRef.current = view.scale
     const node = contentRef.current
-    if (node) node.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})`
+    if (node) node.style.transform = settledTransform(view)
   }, [])
 
   // 非手势路径（按钮缩放、定位、夹紧）：写 DOM 的同时同步 state。
@@ -170,14 +188,18 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
         frame.current = requestAnimationFrame(() => {
           frame.current = 0
           const node = contentRef.current
-          if (node) node.style.transform = `translate3d(${transformRef.current.x}px, ${transformRef.current.y}px, 0) scale(${transformRef.current.scale})`
+          if (!node) return
+          // 手势中只动合成层：容器宽高保持已落盘的尺寸，这里补一个相对 scale。
+          node.classList.add('is-gesturing')
+          node.style.transform = liveTransform(transformRef.current, settledScaleRef.current)
         })
       }
-      // 只有跨过「已放大」阈值才补一次 setState：轨道横滑靠 data-zoomed 决定让不让位，其余时间不重渲染。
+      // 跨过「已放大」阈值只改 dataset：手势过程中不触发会改动容器宽高的 setState，缩放瞬间不会跳闪。
       const nowZoomed = next.scale > fitScale * 1.02
       if (nowZoomed !== zoomedRef.current) {
         zoomedRef.current = nowZoomed
-        setTransform(next)
+        const viewport = viewportRef.current
+        if (viewport) viewport.dataset.zoomed = nowZoomed ? 'true' : 'false'
       }
     },
     [clamp, fitScale, maxScale],
@@ -190,6 +212,8 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     cancelAnimationFrame(frame.current)
     frame.current = 0
     commit(transformRef.current)
+    // 合成层只借到手势结束：容器立刻按真实尺寸重绘，SVG 恢复矢量清晰度。
+    contentRef.current?.classList.remove('is-gesturing')
   }, [commit])
 
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
@@ -433,7 +457,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
           onPointerCancel={onPointerUp}
           onLostPointerCapture={onPointerUp}
         >
-          <div ref={contentRef} className="map-content" style={{ width: content.width, height: content.height, transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale})` }}>
+          <div ref={contentRef} className="map-content" style={settledStyle(content, transform)}>
             {mode === 'real' ? <FloorPlan visibleIds={visibleIds} selectedId={selectedId} /> : <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />}
           </div>
         </div>

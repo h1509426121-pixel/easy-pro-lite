@@ -24,7 +24,7 @@ import DataPage from '../src/pages/DataPage.jsx'
 import DataSheets, { metricFor, weightUnit } from '../src/components/DataSheets.jsx'
 import { createCustomMovement } from '../src/components/createMovement.js'
 import Chrome, { nextProfile, pillText } from '../src/components/Chrome.jsx'
-import MapPage, { readableScale, settleView } from '../src/pages/MapPage.jsx'
+import MapPage, { liveTransform, readableScale, settledStyle, settledTransform, settleView } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
 import WeekPlanView, { withTargetSets } from '../src/pages/WeekPlanView.jsx'
@@ -1107,5 +1107,85 @@ describe('终局升级：4 处交互修复', () => {
     expect(css).toMatch(/@keyframes backdrop-out \{ from \{ background-color: var\(--backdrop\); \}/)
     // 窄屏全宽抽屉仍然不压暗
     expect(css).toContain('.drawer-backdrop { --backdrop: transparent; }')
+  })
+})
+
+describe('强迫症级 UI 精修', () => {
+  const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+  const rule = (selector) => {
+    const match = css.match(new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`, 'm'))
+    return match ? match[0] : ''
+  }
+
+  it('设计系统：胶囊 / 标签 / 按钮统一 flex 居中 + line-height: 1，全站不再留 500 字重', () => {
+    for (const selector of ['.chip', '.pill', '.tag', '.switch-pill', '.segmented button', '.btn', '.text-btn', '.day-date']) {
+      const text = rule(selector)
+      expect(text, selector).toContain('display: inline-flex')
+      expect(text, selector).toContain('align-items: center')
+      expect(text, selector).toContain('justify-content: center')
+      expect(text, selector).toContain('line-height: 1')
+    }
+    // 安卓中文字体对 500 会伪加粗：只留大标题 700、卡片标题 / 选中态 / 主按钮 600 与关键数字
+    expect(css).not.toMatch(/font-weight:\s*500/)
+    // 允许折行的按钮保留多行行高
+    expect(rule('.fill-btn')).toContain('line-height: 1.35')
+  })
+
+  it('月历：数字永远在同一层居中，打点走绝对定位不挤数字', () => {
+    const marks = { '2026-12-10': { sets: [1, 2], sports: [] }, '2026-12-11': { sets: [], sports: [1] } }
+    const html = render(h(MonthCalendar, { month: '2026-12', onMonth: noop, value: '2026-12-10', onPick: noop, marks, today: '2026-12-16' }))
+    // 31 天全部是「数字层 + 可选圆点」，有 / 没有点结构完全一致
+    expect(html.match(/<span class="cal-num">\d+<\/span>/g)).toHaveLength(31)
+    expect(html).toContain('<span class="cal-num">10</span><i class="cal-dot"></i>')
+    expect(html).toContain('<span class="cal-num">11</span><i class="cal-dot"></i>')
+    expect(html).toContain('<span class="cal-num">12</span></button>')
+    expect(html).toContain('class="cal-cell is-sets is-selected"')
+    // 样式：格子永远 44px、圆点绝对定位、圆圈用伪元素画在正中
+    const cal = css.slice(css.indexOf('.cal-cell {'), css.indexOf('.chart {'))
+    expect(cal).toContain('height: var(--tap)')
+    expect(cal).not.toContain('flex-direction: column')
+    expect(cal).toContain('.cal-dot { position: absolute; left: 50%; bottom: 6px;')
+    expect(cal).toContain('.cal-cell::before { content: \'\'; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px;')
+    // 选中态不再改格子尺寸（以前 36px 会把黄圈顶到网格顶边）
+    expect(cal).not.toMatch(/\.cal-cell\.is-selected \{[^}]*height:/)
+  })
+
+  it('周计划：卡片头不再重复放「AI 模板」，入口只在 ··· 方案管理里', () => {
+    const html = render(h(WeekPlanView, { openPicker: noop, openPlanImport: noop }), trainingToday(seeded()))
+    expect(html).not.toContain('AI 模板')
+    expect(html).toContain('aria-label="方案管理"')
+    const source = readFileSync(join(SRC_DIR, 'pages/WeekPlanView.jsx'), 'utf8')
+    expect(source).toContain("else if (action === 'ai') openExchange({ mode: 'week', weekday })")
+    // 导入弹层里的「识别预览」改成与上方一致的全宽按钮
+    const importer = readFileSync(join(SRC_DIR, 'components/PlanImportSheet.jsx'), 'utf8')
+    expect(importer).toContain('<button type="button" className="btn btn-primary block" onClick={() => preview(text)}>识别预览</button>')
+  })
+
+  it('设置：外观直接内嵌分段控制器，二级页已删除', () => {
+    const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
+    expect(html).toContain('aria-label="外观"')
+    expect(html).toContain('class="segmented is-compact"')
+    for (const label of ['跟随系统', '浅色', '深色']) expect(html).toContain(label)
+    // 三段都在主视图里：点一下即切换，不进二级页
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
+    const source = readFileSync(join(SRC_DIR, 'pages/SettingsDrawer.jsx'), 'utf8')
+    expect(source).not.toMatch(/appearance/)
+  })
+
+  it('地图：停稳后容器是真实缩放尺寸且不带 CSS scale()，手势中才叠相对 scale', () => {
+    const content = { width: 390, height: 592 }
+    const style = settledStyle(content, { x: -40, y: -20, scale: 2 })
+    expect(style).toEqual({ width: 780, height: 1184, transform: 'translate3d(-40px, -20px, 0)' })
+    expect(style.transform).not.toContain('scale(')
+    expect(settledTransform({ x: 0, y: 0, scale: 1 })).not.toContain('scale(')
+    // 手势中的合成层：以已落盘的倍率为基准补相对 scale，容器宽高不动
+    expect(liveTransform({ x: -40, y: -20, scale: 3 }, 2)).toBe('translate3d(-40px, -20px, 0) scale(1.5)')
+    // 首帧渲染出来的容器也是停稳态写法
+    const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
+    const node = html.slice(html.indexOf('class="map-content"'))
+    expect(node.slice(0, node.indexOf('>'))).not.toContain('scale(')
+    // 合成层只在手势期间临时开
+    expect(rule('.map-content')).not.toContain('will-change')
+    expect(rule('.map-content.is-gesturing')).toContain('will-change: transform')
   })
 })
