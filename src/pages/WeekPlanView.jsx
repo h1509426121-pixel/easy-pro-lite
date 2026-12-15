@@ -14,10 +14,14 @@ import { useStore } from '../state/StoreContext.jsx'
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7]
 
 /** 目标组数与文字说明保持一致：改了组数，文字开头的「N 组」跟着变。 */
-function withTargetSets(move, count) {
+export function withTargetSets(move, count) {
+  // 组数没有负的：数字键盘上误触「−」打出的负数直接忽略，保持原来的值。
+  if (count < 0) return move
   const text = String(move.target ?? '')
-  const next = count ? text.replace(/^(\d+)(\s*组)/, `${count}$2`) : text
-  return { targetSets: count ?? undefined, target: next || (count ? `${count} 组` : '') }
+  // 上限跟着输入框的 max 收口：超出 1–99 的组数会被判成无效而清空，说明里却还写着「100 组」。
+  const valid = count ? Math.min(99, count) : 0
+  const next = valid ? text.replace(/^(-?\d+)(\s*组)/, `${valid}$2`) : text
+  return { targetSets: valid || undefined, target: next || (valid ? `${valid} 组` : '') }
 }
 
 /** 展示层轻量解析：「3 组 × 10–12 次（保留约 3 次余力）」→ { meta: '3 组 × 10–12 次', note: '保留约 3 次余力' }。 */

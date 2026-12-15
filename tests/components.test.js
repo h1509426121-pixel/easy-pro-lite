@@ -20,7 +20,7 @@ import Chrome, { nextProfile } from '../src/components/Chrome.jsx'
 import MapPage, { readableScale, settleView } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
-import WeekPlanView from '../src/pages/WeekPlanView.jsx'
+import WeekPlanView, { withTargetSets } from '../src/pages/WeekPlanView.jsx'
 import { StoreProvider } from '../src/state/StoreContext.jsx'
 
 const DAY = '2026-12-14' // 周一
@@ -163,6 +163,19 @@ describe('训练页', () => {
   it('跨年的日期在标题里补上年份', () => {
     const html = render(h(TrainingPage, { day: '2025-12-20', onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
     expect(html).toContain('2025年12月20日')
+  })
+
+  it('周计划目标组数：负数忽略、超出 99 收口到 99、说明里的组数跟着变', () => {
+    const move = { id: 'preset:bench-press', name: '平板杠铃卧推', targetSets: 3, target: '3 组 × 8–12 次' }
+    // 数字键盘上误触「−」打出的负数：保持原来的值，计划卡不会显示「-3 组」
+    expect(withTargetSets(move, -3)).toBe(move)
+    // 超出输入框上限：收口到 99，组数框与说明一致（否则组数框清空、说明还写着「100 组」）
+    expect(withTargetSets(move, 100)).toEqual({ targetSets: 99, target: '99 组 × 8–12 次' })
+    // 0：取消组数，说明保持原样
+    expect(withTargetSets(move, 0).targetSets).toBeUndefined()
+    expect(withTargetSets(move, 0).target).toBe('3 组 × 8–12 次')
+    // 说明里残留的负数也能被下一次输入纠正
+    expect(withTargetSets({ ...move, targetSets: -3, target: '-3 组 × 8–12 次' }, 3)).toEqual({ targetSets: 3, target: '3 组 × 8–12 次' })
   })
 })
 
