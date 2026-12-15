@@ -49,6 +49,9 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const ys = points.map((point) => (max === min ? PAD.top + plotH / 2 : PAD.top + plotH - ((point.value - min) / span) * plotH))
   const path = points.map((_, index) => `${index ? 'L' : 'M'}${xs[index].toFixed(1)} ${ys[index].toFixed(1)}`).join(' ')
   const lastText = `${round(points[last].value)}${unit}`
+  const baseline = labelBaseline(xs, ys, lastText)
+  // 标签被挤到折线上沿、离终点很远时，用一条细引线把它和终点连起来，免得被读成旁边那个峰的值。
+  const detached = Math.abs(baseline - ys[last]) > 24
   // 点太密（一百多组）时圆点会连成一片把趋势盖住：只留折线，外加空心点与最后一个点。
   const dense = points.length > 40
 
@@ -69,9 +72,12 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       {last === 0 && <text className="chart-value" x={xs[0]} y={ys[0] - 8} textAnchor="middle">{lastText}</text>}
       {/* 多点时标出最新值：只看坐标轴的最大 / 最小值读不出「现在是多少」。位置避开折线，不压线。 */}
       {last > 0 && markLast && (
-        <text className="chart-value" x={WIDTH - PAD.right} y={labelBaseline(xs, ys, lastText)} textAnchor="end">
-          {lastText}
-        </text>
+        <>
+          {detached && <line className="chart-leader" x1={xs[last]} x2={xs[last]} y1={ys[last]} y2={baseline < ys[last] ? baseline + 4 : baseline - 12} />}
+          <text className="chart-value" x={WIDTH - PAD.right} y={baseline} textAnchor="end">
+            {lastText}
+          </text>
+        </>
       )}
     </svg>
   )

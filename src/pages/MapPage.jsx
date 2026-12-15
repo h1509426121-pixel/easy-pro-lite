@@ -7,6 +7,7 @@ import { displayName, equipmentCategories, filterEquipment } from '../core/equip
 import { EQUIPMENT, EQUIPMENT_BY_ID, FLOORPLAN_VIEWBOX } from '../core/movements.js'
 import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presentationType, stationLines, symbolPath } from '../data/portraitMap.js'
 import { useStore } from '../state/StoreContext.jsx'
+import useProfileScoped from '../hooks/useProfileScoped.js'
 
 const REAL_SIZE = { width: FLOORPLAN_VIEWBOX[2], height: FLOORPLAN_VIEWBOX[3] }
 const DEFAULT_SIZE = { width: 390, height: 592 }
@@ -70,13 +71,14 @@ function FloorPlan({ visibleIds, selectedId }) {
 
 /** 「地图」页：视口自管单指平移 + 双指缩放（touch-action: none），不与页面滚动冲突。 */
 export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement }) {
-  const { device, updateDevice } = useStore()
+  const { device, profile, updateDevice } = useStore()
   const { open, close, isOpen } = layers
   const mode = device.mapMode === 'real' ? 'real' : 'portrait'
   const content = mode === 'real' ? REAL_SIZE : PORTRAIT_FLOOR
-  const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('')
-  const [selectedId, setSelectedId] = useState('')
+  // 筛选、搜索词、选中的器械都跟着训练人走：换人后回到全览，不把上一个人留下的筛选带过来。
+  const [query, setQuery] = useProfileScoped(profile.id, '')
+  const [category, setCategory] = useProfileScoped(profile.id, '')
+  const [selectedId, setSelectedId] = useProfileScoped(profile.id, '')
   const [ready, setReady] = useState(false)
   const [size, setSize] = useState(DEFAULT_SIZE)
   // 首帧先按默认视口算全览：量到真实尺寸前不会闪一下 1:1 的图。
@@ -222,6 +224,12 @@ export default function MapPage({ focus, layers, onStartSet, onUseAsReplacement 
   useEffect(() => {
     if (!isOpen('equipment')) setSelectedId('')
   }, [isOpen])
+
+  // 换人后器械卡已经没了，弹层状态也要一起关掉——否则翻页锁还挂着；视图同样回到全览，不把上一个人的缩放位置带过来。
+  useEffect(() => {
+    close('equipment')
+    setTransform(settle({ scale: fitScale, x: 0, y: 0 }))
+  }, [profile.id])
 
   useEffect(() => {
     const node = viewportRef.current

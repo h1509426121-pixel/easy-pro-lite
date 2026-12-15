@@ -600,6 +600,17 @@ describe('设置抽屉与折线图', () => {
     expect(clear(place([10, 20, 10, 20, 10, 20, 10, 20, 10, 20, 10, 20]))).toBe(true)
   })
 
+  it('折线图：标签被挤到折线上沿、离终点很远时，用引线连回终点', () => {
+    const points = (values) => values.map((value, index) => ({ label: `第${index}天`, value }))
+    // 终点附近密集震荡，点的上方和下方都被折线穿过：标签只能放到折线上沿
+    const zigzag = Array.from({ length: 40 }, (_, index) => (index === 39 ? 15 : index % 2 ? 20 : 10))
+    const detached = renderToStaticMarkup(h(LineChart, { points: points(zigzag), unit: ' kg' }))
+    expect(detached).toContain('chart-leader')
+    expect(detached).toContain('15 kg')
+    // 标签就在终点旁边时不需要引线
+    expect(renderToStaticMarkup(h(LineChart, { points: points([10, 15]), unit: ' kg' }))).not.toContain('chart-leader')
+  })
+
   it('折线图：点太密时只留折线、空心点与最后一个点', () => {
     const points = Array.from({ length: 60 }, (_, index) => ({ label: `第${index}天`, value: 40 + (index % 5), unmarked: index === 10 }))
     const html = renderToStaticMarkup(h(LineChart, { points }))
