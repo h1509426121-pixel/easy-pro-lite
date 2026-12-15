@@ -210,6 +210,7 @@ html .btn:active:not(:disabled), html .icon-btn:active:not(:disabled), html .chi
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .card { padding: var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-card); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card-head-actions { display: flex; align-items: center; gap: 2px; }
 .empty { padding: 12px 0; color: var(--ink-2); font-size: var(--fs-sub); text-align: center; }
 .error { margin-top: 8px; color: var(--danger); font-size: var(--fs-sub); }
 .hint { margin-top: 8px; padding: 8px 10px; border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-sub); }
@@ -486,6 +487,13 @@ button.cal-cell { color: var(--ink); font-weight: 500; }
 .picker-group { margin: 12px 0 4px; padding: 0 4px; }
 .picker-list { margin-top: 8px; }
 .picker-create { margin-top: 12px; }
+
+/* AI 模板导入：粘贴框 + 预览（每天一行练休摘要）。 */
+.plan-paste { width: 100%; margin-top: 8px; padding: 8px 12px; line-height: 1.5; resize: vertical; }
+.plan-preview { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-btn); background: var(--surface-2); }
+.plan-preview-days { margin: 6px 0; }
+.plan-preview-days li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: var(--fs-sub); }
+.plan-preview .btn { margin-top: 10px; }
 
 /* 保存成功的轻提示：浮在底部导航之上，不拦截点击（pointer-events: none），1.6 秒后自己淡出。 */
 .toast { position: fixed; left: 50%; bottom: calc(72px + var(--safe-bottom)); z-index: 60; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--ok); font-size: var(--fs-sub); font-weight: 600; white-space: nowrap; box-shadow: var(--shadow-pop); pointer-events: none; transform: translate3d(-50%, 0, 0); animation: toast-in 180ms var(--ease) both; }

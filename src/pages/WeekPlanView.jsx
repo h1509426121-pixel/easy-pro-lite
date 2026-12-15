@@ -4,6 +4,7 @@ import Icon from '../components/Icon.jsx'
 import { createCustomMovement } from '../components/createMovement.js'
 import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
+import PlanImportSheet from '../components/PlanImportSheet.jsx'
 import { DAY_NAMES, localDate, shortDate, weekDates, weekdayNumber } from '../core/date.js'
 import { movementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../core/plans.js'
@@ -51,6 +52,17 @@ export default function WeekPlanView({ openPicker }) {
   const [confirm, setConfirm] = useState(false)
   // 编辑态里有未保存改动时，切天 / 切方案 / 新建方案先停下来问一句，别把改动悄悄丢掉。
   const [pending, setPending] = useState(null)
+  // AI 模板导入（整周 / 单日共用一个弹层）；关掉后多留一小会儿播退场动画。
+  const [exchange, setExchange] = useState(null)
+  const [exchangeOpen, setExchangeOpen] = useState(false)
+  const openExchange = (config) => {
+    setExchange(config)
+    setExchangeOpen(true)
+  }
+  const closeExchange = () => {
+    setExchangeOpen(false)
+    setTimeout(() => setExchange(null), 190)
+  }
 
   const day = dayOfWeek(scheme, weekday)
   const moves = day.moves || []
@@ -62,6 +74,8 @@ export default function WeekPlanView({ openPicker }) {
     setConfirm(false)
     setNameDraft(null)
     setPending(null)
+    setExchangeOpen(false)
+    setExchange(null)
   }
 
   // 换了训练人就是另一套方案：编辑到一半的草稿、删除确认都不能带过去，否则「保存」会把旧档案的改动写进新档案。
@@ -160,6 +174,7 @@ export default function WeekPlanView({ openPicker }) {
     const options = [
       { value: 'rename', label: '重命名方案' },
       { value: 'new', label: '从模板新建方案' },
+      { value: 'ai', label: 'AI 模板导入', sub: '复制模板给 AI，再粘贴回来' },
     ]
     if (schemes.length > 1) options.push({ value: 'delete', label: '删除方案', sub: '删除后无法恢复' })
     picker.open({
@@ -168,6 +183,7 @@ export default function WeekPlanView({ openPicker }) {
       onPick: (action) => {
         if (action === 'rename') setNameDraft(scheme.name)
         else if (action === 'new') pickTemplate()
+        else if (action === 'ai') openExchange({ mode: 'week', weekday: 1 })
         else setConfirm(true)
       },
     })
@@ -181,7 +197,10 @@ export default function WeekPlanView({ openPicker }) {
             <span className="t-head">{scheme?.name || '无方案'}</span>
             <Icon name="chevronDown" size={14} />
           </button>
-          <button type="button" className="icon-btn is-quiet" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
+          <span className="card-head-actions">
+            <button type="button" className="text-btn" onClick={() => openExchange({ mode: 'week', weekday: 1 })} aria-label="AI 模板导入">AI 模板</button>
+            <button type="button" className="icon-btn is-quiet" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
+          </span>
         </div>
         <p className="t-sub">{shortDate(week[1])} – {shortDate(week[7])}</p>
         {nameDraft !== null && (
@@ -269,6 +288,8 @@ export default function WeekPlanView({ openPicker }) {
                   <Icon name="chevronDown" size={16} />
                 </button>
               </div>
+              {/* 不习惯长按今日卡片的人：在单日编辑页也能导入 / 导出这一天。 */}
+              <button type="button" className="text-btn" onClick={() => openExchange({ mode: 'day', weekday: editing.weekday })} aria-label="导入/导出这一天">导入/导出这一天</button>
             </>
           )}
           {/* 保存栏吸在面板底部：动作一多，滚到卡片底才看得到保存就太远了。 */}
@@ -312,6 +333,7 @@ export default function WeekPlanView({ openPicker }) {
       )}
 
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}
+      {exchange && <PlanImportSheet mode={exchange.mode} weekday={exchange.weekday} scheme={scheme} open={exchangeOpen} onClose={closeExchange} />}
     </div>
   )
 }

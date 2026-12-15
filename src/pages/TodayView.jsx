@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { createCustomMovement } from '../components/createMovement.js'
 import DateSheet from '../components/DateSheet.jsx'
@@ -6,7 +6,10 @@ import Icon from '../components/Icon.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
 import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
+import PlanImportSheet from '../components/PlanImportSheet.jsx'
+import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
+import { buildPlanPrompt } from '../core/planExchange.js'
 import { displayName, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
 import { dayOfWeek, dayPlan } from '../core/plans.js'
@@ -56,6 +59,17 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   const plan = dayPlan(document, profile.id, day, overrideWeekday)
   const subs = device.subs?.[profile.id]?.[day] ?? {}
   const [confirmId, setConfirmId] = useState('')
+  // AI 模板导入（单日）：关掉后多留一小会儿播退场动画。
+  const [exchange, setExchange] = useState(null)
+  const [exchangeOpen, setExchangeOpen] = useState(false)
+  const openExchange = (config) => {
+    setExchange(config)
+    setExchangeOpen(true)
+  }
+  const closeExchange = () => {
+    setExchangeOpen(false)
+    setTimeout(() => setExchange(null), 190)
+  }
   const moveOptions = useMemo(() => movementOptions(document.movements), [document.movements])
   const freeOptions = useMemo(() => movementPickerOptions(moveOptions), [moveOptions])
   const todaySets = document.sets.filter((set) => set.profileId === profile.id && set.day === day)
@@ -148,6 +162,57 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     })
   }
 
+  // 长按概览卡的快捷入口：AI 模板导出 / 粘贴替换今日计划 / 调休换天收在一个菜单里。
+  const copyTodayPrompt = async () => {
+    const prompt = buildPlanPrompt({ document, mode: 'day', weekday: plan.naturalWeekday, scheme: plan.scheme })
+    try {
+      await navigator.clipboard.writeText(prompt)
+      showToast('已复制模板，去 AI 里粘贴吧')
+    } catch {
+      // 复制被拦：打开导入弹层，模板在文本框里可以手动全选复制
+      openExchange({ mode: 'day', weekday: plan.naturalWeekday })
+    }
+  }
+
+  const openQuickMenu = () => {
+    picker.open({
+      title: '今日快捷操作',
+      options: [
+        { value: 'copy', label: '复制今天 AI 模板' },
+        { value: 'import', label: '粘贴替换今日计划', sub: '只改今天，不动其他天与历史记录' },
+        { value: 'override', label: '今天临时按周几练', sub: '调休换天' },
+      ],
+      onPick: (action) => {
+        if (action === 'copy') copyTodayPrompt()
+        else if (action === 'import') openExchange({ mode: 'day', weekday: plan.naturalWeekday })
+        else openOverride()
+      },
+    })
+  }
+
+  // 长按手势：按住 450ms 触发；手指移动超过 8px 或松手立刻取消，绝不与左右横滑翻页抢。
+  const holdTimer = useRef(0)
+  const holdStart = useRef(null)
+  const cancelHold = () => {
+    clearTimeout(holdTimer.current)
+    holdTimer.current = 0
+  }
+  const startHold = (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    cancelHold()
+    holdStart.current = { x: event.clientX, y: event.clientY }
+    holdTimer.current = setTimeout(() => {
+      holdTimer.current = 0
+      openQuickMenu()
+    }, 450)
+  }
+  const moveHold = (event) => {
+    const start = holdStart.current
+    if (!start || !holdTimer.current) return
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) cancelHold()
+  }
+  useEffect(() => cancelHold, [])
+
   // 自由加练：点触发栏 → 选动作（可搜索、可按部位筛）→ 直接进记组弹层。
   const startFree = () => {
     picker.open({
@@ -194,7 +259,15 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
 
   return (
     <div className="stack">
-      <header className="card day-head">
+      <header
+        className="card day-head"
+        onPointerDown={startHold}
+        onPointerMove={moveHold}
+        onPointerUp={cancelHold}
+        onPointerCancel={cancelHold}
+        onPointerLeave={cancelHold}
+        onContextMenu={(event) => event.preventDefault()}
+      >
         <div className="day-line1">
           {/* 点日期直出日期弹层：选完即切日期，不再先展开一行原生日期框。日期行永远写日历上的星期几。 */}
           <button type="button" className="day-date" aria-haspopup="dialog" onClick={() => date.open({ value: day, onPick: onDay })}>
@@ -368,6 +441,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
 
       {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}
+      {exchange && <PlanImportSheet mode="day" weekday={exchange.weekday} scheme={plan.scheme} open={exchangeOpen} onClose={closeExchange} />}
     </div>
   )
 }
