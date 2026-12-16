@@ -21,6 +21,8 @@
   /* 文字用的品牌色与成功绿都压到 4.5:1 以上（白底与浅绿底都过 AA），图形用的 --accent / --chart-ink 不动。 */
   --accent-text: #8F5E00;
   --accent-soft: rgba(245, 184, 0, 0.14);
+  /* 日历选中底：浅黄圆角矩形，与实心强调色分开，圆点仍是纯品牌黄。 */
+  --cal-selected-bg: #F9E9B5;
   --ok: #147A3A;
   --ok-soft: rgba(20, 122, 58, 0.11);
   --danger: #D93829;
@@ -81,6 +83,8 @@
   --accent-ink: #1F1B18;
   --accent-text: #FFD54F;
   --accent-soft: rgba(255, 202, 40, 0.16);
+  /* 深色日历选中底：低饱和低亮度黄，不抢黄色圆点。 */
+  --cal-selected-bg: #4A3E17;
   --ok: #4ADE80;
   --ok-soft: rgba(74, 222, 128, 0.15);
   --danger: #FF7366;
@@ -174,8 +178,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .is-picked { color: var(--ok); }
 
 /* 苹果式轻压反馈：去掉 0ms 硬闪的遮罩与图层抖动的微缩动画，按钮只做柔和透明度渐变，列表行只做背景色渐变。 */
-.btn, .icon-btn, .chip, .segmented button, .text-tabs button, .tab, .step-btn, .day-date, .text-btn, .picker-btn, .map-hint, .cal-cell, .switch-pill, .add-set, .move-info { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out); }
-.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .text-tabs button:active, .tab:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .map-hint:active, .cal-cell:active, .switch-pill:active, .add-set:active, .move-info:active { opacity: 0.65; }
+.btn, .icon-btn, .chip, .segmented button, .text-tabs button, .tab, .step-btn, .day-date, .text-btn, .picker-btn, .map-hint, .cal-cell, .switch-pill, .add-set, .move-title, .move-detail { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out); }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .text-tabs button:active, .tab:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .map-hint:active, .cal-cell:active, .switch-pill:active, .add-set:active, .move-title, .move-detail:active { opacity: 0.65; }
 /* 长列表行只留底色反馈：按下缩 2% 会让整行重绘，列表里滑动时跟着卡一下。 */
 .record, .list-row, .option, .week-day, .entry-row, .profile-card, .more summary, .day summary { transition: background-color 160ms var(--ease-out); }
 .record:active, .list-row:active, .option:active, .week-day:active, .entry-row:active, .profile-card:active, .more summary:active, .day summary:active { background-color: var(--surface-3); }
@@ -235,7 +239,7 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 /* 胶囊 / 标签 / 分段按钮一律 inline-flex 居中 + line-height: 1：安卓 WebView 的原生 button 与行内块会被字体基线带着偏上。 */
 .btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap); padding: 0 14px; border: 0; border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink); font-size: var(--fs-body); font-weight: 400; line-height: 1; white-space: nowrap; }
 /* 控件统一 manipulation：去掉 300ms 延迟，连按不会触发双击缩放。 */
-.btn, .icon-btn, .chip, .segmented button, .text-tabs button, .tab, .step-btn, .text-btn, .list-row, .picker-btn, .week-day, .entry-row, .record, .option, .day-date, .profile-card, .more summary, .day summary, .cal-cell, .switch-pill, .add-set, .move-info { touch-action: manipulation; }
+.btn, .icon-btn, .chip, .segmented button, .text-tabs button, .tab, .step-btn, .text-btn, .list-row, .picker-btn, .week-day, .entry-row, .record, .option, .day-date, .profile-card, .more summary, .day summary, .cal-cell, .switch-pill, .add-set, .move-title, .move-detail { touch-action: manipulation; }
 .btn-sm { min-height: 34px; padding: 0 12px; border-radius: 999px; font-size: var(--fs-sub); }
 .btn-lg { min-height: 50px; padding: 0 18px; border-radius: 14px; font-weight: 600; }
 .btn-sm::after, .text-btn::after { content: ''; position: absolute; inset: -6px 0; }
@@ -343,6 +347,9 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .more summary::marker, .day summary::marker { content: ''; display: none; }
 .more summary .icon, .day summary .icon { color: var(--ink-3); transition: transform 160ms var(--ease); }
 .more[open] summary .icon, .day[open] summary .icon { transform: rotate(90deg); }
+/* 更多选项用向下箭头，展开时转半圈；上次参考那一条用自己的箭头规则。 */
+.more-options summary .icon { transform: none; }
+.more-options[open] summary .icon { transform: rotate(180deg); }
 
 /* ---------- 训练页 ---------- */
 .day-head { display: flex; flex-direction: column; gap: 8px; }
@@ -359,10 +366,12 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .day-count { display: inline-flex; flex: none; align-items: baseline; font-variant-numeric: tabular-nums; }
 .day-count strong { font-size: 28px; font-weight: 700; line-height: 1; }
 .day-count-unit { margin-left: 2px; color: var(--ink-3); font-size: var(--fs-sub); }
-.day-count.is-full strong, .day-count.is-full .day-count-unit { color: var(--ok); }
+/* 完成全部计划后仍是黄色反馈：组数与整体进度都不切成绿色，只有吉祥物提示变化。 */
+.day-count.is-full strong { color: var(--ink); }
+.day-count.is-full .day-count-unit { color: var(--ink-2); }
 .day-progress { height: 4px; overflow: hidden; background: var(--surface-2); border-radius: 999px; }
 .day-progress i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width 240ms var(--ease), background-color 240ms var(--ease); }
-.day-progress i.is-full { background: var(--ok); }
+.day-progress i.is-full { background: var(--accent); }
 
 .moves { padding: 0 var(--pad); }
 /* 今日跳过的计划动作：折叠在卡片底部，浅色小字 + 一键恢复。 */
@@ -371,30 +380,32 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .skip-list .t-sub { color: var(--ink-3); }
 /* 今日自由加练：已记过的计划外动作，和计划动作同一套行样式，排在「选择动作」触发器上面。 */
 .free-moves { margin: 6px 0 8px; }
+.free-total { color: var(--ink-2); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
 .move { padding: 12px 0; }
 .move + .move { border-top: 1px solid var(--line); }
-.move-line { display: flex; align-items: center; gap: 8px; }
-/* 左侧信息区独立成按钮：展开组明细时不会误触右侧定位 / 记组 / 更多。 */
-.move-info { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; min-height: 60px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.move-line { display: flex; align-items: flex-start; gap: 8px; }
+/* 左侧信息区：名称与定位同一行、详情与进度另起一行；两处都独立成按钮，互不嵌套。 */
+.move-main { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; min-height: 60px; }
+.move-heading { display: flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
+.move-title { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.move-detail { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
 .move-name { max-width: 100%; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .move-last { max-width: 100%; overflow: hidden; color: var(--ink-2); font-size: var(--fs-sub); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .move-sub { margin-top: 2px; margin-left: 0; }
-.move-icons { display: flex; flex: none; align-items: center; gap: 2px; }
-.move-pin, .move-more { min-width: 36px; min-height: 44px; }
-/* 紧凑圆角加号：视觉 38px，热区用伪元素补到 44px；已完成只是换中性底色，仍然可继续记。 */
+/* 定位按钮紧贴动作名称，热区 44×44，与信息区 / 加号都不嵌套。 */
+.move-pin { flex: none; margin: 0; }
+.move-icons { display: flex; flex: none; align-self: center; align-items: center; gap: 2px; }
+.move-more { min-width: 36px; min-height: 44px; }
+/* 紧凑圆角加号：视觉 38px，热区用伪元素补到 44px；完成计划后仍是品牌黄，继续可记。 */
 .add-set { position: relative; display: inline-grid; flex: none; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-ink); }
 .add-set::after { content: ''; position: absolute; inset: -3px; }
-.add-set.is-done { background: var(--surface-2); color: var(--ink-2); }
-/* 分段进度：每段代表一组，超额组数不藏，只在文字里追加「多 N」。 */
+/* 进度格子：已记录一律品牌黄，未完成暖灰；超额只在文字里追加「多 N」，不切换成别的强调色。 */
 .set-progress { display: inline-flex; align-items: center; gap: 3px; min-height: 14px; }
 .set-progress > i { width: 12px; height: 5px; border-radius: 999px; background: var(--surface-2); }
 .set-progress > i.is-done { background: var(--accent); }
-.set-progress.is-done > i.is-done { background: var(--ok); }
 .set-progress-text { margin-left: 4px; color: var(--ink-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
-.set-progress.is-done .set-progress-text { color: var(--ok); }
 .continuous-track { display: inline-block; width: 56px; height: 5px; overflow: hidden; border-radius: 999px; background: var(--surface-2); }
 .continuous-track i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
-.set-progress.is-done .continuous-track i { background: var(--ok); }
 .compact-card.is-empty { padding-top: 10px; padding-bottom: 10px; }
 .compact-card.is-empty .t-head { font-size: var(--fs-body); font-weight: 600; }
 
@@ -435,7 +446,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .day summary { position: sticky; top: -12px; z-index: 1; background: var(--surface); border-bottom: 1px solid var(--line); }
 .day summary .t-sub { margin-left: auto; }
 .day .record-list { margin-top: 0; border-top: 0; }
-/* 训练历史顶部的打卡月历：周一起始；有力量训练的日子点活力黄，只有其它运动的日子点暖灰小圆环。 */
+/* 打卡月历（日期弹层与训练历史共用）：周一起始；所有训练日统一一颗活力黄圆点，选中铺浅黄圆角矩形。 */
 .cal { margin-bottom: 4px; }
 .cal-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap); }
 /* 月份切换：热区撑满 44×44，不沿用 34px 的小图标尺寸。 */
@@ -443,23 +454,22 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .cal-title { font-size: var(--fs-body); font-weight: 600; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0 2px; }
 .cal-weekday { padding: 2px 0 4px; color: var(--ink-3); font-size: var(--fs-cap); text-align: center; }
-/* 单元格永远 44px、永远只放一个数字：有没有打点、是不是选中，数字中心坐标都一模一样（同排不会上下错位）。 */
-.cal-cell { position: relative; display: flex; align-items: center; justify-content: center; height: var(--tap); padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-3); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
-button.cal-cell { color: var(--ink); font-weight: 400; }
-/* 数字单独成层压在圆圈上面；圆圈一律用伪元素画在格子正中（34px 内圈不占布局），圆心与数字中心严格重合。 */
+/* 单元格永远 44px、数字独立成层：有没有圆点、是不是选中，数字中心坐标都一模一样（不上下跳动）。 */
+.cal-cell { position: relative; display: flex; align-items: center; justify-content: center; height: var(--tap); padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-3); font-size: 15px; font-weight: 400; font-variant-numeric: tabular-nums; }
+button.cal-cell { color: var(--ink); }
 .cal-num { position: relative; z-index: 1; line-height: 1; }
-.cal-cell::before { content: ''; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; border-radius: 50%; transform: translate(-50%, -50%); }
-/* 今天：加粗 + 品牌文字色 + 一圈活力黄细环，一眼能认出来。 */
-.cal-cell.is-today { color: var(--accent-text); font-weight: 600; }
-.cal-cell.is-today::before { box-shadow: inset 0 0 0 1.5px var(--accent); }
-/* 打卡圆点绝对定位停在格子底部居中：不参与撑开或挤压数字，选中 / 今天的圆圈里也正好落在圈内不压边。 */
-.cal-dot { position: absolute; left: 50%; bottom: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
-.cal-cell.is-sports .cal-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--ink-3); }
-/* 选中的那天：活力黄实心圆 + 墨黑数字（写在 is-today 之后，今天被选中时也走这一套）。 */
+/* 选中背景单独一层 36×36 圆角矩形，不参与布局；未选中时完全透明，不用实心大圆也不用描边圆。 */
+.cal-cell::before { content: ''; position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; border-radius: 10px; background: transparent; transform: translate(-50%, -50%); }
+.cal-cell.is-selected::before { background: var(--cal-selected-bg); }
+/* 今天：深黄加粗数字，不额外画圈；写在选中之后，今天同时被选中时保留浅黄底与深黄字。 */
 .cal-cell.is-selected { color: var(--accent-ink); font-weight: 600; }
-.cal-cell.is-selected::before { background: var(--accent); }
-.cal-cell.is-selected .cal-dot { background: var(--accent-ink); }
-.cal-cell.is-selected.is-sports .cal-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
+.cal-cell.is-today { color: var(--accent-text); font-weight: 600; }
+.cal-cell.is-today.is-selected { color: var(--accent-text); }
+/* 圆点绝对定位在数字下方：颜色尺寸恒定，不随选中、训练类型或完成度变化。 */
+.cal-dot { position: absolute; left: 50%; bottom: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
+/* 弹层底部图例只说明圆点含义，不再重复「今天」状态。 */
+.cal-legend { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px 0 10px; color: var(--ink-2); font-size: var(--fs-cap); }
+.cal-legend-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 
 .chart { display: block; width: 100%; height: auto; margin-top: 8px; }
 .chart-axis { stroke: var(--line); stroke-width: 1; }
@@ -535,31 +545,36 @@ button.cal-cell { color: var(--ink); font-weight: 400; }
 .fill-btn { display: flex; width: fit-content; max-width: 100%; margin-top: 8px; padding: 6px 12px; line-height: 1.35; white-space: normal; }
 .diff-row { display: flex; gap: 6px; margin-top: 6px; }
 
-/* 记组弹层：标题两行 + 暖灰参考条 + 高频数字步进器。 */
+/* 记组弹层：标题两行 + 合并的上次参考折叠栏 + 组合式步进器。 */
 .set-sheet-head { align-items: center; }
-.set-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.set-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .set-title-main { overflow: hidden; font-size: 19px; font-weight: 600; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.set-title-sub { display: flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: var(--fs-sub); }
-.set-head-right { display: flex; flex: none; align-items: center; gap: 6px; }
-.date-badge { padding: 4px 8px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-cap); }
-.ref-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-sub); }
-.ref-bar strong { color: var(--ink); font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ref-details { margin-top: 8px; border-top: 0; }
+.set-title-sub { display: flex; align-items: center; gap: 5px; color: var(--ink-3); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
+.ref-bar { border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink-2); }
+.ref-bar > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 12px; font-size: var(--fs-sub); cursor: pointer; list-style: none; }
+.ref-bar > summary::-webkit-details-marker, .ref-bar > summary::marker { display: none; content: ''; }
+.ref-bar-right { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+.ref-bar-right strong { color: var(--ink); font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ref-bar-right .icon { color: var(--ink-3); transition: transform 160ms var(--ease); }
+.ref-bar[open] > summary .icon { transform: rotate(180deg); }
+.ref-panel { padding: 0 12px 10px; color: var(--ink-2); font-size: var(--fs-sub); }
 .set-body { padding-top: 12px; }
-/* 高频数字行：标签固定宽度，数字与单位同一基线，按钮位置不随位数变化。 */
-.metric-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.metric-row + .metric-row { padding-top: 12px; border-top: 1px solid var(--line); }
-.metric-label { flex: 0 0 52px; color: var(--ink-2); font-size: var(--fs-sub); }
-.metric-stepper { display: grid; flex: 1; grid-template-columns: var(--step) minmax(0, 1fr) var(--step); align-items: center; gap: 8px; min-width: 0; }
-.step-btn { display: inline-grid; place-items: center; width: var(--step); height: var(--step); border: 0; border-radius: 12px; background: var(--surface-2); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* 组合式步进器：左侧字段 + 一整块浅暖灰输入区（减号 / 数字单位 / 加号），两行严格对齐、不再逐行加分隔线。 */
+.metric-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.metric-label { flex: 0 0 44px; color: var(--ink-2); font-size: 14px; }
+.metric-stepper { display: grid; flex: 1; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px; min-width: 0; padding: 4px; border-radius: 12px; background: var(--surface-3); }
+.step-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .metric-value { display: inline-flex; align-items: baseline; justify-content: center; min-width: 0; }
-.metric-input { width: 4ch; min-width: 4ch; height: var(--step); padding: 0; border: 0; background: none; color: var(--ink); font-size: 34px; font-weight: 700; line-height: 1; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.metric-input { width: 5ch; min-width: 5ch; height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 26px; font-weight: 600; line-height: 44px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
 .metric-input::-webkit-outer-spin-button, .metric-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .metric-unit { margin-left: 4px; color: var(--ink-2); font-size: 14px; line-height: 1; white-space: nowrap; }
-.set-equipment-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.set-equipment-name { min-width: 0; overflow: hidden; color: var(--ink); font-size: var(--fs-sub); text-overflow: ellipsis; white-space: nowrap; }
+.set-equipment-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.set-equipment-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.set-equipment-label { color: var(--ink-3); font-size: var(--fs-sub); }
+.set-equipment-name { min-width: 0; overflow: hidden; color: var(--ink); font-size: var(--fs-body); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.set-equipment-change { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--accent-text); }
 .set-foot .btn { flex: 1; }
-.set-save { min-height: 54px; border-radius: 14px; }
+.set-save { min-height: 50px; border-radius: 12px; font-size: var(--fs-body); font-weight: 600; }
 
 /* ---------- 通用选择器：触发器 + 弹层 ---------- */
 .picker-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface-3); color: var(--ink); font-size: var(--fs-body); text-align: left; }

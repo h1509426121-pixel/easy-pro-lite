@@ -48,22 +48,29 @@ function SetRows({ rows, sets, equipmentId, confirmId, onEdit, onRemove }) {
   )
 }
 
-/** 动态段数进度：目标过多时退化为连续条 + 纯数字，超额组数始终在文字里说清楚。 */
+/** 进度格子：已记录一律品牌黄，完成计划后不切换颜色；自由加练没有目标，只表达已练的量。 */
 function SetProgress({ done, target }) {
-  const finished = Boolean(target && done >= target)
   const over = Boolean(target && done > target)
-  const text = `${done}${target ? `/${target}` : ''}${over ? ` · 多 ${done - target}` : ''}`
-  const className = finished ? 'set-progress is-done' : 'set-progress'
-  if (!target || target > 8) {
+  const text = target ? `${done}/${target}${over ? ` · 多 ${done - target}` : ''}` : `${done}组`
+  // 自由加练：黄色格子只代表已记录的组数，不伪造完成百分比；格子最多画 8 个，文字始终写真实组数。
+  if (!target) {
     return (
-      <span className={`${className} is-continuous`}>
-        {Boolean(target) && <span className="continuous-track"><i style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>}
+      <span className="set-progress">
+        {Array.from({ length: Math.min(done, 8) }, (_, index) => <i key={index} className="is-done" />)}
+        <span className="set-progress-text">{text}</span>
+      </span>
+    )
+  }
+  if (target > 8) {
+    return (
+      <span className="set-progress is-continuous">
+        <span className="continuous-track"><i style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>
         <span className="set-progress-text">{text}</span>
       </span>
     )
   }
   return (
-    <span className={className}>
+    <span className="set-progress">
       {Array.from({ length: target }, (_, index) => <i key={index} className={index < done ? 'is-done' : ''} />)}
       <span className="set-progress-text">{text}</span>
     </span>
@@ -276,6 +283,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     }
     freeGroups[freeIndex.get(key)].push(set)
   }
+  const freeTotal = freeGroups.reduce((sum, rows) => sum + rows.length, 0)
 
   const remove = (kind, id) => {
     if (confirmId !== id) {
@@ -346,7 +354,6 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
             const item = EQUIPMENT_BY_ID[equipmentId]
             const ids = new Set([canonicalMovementId(move.id), move.altId ? canonicalMovementId(move.altId) : ''])
             const rows = todaySets.filter((set) => ids.has(canonicalMovementId(set.movementId)))
-            const finished = Boolean(target && moveDone >= target)
             const reps = repsOf(move.target)
             const last = rows.at(-1)
             const lastText = last ? describeSet(last) : target ? `计划${target}组${reps ? ` × ${reps}` : ''}` : move.target || '自由加练'
@@ -354,27 +361,34 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
             return (
               <article className="move" key={move.id}>
                 <div className="move-line">
-                  <button
-                    type="button"
-                    className="move-info"
-                    aria-expanded={expanded}
-                    aria-label={`${move.name}，查看已记录组`}
-                    onClick={() => toggleMove(move.id)}
-                  >
-                    <h3 className="move-name">{move.name}</h3>
-                    <span className="move-last">{lastText}</span>
-                    <SetProgress done={moveDone} target={target} />
-                    {subs[move.id] && <span className="tag move-sub">已替换</span>}
-                  </button>
-                  <div className="move-icons">
-                    {item && (
-                      <button type="button" className="icon-btn is-quiet move-pin" onClick={() => onLocate(equipmentId, move.id)} aria-label={`定位 ${move.name}`}>
-                        <Icon name="pin" size={16} />
+                  <div className="move-main">
+                    <div className="move-heading">
+                      <button
+                        type="button"
+                        className="move-title"
+                        aria-expanded={expanded}
+                        aria-label={`${move.name}，查看已记录组`}
+                        onClick={() => toggleMove(move.id)}
+                      >
+                        <h3 className="move-name">{move.name}</h3>
                       </button>
-                    )}
+                      {/* 定位跟随动作名称：独立按钮，不与信息区或加号嵌套，四种点击互不冒泡。 */}
+                      {item && (
+                        <button type="button" className="icon-btn is-quiet move-pin" onClick={() => onLocate(equipmentId, move.id)} aria-label={`定位 ${move.name}`}>
+                          <Icon name="pin" size={16} />
+                        </button>
+                      )}
+                    </div>
+                    <button type="button" className="move-detail" aria-expanded={expanded} aria-label={`${move.name}，查看已记录组`} onClick={() => toggleMove(move.id)}>
+                      <span className="move-last">{lastText}</span>
+                      <SetProgress done={moveDone} target={target} />
+                      {subs[move.id] && <span className="tag move-sub">已替换</span>}
+                    </button>
+                  </div>
+                  <div className="move-icons">
                     <button
                       type="button"
-                      className={finished ? 'add-set is-done' : 'add-set'}
+                      className="add-set"
                       aria-label={`${move.name}，记一组`}
                       onClick={() => onOpenSet({ movementId: move.id, equipmentId, day })}
                     >
@@ -406,7 +420,10 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       )}
 
       <section className={freeGroups.length ? 'card compact-card' : 'card compact-card is-empty'}>
-        <h3 className="t-head">自由加练</h3>
+        <div className="card-head">
+          <h3 className="t-head">自由加练</h3>
+          {freeTotal > 0 && <span className="free-total">共{freeTotal}组</span>}
+        </div>
         {freeGroups.length > 0 && (
           <div className="free-moves" aria-label="今日自由加练">
             {freeGroups.map((rows) => {
@@ -419,24 +436,30 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
               return (
                 <article className="move" key={canonicalMovementId(movementId)}>
                   <div className="move-line">
-                    <button
-                      type="button"
-                      className="move-info"
-                      aria-expanded={openMoves.has(movementId)}
-                      aria-label={`${name}，查看已记录组`}
-                      onClick={() => toggleMove(movementId)}
-                    >
-                      <h3 className="move-name">{name}</h3>
-                      <span className="move-last">{describeSet(last)}</span>
-                      <SetProgress done={rows.length} target={0} />
-                      {subs[movementId] && <span className="tag move-sub">已替换</span>}
-                    </button>
-                    <div className="move-icons">
-                      {item && (
-                        <button type="button" className="icon-btn is-quiet move-pin" onClick={() => onLocate(equipmentId, movementId)} aria-label={`定位 ${name}`}>
-                          <Icon name="pin" size={16} />
+                    <div className="move-main">
+                      <div className="move-heading">
+                        <button
+                          type="button"
+                          className="move-title"
+                          aria-expanded={openMoves.has(movementId)}
+                          aria-label={`${name}，查看已记录组`}
+                          onClick={() => toggleMove(movementId)}
+                        >
+                          <h3 className="move-name">{name}</h3>
                         </button>
-                      )}
+                        {item && (
+                          <button type="button" className="icon-btn is-quiet move-pin" onClick={() => onLocate(equipmentId, movementId)} aria-label={`定位 ${name}`}>
+                            <Icon name="pin" size={16} />
+                          </button>
+                        )}
+                      </div>
+                      <button type="button" className="move-detail" aria-expanded={openMoves.has(movementId)} aria-label={`${name}，查看已记录组`} onClick={() => toggleMove(movementId)}>
+                        <span className="move-last">{describeSet(last)}</span>
+                        <SetProgress done={rows.length} target={0} />
+                        {subs[movementId] && <span className="tag move-sub">已替换</span>}
+                      </button>
+                    </div>
+                    <div className="move-icons">
                       <button type="button" className="add-set" aria-label={`${name}，记一组`} onClick={() => onOpenSet({ movementId, equipmentId, day })}>
                         <Icon name="plus" size={18} />
                       </button>

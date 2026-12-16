@@ -10,7 +10,7 @@ import { Sheet } from './Sheet.jsx'
 /**
  * 统一日期选择弹层：全站不再用原生日期输入框。
  * 点一下日期就选定并关闭；没有「清除」——空日期会写出一条没有日期的记录。
- * 打卡圆点跟着当前训练人走：有力量训练的日子点活力黄，只有其它运动的点次级小圆环。
+ * 打卡圆点跟着当前训练人走：所有有训练记录的日子一律同一颗活力黄圆点，不按训练类型分级。
  * 先关弹层再回调，保证弹层栈不会把后开的弹层一起关掉。
  */
 export default function DateSheet({ value, onPick, onClose, open, title = '选择日期' }) {
@@ -31,6 +31,7 @@ export default function DateSheet({ value, onPick, onClose, open, title = '选�
       </header>
       <div className="sheet-body">
         <MonthCalendar month={month} onMonth={setMonth} value={value} onPick={choose} marks={marks} today={today} label={title} />
+        <p className="cal-legend"><i className="cal-legend-dot" />有训练记录</p>
         <button type="button" className="btn btn-ghost block" disabled={value === today} onClick={() => choose(today)}>回到今天</button>
       </div>
     </Sheet>
