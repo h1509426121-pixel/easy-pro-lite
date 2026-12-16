@@ -433,12 +433,12 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 /* ---------- 数据页 ---------- */
 .hero-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .hero-dot { color: var(--ink-3); }
-.stat-line { margin-top: 6px; }
+.stat-line { margin-top: 8px; }
 /* 累计行：数字是主角（墨色加粗），单位与说明留在灰字里——整行同字号同灰度时一串数字读不出主次。 */
 .stat-line strong { color: var(--ink); font-weight: 600; }
 /* 今天刚刷新的纪录：日期写「今天」并用品牌色，一眼分出新纪录。 */
 .list-main .t-sub.is-today { color: var(--accent-text); font-weight: 600; }
-.growth-more { margin-top: 4px; }
+.growth-more { margin-top: 8px; }
 .metric-latest { display: flex; align-items: baseline; gap: 4px; margin-top: 10px; }
 .metric-latest .t-sub { margin-left: 6px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0 4px; color: var(--ink-2); font-size: var(--fs-sub); text-align: center; }
@@ -724,18 +724,23 @@ button.cal-cell { color: var(--ink); }
 .editor-actions .btn { flex: 1; }
 
 /* 数据页：3 列核心身体指标 + 入口行 + 进步数值 */
-.body-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-.body-cell { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-radius: var(--radius-btn); background: var(--surface-3); }
+.body-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.body-cell { display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; border-radius: var(--radius-btn); background: var(--surface-3); }
 /* 标签与单位压在浅色小格上：三级灰在这里只有 4:1 出头，改用二级灰保证小字看得清。 */
 .body-cell span { font-size: var(--fs-cap); color: var(--ink-2); }
 .body-cell strong { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 /* 数值与单位同行、基线对齐：不再被拆成三行。 */
 .body-value { display: flex; align-items: baseline; gap: 3px; }
 .body-value span { font-size: var(--fs-cap); color: var(--ink-2); }
-.entry-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); margin-top: 8px; padding: 0 4px; background: none; border: 0; color: var(--ink); font-size: var(--fs-body); text-align: left; }
+/* 入口行与卡片内容左右对齐：文字、箭头都贴着卡片内边距，不再比标题和指标格多缩进 4px。 */
+.entry-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); margin-top: 8px; padding: 0; background: none; border: 0; color: var(--ink); font-size: var(--fs-body); text-align: left; }
 .entry-row .icon { color: var(--ink-3); }
 .entry-row small { margin-left: auto; color: var(--ink-2); font-size: var(--fs-sub); }
-.delta { flex: none; font-size: var(--fs-head); font-weight: 700; color: var(--ok); font-variant-numeric: tabular-nums; }
+/* 进步数值：数字与单位分两栏对齐——数字右对齐到固定宽度（个位与小数点成列），单位从同一处起头；
+   数字是主角（标题字号加粗），单位退成小字。 */
+.delta { display: inline-flex; flex: none; align-items: baseline; color: var(--ok); font-variant-numeric: tabular-nums; }
+.delta-num { min-width: 3em; font-size: var(--fs-head); font-weight: 700; text-align: right; }
+.delta-unit { min-width: 2.8em; margin-left: 4px; font-size: var(--fs-sub); font-weight: 400; text-align: left; white-space: nowrap; }
 
 /* 设置：当前训练人概览卡 + 子视图返回 */
 .profile-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-align: left; }

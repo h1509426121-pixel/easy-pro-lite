@@ -344,12 +344,29 @@ describe('数据页', () => {
     expect(html).toContain('本周训练')
     // 累计行：数字加粗提亮，单位与说明留在灰字里
     expect(html).toContain('累计 <strong>1</strong> 周 · <strong>2</strong> 天 · <strong>3</strong> 组 · 其它运动 <strong>1</strong> 项')
-    expect(html).toContain('+2.5 kg')
+    expect(html).toContain('<span class="delta"><span class="delta-num">+2.5</span><span class="delta-unit">kg</span></span>')
     expect(html).toContain('>70</strong>')
     expect(html).toContain('全部身体指标')
     expect(html).toContain('训练历史')
     // 三个弹层由 DataSheets 在轨道外渲染，首屏本身不再带任何 fixed 弹层
     expect(html).not.toContain('sheet-backdrop')
+  })
+
+  it('近期进步：数字与单位分两栏对齐；身体数据缺失只写「—」不带单位', () => {
+    const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), seeded())
+    // 数字右对齐到固定宽度、单位从同一处起头：行与行之间两栏各自成列
+    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+    expect(css).toContain('.delta-num { min-width: 3em;')
+    expect(css).toContain('.delta-unit { min-width: 2.8em;')
+    // 数字是主角（标题字号加粗），单位退成小字
+    expect(css).toContain('font-size: var(--fs-head); font-weight: 700; text-align: right;')
+    expect(css).toContain('font-size: var(--fs-sub); font-weight: 400; text-align: left;')
+    // 有数据的指标才带单位；没记录过只写「—」
+    expect(html).toContain('<strong>70</strong><span>kg</span>')
+    expect(html).toContain('<strong>—</strong></p>')
+    expect(html).not.toContain('<strong>—</strong><span>')
+    // 入口行与卡片内容左右对齐，不再比标题多缩进 4px
+    expect(css).toContain('min-height: var(--tap); margin-top: 8px; padding: 0; background: none;')
   })
 
   it('近期进步：今天刷新的纪录写「今天」，不再挂吉祥物头像', () => {

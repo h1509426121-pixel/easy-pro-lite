@@ -12,7 +12,8 @@ import { useStore } from '../state/StoreContext.jsx'
 
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
 const DIMENSION = { weight: '同次数重量提升', reps: '同重量次数提升', duration: '时长提升', assistance: '助力减少' }
-const deltaOf = (entry) => `${entry.type === 'assistance' ? '−' : '+'}${entry.delta}${entry.unit}`
+// 进步数值拆成数字与单位两段：数字右对齐成列、单位从同一处起头，行与行之间不再各错各的。
+const deltaParts = (entry) => ({ value: `${entry.type === 'assistance' ? '−' : '+'}${entry.delta}`, unit: entry.unit.trim() })
 // 进步清单默认只列最近 5 条：记录多时一屏全是「+1 次」，身体数据和训练历史会被挤出首屏。
 const GROWTH_PREVIEW = 5
 
@@ -60,18 +61,21 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
         ) : (
           <>
             <ul className="record-list">
-              {visibleGrowth.map((entry) => (
-                <li key={`${entry.set.id}-${entry.type}`}>
-                  <button type="button" className="record" onClick={() => onOpenChart(entry)}>
-                    <span className="list-main">
-                      <span className="list-title">{movementName(entry.set.movementId, document.movements)}</span>
-                      {/* 今天刚刷新的纪录写「今天」：原来只有今天那几行挂个吉祥物头像，规则没人看得懂，行与行也对不齐。 */}
-                      <span className={entry.set.day === today ? 't-sub is-today' : 't-sub'}>{entry.set.day === today ? '今天' : shortDate(entry.set.day)}</span>
-                    </span>
-                    <span className="delta">{deltaOf(entry)}</span>
-                  </button>
-                </li>
-              ))}
+              {visibleGrowth.map((entry) => {
+                const delta = deltaParts(entry)
+                return (
+                  <li key={`${entry.set.id}-${entry.type}`}>
+                    <button type="button" className="record" onClick={() => onOpenChart(entry)}>
+                      <span className="list-main">
+                        <span className="list-title">{movementName(entry.set.movementId, document.movements)}</span>
+                        {/* 今天刚刷新的纪录写「今天」：原来只有今天那几行挂个吉祥物头像，规则没人看得懂，行与行也对不齐。 */}
+                        <span className={entry.set.day === today ? 't-sub is-today' : 't-sub'}>{entry.set.day === today ? '今天' : shortDate(entry.set.day)}</span>
+                      </span>
+                      <span className="delta"><span className="delta-num">{delta.value}</span><span className="delta-unit">{delta.unit}</span></span>
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
             {growth.length > GROWTH_PREVIEW && (
               <button type="button" className="text-btn growth-more" onClick={() => setShowAll((open) => !open)}>{showAll ? '收起' : `展开全部 ${growth.length} 条`}</button>
@@ -92,7 +96,8 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
             return (
               <div className="body-cell" key={key}>
                 <span>{label.replace(/（.*）/, '')}</span>
-                <p className="body-value"><strong>{stat ? stat[key] : '—'}</strong><span>{unitOf(label)}</span></p>
+                {/* 没记录过就只写一个「—」：空值后面再挂个单位，读起来像「— kg」这种不存在的数。 */}
+                <p className="body-value"><strong>{stat ? stat[key] : '—'}</strong>{stat && <span>{unitOf(label)}</span>}</p>
               </div>
             )
           })}
