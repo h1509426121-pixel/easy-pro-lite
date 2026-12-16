@@ -26,7 +26,7 @@ import { useStore } from '../state/StoreContext.jsx'
 import DateSheet from './DateSheet.jsx'
 import Icon from './Icon.jsx'
 import PickerSheet from './PickerSheet.jsx'
-import { Sheet } from './Sheet.jsx'
+import { Sheet, UnavailableRecordSheet } from './Sheet.jsx'
 import { showToast } from './toast.js'
 
 const toWeight = (text) => {
@@ -134,17 +134,29 @@ export function planEquipmentSubs({ document, device, profileId, set }) {
   const owner = ownerForMovement(entries.map(({ move }) => move), set.movementId)
   const entry = entries.find(({ move }) => move === owner)
   if (!entry) return null
+  // 备选动作可以计入主动作的目标组数，但不能把备选器械写给主动作。
+  // 真正同动作的器械别名仍然允许反哺。
+  if (canonicalMovementId(entry.move.id) !== canonicalMovementId(set.movementId)) return null
   const shown = device.subs?.[profileId]?.[set.day]?.[entry.move.id] ?? resolveEquipmentForMove(document.sets, { profileId, move: entry.move })
   if (shown === set.equipmentId) return null
   return rememberSubstitution(device, profileId, set.day, entry.move.id, set.equipmentId)
 }
 
 /** 记组与修改：不区分热身组与正式组；今天第 N 组严格对齐上一次的第 N 组。 */
-export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onReplace, onTrainingSaved }) {
+export default function SetSheet(props) {
+  const { document, profile } = useStore()
+  const { ctx, open, onClose } = props
+  if (ctx.editId && !document.sets.some((set) => set.id === ctx.editId && set.profileId === profile.id)) {
+    return <UnavailableRecordSheet open={open} onClose={onClose} />
+  }
+  return <SetSheetForm {...props} />
+}
+
+function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onTrainingSaved }) {
   const { document, profile, commit, device, updateDevice } = useStore()
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
-  const editing = ctx.editId ? document.sets.find((set) => set.id === ctx.editId) : null
+  const editing = ctx.editId ? document.sets.find((set) => set.id === ctx.editId && set.profileId === profile.id) : null
   const movementId = editing ? editing.movementId : ctx.movementId
   const name = movementName(movementId, document.movements)
   const timed = isTimed(movementId)
@@ -280,6 +292,7 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
 
   const save = () => {
     if (saved.current || open === false) return
+    if (ctx.editId && !editing) return
     const message = draftError(weight, reps)
     if (message) {
       setError(message)
@@ -300,7 +313,7 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
     const record = editing ? null : makeSet(fields)
     const next = editing ? patchSet(document, editing.id, fields) : withSet(document, record)
     saved.current = true
-    if (!commit(next)) {
+    if (!commit(next, editing ? { expectedDocument: document } : undefined)) {
       saved.current = false
       return
     }
@@ -320,11 +333,12 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
   }
 
   const remove = () => {
+    if (!editing || saved.current || open === false) return
     if (!confirm) {
       setConfirm(true)
       return
     }
-    if (commit(withoutRecord(document, 'set', editing.id))) onClose()
+    if (commit(withoutRecord(document, 'set', editing.id), { expectedDocument: document })) onClose()
   }
 
   return (

@@ -194,3 +194,14 @@ export function Drawer({ open, onClose, label, children }) {
   if (open === false && !leaving) return null
   return portal(content)
 }
+
+/** 编辑目标已被删除或不属于当前训练人：保留弹层关闭能力，但不再呈现可提交的表单。 */
+export function UnavailableRecordSheet({ open, onClose }) {
+  return (
+    <Sheet open={open} onClose={onClose} label="记录不可用">
+      <header className="sheet-head"><h2 className="t-head">记录不可用</h2></header>
+      <div className="sheet-body"><p className="t-sub" role="status">该记录已删除或不属于当前训练人，请关闭后重新选择。</p></div>
+      <footer className="sheet-foot"><button type="button" className="btn btn-primary" onClick={onClose}>关闭</button></footer>
+    </Sheet>
+  )
+}

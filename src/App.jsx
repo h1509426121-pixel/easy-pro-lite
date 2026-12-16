@@ -50,7 +50,7 @@ export const pickedSetContext = (pending, equipmentId) => ({
 
 /** 应用壳：4 屏横向轨道（今日 / 周计划 / 地图 / 数据）+ 一组弹层（全部走弹层栈，系统返回键先关最上层）。 */
 export default function App() {
-  const { device, profile, updateDevice } = useStore()
+  const { document: trainingDocument, device, profile, updateDevice } = useStore()
   const layers = useLayerStack()
   const { open, close, isOpen, isMounted, anyOpen } = layers
   const [screen, setScreen] = useState(0)
@@ -214,7 +214,11 @@ export default function App() {
   const usePickedEquipment = (equipmentId) => {
     const pending = mapPick
     if (!pending) return
-    updateDevice({ subs: rememberSubstitution(device, profile.id, pending.day, pending.movementId, equipmentId) })
+    // 从编辑页去地图选器械期间，记录也可能被另一台设备删除。
+    // 不为已失效的编辑目标写入替换设置；返回同一记组入口显示不可用提示。
+    if (!pending.editId || trainingDocument.sets.some((set) => set.id === pending.editId && set.profileId === profile.id)) {
+      updateDevice({ subs: rememberSubstitution(device, profile.id, pending.day, pending.movementId, equipmentId) })
+    }
     setMapPick(null)
     close('equipment')
     setScreen(0)

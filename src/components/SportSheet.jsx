@@ -6,7 +6,7 @@ import { makeSport, withoutRecord, withSport } from '../core/schema.js'
 import { usePicker } from '../hooks/usePicker.js'
 import DateSheet from './DateSheet.jsx'
 import Icon from './Icon.jsx'
-import { Sheet } from './Sheet.jsx'
+import { Sheet, UnavailableRecordSheet } from './Sheet.jsx'
 import { useStore } from '../state/StoreContext.jsx'
 
 const toDuration = (text) => {
@@ -22,10 +22,19 @@ export const sportError = (sportName, duration) => {
 }
 
 /** 记其它运动：8 种预设或自定义名称、时长（分钟）、备注。 */
-export default function SportSheet({ ctx, open, onClose, openDate }) {
+export default function SportSheet(props) {
+  const { document, profile } = useStore()
+  const { ctx, open, onClose } = props
+  if (ctx.id && !document.sports.some((sport) => sport.id === ctx.id && sport.profileId === profile.id)) {
+    return <UnavailableRecordSheet open={open} onClose={onClose} />
+  }
+  return <SportSheetForm {...props} />
+}
+
+function SportSheetForm({ ctx, open, onClose, openDate }) {
   const { document, profile, commit } = useStore()
   const date = usePicker(openDate)
-  const editing = ctx.id ? document.sports.find((sport) => sport.id === ctx.id) : null
+  const editing = ctx.id ? document.sports.find((sport) => sport.id === ctx.id && sport.profileId === profile.id) : null
   const [draft, setDraft] = useState(() => ({
     day: editing?.day ?? ctx.day,
     sportName: editing?.sportName ?? '',
@@ -40,6 +49,7 @@ export default function SportSheet({ ctx, open, onClose, openDate }) {
   }
 
   const save = () => {
+    if (open === false || (ctx.id && !editing)) return
     const sportName = draft.sportName.trim()
     const duration = toDuration(draft.duration)
     const message = sportError(sportName, duration)
@@ -49,15 +59,16 @@ export default function SportSheet({ ctx, open, onClose, openDate }) {
     }
     const fields = { profileId: profile.id, day: draft.day, sportName, duration, note: draft.note.trim() }
     const next = editing ? withSport(document, { ...editing, ...fields, updatedAt: isoNow() }) : withSport(document, makeSport(fields))
-    if (commit(next)) onClose()
+    if (commit(next, editing ? { expectedDocument: document } : undefined)) onClose()
   }
 
   const remove = () => {
+    if (!editing || open === false) return
     if (!confirm) {
       setConfirm(true)
       return
     }
-    if (commit(withoutRecord(document, 'sport', editing.id))) onClose()
+    if (commit(withoutRecord(document, 'sport', editing.id), { expectedDocument: document })) onClose()
   }
 
   return (

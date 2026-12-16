@@ -18,7 +18,7 @@ import { canGrabFrom, shouldDismiss } from '../src/components/Sheet.jsx'
 import SportSheet, { sportError } from '../src/components/SportSheet.jsx'
 import { addDays, listDate, localDate, weekdayNumber } from '../src/core/date.js'
 import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
-import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withBodyStat, withProfile, withSet, withSport } from '../src/core/schema.js'
+import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withBodyStat, withProfile, withSet, withSport, withoutRecord } from '../src/core/schema.js'
 import { saveDevice, saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
 import DataSheets, { metricFor, weightUnit } from '../src/components/DataSheets.jsx'
@@ -29,7 +29,9 @@ import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
 import { MoveActions, MoveMeta, SetProgress } from '../src/pages/TodayView.jsx'
 import WeekPlanView, { withTargetSets } from '../src/pages/WeekPlanView.jsx'
-import { StoreProvider } from '../src/state/StoreContext.jsx'
+import { StoreProvider, useStore } from '../src/state/StoreContext.jsx'
+import { dayPlan } from '../src/core/plans.js'
+import { canonicalMovementId } from '../src/core/movements.js'
 
 // 数据弹层关着时不该扫训练历史：historyDays 套一层计数，其余测试照常走真实实现。
 const { historyDaysSpy } = vi.hoisted(() => ({ historyDaysSpy: vi.fn() }))
@@ -748,7 +750,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.10']) {
+    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.11']) {
       expect(html).toContain(text)
     }
     // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
@@ -1486,8 +1488,8 @@ describe('训练即时反馈的界面', () => {
   it('仅成功提交后触发反馈，保存锁防止重复点击；动效支持系统减少动态效果', () => {
     const source = readFileSync(join(SRC_DIR, 'components/SetSheet.jsx'), 'utf8')
     expect(source).toContain('if (saved.current || open === false) return')
-    expect(source.indexOf('saved.current = true')).toBeLessThan(source.indexOf('if (!commit(next))'))
-    expect(source.indexOf('if (!commit(next))')).toBeLessThan(source.indexOf('const event = record ? createTrainingFeedback'))
+    expect(source.indexOf('saved.current = true')).toBeLessThan(source.indexOf('if (!commit(next, editing ? { expectedDocument: document } : undefined))'))
+    expect(source.indexOf('if (!commit(next, editing ? { expectedDocument: document } : undefined))')).toBeLessThan(source.indexOf('const event = record ? createTrainingFeedback'))
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
     expect(css).toContain('animation: none !important; transition: none !important')
@@ -1590,5 +1592,79 @@ describe('WebView 表现层轻量清理', () => {
     expect(css).toContain('.move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active { opacity: 0.65; }')
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
     expect(css).toContain('animation: none !important; transition: none !important;')
+  })
+})
+
+describe('编辑目标与备选动作的局部保护', () => {
+  it('力量记录已删除时，不渲染任何新增、保存或删除按钮；正常新增和编辑仍可打开', () => {
+    const doc = seeded()
+    const record = doc.sets[0]
+    const props = { onClose: noop, onReplace: noop }
+    const deleted = withoutRecord(doc, 'set', record.id)
+    const html = render(h(SetSheet, { ...props, ctx: { editId: record.id } }), deleted)
+    expect(html).toContain('记录不可用')
+    expect(html).not.toContain('set-save')
+    expect(html).not.toContain('metric-input')
+    expect(render(h(SetSheet, { ...props, ctx: { editId: record.id } }), doc)).toContain('set-save')
+    expect(render(h(SetSheet, { ...props, ctx: { movementId: record.movementId, equipmentId: record.equipmentId, day: DAY } }), doc)).toContain('set-save')
+    expect(render(h(SetSheet, { ...props, ctx: { editId: record.id }, open: false }), deleted)).not.toContain('sheet-backdrop')
+  })
+  it('其他运动记录被删除或不属于当前训练人，也不能变成新增记录', () => {
+    const doc = seeded()
+    const record = doc.sports[0]
+    const deleted = withoutRecord(doc, 'sport', record.id)
+    const html = render(h(SportSheet, { ctx: { id: record.id }, onClose: noop }), deleted)
+    expect(html).toContain('记录不可用')
+    expect(html).not.toContain('项目名称')
+    expect(render(h(SportSheet, { ctx: { id: record.id }, onClose: noop }), doc)).toContain('修改其它运动')
+    const other = { ...doc, sports: [{ ...record, profileId: 'other' }] }
+    expect(render(h(SportSheet, { ctx: { id: record.id }, onClose: noop }), other)).toContain('记录不可用')
+    const otherSet = { ...doc, sets: [{ ...doc.sets[0], profileId: 'other' }] }
+    expect(render(h(SetSheet, { ctx: { editId: doc.sets[0].id }, onClose: noop, onReplace: noop }), otherSet)).toContain('记录不可用')
+  })
+  it('旧快照的编辑提交被拒绝，普通提交不受影响', () => {
+    const storage = memoryStorage()
+    const doc = seeded()
+    saveDocument(storage, doc)
+    let captured
+    function Capture() { captured = useStore(); return null }
+    renderToStaticMarkup(h(StoreProvider, { storage }, h(Capture)))
+    const original = captured.document
+    const deleted = withoutRecord(original, 'set', original.sets[0].id)
+    expect(captured.commit(deleted)).toBe(true)
+    expect(captured.commit(original, { expectedDocument: original })).toBe(false)
+    expect(captured.commit(deleted, { expectedDocument: deleted })).toBe(true)
+    // 重新打开存储后，被删除的记录没有复活。
+    let reopened
+    function Reopen() { reopened = useStore(); return null }
+    renderToStaticMarkup(h(StoreProvider, { storage }, h(Reopen)))
+    expect(reopened.document.sets.some((s) => s.id === original.sets[0].id)).toBe(false)
+  })
+  it('备选动作依然计入计划，但不会覆盖主动作器械；主动作换器械仍正常', () => {
+    const base = newDeviceDocument()
+    const profileId = base.profiles[0].id
+    const primary = 'preset:bench-press'
+    const alt = 'preset:dumbbell-curl'
+    const moves = [{ id: primary, name: '主动作', altId: alt, altName: '备选', pointId: 'eq-29', targetSets: 3 }]
+    const doc = { ...base, plans: base.plans.map((plan) => ({ ...plan, days: { ...plan.days, 1: { title: '测试', isFreeDay: false, moves } } })) }
+    const device = { subs: { [profileId]: { [DAY]: { [primary]: 'eq-29' } } } }
+    const set = makeSet({ profileId, day: DAY, movementId: alt, movementName: '备选', equipmentId: 'eq-31', mode: 'dumbbell', weight: 10, reps: 10 })
+    expect(planEquipmentSubs({ document: doc, device, profileId, set })).toBeNull()
+    const after = withSet(doc, set)
+    expect(dayPlan(after, profileId, DAY).moves[0]).toMatchObject({ done: 1, target: 3 })
+    expect(after.sets.at(-1)).toEqual(set)
+    expect(device.subs[profileId][DAY][primary]).toBe('eq-29')
+    expect(planEquipmentSubs({ document: doc, device, profileId, set: { ...set, movementId: primary, equipmentId: 'eq-30' } })).toEqual({ [profileId]: { [DAY]: { [primary]: 'eq-30' } } })
+  })
+  it('同动作别名仍可更新器械，不误拦地图入口', () => {
+    const base = newDeviceDocument()
+    const profileId = base.profiles[0].id
+    const alias = Object.keys(EQUIPMENT_BY_ID).map((id) => 'equipment:' + id).find((id) => canonicalMovementId(id) !== id)
+    expect(alias).toBeTruthy()
+    const primary = canonicalMovementId(alias)
+    const moves = [{ id: primary, name: '同动作', targetSets: 3 }]
+    const doc = { ...base, plans: base.plans.map((plan) => ({ ...plan, days: { ...plan.days, 1: { title: '测试', isFreeDay: false, moves } } })) }
+    const device = { subs: { [profileId]: { [DAY]: { [primary]: 'eq-29' } } } }
+    expect(planEquipmentSubs({ document: doc, device, profileId, set: { day: DAY, movementId: alias, equipmentId: 'eq-31' } })).toEqual({ [profileId]: { [DAY]: { [primary]: 'eq-31' } } })
   })
 })

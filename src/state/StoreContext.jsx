@@ -52,7 +52,13 @@ export function StoreProvider({ storage, children }) {
   )
 
   const commit = useCallback(
-    (next, { fromSync = false } = {}) => {
+    (next, { fromSync = false, expectedDocument } = {}) => {
+      // 仅编辑已有记录的调用方启用：若同步已写入更新文档但 React 尚未重绘，
+      // 不允许旧表单覆盖最新快照；普通记组与同步自身保持原行为。
+      if (expectedDocument !== undefined && documentRef.current !== expectedDocument) {
+        setNotice('数据刚刚更新，请重新打开记录后再操作')
+        return false
+      }
       try {
         commitDocument(store, next)
       } catch (error) {
