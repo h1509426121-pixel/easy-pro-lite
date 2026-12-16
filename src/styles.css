@@ -456,13 +456,15 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 /* 次级添加入口使用统一圆角，仍保持灰底，选择动作保留全宽。 */
 .compact-card > .card-head > .btn-ghost { border-radius: var(--radius-btn); }
 
-/* 今日训练两类补充记录共用一张卡，保留各自原有列表和入口。 */
+/* 今日补充操作：无卡片并排入口，保留 48px 热区；只有实际记录才使用卡片。 */
+.today-view .today-extra-actions { display: flex; align-items: center; justify-content: center; gap: 0; }
+.today-view .today-extra-actions > button { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 48px; min-width: 0; padding: 0 18px; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; line-height: 1.4; white-space: nowrap; touch-action: manipulation; }
+.today-view .today-extra-actions > button + button::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 14px; background: var(--ink-3); opacity: .35; transform: translateY(-50%); pointer-events: none; }
+.today-view .today-extra-actions > button:active { opacity: .65; }
 .today-view .today-extras { padding-block: 4px; }
 .today-view .today-extra { padding-block: 10px; }
 .today-view .today-extra + .today-extra { border-top: 1px solid var(--line); }
-.today-view .today-extra-copy { flex: 1; min-width: 0; }
-.today-view .today-extra-copy > .t-sub { margin-top: 2px; }
-.today-view .today-extra > .card-head > .btn-ghost { flex: none; border-radius: var(--radius-btn); }
+.today-view .today-extra > .card-head > .t-head { font-size: var(--fs-body); font-weight: 500; }
 
 .rest-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px var(--pad); text-align: center; }
 .done-strip { display: flex; align-items: center; gap: 10px; padding: 0 4px; }

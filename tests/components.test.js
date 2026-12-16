@@ -87,7 +87,7 @@ const trainingToday = (document) => {
 describe('全局壳', () => {
   it('首次打开是干净的「我」档案，三个主 Tab、默认自动同步与设置入口齐备', () => {
     const html = render(h(App), trainingToday(newDeviceDocument()))
-    for (const text of ['训练', '地图', '数据', '设置', '今日', '周计划', '记一组', '定位', '自由加练', '记其它运动']) {
+    for (const text of ['训练', '地图', '数据', '设置', '今日', '周计划', '记一组', '定位', '自由加练', '记其他运动']) {
       expect(html).toContain(text)
     }
     // 定位入口已换成矢量图标，界面里不再出现 Emoji；同步正常时顶部不显示状态胶囊；全站不再有原生下拉。
@@ -141,13 +141,14 @@ describe('训练页', () => {
     for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '目标 10–12 次', '0/3', '<strong>0</strong><span class="day-count-unit"> / 12 组</span>', '今日更多操作', '选择自由加练动作']) {
       expect(html).toContain(text)
     }
-    // 卡片标题已经写了「自由加练 / 其它运动」，按钮不再把同一句话再说一遍
-    expect(html).toContain('class="card today-extras"')
-    expect(html).toContain('添加计划外的训练动作')
-    expect(html).toContain('记录跑步、有氧等运动')
-    expect(html).toMatch(/aria-label="选择自由加练动作"[^>]*>.*?添加<\/button>/)
-    expect(html).toContain('添加</button>')
-    expect(html).not.toContain('> 记其它运动</button>')
+    // 两个辅助操作并排、无空卡片和重复说明；真实记录仍使用原有列表。
+    expect(html).toContain('class="today-extra-actions"')
+    expect(html).not.toContain('添加计划外的训练动作')
+    expect(html).not.toContain('记录跑步、有氧等运动')
+    expect(html).toMatch(/aria-label="选择自由加练动作"[^>]*>.*?自由加练<\/button>/)
+    expect(html).toMatch(/aria-label="记其他运动"[^>]*>.*?其他运动<\/button>/)
+    const empty = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), { ...seeded(), sets: [], sports: [] })
+    expect(empty).not.toContain('class="card today-extras"')
     expect(html).not.toContain('<select')
   })
 
@@ -994,7 +995,9 @@ describe('顺手度与自由加练', () => {
     document = add('preset:dumbbell-curl', '哑铃弯举', 'eq-31', 12, 10)
     document = add('preset:dumbbell-curl', '哑铃弯举', 'eq-31', 12.5, 10)
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
-    const free = html.slice(html.indexOf('class="today-extra" aria-label="自由加练"'), html.indexOf('class="today-extra" aria-label="其它运动"'))
+    const freeStart = html.indexOf('class="today-extra" aria-label="自由加练"')
+    expect(freeStart).toBeGreaterThan(-1)
+    const free = html.slice(freeStart, html.indexOf('</section>', freeStart))
     expect(free).toContain('哑铃弯举')
     // 自由加练不写裸数字：明确的「2组」在前、两颗黄色短条在后，且标题右侧汇总真实总组数。
     expect(free).toContain('<span class="set-progress-text">2 组</span><span class="set-progress-bars" aria-hidden="true"><i class="is-done"></i><i class="is-done"></i></span>')
@@ -1006,7 +1009,7 @@ describe('顺手度与自由加练', () => {
     expect(free).toContain('aria-expanded="false"')
     // 计划内动作不重复出现在自由加练里；触发器还在，续加之外还能再选别的动作
     expect(free).not.toContain('倒蹬')
-    expect(free).toContain('选择自由加练动作')
+    expect(html).toContain('选择自由加练动作')
   })
 
   it('新增自定义动作：只写 id 与 name，写进档案并给云同步记一笔', () => {

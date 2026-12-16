@@ -415,14 +415,16 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         </section>
       )}
 
-      <div className="card today-extras">
-        <section className="today-extra" aria-label="自由加练">
+      <div className="today-extra-actions" role="group" aria-label="补充训练">
+        <button type="button" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={16} />自由加练</button>
+        <button type="button" onClick={() => onOpenSport({ day })} aria-label="记其他运动"><Icon name="plus" size={16} />其他运动</button>
+      </div>
+
+      {(freeGroups.length > 0 || sports.length > 0) && <div className="card today-extras">
+        {freeGroups.length > 0 && <section className="today-extra" aria-label="自由加练">
           <div className="card-head">
-            <div className="today-extra-copy">
-              <h3 className="t-head">自由加练</h3>
-              {freeTotal > 0 ? <span className="free-total">共 {freeTotal} 组</span> : <p className="t-sub">添加计划外的训练动作</p>}
-            </div>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={14} /> 添加</button>
+            <h3 className="t-head">自由加练</h3>
+            <span className="free-total">共 {freeTotal} 组</span>
           </div>
           {freeGroups.length > 0 && (
             <div className="free-moves" aria-label="今日自由加练">
@@ -473,15 +475,11 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
               })}
             </div>
           )}
-        </section>
+        </section>}
 
-        <section className="today-extra" aria-label="其它运动">
+        {sports.length > 0 && <section className="today-extra" aria-label="其他运动">
           <div className="card-head">
-            <div className="today-extra-copy">
-              <h3 className="t-head">其它运动</h3>
-              {sports.length === 0 && <p className="t-sub">记录跑步、有氧等运动</p>}
-            </div>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenSport({ day })} aria-label="记其它运动"><Icon name="plus" size={14} /> 添加</button>
+            <h3 className="t-head">其他运动</h3>
           </div>
           {sports.length > 0 && (
             <ul className="record-list">
@@ -496,8 +494,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
               ))}
             </ul>
           )}
-        </section>
-      </div>
+        </section>}
+      </div>}
 
       {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}
