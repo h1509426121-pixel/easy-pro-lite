@@ -225,19 +225,11 @@ export default function App() {
     openSet(pickedSetContext(pending, equipmentId))
   }
 
-  // 训练页二级导航：轻量文字标签 + 品牌色短指示线，横滑与点击共用同一个 screen 状态。
-  const trainingTabs = (
-    <nav className="text-tabs" role="tablist" aria-label="训练视图">
-      <button type="button" role="tab" aria-selected={screen === 0} className={screen === 0 ? 'is-active' : ''} onClick={() => goScreen(0)}>今日训练</button>
-      <button type="button" role="tab" aria-selected={screen === 1} className={screen === 1 ? 'is-active' : ''} onClick={() => goScreen(1)}>周计划</button>
-    </nav>
-  )
-
   return (
-    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} headExtra={screen <= 1 ? trainingTabs : null}>
+    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')}>
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
-        <TrainingPage feedback={screen === 0 ? trainingFeedback : null} screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
-        <section className="panel" inert={screen !== 2} aria-hidden={screen !== 2}>
+        <TrainingPage onScreen={goScreen} feedback={screen === 0 ? trainingFeedback : null} screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
+        <section className="panel" data-screen="map" inert={screen !== 2} aria-hidden={screen !== 2}>
           <Suspense fallback={<div className="map-page" />}>
             <MapPage
               focus={mapFocus}
@@ -252,7 +244,7 @@ export default function App() {
             />
           </Suspense>
         </section>
-        <section className="panel" inert={screen !== 3} aria-hidden={screen !== 3}>
+        <section className="panel" data-screen="data" inert={screen !== 3} aria-hidden={screen !== 3}>
           <DataPage
             onOpenBody={openBody}
             onOpenBodyDetail={() => open('bodyDetail')}

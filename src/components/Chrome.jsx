@@ -25,7 +25,7 @@ export const pillText = (profiles, id) => {
 }
 
 /** 全局壳：页面大标题 + 极简切人胶囊 + 设置入口；底部固定 3 个主 Tab；只在同步失败或存储告警时弹提示条。 */
-export default function Chrome({ tab, onTab, onOpenSettings, headExtra, children }) {
+export default function Chrome({ tab, onTab, onOpenSettings, children }) {
   const { sync, warning, notice, setNotice, dismissWarning, document, profile, switchProfile } = useStore()
   const [hiddenSyncError, setHiddenSyncError] = useState('')
   const syncError = sync.status === 'error' ? syncErrorText(sync.message) : ''
@@ -42,7 +42,6 @@ export default function Chrome({ tab, onTab, onOpenSettings, headExtra, children
   return (
     <div className="app">
       <header className="page-head">
-        {/* 标题与二级导航各自用独立 key，防止兄弟节点同 key 导致切换视图后旧 h1 残留在 DOM 中。 */}
         <div className="head-main">
           <h1 key={`title-${tab}`} className="t-title">{title}</h1>
           <div className="head-actions">
@@ -54,7 +53,6 @@ export default function Chrome({ tab, onTab, onOpenSettings, headExtra, children
             <button type="button" className="icon-btn" onClick={onOpenSettings} aria-label="设置"><Icon name="gear" size={22} /></button>
           </div>
         </div>
-        {headExtra && <div key={`extra-${tab}`} className="head-extra">{headExtra}</div>}
       </header>
       {message && (
         <div className="banner" role="status">
