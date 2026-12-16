@@ -64,9 +64,17 @@ export function makeMovement(name) {
   return { id: `custom:${newId()}`, name: String(name ?? '').trim() }
 }
 
+// 创建时间只用于新记录的稳定组序；同一毫秒内连续记组也保持先后顺序。
+let lastSetCreatedAt = 0
+function setCreatedAt() {
+  lastSetCreatedAt = Math.max(Date.now(), lastSetCreatedAt + 1)
+  return new Date(lastSetCreatedAt).toISOString()
+}
+
 export function makeSet({ profileId, day, movementId, movementName, equipmentId = '', mode, weight = null, reps = null, perSide = false, note = '' }) {
   return {
     id: newId(),
+    createdAt: setCreatedAt(),
     profileId,
     day,
     movementId,

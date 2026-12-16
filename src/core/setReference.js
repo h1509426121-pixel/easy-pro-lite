@@ -8,22 +8,35 @@ const keyOf = (profileId, movementId, equipmentId, mode, perSide) =>
 
 const setKey = (set) => keyOf(set.profileId, set.movementId, set.equipmentId, set.mode, set.perSide)
 
+/** 新组按不可变的创建时间排序，旧备份保持原始数组顺序。 */
+export function orderedSets(sets) {
+  const legacy = []
+  const timed = []
+  for (const set of sets) {
+    if (typeof set.createdAt === 'string' && Number.isFinite(Date.parse(set.createdAt))) timed.push(set)
+    else legacy.push(set)
+  }
+  timed.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  return [...legacy, ...timed]
+}
+
 const latestDay = (rows) => rows.reduce((latest, set) => (set.day > latest ? set.day : latest), '')
 
-const rowsOfDay = (rows, day) => (day ? rows.filter((set) => set.day === day) : [])
+const rowsOfDay = (rows, day) => (day ? orderedSets(rows.filter((set) => set.day === day)) : [])
 
 /**
  * 当前器械下没有同条件历史时，退而给「同动作、同计重方式、别的器械（含未标器械）」最近一天的最后一组。
  * 记组页用它做一键沿用：重量、次数留空、步进从 0 起算，单手要点十几次。
  */
 export function fallbackReference(sets, ctx) {
-  const { profileId, movementId, equipmentId = '', mode, day, excludeId = '' } = ctx
+  const { profileId, movementId, equipmentId = '', mode, perSide = false, day, excludeId = '' } = ctx
   const target = canonicalMovementId(movementId)
   const rows = sets.filter(
     (set) =>
       set.profileId === profileId &&
       canonicalMovementId(set.movementId) === target &&
       set.mode === mode &&
+      Boolean(set.perSide) === Boolean(perSide) &&
       (set.equipmentId || '') !== equipmentId &&
       set.day <= day &&
       set.id !== excludeId &&
@@ -43,14 +56,14 @@ export function setReference(sets, ctx) {
   const { profileId, movementId, equipmentId = '', mode, perSide = false, day, excludeId = '' } = ctx
   const key = keyOf(profileId, movementId, equipmentId, mode, perSide)
   const scoped = sets.filter((set) => setKey(set) === key && set.id !== excludeId)
-  const today = scoped.filter((set) => set.day === day)
+  const today = rowsOfDay(scoped, day)
   const prior = scoped.filter((set) => set.day < day)
   const lastDay = latestDay(prior)
   const rows = rowsOfDay(prior, lastDay)
   // 修改已有的一组：组序按它在当天同条件记录里的位置算，不能因为排除了自身就顺延，
   // 否则改第 1 组会被标成「第 N 组」，对到的上次参考与差值也跟着错位。
   const own = excludeId ? sets.find((set) => set.id === excludeId) : null
-  const ownIndex = own && own.day === day && setKey(own) === key ? sets.filter((set) => setKey(set) === key && set.day === day).indexOf(own) : -1
+  const ownIndex = own && own.day === day && setKey(own) === key ? rowsOfDay(sets.filter((set) => setKey(set) === key), day).indexOf(own) : -1
   const ordinal = ownIndex >= 0 ? ownIndex + 1 : today.length + 1
   const aligned = rows[ordinal - 1] ?? rows[rows.length - 1] ?? null
   return {
@@ -69,7 +82,7 @@ export function setReference(sets, ctx) {
  */
 export function ordinalOnDay(sets, set) {
   const key = setKey(set)
-  const index = sets.filter((row) => setKey(row) === key && row.day === set.day).indexOf(set)
+  const index = rowsOfDay(sets.filter((row) => setKey(row) === key), set.day).indexOf(set)
   return index < 0 ? 0 : index + 1
 }
 
@@ -77,7 +90,7 @@ export function ordinalOnDay(sets, set) {
 export function preferredMode(sets, { profileId, movementId, equipmentId = '', day = '' }) {
   const key = JSON.stringify([profileId, canonicalMovementId(movementId), equipmentId || ''])
   let best = null
-  for (const set of sets) {
+  for (const set of orderedSets(sets)) {
     if (JSON.stringify([set.profileId, canonicalMovementId(set.movementId), set.equipmentId || '']) !== key) continue
     if (day && set.day > day) continue
     if (!best || set.day >= best.day) best = set

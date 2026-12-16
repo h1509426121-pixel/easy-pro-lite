@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { canonicalMovementId } from '../src/core/movements.js'
-import { compareToAligned, fallbackReference, ordinalOnDay, preferredMode, setReference } from '../src/core/setReference.js'
+import { compareToAligned, fallbackReference, orderedSets, ordinalOnDay, preferredMode, setReference } from '../src/core/setReference.js'
 
 const set = (id, day, weight, reps, extra = {}) => ({
   id,
@@ -208,5 +208,26 @@ describe.skipIf(!hasRealBackup)('真实数据下的对齐', () => {
     })
     expect(ref.rows).toEqual([])
     expect(ref.aligned).toBeNull()
+  })
+})
+
+describe('跨设备新组排序与单侧参考', () => {
+  it('两台设备以不同顺序收到新组时组序一致，旧组保持原始顺序', () => {
+    const old1 = set('z-old', '2026-12-10', 10, 12)
+    const old2 = set('a-old', '2026-12-10', 15, 12)
+    const a = set('new-a', '2026-12-10', 20, 12, { createdAt: '2026-12-10T10:00:01Z', updatedAt: '2026-12-12T10:00:00Z' })
+    const b = set('new-b', '2026-12-10', 25, 12, { createdAt: '2026-12-10T10:00:02Z' })
+    const first = [old1, old2, b, a]
+    const second = [old1, old2, a, b]
+    expect(orderedSets(first).map((row) => row.id)).toEqual(['z-old', 'a-old', 'new-a', 'new-b'])
+    expect(setReference(first, ctx()).rows).toEqual(setReference(second, ctx()).rows)
+    expect(ordinalOnDay(first, a)).toBe(3)
+    expect(ordinalOnDay(second, a)).toBe(3)
+  })
+  it('单侧次数不会沿用双侧次数', () => {
+    const both = set('both', '2026-12-10', 20, 12, { equipmentId: 'eq-28' })
+    const side = set('side', '2026-12-09', 15, 6, { equipmentId: 'eq-28', perSide: true })
+    expect(fallbackReference([both, side], ctx({ perSide: true })).id).toBe('side')
+    expect(fallbackReference([both, side], ctx()).id).toBe('both')
   })
 })

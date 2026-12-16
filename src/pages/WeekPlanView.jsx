@@ -4,9 +4,10 @@ import Icon from '../components/Icon.jsx'
 import { createCustomMovement } from '../components/createMovement.js'
 import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
+import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate, shortDate, weekDates, weekdayNumber } from '../core/date.js'
-import { movementOptions } from '../core/movements.js'
-import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../core/plans.js'
+import { canonicalMovementId, movementOptions } from '../core/movements.js'
+import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
 import { recommendationText } from '../data/movementRecommendations.js'
 import { templateList } from '../data/planTemplates.js'
 import { usePicker } from '../hooks/usePicker.js'
@@ -64,8 +65,9 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
       },
     })
 
-  const day = dayOfWeek(scheme, weekday)
-  const moves = day.moves || []
+  const rawDay = dayOfWeek(scheme, weekday)
+  const moves = uniqueDayMoves(rawDay.moves)
+  const day = { ...rawDay, moves }
   const groupTotal = moves.reduce((sum, move) => sum + (targetSets(move) || 0), 0)
   // 编辑页顶部的「总组数」跟草稿走：加减组数时立刻更新，不等保存。
   const draftTotal = (editing?.day.moves || []).reduce((sum, move) => sum + (targetSets(move) || 0), 0)
@@ -136,6 +138,10 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
   // 新建的动作此刻还不在 moveOptions 里（档案刚写入，下一帧才有），所以名字可以由调用方直接带上。
   // 组数沿用现有默认逻辑；推荐次数只在编辑行里展示，不写进计划数据，也不替用户编造目标文本。
   const addMove = (id, name = '') => {
+    if (editing.day.moves.some((move) => canonicalMovementId(move.id) === canonicalMovementId(id))) {
+      showToast('这个动作已在当天计划中，可直接调整组数')
+      return
+    }
     const option = moveOptions.find((entry) => entry.id === id)
     const label = option?.name || name
     if (label) patchDay({ moves: [...editing.day.moves, { id, name: label, targetSets: 3 }] })

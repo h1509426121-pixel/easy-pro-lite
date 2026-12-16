@@ -9,11 +9,11 @@ import PickerSheet from '../components/PickerSheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
 import { buildPlanPrompt } from '../core/planExchange.js'
-import { resolveEquipmentForMove } from '../core/equipment.js'
+import { defaultEquipmentForDay, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
 import { dayOfWeek, dayPlan } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
-import { ordinalOnDay, preferredMode } from '../core/setReference.js'
+import { orderedSets, ordinalOnDay, preferredMode } from '../core/setReference.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { clearDayOverride, clearSkip, rememberDayOverride, rememberSkip, rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -103,7 +103,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     })
   const moveOptions = useMemo(() => movementOptions(document.movements), [document.movements])
   const freeOptions = useMemo(() => movementPickerOptions(moveOptions), [moveOptions])
-  const todaySets = document.sets.filter((set) => set.profileId === profile.id && set.day === day)
+  const todaySets = orderedSets(document.sets.filter((set) => set.profileId === profile.id && set.day === day))
   const sports = document.sports.filter((sport) => sport.profileId === profile.id && sport.day === day)
   const today = localDate()
   // 这一页也能翻到别的日期（补录、看历史），文案里的「今天」只在真的是今天时才说。
@@ -132,12 +132,10 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     updateDevice({ subs: rememberSubstitution(device, profile.id, day, moveId, equipmentId) })
   }
 
-  const clearSub = (moveId) => {
-    const mine = { ...(device.subs?.[profile.id] ?? {}) }
-    const forDay = { ...(mine[day] ?? {}) }
-    delete forDay[moveId]
-    mine[day] = forDay
-    updateDevice({ subs: { ...(device.subs ?? {}), [profile.id]: mine } })
+  const clearSub = (move, free = false) => {
+    const equipmentId = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free })
+    // 固定回当天默认；直接删除覆盖值会再选中刚用过的替换器械。
+    rememberSub(move.id, equipmentId)
   }
 
   const replaceMove = (move, equipmentId) => {
@@ -344,11 +342,11 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
 
       {plan.moves.length > 0 && (
         <section className="card moves" aria-label="今日动作">
-          {activeMoves.map(({ move, done: moveDone, target }) => {
-            const equipmentId = subs[move.id] || resolveEquipmentForMove(document.sets, { profileId: profile.id, move })
+          {activeMoves.map(({ move, done: moveDone, target, rows, canAlt }) => {
+            const equipmentId = subs[move.id] ?? resolveEquipmentForMove(document.sets, { profileId: profile.id, move })
             const item = EQUIPMENT_BY_ID[equipmentId]
-            const ids = new Set([canonicalMovementId(move.id), move.altId ? canonicalMovementId(move.altId) : ''])
-            const rows = todaySets.filter((set) => ids.has(canonicalMovementId(set.movementId)))
+            const baseline = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day })
+            const substituted = subs[move.id] != null && subs[move.id] !== baseline
             const reps = repsOf(move.target)
             const last = rows.at(-1)
             const lastText = last ? describeSet(last) : target ? `计划${target}组${reps ? ` × ${reps}` : ''}` : move.target || '自由加练'
@@ -371,7 +369,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                     <button type="button" className="move-detail" aria-expanded={expanded} aria-label={`${move.name}，查看已记录组`} onClick={() => toggleMove(move.id)}>
                       <span className="move-last">{lastText}</span>
                       <SetProgress done={moveDone} target={target} />
-                      {subs[move.id] && <span className="tag move-sub">已替换</span>}
+                      {substituted && <span className="tag move-sub">已替换</span>}
                     </button>
                   </div>
                   <div className="move-icons">
@@ -388,7 +386,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                 {expanded && rows.length > 0 && (
                   <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
                 )}
-                {managing && <MoveActions move={move} substituted={Boolean(subs[move.id])} canSkip onReplace={() => replaceMove(move, equipmentId)} onReset={() => clearSub(move.id)} onAlt={() => startAlt(move)} onSkip={() => skipMove(move.id)} />}
+                {managing && <MoveActions move={canAlt ? move : { ...move, altId: undefined }} substituted={substituted} canSkip onReplace={() => replaceMove(move, equipmentId)} onReset={() => clearSub(move)} onAlt={() => startAlt(move)} onSkip={() => skipMove(move.id)} />}
               </article>
             )
           })}
@@ -418,8 +416,11 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
               const last = rows[rows.length - 1]
               const movementId = last.movementId
               const name = movementName(movementId, document.movements)
-              const equipmentId = subs[movementId] || last.equipmentId
+              const equipmentId = subs[movementId] ?? last.equipmentId
               const item = EQUIPMENT_BY_ID[equipmentId]
+              const move = { id: movementId, name }
+              const baseline = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true })
+              const substituted = subs[movementId] != null && subs[movementId] !== baseline
               return (
                 <article className="move" key={canonicalMovementId(movementId)}>
                   <div className="move-line">
@@ -438,7 +439,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                       <button type="button" className="move-detail" aria-expanded={openMoves.has(movementId)} aria-label={`${name}，查看已记录组`} onClick={() => toggleMove(movementId)}>
                         <span className="move-last">{describeSet(last)}</span>
                         <SetProgress done={rows.length} target={0} />
-                        {subs[movementId] && <span className="tag move-sub">已替换</span>}
+                        {substituted && <span className="tag move-sub">已替换</span>}
                       </button>
                     </div>
                     <div className="move-icons">
@@ -450,7 +451,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                   {openMoves.has(movementId) && (
                     <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
                   )}
-                  {managing && <MoveActions move={{ id: movementId, name }} substituted={Boolean(subs[movementId])} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(movementId)} />}
+                  {managing && <MoveActions move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(move, true)} />}
                 </article>
               )
             })}

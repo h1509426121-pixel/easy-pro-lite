@@ -2,6 +2,7 @@
 
 import { CATEGORY_NAMES, CATEGORY_ORDER, GROUPS, MOVEMENT_HINTS, STATION_HINTS } from '../data/catalog.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, canonicalMovementId, equipmentMoves } from './movements.js'
+import { orderedSets } from './setReference.js'
 
 const CATEGORY_BY_CODE = {}
 for (const [category, codes] of Object.entries(GROUPS)) {
@@ -70,7 +71,7 @@ export const equipmentSupports = (equipmentId, movementId) =>
 
 const pickLatest = (sets, predicate) => {
   let best = null
-  for (const set of sets) if (predicate(set) && (!best || set.day >= best.day)) best = set
+  for (const set of orderedSets(sets)) if (predicate(set) && (!best || set.day >= best.day)) best = set
   return best
 }
 
@@ -107,6 +108,16 @@ export function resolveEquipmentForMove(sets, { profileId, move }) {
   if (move.id.startsWith('equipment:')) return move.id.slice(10)
   const canonical = canonicalMovementId(move.id)
   return EQUIPMENT.find((item) => equipmentMoves(item.id).includes(canonical))?.id || ''
+}
+
+/** 恢复当天默认，不把当天临时用过的器械变成默认。 */
+export function defaultEquipmentForDay(sets, { profileId, move, day, free = false }) {
+  const previous = sets.filter((set) => set.day < day)
+  if (free) {
+    const first = orderedSets(sets.filter((set) => set.profileId === profileId && set.day === day && canonicalMovementId(set.movementId) === canonicalMovementId(move.id) && set.equipmentId))[0]
+    return first?.equipmentId || resolveEquipmentForMove(previous, { profileId, move })
+  }
+  return resolveEquipmentForMove(previous, { profileId, move })
 }
 
 /** 替代器械：同动作 > 同部位 > 同肌群；每项带该人上次记录。 */

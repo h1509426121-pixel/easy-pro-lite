@@ -1,7 +1,7 @@
 // AI 计划模板导出与粘贴导入的纯逻辑：不动数据库结构，只复用 schema-1 的 plans（planScheme）与 movements（custom:*）。
 import { DAY_NAMES } from './date.js'
 import { movementOptions } from './movements.js'
-import { dayOfWeek, targetSets } from './plans.js'
+import { dayOfWeek, targetSets, uniqueDayMoves } from './plans.js'
 import { makeMovement, makeScheme, withMovement } from './schema.js'
 
 const NAMES = ['一', '二', '三', '四', '五', '六', '日']
@@ -159,7 +159,7 @@ export function buildImport({ document, profileId, parsed, name = '' }) {
     days[key] = {
       title: day.title,
       isFreeDay: day.isFreeDay,
-      moves: day.isFreeDay ? [] : day.moves.map((move) => ({ id: move.id || idByName.get(move.name) || '', name: move.name, target: move.target, targetSets: move.targetSets })),
+      moves: day.isFreeDay ? [] : uniqueDayMoves(day.moves.map((move) => ({ id: move.id || idByName.get(move.name) || '', name: move.name, target: move.target, targetSets: move.targetSets }))),
     }
   }
   if (parsed.mode === 'week') {

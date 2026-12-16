@@ -5,6 +5,7 @@ import { FREE_DAY, TEMPLATES, cloneTemplateDays } from '../data/planTemplates.js
 import { DAY_NAMES, isoNow, weekdayNumber } from './date.js'
 import { canonicalMovementId } from './movements.js'
 import { makeScheme } from './schema.js'
+import { orderedSets } from './setReference.js'
 
 export const isScheme = (entry) => Boolean(entry && entry.entryType === 'planScheme')
 
@@ -86,11 +87,38 @@ export function moveProgress(sets, { profileId, day, move }) {
  * 某天的计划：默认按日历星期几取；overrideWeekday（1–7）有效时按它取——调休顺延用。
  * 覆盖值只决定「查方案里的哪一天」，记录与完成度仍然按 dayIso 本身统计。
  */
+export function uniqueDayMoves(moves) {
+  const seen = new Set()
+  return (moves || []).filter((move) => {
+    const key = canonicalMovementId(move.id)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/** 主动作优先，备选只在未被其它主动作占用时计入。 */
+export function ownerForMovement(moves, movementId) {
+  const key = canonicalMovementId(movementId)
+  return moves.find((move) => canonicalMovementId(move.id) === key)
+    || moves.find((move) => move.altId && canonicalMovementId(move.altId) === key)
+}
+
 export function dayPlan(document, profileId, dayIso, overrideWeekday) {
   const natural = weekdayNumber(dayIso)
   const weekday = Number.isInteger(overrideWeekday) && overrideWeekday >= 1 && overrideWeekday <= 7 ? overrideWeekday : natural
   const scheme = activeScheme(document, profileId)
   const day = scheme ? dayOfWeek(scheme, weekday) : { ...FREE_DAY, moves: [] }
-  const moves = (day.moves || []).map((move) => ({ move, ...moveProgress(document.sets, { profileId, day: dayIso, move }) }))
+  const distinct = uniqueDayMoves(day.moves)
+  const rows = orderedSets(document.sets.filter((set) => set.profileId === profileId && set.day === dayIso))
+  const byMove = new Map(distinct.map((move) => [move.id, []]))
+  for (const set of rows) {
+    const owner = ownerForMovement(distinct, set.movementId)
+    if (owner) byMove.get(owner.id).push(set)
+  }
+  const moves = distinct.map((move) => ({
+    move, done: byMove.get(move.id).length, target: targetSets(move), rows: byMove.get(move.id),
+    canAlt: Boolean(move.altId && ownerForMovement(distinct, move.altId) === move),
+  }))
   return { weekday, naturalWeekday: natural, dayName: DAY_NAMES[weekday], scheme, day, moves }
 }

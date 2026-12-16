@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { defaultEquipmentForDay, resolveEquipmentForMove } from '../src/core/equipment.js'
 import { TEMPLATES } from '../src/data/planTemplates.js'
 import { rolloverDay } from '../src/core/date.js'
 import { newDeviceDocument, withSet, makeSet } from '../src/core/schema.js'
@@ -113,5 +114,45 @@ describe('目标组数与完成度', () => {
     expect(rolloverDay('2026-12-14', '2026-12-14', '2026-12-15')).toBe('2026-12-15')
     expect(rolloverDay('2026-12-14', '2026-12-10', '2026-12-15')).toBe('2026-12-10')
     expect(rolloverDay('2026-12-14', '2026-12-14', '2026-12-14')).toBe('2026-12-14')
+  })
+})
+
+describe('计划归属与默认器械回归', () => {
+  it('重复主动作只计算一次，备选和独立主动作重合时优先独立主动作', () => {
+    let doc = newDeviceDocument()
+    const profileId = doc.profiles[0].id
+    const bench = { id: 'preset:bench-press', altId: 'preset:machine-chest-press', name: '卧推', targetSets: 3 }
+    const chest = { id: 'preset:machine-chest-press', name: '推胸', targetSets: 3 }
+    doc = saveSchemeDay(doc, doc.plans[0].id, 1, { title: '测试', moves: [bench, { ...bench }, chest], isFreeDay: false })
+    const add = (movementId) => { doc = withSet(doc, makeSet({ profileId, day: '2026-12-14', movementId, mode: 'total', weight: 20, reps: 10 })) }
+    add(bench.id)
+    add(chest.id)
+    add(chest.id)
+    const result = dayPlan(doc, profileId, '2026-12-14')
+    expect(result.moves.map((entry) => entry.done)).toEqual([1, 2])
+    expect(result.moves[0].canAlt).toBe(false)
+    expect(new Set(result.moves.flatMap((entry) => entry.rows.map((row) => row.id))).size).toBe(3)
+    expect(doc.plans[0].days[1].moves).toHaveLength(3)
+  })
+
+  it('独立计划没有占用的备选记录仍归原动作', () => {
+    let doc = newDeviceDocument()
+    const profileId = doc.profiles[0].id
+    const move = { id: 'preset:bench-press', altId: 'preset:machine-chest-press', targetSets: 3 }
+    doc = saveSchemeDay(doc, doc.plans[0].id, 1, { title: '测试', moves: [move] })
+    doc = withSet(doc, makeSet({ profileId, day: '2026-12-14', movementId: move.altId, mode: 'total', weight: 20, reps: 10 }))
+    expect(dayPlan(doc, profileId, '2026-12-14').moves[0]).toMatchObject({ done: 1, canAlt: true })
+  })
+
+  it('恢复默认忽略当天临时换过的器械，保留全部实际训练记录', () => {
+    const profileId = 'p1'
+    const move = { id: 'preset:bench-press', pointId: 'eq-29' }
+    const sets = [
+      { profileId, movementId: move.id, day: '2026-12-13', equipmentId: 'eq-29' },
+      { profileId, movementId: move.id, day: '2026-12-14', equipmentId: 'eq-28' },
+    ]
+    expect(resolveEquipmentForMove(sets, { profileId, move })).toBe('eq-28')
+    expect(defaultEquipmentForDay(sets, { profileId, move, day: '2026-12-14' })).toBe('eq-29')
+    expect(sets).toHaveLength(2)
   })
 })

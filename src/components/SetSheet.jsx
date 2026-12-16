@@ -16,7 +16,7 @@ import {
   weightFieldLabel,
   weightIncrement,
 } from '../core/movements.js'
-import { dayPlan } from '../core/plans.js'
+import { dayPlan, ownerForMovement } from '../core/plans.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, fallbackReference, preferredMode, setReference } from '../core/setReference.js'
 import { usePicker } from '../hooks/usePicker.js'
@@ -129,11 +129,11 @@ export const savedToast = ({ editing, ordinal, diff = null, mode = '', weightUni
  */
 export function planEquipmentSubs({ document, device, profileId, set }) {
   if (!set?.equipmentId) return null
-  const entry = dayPlan(document, profileId, set.day, device.dayOverrides?.[profileId]?.[set.day]).moves.find(({ move }) =>
-    [canonicalMovementId(move.id), move.altId ? canonicalMovementId(move.altId) : ''].includes(canonicalMovementId(set.movementId)),
-  )
+  const entries = dayPlan(document, profileId, set.day, device.dayOverrides?.[profileId]?.[set.day]).moves
+  const owner = ownerForMovement(entries.map(({ move }) => move), set.movementId)
+  const entry = entries.find(({ move }) => move === owner)
   if (!entry) return null
-  const shown = device.subs?.[profileId]?.[set.day]?.[entry.move.id] || resolveEquipmentForMove(document.sets, { profileId, move: entry.move })
+  const shown = device.subs?.[profileId]?.[set.day]?.[entry.move.id] ?? resolveEquipmentForMove(document.sets, { profileId, move: entry.move })
   if (shown === set.equipmentId) return null
   return rememberSubstitution(device, profileId, set.day, entry.move.id, set.equipmentId)
 }
@@ -240,8 +240,8 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
     () =>
       ref.aligned
         ? null
-        : fallbackReference(document.sets, { profileId: profile.id, movementId, equipmentId: draft.equipmentId, mode: draft.mode, day: draft.day, excludeId: editing?.id || '' }),
-    [document.sets, profile.id, movementId, draft.equipmentId, draft.mode, draft.day, editing?.id, ref.aligned],
+        : fallbackReference(document.sets, { profileId: profile.id, movementId, equipmentId: draft.equipmentId, mode: draft.mode, perSide: draft.perSide, day: draft.day, excludeId: editing?.id || '' }),
+    [document.sets, profile.id, movementId, draft.equipmentId, draft.mode, draft.perSide, draft.day, editing?.id, ref.aligned],
   )
   const weighted = isWeightedMode(draft.mode)
   const weight = weighted ? toWeight(draft.weight) : null
