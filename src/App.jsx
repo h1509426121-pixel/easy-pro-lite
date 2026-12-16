@@ -227,11 +227,11 @@ export default function App() {
 
   return (
     <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')}>
-      {screen <= 1 && <TrainingTabs active={screen} onScreen={goScreen} />}
+      <TrainingTabs active={screen} onScreen={goScreen} />
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <TrainingPage feedback={screen === 0 ? trainingFeedback : null} screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
         <section className="panel" data-screen="map" inert={screen !== 2} aria-hidden={screen !== 2}>
-          <Suspense fallback={<div className="map-page" />}>
+          <Suspense fallback={<div className="map-page map-loading" role="status">正在加载地图…</div>}>
             <MapPage
               focus={mapFocus}
               layers={layers}

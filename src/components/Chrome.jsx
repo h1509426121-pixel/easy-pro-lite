@@ -43,7 +43,11 @@ export default function Chrome({ tab, onTab, onOpenSettings, children }) {
     <div className="app">
       <header className="page-head">
         <div className="head-main">
-          <h1 key={`title-${tab}`} className="t-title">{title}</h1>
+          <h1 className="t-title motion-title" aria-label={title}>
+            {TABS.map((item, index) => (
+              <span key={item.id} aria-hidden="true" className="motion-title-word" data-current={item.id === tab} style={{ '--title-offset': `${Math.sign(index - TABS.findIndex((entry) => entry.id === tab)) * 8}px` }}>{item.label}</span>
+            ))}
+          </h1>
           <div className="head-actions">
             {next && (
               <button type="button" className="switch-pill" onClick={() => switchProfile(next.id)} aria-label={`切换训练人，当前：${profile.name}`}>

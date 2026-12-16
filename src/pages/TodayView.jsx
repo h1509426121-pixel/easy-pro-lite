@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createCustomMovement } from '../components/createMovement.js'
 import DateSheet from '../components/DateSheet.jsx'
 import Icon from '../components/Icon.jsx'
+import MotionCollapse from '../components/MotionCollapse.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
 import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
@@ -394,10 +395,10 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                     </button>
                   </div>
                 </div>
-                {expanded && rows.length > 0 && (
+                {rows.length > 0 && <MotionCollapse key={`rows:${profile.id}:${day}`} open={expanded}>
                   <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
-                )}
-                {managing && <MoveActions move={canAlt ? move : { ...move, altId: undefined }} substituted={substituted} canSkip onReplace={() => replaceMove(move, equipmentId)} onReset={() => clearSub(move)} onAlt={() => startAlt(move)} onSkip={() => skipMove(move.id)} />}
+                </MotionCollapse>}
+                <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions move={canAlt ? move : { ...move, altId: undefined }} substituted={substituted} canSkip onReplace={() => replaceMove(move, equipmentId)} onReset={() => clearSub(move)} onAlt={() => startAlt(move)} onSkip={() => skipMove(move.id)} /></MotionCollapse>
               </article>
             )
           })}
@@ -466,10 +467,10 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                         </button>
                       </div>
                     </div>
-                    {openMoves.has(movementId) && (
+                    <MotionCollapse key={`rows:${profile.id}:${day}`} open={openMoves.has(movementId)}>
                       <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
-                    )}
-                    {managing && <MoveActions move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(move, true)} />}
+                    </MotionCollapse>
+                    <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(move, true)} /></MotionCollapse>
                   </article>
                 )
               })}

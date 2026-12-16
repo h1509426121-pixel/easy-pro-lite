@@ -167,9 +167,9 @@ export default function SettingsDrawer({ open, onClose, layers }) {
   return (
     <>
       <Drawer open={open} onClose={onClose} label="设置">
-        <header className="sheet-head">
+        <header className="sheet-head settings-head" data-sub={view !== 'main'} data-nav={nav || undefined}>
           {view !== 'main' && <button type="button" className="icon-btn is-back" onClick={back} aria-label="返回"><Icon name="back" size={20} /></button>}
-          <h2 className={view === 'main' ? 't-title' : 't-head'}>{view === 'main' ? '设置' : VIEWS[view]}</h2>
+          <h2 className={view === 'main' ? 't-title' : 't-head'}><span key={view} className="settings-title">{view === 'main' ? '设置' : VIEWS[view]}</span></h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={20} /></button>
         </header>
         {/* key={view}：只在真正切换子页时播方向转场；刚打开抽屉停在主页时不挂动画类，避免停稳后二次淡入闪屏。 */}

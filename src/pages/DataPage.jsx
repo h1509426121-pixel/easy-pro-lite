@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 
 import { BODY_FIELDS } from '../components/BodySheet.jsx'
 import Icon from '../components/Icon.jsx'
+import MotionCollapse from '../components/MotionCollapse.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
 import { addDays, listDate, localDate, shortDate } from '../core/date.js'
 import { growthSummary } from '../core/growth.js'
@@ -38,6 +39,22 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
   const visibleGrowth = showAll ? growth : growth.slice(0, GROWTH_PREVIEW)
   const dimensions = [...new Set(visibleGrowth.map((entry) => DIMENSION[entry.type]).filter(Boolean))].join(' · ')
 
+  const renderGrowth = (entry, index) => {
+    const delta = deltaParts(entry)
+    return (
+      <li key={`${entry.set.id}-${entry.type}`} className={index >= GROWTH_PREVIEW ? 'growth-reveal' : undefined}>
+        <button type="button" className="record" onClick={() => onOpenChart(entry)}>
+          <span className="list-main">
+            <span className="list-title">{movementName(entry.set.movementId, document.movements)}</span>
+            {/* 今天刚刷新的纪录写「今天」：原来只有今天那几行挂个吉祥物头像，规则没人看得懂，行与行也对不齐。 */}
+            <span className={entry.set.day === today ? 't-sub growth-date is-today' : 't-sub growth-date'}>{entry.set.day === today ? '今天' : shortDate(entry.set.day)}</span>
+          </span>
+          <span className="delta"><span className="delta-num">{delta.value}</span><span className="delta-unit">{delta.unit}</span></span>
+        </button>
+      </li>
+    )
+  }
+
   return (
     <div className="page-inner stack data-page">
       <section className="card">
@@ -61,22 +78,13 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
         ) : (
           <>
             <ul className="record-list data-growth-list">
-              {visibleGrowth.map((entry, index) => {
-                const delta = deltaParts(entry)
-                return (
-                  <li key={`${entry.set.id}-${entry.type}`} className={index >= GROWTH_PREVIEW ? 'growth-reveal' : undefined}>
-                    <button type="button" className="record" onClick={() => onOpenChart(entry)}>
-                      <span className="list-main">
-                        <span className="list-title">{movementName(entry.set.movementId, document.movements)}</span>
-                        {/* 今天刚刷新的纪录写「今天」：原来只有今天那几行挂个吉祥物头像，规则没人看得懂，行与行也对不齐。 */}
-                        <span className={entry.set.day === today ? 't-sub growth-date is-today' : 't-sub growth-date'}>{entry.set.day === today ? '今天' : shortDate(entry.set.day)}</span>
-                      </span>
-                      <span className="delta"><span className="delta-num">{delta.value}</span><span className="delta-unit">{delta.unit}</span></span>
-                    </button>
-                  </li>
-                )
-              })}
+              {growth.slice(0, GROWTH_PREVIEW).map(renderGrowth)}
             </ul>
+            {growth.length > GROWTH_PREVIEW && (
+              <MotionCollapse key={profile.id} open={showAll}>
+                <ul className="record-list data-growth-list data-growth-extra">{growth.slice(GROWTH_PREVIEW).map((entry, index) => renderGrowth(entry, index + GROWTH_PREVIEW))}</ul>
+              </MotionCollapse>
+            )}
             {growth.length > GROWTH_PREVIEW && (
               <button type="button" className="text-btn growth-more" onClick={() => setShowAll((open) => !open)}>{showAll ? '收起' : `展开全部 ${growth.length} 条`}</button>
             )}

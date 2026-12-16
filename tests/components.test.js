@@ -1466,10 +1466,13 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(rule('.day-line1-right .tag')).toContain('max-width: 11em')
     // 主标题原地渐显；训练导航固定于轨道外，不能改变全局页头高度。
     const chrome = readFileSync(join(SRC_DIR, 'components/Chrome.jsx'), 'utf8')
-    expect(chrome).toContain('<h1 key={`title-${tab}`} className="t-title">{title}</h1>')
+    expect(chrome).toContain('<h1 className="t-title motion-title" aria-label={title}>')
+    expect(chrome).toContain('data-current={item.id === tab}')
+    expect(chrome).not.toContain('key={`title-${tab}`}' )
     expect(chrome).not.toContain('headExtra')
-    expect(rule('.page-head h1')).toContain('animation: head-in 240ms var(--ease-out) both')
-    expect(css).toContain('@keyframes head-in { from { opacity: 0; } to { opacity: 1; } }')
+    expect(rule('.page-head h1')).not.toContain('animation:')
+    expect(rule('.motion-title-word')).toContain('transform 340ms var(--ease-out)')
+    expect(css).toContain('.motion-title-word[data-current="true"] { opacity: 1; transform: translateX(0); }')
   })
 
   it('四屏共用稳定页头和横滑容器，训练共享固定导航且保留原周计划高度', () => {
@@ -1804,9 +1807,13 @@ describe('低风险微交互：局部视觉反馈', () => {
   })
   it('局部展开不增加等待、保留原有状态与原生折叠，趋势图只在指标变化时重挂载', () => {
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
-    for (const selector of ['.today-view .move > .record-list', '.today-view .move > .move-actions', '.ref-bar[open] > .ref-panel', '.set-body .more-options[open]', '.data-growth-list > .growth-reveal', '.chart .chart-line', '.eq-card { animation: equipment-reveal']) expect(css).toContain(selector)
+    for (const selector of ['.motion-collapse[data-open="true"]', '.motion-collapse-inner', '.ref-bar[open] > .ref-panel', '.set-body .more-options[open]', '.data-growth-extra', '.chart { animation: name-reveal', '.eq-card { animation: equipment-reveal']) expect(css).toContain(selector)
     const week = readFileSync(join(SRC_DIR, 'pages/WeekPlanView.jsx'), 'utf8')
     const sheets = readFileSync(join(SRC_DIR, 'components/DataSheets.jsx'), 'utf8')
+    const collapse = readFileSync(join(SRC_DIR, 'components/MotionCollapse.jsx'), 'utf8')
+    expect(collapse).toContain('inert={!open}')
+    expect(collapse).toContain('(open || retained) && children')
+    expect(collapse).toContain('clearTimeout(timer)')
     expect(week).toContain('<section key={weekday} className="card week-day-content">')
     expect(sheets).toContain('<LineChart key={metric} points={bodyPoints}')
     expect(sheets).toContain('<LineChart key={chartKey} points={chartPoints}')

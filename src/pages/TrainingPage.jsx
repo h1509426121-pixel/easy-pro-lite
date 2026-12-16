@@ -4,7 +4,7 @@ import WeekPlanView from './WeekPlanView.jsx'
 /** 训练模块仅有一份固定二级导航，位于横滑轨道外。 */
 export function TrainingTabs({ active, onScreen }) {
   return (
-    <div className="training-nav">
+    <div className="training-nav" data-hidden={active > 1} inert={active > 1} aria-hidden={active > 1}>
       <nav className="text-tabs" data-active={active} role="tablist" aria-label="训练视图">
         <button type="button" role="tab" aria-selected={active === 0} className={active === 0 ? 'is-active' : ''} onClick={() => onScreen?.(0)}>今日训练</button>
         <button type="button" role="tab" aria-selected={active === 1} className={active === 1 ? 'is-active' : ''} onClick={() => onScreen?.(1)}>周计划</button>
