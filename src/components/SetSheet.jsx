@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { listDate, shortDate } from '../core/date.js'
+import { listDate, localDate, shortDate } from '../core/date.js'
 import { displayName, resolveEquipmentForMove } from '../core/equipment.js'
 import {
   EQUIPMENT_BY_ID,
@@ -37,6 +37,34 @@ const toReps = (text) => {
   return text !== '' && Number.isInteger(value) ? value : null
 }
 const signed = (value, unit) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${Math.abs(value)}${unit}`
+
+/** 高频数字行：左侧标签、两侧步进、中间大号等宽数字，单位紧跟数字同一基线。 */
+function MetricRow({ label, value, unit, inputMode, stepAttr, onChange, decProps, incProps }) {
+  return (
+    <div className="metric-row">
+      <span className="metric-label">{label}</span>
+      <div className="metric-stepper">
+        <button type="button" className="step-btn" aria-label={`减少${label}`} disabled={value === ''} {...decProps}><Icon name="minus" /></button>
+        <label className="metric-value">
+          <input
+            className="metric-input"
+            type="number"
+            inputMode={inputMode}
+            min="0"
+            step={stepAttr}
+            value={value}
+            aria-label={label}
+            onFocus={(event) => event.target.select()}
+            onChange={(event) => onChange(event.target.value)}
+          />
+          <span className="metric-unit">{unit}</span>
+        </label>
+        <button type="button" className="step-btn" aria-label={`增加${label}`} {...incProps}><Icon name="plus" /></button>
+      </div>
+    </div>
+  )
+}
+
 // 只让输入框跟着键盘上移；点步进按钮不滚动，单手连点时弹层不会乱跳。
 const keepVisible = (event) => {
   if (event.target.matches?.('input')) event.target.scrollIntoView?.({ block: 'center' })
@@ -201,6 +229,7 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
     }
     tick()
   }
+  const controlProps = (tick) => ({ onClick: tapStep(tick), ...holdProps(tick) })
 
   const ref = reference(draft)
   // 没有同条件记录时（换了器械、第一次练这个动作），给一条别的器械上最近的记录做一键沿用。
@@ -216,10 +245,6 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
   const reps = toReps(draft.reps)
   const diff = compareToAligned(ref.aligned, { weight, reps })
   const item = EQUIPMENT_BY_ID[draft.equipmentId]
-  // 参考写明是上次的第几组：器械卡上看到的是「最近那一组」的重量，两处不标组序容易让人以为读错了数。
-  const referenceText = !ref.aligned
-    ? '上次没有同条件记录'
-    : `上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组：${describeSet(ref.aligned)}（${ref.lastDay.slice(5).replace('-', '/')}）`
   // 只有相对上次真的变了才给差值胶囊；持平时不显示任何噪音。
   const changed = diff ? [diff.weight, diff.reps].filter((value) => value !== null && value !== 0) : []
   // 差值胶囊的单位与方向跟着计重方式走：计时是秒、每侧要写清是哪一侧；
@@ -286,79 +311,73 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
   return (
     <>
       <Sheet open={open} onClose={onClose} label="记组">
-        <header className="sheet-head">
-          <h2 className="t-head">
-            {name} · 第 {ref.ordinal} 组
-            {/* 同机代记防记串：多档案时在标题旁标出当前训练人；只有一个档案时保持极简。 */}
-            {document.profiles.length > 1 && <span className="tag who-tag">{profile.name}</span>}
-          </h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
-        </header>
-        <div className="sheet-body" onFocusCapture={keepVisible}>
-          <p className="ref-line">{referenceText}</p>
-          {/* 上次整轮的各组阶梯：一眼看出上次的加减重节奏。 */}
-          {ref.rows.length > 1 && <p className="ref-line ref-ladder">上次全轮：{ref.rows.map(shortSet).join(' · ')}</p>}
-          {/* 重量还空着时才给：预填已经填了重量就不必再占位置。 */}
-          {fallback && draft.weight === '' && (
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost fill-btn"
-              onClick={() => patch({ weight: Number.isFinite(fallback.weight) ? fallback.weight : '', reps: Number.isInteger(fallback.reps) ? fallback.reps : '' })}
-            >
-              沿用 {shortDate(fallback.day)} {fallback.equipmentId ? '其它器械' : '未标器械'}：{describeSet(fallback)}
-            </button>
-          )}
-          {changed.length > 0 && (
-            <p className="diff-row">
-              {diff.weight !== null && diff.weight !== 0 && <span className={weightIsProgress ? 'pill is-up' : 'pill'}>{signed(diff.weight, weightUnit)}</span>}
-              {diff.reps !== null && diff.reps !== 0 && <span className={diff.reps > 0 ? 'pill is-up' : 'pill'}>{signed(diff.reps, repsUnit)}</span>}
+        <header className="sheet-head set-sheet-head">
+          <div className="set-title">
+            <h2 className="set-title-main">{name}</h2>
+            <p className="set-title-sub">
+              第 {ref.ordinal} 组
+              {/* 同机代记防记串：多档案时才标出当前训练人。 */}
+              {document.profiles.length > 1 && <span className="tag who-tag">{profile.name}</span>}
             </p>
-          )}
-          {weighted && (
-            <div className="field">
-              <span>{weightLabel}</span>
-              <div className="stepper">
-                <button type="button" className="step-btn" aria-label={`减少${weightLabel}`} disabled={draft.weight === ''} onClick={tapStep(() => stepWeight(-1))} {...holdProps(() => stepWeight(-1))}><Icon name="minus" /></button>
-                <input
-                  className="input step-input"
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step={weightStep}
-                  value={draft.weight}
-                  aria-label={weightLabel}
-                  onFocus={(event) => event.target.select()}
-                  onChange={(event) => patch({ weight: event.target.value })}
-                />
-                <button type="button" className="step-btn" aria-label={`增加${weightLabel}`} onClick={tapStep(() => stepWeight(1))} {...holdProps(() => stepWeight(1))}><Icon name="plus" /></button>
-              </div>
-            </div>
-          )}
-          <div className="field">
-            <span>{repsLabel}</span>
-            <div className="stepper">
-              <button type="button" className="step-btn" aria-label={`减少${repsLabel}`} disabled={draft.reps === ''} onClick={tapStep(() => stepReps(-1))} {...holdProps(() => stepReps(-1))}><Icon name="minus" /></button>
-              <input
-                className="input step-input"
-                type="number"
-                inputMode="numeric"
-                min="0"
-                value={draft.reps}
-                aria-label={repsLabel}
-                onFocus={(event) => event.target.select()}
-                onChange={(event) => patch({ reps: event.target.value })}
-              />
-              <button type="button" className="step-btn" aria-label={`增加${repsLabel}`} onClick={tapStep(() => stepReps(1))} {...holdProps(() => stepReps(1))}><Icon name="plus" /></button>
-            </div>
           </div>
-          <div className="field">
-            <span>器械</span>
-            <div className="row">
-              <span className="field-value">{item ? `${item.displayCode} ${displayName(item)}` : '未指定器械'}</span>
-              {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
-              {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，这两项是还原草稿的全部上下文。 */}
-              <button type="button" className="btn btn-ghost" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', onPick: (equipmentId) => retarget({ equipmentId }) })}>换器械</button>
-            </div>
+          <div className="set-head-right">
+            {/* 补录历史时把日期摆在首屏，避免误记到今天。 */}
+            {draft.day !== localDate() && <span className="date-badge">{listDate(draft.day)}</span>}
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
+          </div>
+        </header>
+        <div className="sheet-body set-body" onFocusCapture={keepVisible}>
+          <div className="ref-bar">
+            <span>{ref.aligned ? `上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组` : '上次没有同条件记录'}</span>
+            <strong>{ref.aligned ? describeSet(ref.aligned) : '—'}</strong>
+          </div>
+          {/* 上次整轮、差值与跨器械参考收进折叠区，不抢数字操作的视线，但全部保留。 */}
+          <details className="more ref-details">
+            <summary><Icon name="chevron" size={16} /> 上次详情与参考</summary>
+            {ref.rows.length > 1 && <p className="ref-line ref-ladder">上次全轮：{ref.rows.map(shortSet).join(' · ')}</p>}
+            {fallback && draft.weight === '' && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost fill-btn"
+                onClick={() => patch({ weight: Number.isFinite(fallback.weight) ? fallback.weight : '', reps: Number.isInteger(fallback.reps) ? fallback.reps : '' })}
+              >
+                沿用 {shortDate(fallback.day)} {fallback.equipmentId ? '其它器械' : '未标器械'}：{describeSet(fallback)}
+              </button>
+            )}
+            {changed.length > 0 && (
+              <p className="diff-row">
+                {diff.weight !== null && diff.weight !== 0 && <span className={weightIsProgress ? 'pill is-up' : 'pill'}>{signed(diff.weight, weightUnit)}</span>}
+                {diff.reps !== null && diff.reps !== 0 && <span className={diff.reps > 0 ? 'pill is-up' : 'pill'}>{signed(diff.reps, repsUnit)}</span>}
+              </p>
+            )}
+          </details>
+          {weighted && (
+            <MetricRow
+              label={weightLabel}
+              value={draft.weight}
+              unit={weightUnit.trim()}
+              inputMode="decimal"
+              stepAttr={weightStep}
+              onChange={(value) => patch({ weight: value })}
+              decProps={controlProps(() => stepWeight(-1))}
+              incProps={controlProps(() => stepWeight(1))}
+            />
+          )}
+          <MetricRow
+            label={repsLabel}
+            value={draft.reps}
+            unit={repsUnit.trim()}
+            inputMode="numeric"
+            stepAttr="1"
+            onChange={(value) => patch({ reps: value })}
+            decProps={controlProps(() => stepReps(-1))}
+            incProps={controlProps(() => stepReps(1))}
+          />
+          <div className="set-equipment-row">
+            <span className="set-equipment-name">{item ? `${item.displayCode} ${displayName(item)}` : '未指定器械'}</span>
+            {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
+            {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，这两项是还原草稿的全部上下文。 */}
+            <button type="button" className="text-btn" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', onPick: (equipmentId) => retarget({ equipmentId }) })}>更换器械</button>
           </div>
           <details className="more">
             <summary><Icon name="chevron" size={16} /> 更多选项</summary>
@@ -390,10 +409,9 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
           </details>
           {error && <p className="error">{error}</p>}
         </div>
-        <footer className="sheet-foot">
+        <footer className="sheet-foot set-foot">
           {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-ghost" onClick={onClose}>取消</button>
-          <button type="button" className="btn btn-lg btn-primary" onClick={save}>保存</button>
+          <button type="button" className="btn btn-lg btn-primary set-save" onClick={save}>保存第{ref.ordinal}组</button>
         </footer>
       </Sheet>
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}

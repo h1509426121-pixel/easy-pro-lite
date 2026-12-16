@@ -134,7 +134,7 @@ describe('全局壳', () => {
 describe('训练页', () => {
   it('今日列出周计划动作、目标与完成组数', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
-    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '10–12次', '0/3', '0 / 12 组', '通用周计划', '选择自由加练动作']) {
+    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '10–12次', '0/3', '<strong>0</strong><span class="day-count-unit"> / 12 组</span>', '今日更多操作', '选择自由加练动作']) {
       expect(html).toContain(text)
     }
     // 卡片标题已经写了「自由加练 / 其它运动」，按钮不再把同一句话再说一遍
@@ -162,7 +162,7 @@ describe('训练页', () => {
       }
     }
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
-    expect(html).toContain('12 / 12 组 · 多练 1 组')
+    expect(html).toContain('<strong>12</strong><span class="day-count-unit"> / 12 组 · 多练 1 组</span>')
     expect(html).not.toContain('13 / 12 组')
   })
 
@@ -174,11 +174,11 @@ describe('训练页', () => {
     document = withSet(document, legPress('eq-26', 'plates', 45))
     document = withSet(document, legPress('eq-15', 'total', 30))
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
-    // 当前器械是最近用的那台（eq-15）；另一台上的两组各带自己的器械编码，不会和它混成两个「第 1 组」
-    const other = EQUIPMENT_BY_ID['eq-26'].displayCode
-    expect(html).toContain(`<span>第 1 组<span class="tag">${other}</span></span>`)
-    expect(html).toContain(`<span>第 2 组<span class="tag">${other}</span></span>`)
-    expect(html.match(/<span>第 1 组<\/span>/g)).toHaveLength(1)
+    // 当前器械是最近用的那台（eq-15）：首屏只显示这台上的最近一组，旧器械的组明细默认折叠但没有被改写。
+    expect(html).toContain('30 kg × 10 次')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).not.toContain('<span>第 1 组')
+    expect(html).toContain('<strong>3</strong><span class="day-count-unit"> / 12 组</span>')
   })
 
   it('计划日一个动作都没有时，不显示「0 / 0 组」和空进度条', () => {
@@ -445,8 +445,10 @@ describe('数据页', () => {
 describe('弹层', () => {
   it('记组：今天第 1 组对齐上次第 1 组并预填', () => {
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
-    expect(html).toContain('平板杠铃卧推 · 第 1 组')
-    expect(html).toContain('上次第 1 组：42.5 kg × 12 次（12/10）')
+    expect(html).toContain('平板杠铃卧推')
+    expect(html).toContain('第 1 组')
+    expect(html).toContain('上次第 1 组')
+    expect(html).toContain('42.5 kg × 12 次')
     expect(html).toContain('value="42.5"')
     expect(html).toContain('value="12"')
     expect(html).toContain('保存')
@@ -460,8 +462,10 @@ describe('弹层', () => {
     const profileId = document.profiles[0].id
     const today = makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 42.5, reps: 12 })
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), withSet(document, today))
-    expect(html).toContain('平板杠铃卧推 · 第 2 组')
-    expect(html).toContain('上次第 2 组：45 kg × 10 次（12/10）')
+    expect(html).toContain('平板杠铃卧推')
+    expect(html).toContain('第 2 组')
+    expect(html).toContain('上次第 2 组')
+    expect(html).toContain('45 kg × 10 次')
   })
 
   it('记组：没有同条件记录时，给出别的器械上最近的一组做一键沿用', () => {
@@ -474,7 +478,8 @@ describe('弹层', () => {
 
   it('记组：有同条件记录时不给沿用', () => {
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
-    expect(html).toContain('上次第 1 组：42.5 kg × 12 次（12/10）')
+    expect(html).toContain('上次第 1 组')
+    expect(html).toContain('42.5 kg × 12 次')
     expect(html).not.toContain('沿用')
   })
 
@@ -490,7 +495,8 @@ describe('弹层', () => {
   it('记组：修改已有的一组', () => {
     const document = seeded()
     const html = render(h(SetSheet, { ctx: { editId: document.sets[2].id }, onClose: noop, onReplace: noop }), document)
-    expect(html).toContain('平板杠铃卧推 · 第 2 组')
+    expect(html).toContain('平板杠铃卧推')
+    expect(html).toContain('第 2 组')
     expect(html).toContain('value="45"')
     expect(html).toContain('删除')
   })
@@ -502,8 +508,10 @@ describe('弹层', () => {
     document = withSet(document, today(42.5, 12))
     document = withSet(document, today(45, 10))
     const html = render(h(SetSheet, { ctx: { editId: document.sets[document.sets.length - 2].id }, onClose: noop, onReplace: noop }), document)
-    expect(html).toContain('平板杠铃卧推 · 第 1 组')
-    expect(html).toContain('上次第 1 组：42.5 kg × 12 次（12/10）')
+    expect(html).toContain('平板杠铃卧推')
+    expect(html).toContain('第 1 组')
+    expect(html).toContain('上次第 1 组')
+    expect(html).toContain('42.5 kg × 12 次')
     // 与对齐组持平，不该冒出差值胶囊
     expect(html).not.toContain('diff-row')
   })
@@ -726,7 +734,8 @@ describe('统一弹层容器', () => {
     expect(html).toContain('class="sheet is-entering"')
     expect(html).toContain('sheet-grabber')
     expect(html).toContain('aria-label="记组"')
-    expect(html).toContain('平板杠铃卧推 · 第 1 组')
+    expect(html).toContain('平板杠铃卧推')
+    expect(html).toContain('第 1 组')
   })
 
   it('设置抽屉统一走 Drawer；open 为 false 时弹层与抽屉都不渲染', () => {
@@ -864,12 +873,12 @@ describe('顺手度与自由加练', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
     const free = html.slice(html.indexOf('今日自由加练'))
     expect(free).toContain('哑铃弯举')
-    expect(free).toContain('2 组')
-    expect(free).toContain('aria-label="记一组 哑铃弯举"')
+    expect(free).toContain('set-progress-text">2<')
+    expect(free).toContain('12.5 kg × 10 次')
+    expect(free).toContain('aria-label="哑铃弯举，记一组"')
     expect(free).toContain('aria-label="定位 哑铃弯举"')
     expect(free).toContain('aria-label="哑铃弯举 更多操作"')
-    expect(free).toContain('第 1 组')
-    expect(free).toContain('第 2 组')
+    expect(free).toContain('aria-expanded="false"')
     // 计划内动作不重复出现在自由加练里；触发器还在，续加之外还能再选别的动作
     expect(free).not.toContain('倒蹬')
     expect(free).toContain('选择自由加练动作')
@@ -925,7 +934,8 @@ describe('顺手度与自由加练', () => {
     document = withSet(document, row(40, 10))
     document = withSet(document, row(42.5, 11))
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), document)
-    expect(html).toContain('平板杠铃卧推 · 第 3 组')
+    expect(html).toContain('平板杠铃卧推')
+    expect(html).toContain('第 3 组')
     expect(html).toContain('上次没有同条件记录')
     expect(html).toContain('value="42.5"')
     expect(html).toContain('value="11"')
@@ -952,15 +962,15 @@ describe('临场变动与个人习惯', () => {
     const skip = (...ids) => ({ [profileId]: { [DAY]: Object.fromEntries(ids.map((id) => [id, true])) } })
 
     // 周一计划：倒蹬 / 坐姿腿弯举 / 器械臀桥 / 核心训练，各 3 组
-    expect(render(h(TrainingPage, props), document, device({}))).toContain('0 / 12 组')
+    expect(render(h(TrainingPage, props), document, device({}))).toContain('<strong>0</strong><span class="day-count-unit"> / 12 组</span>')
 
     const one = render(h(TrainingPage, props), document, device(skip('preset:leg-press')))
     // 跳过的动作不再出现在主列表，只在卡片底部的折叠行里，可一键恢复
-    expect(one).not.toContain('aria-label="记一组 倒蹬"')
+    expect(one).not.toContain('aria-label="倒蹬，记一组"')
     expect(one).toContain('已跳过：倒蹬')
     expect(one).toContain('aria-label="恢复 倒蹬"')
     // 进度不再把它算进去
-    expect(one).toContain('0 / 9 组')
+    expect(one).toContain('<strong>0</strong><span class="day-count-unit"> / 9 组</span>')
 
     // 全部跳过：没有进度条，也不误判为已完成
     const all = render(h(TrainingPage, props), document, device(skip('preset:leg-press', 'preset:seated-leg-curl', 'equipment:eq-16', 'preset:core-training')))
@@ -1029,7 +1039,7 @@ describe('跨夜、防记串与调休', () => {
     const device = (dayOverrides) => ({ theme: 'light', defaultProfileId: profileId, lastProfileId: profileId, mapMode: 'portrait', subs: {}, skipped: {}, dayOverrides })
     // 12-16 是周三：默认自由日，没有提示行
     const base = render(h(TrainingPage, props), document, device({}))
-    expect(base).toContain('调休换天')
+    expect(base).toContain('aria-label="今日更多操作"')
     expect(base).toContain('12月16日 · 周三')
     expect(base).not.toContain('override-hint')
     // 套用周二的计划：提示行出现，计划卡换成周二的内容，日期行仍写日历上的周三
@@ -1274,5 +1284,28 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(chrome).toContain('<h1 key={`title-${tab}`} className="t-title">{title}</h1>')
     expect(chrome).toContain('key={`extra-${tab}`}')
     expect(rule('.head-extra')).toContain('animation: head-in 240ms var(--ease-out) both')
+  })
+
+  it('训练核心三屏：顶栏两层文字导航、动作分段进度、记组数字单位同行', () => {
+    const app = render(h(App), trainingToday(newDeviceDocument()))
+    expect(app).toContain('class="text-tabs"')
+    expect(app).toContain('今日训练')
+    expect(app).not.toContain('class="segmented" role="tablist" aria-label="训练视图"')
+    expect(rule('.text-tabs button::before')).toContain('background: var(--accent)')
+    expect(rule('.text-tabs')).toContain('gap: 24px')
+
+    const training = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), trainingToday(newDeviceDocument()))
+    expect(training).toContain('class="set-progress"')
+    expect(training).toContain('aria-expanded="false"')
+    expect(training).toContain('aria-label="倒蹬，记一组"')
+
+    const sheet = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
+    expect(sheet).toContain('class="ref-bar"')
+    expect(sheet).toContain('class="metric-row"')
+    expect(sheet).toContain('class="metric-value"')
+    expect(sheet).toContain('class="metric-unit"')
+    expect(sheet).toContain('保存第1组')
+    expect(rule('.metric-input')).toContain('font-variant-numeric: tabular-nums')
+    expect(rule('.metric-unit')).toContain('margin-left: 4px')
   })
 })

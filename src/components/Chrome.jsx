@@ -42,15 +42,19 @@ export default function Chrome({ tab, onTab, onOpenSettings, headExtra, children
   return (
     <div className="app">
       <header className="page-head">
-        {/* 标题与分段各自用独立 key，防止兄弟节点同 key 导致切换视图后旧 h1 残留在 DOM 中。 */}
-        <h1 key={`title-${tab}`} className="t-title">{title}</h1>
-        {headExtra && <div key={`extra-${tab}`} className="head-extra">{headExtra}</div>}
-        <div className="head-actions">
-          {next && (
-            <button type="button" className="switch-pill" onClick={() => switchProfile(next.id)} aria-label={`切换训练人，当前：${profile.name}`}>{pillText(document.profiles, profile.id)}</button>
-          )}
-          <button type="button" className="icon-btn" onClick={onOpenSettings} aria-label="设置"><Icon name="gear" size={22} /></button>
+        {/* 标题与二级导航各自用独立 key，防止兄弟节点同 key 导致切换视图后旧 h1 残留在 DOM 中。 */}
+        <div className="head-main">
+          <h1 key={`title-${tab}`} className="t-title">{title}</h1>
+          <div className="head-actions">
+            {next && (
+              <button type="button" className="switch-pill" onClick={() => switchProfile(next.id)} aria-label={`切换训练人，当前：${profile.name}`}>
+                {pillText(document.profiles, profile.id)}<Icon name="chevronDown" size={14} />
+              </button>
+            )}
+            <button type="button" className="icon-btn" onClick={onOpenSettings} aria-label="设置"><Icon name="gear" size={22} /></button>
+          </div>
         </div>
+        {headExtra && <div key={`extra-${tab}`} className="head-extra">{headExtra}</div>}
       </header>
       {message && (
         <div className="banner" role="status">
