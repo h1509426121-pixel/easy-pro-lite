@@ -581,11 +581,12 @@ button.cal-cell { color: var(--ink); }
 .diff-row { display: flex; gap: 6px; margin-top: 6px; }
 
 /* 记组弹层：标题两行 + 合并的上次参考折叠栏 + 组合式步进器。 */
-.set-sheet-head { align-items: center; }
-.set-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.set-title-main { overflow: hidden; font-size: 19px; font-weight: 600; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.set-sheet-head { align-items: center; padding: 10px var(--pad) 8px; border-bottom: 0; }
+.set-sheet-head > .icon-btn { flex: none; margin-right: -10px; }
+.set-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.set-title-main { overflow: hidden; font-size: 20px; font-weight: 600; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .set-title-sub { display: flex; align-items: center; gap: 5px; color: var(--ink-3); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
-.ref-bar { border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink-2); }
+.ref-bar { border-radius: var(--radius-btn); background: var(--surface-3); color: var(--ink-2); }
 .ref-bar > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 12px; font-size: var(--fs-sub); cursor: pointer; list-style: none; }
 .ref-bar > summary::-webkit-details-marker, .ref-bar > summary::marker { display: none; content: ''; }
 .ref-bar-right { display: inline-flex; flex: none; align-items: center; gap: 6px; }
@@ -593,21 +594,26 @@ button.cal-cell { color: var(--ink); }
 .ref-bar-right .icon { color: var(--ink-3); transition: transform 160ms var(--ease); }
 .ref-bar[open] > summary .icon { transform: rotate(180deg); }
 .ref-panel { padding: 0 12px 10px; color: var(--ink-2); font-size: var(--fs-sub); }
-.set-body { padding-top: 12px; }
+.set-body { padding: 8px var(--pad) 6px; }
 /* 组合式步进器：左侧字段 + 一整块浅暖灰输入区（减号 / 数字单位 / 加号），两行严格对齐、不再逐行加分隔线。 */
-.metric-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-.metric-label { flex: 0 0 44px; color: var(--ink-2); font-size: 14px; }
-.metric-stepper { display: grid; flex: 1; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px; min-width: 0; padding: 4px; border-radius: 12px; background: var(--surface-3); }
+.metric-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.metric-label { flex: 0 0 56px; color: var(--ink-2); font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+.metric-stepper { display: grid; flex: 1; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 2px; min-width: 0; padding: 4px; border-radius: 12px; background: var(--surface-3); }
 .step-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.metric-value { display: inline-flex; align-items: baseline; justify-content: center; min-width: 0; }
-.metric-input { width: 5ch; min-width: 5ch; height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 26px; font-weight: 600; line-height: 44px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.metric-stepper .step-btn { width: 48px; height: 48px; background: transparent; }
+.metric-stepper .step-btn:disabled { background: transparent; color: var(--disabled-ink); }
+.metric-value { display: inline-flex; align-items: baseline; justify-content: center; min-width: 0; max-width: 100%; }
+.metric-input { width: 3ch; min-width: 0; max-width: 100%; flex: 0 1 auto; height: 48px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 28px; font-weight: 600; line-height: 48px; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
 .metric-input::-webkit-outer-spin-button, .metric-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.metric-unit { margin-left: 4px; color: var(--ink-2); font-size: 14px; line-height: 1; white-space: nowrap; }
-.set-equipment-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
-.set-equipment-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.metric-unit { flex: 0 0 auto; min-width: 3ch; margin-left: 4px; color: var(--ink-2); font-size: 13px; line-height: 1; white-space: nowrap; }
+.set-equipment-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; padding: 10px 0 6px; border-top: 1px solid var(--line); }
+.set-equipment-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .set-equipment-label { color: var(--ink-3); font-size: var(--fs-sub); }
 .set-equipment-name { min-width: 0; overflow: hidden; color: var(--ink); font-size: var(--fs-body); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.set-equipment-change { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--accent-text); }
+.set-equipment-change { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 44px; padding: 0 0 0 8px; color: var(--ink-2); }
+.set-body .more-options { margin-top: 4px; }
+.set-body .more-options > summary { justify-content: space-between; }
+.set-foot { padding-top: 8px; }
 .set-foot .btn { flex: 1; }
 .set-save { min-height: 50px; border-radius: 12px; font-size: var(--fs-body); font-weight: 600; }
 

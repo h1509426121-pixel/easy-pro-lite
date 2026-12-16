@@ -50,6 +50,7 @@ function MetricRow({ label, value, unit, inputMode, stepAttr, onChange, decProps
         <label className="metric-value">
           <input
             className="metric-input"
+            style={{ width: `${Math.max(2, Math.min(7, String(value).length + 0.3))}ch` }}
             type="number"
             inputMode={inputMode}
             min="0"
@@ -388,7 +389,7 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
             <button type="button" className="text-btn set-equipment-change" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>
           </div>
           <details className="more more-options">
-            <summary><Icon name="chevronDown" size={16} /> 更多选项</summary>
+            <summary><span>更多选项</span><Icon name="chevronDown" size={16} /></summary>
             <div className="field">
               <span>日期</span>
               {/* 补录历史时改日期：走统一日期弹层，点一下就选定，弹层里没有「清除」，不会存出没有日期的记录。 */}
