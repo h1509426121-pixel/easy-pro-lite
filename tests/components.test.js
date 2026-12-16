@@ -168,9 +168,13 @@ describe('训练页', () => {
     // 定位图标：按钮盒 24px（不把标题行撑高），与名称只隔 2px
     expect(css).toContain('.icon-btn.is-quiet.move-pin { flex: none; width: 24px;')
     expect(css).toContain('.move-heading { display: flex; align-items: center; gap: 2px;')
-    // 数字区固定宽度，各行短条起点对齐；短条一行画满会换行
-    expect(css).toContain('.set-progress-text { flex: none; min-width: 40px;')
+    // 数字区保留 36px 最小宽度，各行短条起点对齐；短条一行画满会换行
+    expect(css).toContain('.set-progress-text { flex: none; min-width: 36px;')
     expect(css).toContain('.set-progress { display: inline-flex; flex-wrap: wrap;')
+    // 黄色视觉块为 36px，实际按钮为 48px，不依赖重叠的透明热区。
+    expect(css).toMatch(/\.add-set \{[^}]*width: 48px; height: 48px;/)
+    expect(css).toMatch(/\.add-set::before \{[^}]*inset: 6px;/)
+    expect(css).toMatch(/\.move-icons \.icon-btn\.is-quiet\.move-more \{[^}]*width: 44px; min-width: 44px; min-height: 44px;/)
   })
 
   it('每周可管理多套方案并逐日编辑', () => {
