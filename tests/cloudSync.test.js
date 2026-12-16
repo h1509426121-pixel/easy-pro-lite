@@ -6,6 +6,7 @@ import {
   PAGE_SIZE,
   applyRemote,
   collectItems,
+  createSyncRunner,
   emptyCloudState,
   isIsoStamp,
   isNewer,
@@ -436,5 +437,67 @@ describe.skipIf(!hasRealBackup)('真实备份双机同步', () => {
     expect(setsOf(b3.document, yu.id)).toHaveLength(166)
     expect(a3.document.movements).toHaveLength(2)
     expect(a3.document.plans.map((plan) => plan.source).sort()).toEqual(['he', 'yu'])
+  })
+})
+
+describe('同步请求的并发保护', () => {
+  it('同步期间继续记组：旧快照不回写，且两个请求不并发', async () => {
+    let document = twoProfiles()
+    const config = { roomKey: 'room' }
+    let release
+    const first = new Promise((resolve) => { release = resolve })
+    const run = vi.fn().mockImplementationOnce(() => first).mockImplementation(async ({ document }) => ({ document }))
+    const apply = vi.fn((result) => { document = result.document })
+    const request = createSyncRunner({ snapshot: () => ({ config, document }), run, apply })
+    const task = request()
+    document = withSet(document, legacySet('new-set', 'he', { updatedAt: ISO_NEW }))
+    await request()
+    expect(run).toHaveBeenCalledTimes(1)
+    release({ document: twoProfiles() })
+    await task
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(apply).toHaveBeenCalledTimes(1)
+    expect(document.sets.some((set) => set.id === 'new-set')).toBe(true)
+  })
+
+  it('断开房间后，正在返回的旧同步结果不落盘', async () => {
+    let config = { roomKey: 'old' }
+    const document = twoProfiles()
+    let release
+    const run = vi.fn(() => new Promise((resolve) => { release = resolve }))
+    const apply = vi.fn()
+    const request = createSyncRunner({ snapshot: () => ({ config, document }), run, apply })
+    const task = request()
+    config = { roomKey: '' }
+    release({ document })
+    await task
+    expect(apply).not.toHaveBeenCalled()
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('保存失败进入错误分支，下一次请求仍可执行', async () => {
+    const document = twoProfiles()
+    const config = { roomKey: 'room' }
+    const onError = vi.fn()
+    const apply = vi.fn().mockImplementationOnce(() => { throw new Error('disk full') })
+    const request = createSyncRunner({ snapshot: () => ({ config, document }), run: async () => ({ document }), apply, onError })
+    await request()
+    expect(onError).toHaveBeenCalledTimes(1)
+    await request()
+    expect(apply).toHaveBeenCalledTimes(2)
+  })
+
+  it('先收到陌生记录的删除标记，再收到旧记录时不会复活', () => {
+    const deletion = { kind: 'set', item_id: 'missing', deleted: true, updated_at: ISO_NEW }
+    const deleted = applyRemote(twoProfiles(), [deletion])
+    expect(deleted.document._tombstones.missing.updatedAt).toBe(ISO_NEW)
+    const older = { kind: 'set', item_id: 'missing', deleted: false, updated_at: ISO_OLD, payload: legacySet('missing', 'he', { updatedAt: ISO_OLD }) }
+    const merged = applyRemote(deleted.document, [older])
+    expect(merged.document.sets.some((set) => set.id === 'missing')).toBe(false)
+  })
+
+  it('同步开始同一毫秒内的写入也进入下一次待上传队列', () => {
+    const document = withSet(twoProfiles(), legacySet('equal', 'he', { updatedAt: ISO_NEW }))
+    expect(outbox(document, {}, ISO_NEW).map((item) => item.id)).toContain('equal')
   })
 })

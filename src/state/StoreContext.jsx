@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-import { loadCloudState, roomKeyFromPassphrase, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
+import { createSyncRunner, loadCloudState, roomKeyFromPassphrase, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
 import { isoNow } from '../core/date.js'
 import { commitDevice, commitDocument, openSession, replaceDocument, resolveProfileId, storageErrorText } from './session.js'
 
@@ -107,22 +107,19 @@ export function StoreProvider({ storage, children }) {
 
   const dismissWarning = useCallback(() => setSession((current) => ({ ...current, warning: '' })), [])
 
-  const syncNow = useCallback(async () => {
-    const config = cloudRef.current
-    if (!config.roomKey) return
-    setSync({ status: 'syncing', message: '' })
-    try {
-      const result = await syncOnce({ ...config, document: documentRef.current })
-      if (cloudRef.current.roomKey !== config.roomKey) return
+  const syncRunner = useMemo(() => createSyncRunner({
+    snapshot: () => ({ config: cloudRef.current, document: documentRef.current }),
+    run: ({ config, document }) => syncOnce({ ...config, document }),
+    onStart: () => setSync({ status: 'syncing', message: '' }),
+    apply: (result) => {
+      if (result.changed && !commit(result.document, { fromSync: true })) throw new Error('云同步数据未能保存到本机')
       persistCloud({ ...cloudRef.current, ...result.progress })
-      if (result.changed) commit(result.document, { fromSync: true })
       setSync({ status: 'ok', message: `已同步：上传 ${result.pushed} 条，下载 ${result.pulled} 条` })
-    } catch (error) {
-      setSync({ status: 'error', message: error.message })
-    } finally {
-      lastSyncAt.current = Date.now()
-    }
-  }, [commit, persistCloud])
+    },
+    onError: (error) => setSync({ status: 'error', message: error.message }),
+    onFinish: () => { lastSyncAt.current = Date.now() },
+  }), [commit, persistCloud])
+  const syncNow = useCallback(() => syncRunner(), [syncRunner])
 
   const scheduleSync = useCallback(() => {
     if (!cloudRef.current.roomKey) return
@@ -140,7 +137,7 @@ export function StoreProvider({ storage, children }) {
           return false
         }
         const current = cloudRef.current
-        const sameRoom = current.roomKey === roomKey
+        const sameRoom = current.roomKey === roomKey && current.endpoint === endpoint.trim() && current.anonKey === anonKey.trim()
         persistCloud({
           ...current,
           endpoint: endpoint.trim(),
@@ -149,7 +146,7 @@ export function StoreProvider({ storage, children }) {
           offline: false,
           cursor: sameRoom ? current.cursor : 0,
           lastPushAt: sameRoom ? current.lastPushAt : '',
-          stamps: sameRoom ? current.stamps : {},
+          stamps: current.stamps,
         })
         setNotice('')
         syncNow()
@@ -176,14 +173,14 @@ export function StoreProvider({ storage, children }) {
       offline: false,
       cursor: sameRoom ? current.cursor : 0,
       lastPushAt: sameRoom ? current.lastPushAt : '',
-      stamps: sameRoom ? current.stamps : {},
+      stamps: current.stamps,
     })
     setNotice('')
     syncNow()
   }, [persistCloud, syncNow])
 
   const disconnectCloud = useCallback(() => {
-    persistCloud({ ...cloudRef.current, roomKey: '', offline: true, cursor: 0, lastPushAt: '', stamps: {} })
+    persistCloud({ ...cloudRef.current, roomKey: '', offline: true, cursor: 0, lastPushAt: '' })
     setSync({ status: 'off', message: '' })
   }, [persistCloud])
 
@@ -191,7 +188,6 @@ export function StoreProvider({ storage, children }) {
   const touch = useCallback(
     (kind, id) => {
       const current = cloudRef.current
-      if (!current.roomKey) return
       persistCloud({ ...current, stamps: { ...current.stamps, [stampKey(kind, id)]: isoNow() } })
     },
     [persistCloud],

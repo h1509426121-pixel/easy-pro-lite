@@ -48,7 +48,7 @@ export function collectItems(document, stamps = {}) {
 /** 待推送的增量：只有比上次成功推送更新的条目；首次同步（since 为空）推全部。 */
 export function outbox(document, stamps = {}, since = '') {
   const items = collectItems(document, stamps)
-  return since ? items.filter((item) => isNewer(item.updatedAt, since)) : items
+  return since ? items.filter((item) => isNewer(item.updatedAt, since) || item.updatedAt === since) : items
 }
 
 function upsert(list, row) {
@@ -87,10 +87,10 @@ export function applyRemote(document, rows, stamps = {}) {
     const local = next[field].find((entry) => entry.id === row.item_id)
     const tomb = next._tombstones?.[row.item_id]
     if (row.deleted) {
-      if (local && isNewer(remote, local.updatedAt ?? stamps[key] ?? '')) {
+      if (local && isNewer(remote, local.updatedAt ?? nextStamps[key] ?? '')) {
         next = dropItem(next, row.kind, row.item_id, remote)
         changed = true
-      } else if (!local && tomb && isNewer(remote, tomb.updatedAt || '')) {
+      } else if (!local && isNewer(remote, tomb?.updatedAt || '')) {
         next = { ...next, _tombstones: { ...next._tombstones, [row.item_id]: { kind: row.kind, deleted: true, updatedAt: remote } } }
         changed = true
       }
@@ -99,7 +99,7 @@ export function applyRemote(document, rows, stamps = {}) {
     const payload = row.payload
     if (!payload || typeof payload !== 'object' || payload.id !== row.item_id) continue
     if (tomb && !isNewer(remote, tomb.updatedAt || '')) continue
-    if (local && !isNewer(remote, local.updatedAt ?? stamps[key] ?? '')) continue
+    if (local && !isNewer(remote, local.updatedAt ?? nextStamps[key] ?? '')) continue
     const tombstones = { ...(next._tombstones ?? {}) }
     delete tombstones[row.item_id]
     next = { ...next, [field]: upsert(next[field], payload), _tombstones: tombstones }
@@ -192,4 +192,39 @@ export function saveCloudState(storage, state) {
   const raw = JSON.stringify(state)
   storage.setItem(CLOUD_KEY, raw)
   if (storage.getItem(CLOUD_KEY) !== raw) throw new Error('云备份设置写入校验失败')
+}
+
+/** 单客户端串行同步。请求期间本机文档或同步配置有变化，旧结果不得回写或推进游标。 */
+export function createSyncRunner({ snapshot, run, apply, onStart = () => {}, onError = () => {}, onFinish = () => {} }) {
+  let running = false
+  let pending = false
+  return async function request() {
+    pending = true
+    if (running) return
+    running = true
+    try {
+      while (pending) {
+        pending = false
+        const before = snapshot()
+        if (!before.config.roomKey) break
+        onStart()
+        try {
+          const result = await run(before)
+          const current = snapshot()
+          if (current.config !== before.config || current.document !== before.document) {
+            pending = Boolean(current.config.roomKey)
+            continue
+          }
+          apply(result, before)
+        } catch (error) {
+          const current = snapshot()
+          if (current.config === before.config) onError(error)
+        } finally {
+          onFinish()
+        }
+      }
+    } finally {
+      running = false
+    }
+  }
 }
