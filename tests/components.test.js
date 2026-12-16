@@ -649,7 +649,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.3']) {
+    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.4']) {
       expect(html).toContain(text)
     }
     // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
