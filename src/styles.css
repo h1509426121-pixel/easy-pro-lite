@@ -199,6 +199,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .switch-pill::after { content: ''; position: absolute; inset: -6px 0; }
 .switch-pill .icon { color: var(--ink-3); }
 .head-extra { display: flex; flex: 0 1 auto; min-width: 0; animation: head-in 240ms var(--ease-out) both; }
+/* 训练的两级导航共用紧凑页头，今日/周计划切换时高度不跳变。 */
+.page-head:has(.text-tabs) { gap: 6px; }
 /* 训练页二级导航：无胶囊底，当前项墨色 600 + 3px 品牌指示线，两个标签间隔 24px。 */
 .text-tabs { display: inline-flex; align-items: center; gap: 24px; }
 .text-tabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink-3); font-size: 15px; font-weight: 400; line-height: 1; white-space: nowrap; }
@@ -352,9 +354,9 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .more-options[open] summary .icon { transform: rotate(180deg); }
 
 /* ---------- 训练页 ---------- */
-.day-head { display: flex; flex-direction: column; gap: 8px; }
+.day-head { display: flex; flex-direction: column; gap: 6px; padding-block: 12px; }
 .day-line1, .day-line2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.day-line2 { align-items: flex-end; }
+.day-line2 { align-items: baseline; }
 .day-line2 .t-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day-date { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: var(--tap); margin: -10px 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-size: var(--fs-sub); line-height: 1; }
 .day-date .icon { color: var(--ink-3); }
@@ -364,8 +366,8 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .override-hint { margin-top: 2px; color: var(--ink-3); }
 /* 完成组数是主角：大号等宽数字 + 次级目标小字。 */
 .day-count { display: inline-flex; flex: none; align-items: baseline; font-variant-numeric: tabular-nums; }
-.day-count strong { font-size: 28px; font-weight: 700; line-height: 1; }
-.day-count-unit { margin-left: 2px; color: var(--ink-3); font-size: var(--fs-sub); }
+.day-count strong { font-size: 26px; font-weight: 700; line-height: 1; }
+.day-count-unit { margin-left: 3px; color: var(--ink-2); font-size: 14px; }
 /* 完成全部计划后仍是黄色反馈：组数与整体进度都不切成绿色，只有吉祥物提示变化。 */
 .day-count.is-full strong { color: var(--ink); }
 .day-count.is-full .day-count-unit { color: var(--ink-2); }
@@ -379,16 +381,17 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .skip-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .skip-list .t-sub { color: var(--ink-3); }
 /* 今日自由加练：已记过的计划外动作，和计划动作同一套行样式，排在「选择动作」触发器上面。 */
-.free-moves { margin: 6px 0 8px; }
+.free-moves { margin: 2px 0 4px; }
+.free-moves + .row { margin-top: 4px; }
 .free-total { color: var(--ink-2); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
-.move { padding: 12px 0; }
+.move { padding: 8px 0; }
 .move + .move { border-top: 1px solid var(--line); }
 .move-line { display: flex; align-items: flex-start; gap: 8px; }
 /* 左侧信息区：名称与定位同一行、详情与进度另起一行；两处都独立成按钮，互不嵌套。 */
-.move-main { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; min-height: 60px; }
-.move-heading { display: flex; align-items: center; gap: 2px; max-width: 100%; min-width: 0; }
+.move-main { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: 56px; }
+.move-heading { display: flex; align-items: center; gap: 2px; max-width: 100%; min-width: 0; min-height: 24px; }
 .move-title { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
-.move-detail { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.move-detail { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
 .move-name { max-width: 100%; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
 .move-last { max-width: 100%; overflow: hidden; color: var(--ink-2); font-size: var(--fs-sub); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .move-sub { margin-top: 2px; margin-left: 0; }
@@ -397,21 +400,32 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .icon-btn.is-quiet.move-pin { flex: none; width: 24px; min-width: 24px; height: 24px; min-height: 24px; margin: 0; padding: 0; }
 .icon-btn.is-quiet.move-pin::after { inset: -10px -10px -10px 0; }
 .move-icons { display: flex; flex: none; align-self: center; align-items: center; gap: 2px; }
-.move-more { min-width: 36px; min-height: 44px; }
-/* 紧凑圆角加号：视觉 38px，热区用伪元素补到 44px；完成计划后仍是品牌黄，继续可记。 */
-.add-set { position: relative; display: inline-grid; flex: none; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-ink); }
-.add-set::after { content: ''; position: absolute; inset: -3px; }
-/* 进度：组数数字在前、短条在后。数字区固定 40px 宽，各行短条起点对齐；短条一行画满会自己换行，不截断也不横向溢出。
+.move-icons .icon-btn.is-quiet.move-more { width: 44px; min-width: 44px; min-height: 44px; }
+.move-icons .icon-btn.is-quiet.move-more::after { content: none; }
+/* 36px 黄色视觉块置于真实 48px 热区内，与更多按钮同轴居中；不靠重叠热区扩大点击范围。 */
+.add-set { position: relative; display: inline-grid; flex: none; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--accent-ink); }
+.add-set::before { content: ''; position: absolute; inset: 6px; border-radius: var(--radius-btn); background: var(--accent); }
+.add-set > .icon { position: relative; }
+/* 进度：组数数字在前、短条在后。数字区至少 36px 宽，各行短条起点对齐；短条一行画满会自己换行，不截断也不横向溢出。
    已记录一律品牌黄，未完成暖灰；超额完成的组照画黄条，只在短条后面补一句「多 N」，不切换成别的强调色。 */
 .set-progress { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; max-width: 100%; min-height: 14px; }
 .set-progress > i { width: 12px; height: 5px; border-radius: 999px; background: var(--surface-2); }
 .set-progress > i.is-done { background: var(--accent); }
-.set-progress-text { flex: none; min-width: 40px; margin-right: 3px; color: var(--ink-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
+.set-progress-text { flex: none; min-width: 36px; color: var(--ink-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
 .set-progress-over { color: var(--ink-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
 .continuous-track { display: inline-block; width: 56px; height: 5px; overflow: hidden; border-radius: 999px; background: var(--surface-2); }
 .continuous-track i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
 .compact-card.is-empty { padding-top: 10px; padding-bottom: 10px; }
-.compact-card.is-empty .t-head { font-size: var(--fs-body); font-weight: 600; }
+.compact-card.is-empty .t-head { font-size: var(--fs-head); font-weight: 600; }
+/* 仅其它运动的空卡：标题和说明两行，添加按钮居右居中；有记录时仍使用原列表。 */
+.compact-card.is-empty > .empty { padding: 2px 0 0; text-align: left; }
+.compact-card.is-empty:has(> .empty) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; }
+.compact-card.is-empty:has(> .empty) > .card-head { display: contents; }
+.compact-card.is-empty:has(> .empty) > .card-head > .t-head { grid-area: 1 / 1; }
+.compact-card.is-empty:has(> .empty) > .card-head > .btn { grid-area: 1 / 2 / span 2; align-self: center; }
+.compact-card.is-empty:has(> .empty) > .empty { grid-area: 2 / 1; }
+/* 次级添加入口使用统一圆角，仍保持灰底，选择动作保留全宽。 */
+.compact-card > .card-head > .btn-ghost { border-radius: var(--radius-btn); }
 
 .rest-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px var(--pad); text-align: center; }
 .done-strip { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
