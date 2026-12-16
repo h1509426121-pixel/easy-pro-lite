@@ -1798,8 +1798,9 @@ describe('低风险微交互：局部视觉反馈', () => {
       '.text-tabs[data-active="1"] button:first-child::before',
     ]) expect(css).toContain(rule)
     expect(css).toContain('animation: none !important; transition: none !important')
-    expect(css).not.toMatch(/\\.map-content[^{}]*\\{[^}]*transition:/)
-    expect(css).not.toMatch(/transition:[^;{}]*\\b(?:height|width|all)\\s+\\d/)
+    expect(css).not.toMatch(/\.map-content[^{}]*\{[^}]*transition:/)
+    const micro = css.slice(css.indexOf('/* 微交互：'), css.indexOf('/* 系统开了「减少动态效果」'))
+    expect(micro).not.toMatch(/transition:[^;{}]*\b(?:height|width|all)\s+\d/)
   })
   it('局部展开不增加等待、保留原有状态与原生折叠，趋势图只在指标变化时重挂载', () => {
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
