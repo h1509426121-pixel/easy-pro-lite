@@ -5,7 +5,7 @@ import WeekPlanView from './WeekPlanView.jsx'
 export function TrainingTabs({ active, onScreen }) {
   return (
     <div className="training-nav">
-      <nav className="text-tabs" role="tablist" aria-label="训练视图">
+      <nav className="text-tabs" data-active={active} role="tablist" aria-label="训练视图">
         <button type="button" role="tab" aria-selected={active === 0} className={active === 0 ? 'is-active' : ''} onClick={() => onScreen?.(0)}>今日训练</button>
         <button type="button" role="tab" aria-selected={active === 1} className={active === 1 ? 'is-active' : ''} onClick={() => onScreen?.(1)}>周计划</button>
       </nav>

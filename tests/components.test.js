@@ -106,7 +106,7 @@ describe('全局壳', () => {
     // 只有一位训练人：胶囊不出现
     expect(render(h(App), base)).not.toContain('switch-pill')
     const shell = render(h(App), withTwo)
-    expect(shell).toMatch(/class="switch-pill"[^>]*>我</)
+    expect(shell).toMatch(/class="switch-pill"[^>]*><span class="profile-pill-name">我</)
     expect(shell).toContain('aria-label="切换训练人，当前：我"')
     // 不再带「点一下切到 X」这类废话文案
     expect(shell).not.toContain('点一下切到')
@@ -131,7 +131,7 @@ describe('全局壳', () => {
     expect(pillText(clash.profiles, 'p2')).toBe('张四')
     // 名字是空的也给出占位，不渲染一个空胶囊
     expect(pillText([{ id: 'p1', name: '  ' }], 'p1')).toBe('?')
-    expect(render(h(App), clash)).toMatch(/class="switch-pill"[^>]*>张三</)
+    expect(render(h(App), clash)).toMatch(/class="switch-pill"[^>]*><span class="profile-pill-name">张三</)
   })
 })
 
@@ -1780,5 +1780,34 @@ describe('训练与数据页文字精修', () => {
     expect(html).toContain('<span class="delta-num">+2.5</span><span class="delta-unit">kg/侧</span>')
     expect(html).toContain('<span class="delta-num">+125</span><span class="delta-unit">kg</span>')
     expect(html).toContain('<span class="delta-num">+2.5</span><span class="delta-unit">kg/只</span>')
+  })
+})
+
+
+describe('低风险微交互：局部视觉反馈', () => {
+  it('辅助入口、导航、筛选、月历及地图色彩使用短过渡，保留全局减少动态效果', () => {
+    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+    for (const rule of [
+      '.today-view .today-extra-actions > button { transition: opacity 170ms',
+      'transition-duration: 65ms',
+      '.tab .icon { transition: color 180ms',
+      'color 125ms var(--ease-out), border-color 155ms',
+      '.cal-cell::before { transition: background-color 140ms',
+      '.portrait-map .station rect { transition: fill 150ms',
+      '.floorplan-hit .station { transition: fill 150ms',
+      '.text-tabs[data-active="1"] button:first-child::before',
+    ]) expect(css).toContain(rule)
+    expect(css).toContain('animation: none !important; transition: none !important')
+    expect(css).not.toMatch(/\\.map-content[^{}]*\\{[^}]*transition:/)
+    expect(css).not.toMatch(/transition:[^;{}]*\\b(?:height|width|all)\\s+\\d/)
+  })
+  it('局部展开不增加等待、保留原有状态与原生折叠，趋势图只在指标变化时重挂载', () => {
+    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+    for (const selector of ['.today-view .move > .record-list', '.today-view .move > .move-actions', '.ref-bar[open] > .ref-panel', '.set-body .more-options[open]', '.data-growth-list > .growth-reveal', '.chart .chart-line', '.eq-card { animation: equipment-reveal']) expect(css).toContain(selector)
+    const week = readFileSync(join(SRC_DIR, 'pages/WeekPlanView.jsx'), 'utf8')
+    const sheets = readFileSync(join(SRC_DIR, 'components/DataSheets.jsx'), 'utf8')
+    expect(week).toContain('<section key={weekday} className="card week-day-content">')
+    expect(sheets).toContain('<LineChart key={metric} points={bodyPoints}')
+    expect(sheets).toContain('<LineChart key={chartKey} points={chartPoints}')
   })
 })

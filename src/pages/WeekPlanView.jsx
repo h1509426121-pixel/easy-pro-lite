@@ -352,7 +352,7 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
           </div>
         </>
       ) : (
-        <section className="card">
+        <section key={weekday} className="card week-day-content">
           <div className="card-head">
             <div>
               <h3 className="t-head">{DAY_NAMES[weekday]} · {day.isFreeDay ? '自由日' : day.title}</h3>

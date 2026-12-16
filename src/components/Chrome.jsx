@@ -47,7 +47,7 @@ export default function Chrome({ tab, onTab, onOpenSettings, children }) {
           <div className="head-actions">
             {next && (
               <button type="button" className="switch-pill" onClick={() => switchProfile(next.id)} aria-label={`切换训练人，当前：${profile.name}`}>
-                {pillText(document.profiles, profile.id)}<Icon name="chevronDown" size={14} />
+                <span key={profile.id} className="profile-pill-name">{pillText(document.profiles, profile.id)}</span><Icon name="chevronDown" size={14} />
               </button>
             )}
             <button type="button" className="icon-btn" onClick={onOpenSettings} aria-label="设置"><Icon name="gear" size={22} /></button>

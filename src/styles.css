@@ -834,6 +834,36 @@ button.cal-cell { color: var(--ink); }
 .profile-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-align: left; }
 .profile-card .icon { margin-left: auto; color: var(--ink-3); }
 .avatar { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+/* 微交互：仅颜色、透明度与固定指示线位移；不动画布局高度、手势轨道或保存流程。 */
+.today-view .today-extra-actions > button { transition: opacity 170ms var(--ease-out); }
+.today-view .today-extra-actions > button:active { opacity: .68; transition-duration: 65ms; }
+.tab { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out), color 130ms var(--ease-out); }
+.tab .icon { transition: color 180ms var(--ease-out); }
+.chip { transition: opacity 140ms var(--ease-out), background-color 155ms var(--ease-out), color 125ms var(--ease-out), border-color 155ms var(--ease-out); }
+.cal-cell::before { transition: background-color 140ms var(--ease-out); }
+.cal-cell { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out), color 130ms var(--ease-out); }
+
+/* 训练二级导航：单根指示线从首项中心移动到末项中心；字体与原导航尺寸一致。 */
+.text-tabs[data-active] button:first-child::before { opacity: 1; transition: transform 200ms var(--ease-out); }
+.text-tabs[data-active] button:last-child::before { opacity: 0; }
+.text-tabs[data-active="1"] button:first-child::before { transform: translateX(calc(-50% + 76.5px)); }
+
+/* 局部入场使用轻微透明度变化，内容立刻在位、可操作；折叠时仍立即卸载。 */
+@keyframes micro-reveal { from { opacity: .72; } to { opacity: 1; } }
+.switch-pill .profile-pill-name { animation: micro-reveal 140ms var(--ease-out) both; }
+.today-view .move > .record-list, .today-view .move > .move-actions { animation: micro-reveal 160ms var(--ease-out) both; }
+.week-day-content > .card-head > div, .week-day-content > .plan-rows, .week-day-content > .t-sub { animation: micro-reveal 140ms var(--ease-out) both; }
+.ref-bar[open] > .ref-panel, .set-body .more-options[open] > :not(summary) { animation: micro-reveal 150ms var(--ease-out) both; }
+.data-growth-list > .growth-reveal { animation: micro-reveal 150ms var(--ease-out) both; }
+.chart .chart-line, .chart .chart-dot { animation: micro-reveal 200ms var(--ease-out) both; }
+
+/* 地图只动器械色彩与详情卡本身，画布 transform / 定位 / 缩放不变。 */
+.portrait-map .station rect { transition: fill 150ms var(--ease-out), stroke 150ms var(--ease-out); }
+.portrait-map .station text { transition: fill 130ms var(--ease-out); }
+.floorplan-hit .station { transition: fill 150ms var(--ease-out), stroke 150ms var(--ease-out), fill-opacity 150ms var(--ease-out); }
+@keyframes equipment-reveal { from { opacity: .75; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.eq-card { animation: equipment-reveal 180ms var(--ease-out) both; }
+
 /* 系统开了「减少动态效果」：弹层直接出现，按压不缩放。 */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

@@ -61,10 +61,10 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
         ) : (
           <>
             <ul className="record-list data-growth-list">
-              {visibleGrowth.map((entry) => {
+              {visibleGrowth.map((entry, index) => {
                 const delta = deltaParts(entry)
                 return (
-                  <li key={`${entry.set.id}-${entry.type}`}>
+                  <li key={`${entry.set.id}-${entry.type}`} className={index >= GROWTH_PREVIEW ? 'growth-reveal' : undefined}>
                     <button type="button" className="record" onClick={() => onOpenChart(entry)}>
                       <span className="list-main">
                         <span className="list-title">{movementName(entry.set.movementId, document.movements)}</span>
