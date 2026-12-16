@@ -748,7 +748,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.9']) {
+    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.10']) {
       expect(html).toContain(text)
     }
     // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
@@ -1554,5 +1554,41 @@ describe('低风险使用逻辑回归', () => {
     expect(importer).toContain('if (!parsed || previewText !== text || open === false) return')
     const map = readFileSync(join(SRC_DIR, 'pages/MapPage.jsx'), 'utf8')
     expect(map).toMatch(/useEffect\(\(\) => \{\s*close\('equipment'\)\s*\}, \[profile.id\]\)/)
+  })
+})
+
+describe('WebView 表现层轻量清理', () => {
+  const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+  it('主页面、弹层、地图两个滚动区均隐藏滚动条，但仍可滚动', () => {
+    expect(css).toContain('html, body, .panel, .drawer-body, .sheet-body, .map-results, .eq-card-body { scrollbar-width: none; }')
+    expect(css).toContain('.eq-card-body::-webkit-scrollbar { display: none; width: 0; height: 0; }')
+    expect(css).not.toContain('scrollbar-width: thin')
+    for (const selector of ['.panel', '.drawer-body', '.sheet-body', '.map-results', '.eq-card-body']) {
+      const line = css.split('\n').find((line) => line.startsWith(selector + ' {') && line.includes('overflow-y: auto'))
+      expect(line).toBeDefined()
+    }
+    expect(css).toContain('.chips::-webkit-scrollbar { display: none; }')
+  })
+  it('普通界面防误选，portal 弹层、输入框、AI 文本及错误信息仍可复制编辑', () => {
+    expect(css).toContain('.app, .sheet, .drawer { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }')
+    expect(css).toContain('.app input, .app textarea, .sheet input, .sheet textarea, .drawer input, .drawer textarea,')
+    expect(css).toContain('.banner > span, .error, .sync-line {')
+    expect(css).toContain('-webkit-user-select: text; user-select: text; -webkit-touch-callout: default;')
+    const importer = readFileSync(join(SRC_DIR, 'components/PlanImportSheet.jsx'), 'utf8')
+    expect(importer).toContain('className="input plan-paste"')
+    expect(importer).toContain('navigator.clipboard.writeText')
+  })
+  it('数字控件只隐藏默认微调箭头，不改变实际输入类型', () => {
+    expect(css).toContain('input[type="number"] { -moz-appearance: textfield; appearance: textfield; }')
+    expect(css).toContain('input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }')
+    for (const path of ['components/SetSheet.jsx', 'components/BodySheet.jsx', 'components/SportSheet.jsx', 'pages/WeekPlanView.jsx']) {
+      expect(readFileSync(join(SRC_DIR, path), 'utf8')).toContain('type="number"')
+    }
+  })
+  it('管理栏与历史参考折叠栏沿用轻压反馈，禁用态与减少动态效果仍保留', () => {
+    expect(css).toContain('.move-actions > button, .today-manage-toggle, .ref-bar > summary { transition: opacity 140ms var(--ease-out); }')
+    expect(css).toContain('.move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active { opacity: 0.65; }')
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)')
+    expect(css).toContain('animation: none !important; transition: none !important;')
   })
 })

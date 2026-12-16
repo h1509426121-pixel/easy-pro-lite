@@ -159,11 +159,21 @@ button, a, label, summary { -webkit-tap-highlight-color: transparent; }
 button:focus, button:focus-visible, summary:focus, summary:focus-visible, [role="button"]:focus-visible { outline: none; }
 input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
 
-/* 细滚动条：不显示浏览器默认的厚重灰条。 */
-html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
-.panel::-webkit-scrollbar, .drawer-body::-webkit-scrollbar, .sheet-body::-webkit-scrollbar, body::-webkit-scrollbar { width: 4px; height: 4px; }
-.panel::-webkit-scrollbar-thumb, .drawer-body::-webkit-scrollbar-thumb, .sheet-body::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
-.panel::-webkit-scrollbar-track, .drawer-body::-webkit-scrollbar-track, .sheet-body::-webkit-scrollbar-track, body::-webkit-scrollbar-track { background: transparent; }
+/* App 的滚动容器仅隐藏视觉滚动条，不改 overflow、手势、键盘滚动或滚动位置。 */
+html, body, .panel, .drawer-body, .sheet-body, .map-results, .eq-card-body { scrollbar-width: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar, .panel::-webkit-scrollbar, .drawer-body::-webkit-scrollbar, .sheet-body::-webkit-scrollbar, .map-results::-webkit-scrollbar, .eq-card-body::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* 常规界面防误选：弹层通过 portal 挂载，需与 App 主壳分别覆盖。
+   输入、AI 粘贴区与错误诊断文字保留选中 / 复制 / 粘贴能力；不拦截全局长按或 contextmenu 事件。 */
+.app, .sheet, .drawer { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.app input, .app textarea, .sheet input, .sheet textarea, .drawer input, .drawer textarea,
+[contenteditable="true"], [contenteditable="plaintext-only"], .banner > span, .error, .sync-line {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+
+/* 统一数字输入框外观；保留 type=number、原有输入法、键盘操作和数值校验。 */
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 
 /* ---------- 6 级字号 ---------- */
 .t-display { font-size: var(--fs-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
@@ -410,7 +420,8 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .move-actions::before { content: ''; position: absolute; inset: 6px 0; z-index: -1; border-radius: 8px; background: var(--surface-3); background: color-mix(in srgb, var(--surface-2) 50%, var(--surface) 50%); pointer-events: none; }
 .move-actions > button { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; touch-action: manipulation; }
 .move-actions > button + button::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 12px; background: var(--line); transform: translateY(-50%); pointer-events: none; }
-.move-actions > button:active, .today-manage-toggle:active { opacity: 0.65; }
+.move-actions > button, .today-manage-toggle, .ref-bar > summary { transition: opacity 140ms var(--ease-out); }
+.move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active { opacity: 0.65; }
 /* 36px 黄色视觉块置于真实 48px 热区内；不靠重叠热区扩大点击范围。 */
 .add-set { position: relative; display: inline-grid; flex: none; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--accent-ink); }
 .add-set::before { content: ''; position: absolute; inset: 6px; border-radius: var(--radius-btn); background: var(--accent); }
