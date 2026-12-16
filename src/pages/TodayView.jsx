@@ -14,6 +14,7 @@ import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movemen
 import { dayOfWeek, dayPlan } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
 import { orderedSets, ordinalOnDay, preferredMode } from '../core/setReference.js'
+import { feedbackForRows } from '../core/trainingFeedback.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { clearDayOverride, clearSkip, rememberDayOverride, rememberSkip, rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -49,17 +50,27 @@ function SetRows({ rows, sets, equipmentId, confirmId, onEdit, onRemove }) {
 }
 
 /** 数字区与短条分栏，计划组和自由加练统一单位；超额组照常显示。 */
-export function SetProgress({ done, target }) {
+export function SetProgress({ done, target, feedback }) {
   return (
     <span className="set-progress">
       <span className="set-progress-text">{target ? `${done}/${target} 组` : `${done} 组`}</span>
       <span className="set-progress-bars" aria-hidden="true">
         {target > 8 ? (
-          <span className="continuous-track"><i style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>
+          <span className="continuous-track"><i className={feedback ? 'is-fresh' : undefined} style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>
         ) : Array.from({ length: Math.max(target || 0, done) }, (_, index) => (
-          <i key={index} className={index < done ? 'is-done' : ''} />
+          <i key={index} className={index < done ? (feedback && index === done - 1 ? 'is-done is-fresh' : 'is-done') : ''} />
         ))}
       </span>
+    </span>
+  )
+}
+
+/** 瞬时差值和纪录与原数值同行，不插入新卡片、不改变行高。 */
+export function MoveMeta({ text, feedback }) {
+  return (
+    <span className="move-meta">
+      <span className="move-last">{text}</span>
+      {feedback?.label && <span key={feedback.setId} className={`move-feedback is-${feedback.kind}`} role="status">{feedback.label}</span>}
     </span>
   )
 }
@@ -77,8 +88,9 @@ export function MoveActions({ move, substituted, canSkip = false, onReplace, onR
 }
 
 /** 今日训练：保留原有动作列表与记录流程，名称定位、统一管理入口。 */
-export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate, openPlanImport }) {
+export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate, openPlanImport }) {
   const { document, profile, device, commit, updateDevice, touch } = useStore()
+  const currentFeedback = feedback?.profileId === profile.id && feedback?.day === day ? feedback : null
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
   // 调休顺延：今天临时套用周几的计划（只存本机 device，按人按天）。
@@ -320,7 +332,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       </header>
 
       {allDone && (
-        <div className="done-strip">
+        <div className={currentFeedback?.dayComplete ? 'done-strip is-fresh' : 'done-strip'}>
           <MascotIllustration mood="completed" size={56} />
           <p className="t-sub">{isToday ? '今日计划已完成' : '计划已完成'}</p>
         </div>
@@ -349,6 +361,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
             const substituted = subs[move.id] != null && subs[move.id] !== baseline
             const reps = repsOf(move.target)
             const last = rows.at(-1)
+            const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
             const lastText = last ? describeSet(last) : target ? `计划${target}组${reps ? ` × ${reps}` : ''}` : move.target || '自由加练'
             const expanded = openMoves.has(move.id)
             return (
@@ -367,8 +380,8 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                       </button>
                     </div>
                     <button type="button" className="move-detail" aria-expanded={expanded} aria-label={`${move.name}，查看已记录组`} onClick={() => toggleMove(move.id)}>
-                      <span className="move-last">{lastText}</span>
-                      <SetProgress done={moveDone} target={target} />
+                      <MoveMeta text={lastText} feedback={last?.id === rowFeedback?.setId ? rowFeedback : null} />
+                      <SetProgress done={moveDone} target={target} feedback={rowFeedback} />
                       {substituted && <span className="tag move-sub">已替换</span>}
                     </button>
                   </div>
@@ -414,6 +427,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
             {freeGroups.map((rows) => {
               // 续加就接着今天最后一组的那台器械、那个动作 id 记：组序与对齐序列才和记组弹层一致。
               const last = rows[rows.length - 1]
+              const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
               const movementId = last.movementId
               const name = movementName(movementId, document.movements)
               const equipmentId = subs[movementId] ?? last.equipmentId
@@ -437,8 +451,8 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                         </button>
                       </div>
                       <button type="button" className="move-detail" aria-expanded={openMoves.has(movementId)} aria-label={`${name}，查看已记录组`} onClick={() => toggleMove(movementId)}>
-                        <span className="move-last">{describeSet(last)}</span>
-                        <SetProgress done={rows.length} target={0} />
+                        <MoveMeta text={describeSet(last)} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
+                        <SetProgress done={rows.length} target={0} feedback={rowFeedback} />
                         {substituted && <span className="tag move-sub">已替换</span>}
                       </button>
                     </div>

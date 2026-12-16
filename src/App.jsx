@@ -9,6 +9,8 @@ import PlanImportSheet from './components/PlanImportSheet.jsx'
 import ReplaceSheet from './components/ReplaceSheet.jsx'
 import SetSheet from './components/SetSheet.jsx'
 import SportSheet from './components/SportSheet.jsx'
+import { showToast } from './components/toast.js'
+import { trainingHaptic } from './core/trainingFeedback.js'
 import { localDate, rolloverDay } from './core/date.js'
 import { useLayerStack } from './hooks/useLayerStack.js'
 import { useSwipeTrack } from './hooks/useSwipeTrack.js'
@@ -57,6 +59,8 @@ export default function App() {
   // 换器械弹窗里点「去地图自选」后的选择态：地图顶部挂一行提示，选中器械即记住替换并直接进记组。
   const [mapPick, setMapPick] = useState(null)
   const [setCtx, setSetCtx] = useState(null)
+  const setSequence = useRef(0)
+  const [trainingFeedback, setTrainingFeedback] = useState(null)
   const [replaceCtx, setReplaceCtx] = useState(null)
   const [sportCtx, setSportCtx] = useState(null)
   const [bodyCtx, setBodyCtx] = useState(null)
@@ -127,8 +131,27 @@ export default function App() {
     setMapPick(null)
   }, [profile.id])
 
+  // 反馈只属于当前训练人、日期与可见训练页，离开即丢弃，不在返回时重播。
+  useEffect(() => { setTrainingFeedback(null) }, [profile.id, day, screen])
+  useEffect(() => {
+    if (!trainingFeedback) return
+    const timer = setTimeout(() => setTrainingFeedback((current) => current === trainingFeedback ? null : current), trainingFeedback.label || trainingFeedback.dayComplete ? 2400 : 550)
+    return () => clearTimeout(timer)
+  }, [trainingFeedback])
+
+  const onTrainingSaved = (event, ordinaryMessage) => {
+    if (!event || event.profileId !== profile.id) {
+      showToast(ordinaryMessage)
+      return
+    }
+    trainingHaptic(event)
+    if (screen === 0 && day === event.day && event.rowVisible) setTrainingFeedback(event)
+    else showToast(event.label || ordinaryMessage)
+  }
+
   const openSet = (ctx) => {
-    setSetCtx(ctx)
+    setTrainingFeedback(null)
+    setSetCtx({ ...ctx, nonce: ++setSequence.current })
     open('set')
   }
   const openReplace = (ctx) => {
@@ -209,7 +232,7 @@ export default function App() {
   return (
     <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} headExtra={screen <= 1 ? trainingTabs : null}>
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
-        <TrainingPage screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
+        <TrainingPage feedback={screen === 0 ? trainingFeedback : null} screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
         <section className="panel" inert={screen !== 2} aria-hidden={screen !== 2}>
           <Suspense fallback={<div className="map-page" />}>
             <MapPage
@@ -250,13 +273,14 @@ export default function App() {
       {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} />}
       {isMounted('set') && setCtx && (
         <SetSheet
-          key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}`}
+          key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}:${setCtx.nonce}`}
           ctx={setCtx}
           open={isOpen('set')}
           openPicker={openPicker}
           openDate={openDate}
           onClose={() => close('set')}
           onReplace={openReplace}
+          onTrainingSaved={onTrainingSaved}
         />
       )}
       {isMounted('picker') && picker && <PickerSheet {...picker} open={isOpen('picker')} onClose={() => close('picker')} />}

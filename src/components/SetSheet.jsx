@@ -19,6 +19,7 @@ import {
 import { dayPlan, ownerForMovement } from '../core/plans.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, fallbackReference, preferredMode, setReference } from '../core/setReference.js'
+import { createTrainingFeedback } from '../core/trainingFeedback.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -139,7 +140,7 @@ export function planEquipmentSubs({ document, device, profileId, set }) {
 }
 
 /** 记组与修改：不区分热身组与正式组；今天第 N 组严格对齐上一次的第 N 组。 */
-export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onReplace }) {
+export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onReplace, onTrainingSaved }) {
   const { document, profile, commit, device, updateDevice } = useStore()
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
@@ -179,6 +180,7 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
   })
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
+  const saved = useRef(false)
 
   const patch = (fields) => {
     setError('')
@@ -276,6 +278,7 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
     })
 
   const save = () => {
+    if (saved.current || open === false) return
     const message = draftError(weight, reps)
     if (message) {
       setError(message)
@@ -293,14 +296,26 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
       perSide: draft.perSide,
       note: draft.note.trim(),
     }
-    const next = editing ? patchSet(document, editing.id, fields) : withSet(document, makeSet(fields))
-    if (!commit(next)) return
-    // 实际用的器械和当日计划行显示的不一样：记成当天的替换器械，训练页立刻显示成今天真正在练的那台。
-    const subs = planEquipmentSubs({ document, device, profileId: profile.id, set: fields })
-    if (subs) updateDevice({ subs })
-    // 真正写入成功才给提示：调重量、点步进都不弹，免得长按连发时刷屏挡视线。
-    showToast(savedToast({ editing: Boolean(editing), ordinal: ref.ordinal, diff, mode: draft.mode, weightUnit, repsUnit }))
-    onClose()
+    const record = editing ? null : makeSet(fields)
+    const next = editing ? patchSet(document, editing.id, fields) : withSet(document, record)
+    saved.current = true
+    if (!commit(next)) {
+      saved.current = false
+      return
+    }
+    // 真实记录已落盘；反馈失败也不能阻止记组弹层退出。
+    try {
+      const subs = planEquipmentSubs({ document, device, profileId: profile.id, set: fields })
+      if (subs) updateDevice({ subs })
+      const message = savedToast({ editing: Boolean(editing), ordinal: ref.ordinal })
+      const event = record ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
+      if (onTrainingSaved) onTrainingSaved(event, message)
+      else showToast(message)
+    } catch {
+      // 不重试写入，不将可选反馈异常误报成保存失败。
+    } finally {
+      onClose()
+    }
   }
 
   const remove = () => {

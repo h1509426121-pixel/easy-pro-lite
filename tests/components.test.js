@@ -27,7 +27,7 @@ import Chrome, { nextProfile, pillText } from '../src/components/Chrome.jsx'
 import MapPage, { liveTransform, readableScale, settledStyle, settledTransform, settleView } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
-import { MoveActions, SetProgress } from '../src/pages/TodayView.jsx'
+import { MoveActions, MoveMeta, SetProgress } from '../src/pages/TodayView.jsx'
 import WeekPlanView, { withTargetSets } from '../src/pages/WeekPlanView.jsx'
 import { StoreProvider } from '../src/state/StoreContext.jsx'
 
@@ -748,7 +748,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.7']) {
+    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.8']) {
       expect(html).toContain(text)
     }
     // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
@@ -1466,5 +1466,30 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(sheet).toContain('保存第1组')
     expect(rule('.metric-input')).toContain('font-variant-numeric: tabular-nums')
     expect(rule('.metric-unit')).toContain('margin-left: 4px')
+  })
+})
+
+describe('训练即时反馈的界面', () => {
+  it('普通短条保持原样，仅新记录最后一格动画', () => {
+    const html = renderToStaticMarkup(h(SetProgress, { done: 3, target: 4, feedback: { setId: 'new' } }))
+    expect(html.match(/is-fresh/g)).toHaveLength(1)
+    expect(html).toContain('<i class="is-done"></i><i class="is-done"></i><i class="is-done is-fresh"></i><i class=""></i>')
+  })
+  it('反馈与数值同行，普通记录不插入提示', () => {
+    const normal = renderToStaticMarkup(h(MoveMeta, { text: '20 kg × 10 次', feedback: { kind: 'normal', label: '' } }))
+    expect(normal).not.toContain('move-feedback')
+    const pr = renderToStaticMarkup(h(MoveMeta, { text: '22.5 kg × 10 次', feedback: { setId: 'new', kind: 'record', label: '新纪录 +2.5 kg' } }))
+    expect(pr).toContain('move-feedback is-record')
+    expect(pr).toContain('新纪录 +2.5 kg')
+    expect(pr).toContain('role="status"')
+  })
+  it('仅成功提交后触发反馈，保存锁防止重复点击；动效支持系统减少动态效果', () => {
+    const source = readFileSync(join(SRC_DIR, 'components/SetSheet.jsx'), 'utf8')
+    expect(source).toContain('if (saved.current || open === false) return')
+    expect(source.indexOf('saved.current = true')).toBeLessThan(source.indexOf('if (!commit(next))'))
+    expect(source.indexOf('if (!commit(next))')).toBeLessThan(source.indexOf('const event = record ? createTrainingFeedback'))
+    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)')
+    expect(css).toContain('animation: none !important; transition: none !important')
   })
 })
