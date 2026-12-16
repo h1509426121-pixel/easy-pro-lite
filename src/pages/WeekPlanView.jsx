@@ -4,9 +4,10 @@ import Icon from '../components/Icon.jsx'
 import { createCustomMovement } from '../components/createMovement.js'
 import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
-import { DAY_NAMES, localDate, shortDate, weekDates, weekdayNumber } from '../core/date.js'
+import { DAY_NAMES, listDate, localDate, shortDate, weekDates, weekdayNumber } from '../core/date.js'
 import { movementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../core/plans.js'
+import { recommendationText } from '../data/movementRecommendations.js'
 import { templateList } from '../data/planTemplates.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { removeScheme, switchScheme, uniqueSchemeName } from '../state/session.js'
@@ -66,6 +67,8 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
   const day = dayOfWeek(scheme, weekday)
   const moves = day.moves || []
   const groupTotal = moves.reduce((sum, move) => sum + (targetSets(move) || 0), 0)
+  // 编辑页顶部的「总组数」跟草稿走：加减组数时立刻更新，不等保存。
+  const draftTotal = (editing?.day.moves || []).reduce((sum, move) => sum + (targetSets(move) || 0), 0)
   const dirty = editing ? JSON.stringify(editing.day) !== JSON.stringify(day) : false
 
   const reset = () => {
@@ -131,10 +134,11 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
     setEditing((current) => ({ ...current, day: { ...current.day, moves: current.day.moves.map((move, i) => (i === index ? { ...move, ...fields } : move)) } }))
   const dropMove = (index) => setEditing((current) => ({ ...current, day: { ...current.day, moves: current.day.moves.filter((_, i) => i !== index) } }))
   // 新建的动作此刻还不在 moveOptions 里（档案刚写入，下一帧才有），所以名字可以由调用方直接带上。
+  // 组数沿用现有默认逻辑；推荐次数只在编辑行里展示，不写进计划数据，也不替用户编造目标文本。
   const addMove = (id, name = '') => {
     const option = moveOptions.find((entry) => entry.id === id)
     const label = option?.name || name
-    if (label) patchDay({ moves: [...editing.day.moves, { id, name: label, targetSets: 3, target: '3 组 × 10–12 次' }] })
+    if (label) patchDay({ moves: [...editing.day.moves, { id, name: label, targetSets: 3 }] })
   }
   const saveDay = () => {
     if (commit(saveSchemeDay(document, scheme.id, editing.weekday, editing.day))) setEditing(null)
@@ -188,53 +192,65 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
 
   return (
     <div className="stack" data-editing={editing ? 'true' : undefined}>
-      <section className="card">
-        <div className="card-head">
-          <button type="button" className="day-date" onClick={pickScheme} aria-label="当前生效方案">
-            <span className="t-head">{scheme?.name || '无方案'}</span>
-            <Icon name="chevronDown" size={14} />
-          </button>
-          <span className="card-head-actions">
-            {/* AI 模板导入只留在 ···（方案管理）菜单里：卡片头再放一个文字按钮是重复入口。 */}
-            <button type="button" className="icon-btn is-quiet" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
-          </span>
-        </div>
-        <p className="t-sub">{shortDate(week[1])} – {shortDate(week[7])}</p>
-        {nameDraft !== null && (
-          <div className="row">
-            <input className="input" value={nameDraft} aria-label="方案名称" onChange={(event) => setNameDraft(event.target.value)} />
-            <button type="button" className="btn btn-sm btn-primary" onClick={saveName}>保存名称</button>
-            <button type="button" className="text-btn" onClick={() => setNameDraft(null)}>取消</button>
-          </div>
-        )}
-        {confirm && (
-          <div className="row wrap">
-            <span className="t-sub">删除后无法恢复</span>
-            <button type="button" className="text-btn is-danger is-confirm" onClick={remove}>确认删除</button>
-            <button type="button" className="text-btn" onClick={() => setConfirm(false)}>取消</button>
-          </div>
-        )}
-      </section>
+      {/* 编辑当天时整页只留编辑内容：顶部就是「编辑计划」，方案头与日历条让位。 */}
+      {!editing && (
+        <>
+          <section className="card">
+            <div className="card-head">
+              <button type="button" className="day-date" onClick={pickScheme} aria-label="当前生效方案">
+                <span className="t-head">{scheme?.name || '无方案'}</span>
+                <Icon name="chevronDown" size={14} />
+              </button>
+              <span className="card-head-actions">
+                {/* AI 模板导入只留在 ···（方案管理）菜单里：卡片头再放一个文字按钮是重复入口。 */}
+                <button type="button" className="icon-btn is-quiet" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
+              </span>
+            </div>
+            <p className="t-sub">{shortDate(week[1])} – {shortDate(week[7])}</p>
+            {nameDraft !== null && (
+              <div className="row">
+                <input className="input" value={nameDraft} aria-label="方案名称" onChange={(event) => setNameDraft(event.target.value)} />
+                <button type="button" className="btn btn-sm btn-primary" onClick={saveName}>保存名称</button>
+                <button type="button" className="text-btn" onClick={() => setNameDraft(null)}>取消</button>
+              </div>
+            )}
+            {confirm && (
+              <div className="row wrap">
+                <span className="t-sub">删除后无法恢复</span>
+                <button type="button" className="text-btn is-danger is-confirm" onClick={remove}>确认删除</button>
+                <button type="button" className="text-btn" onClick={() => setConfirm(false)}>取消</button>
+              </div>
+            )}
+          </section>
 
-      <div className="week-strip" role="tablist" aria-label="本周">
-        {WEEKDAYS.map((index) => {
-          const iso = week[index]
-          const entry = dayOfWeek(scheme, index)
-          const classes = ['week-day', entry.isFreeDay ? 'is-rest' : '', index === weekday ? 'is-active' : '', iso === today ? 'is-today' : ''].filter(Boolean).join(' ')
-          return (
-            <button key={index} type="button" role="tab" aria-selected={index === weekday} className={classes} onClick={() => leave({ type: 'day', index })}>
-              <span>{DAY_NAMES[index]}</span>
-              <strong>{Number(iso.slice(8))}</strong>
-              <i className="day-dot" aria-hidden="true" />
-            </button>
-          )
-        })}
-      </div>
+          <div className="week-strip" role="tablist" aria-label="本周">
+            {WEEKDAYS.map((index) => {
+              const iso = week[index]
+              const entry = dayOfWeek(scheme, index)
+              const classes = ['week-day', entry.isFreeDay ? 'is-rest' : '', index === weekday ? 'is-active' : '', iso === today ? 'is-today' : ''].filter(Boolean).join(' ')
+              return (
+                <button key={index} type="button" role="tab" aria-selected={index === weekday} className={classes} onClick={() => leave({ type: 'day', index })}>
+                  <span>{DAY_NAMES[index]}</span>
+                  <strong>{Number(iso.slice(8))}</strong>
+                  <i className="day-dot" aria-hidden="true" />
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
 
       {editing ? (
-        <section className="card editor">
-          <h3 className="t-head">{DAY_NAMES[editing.weekday]} · 编辑</h3>
-          {/* 提示放在编辑卡最上面：用户刚点的是日历条，视线就在这儿，放底部会被长表单挤出屏幕。 */}
+        <>
+          {/* 顶部：编辑计划 + 日期 + 关闭；方案头与日历条在编辑态让位。 */}
+          <div className="editor-head">
+            <div className="editor-head-text">
+              <h3 className="t-title">编辑计划</h3>
+              <p className="t-sub">{listDate(week[editing.weekday])} · {DAY_NAMES[editing.weekday]}</p>
+            </div>
+            <button type="button" className="icon-btn" onClick={() => setEditing(null)} aria-label="关闭编辑"><Icon name="close" size={18} /></button>
+          </div>
+          {/* 提示放在最上面：用户刚点的是日历条，视线就在这儿，放底部会被长表单挤出屏幕。 */}
           {pending && (
             <div className="row wrap">
               <span className="t-sub">当前修改未保存</span>
@@ -242,59 +258,93 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
               <button type="button" className="text-btn" onClick={() => setPending(null)}>继续编辑</button>
             </div>
           )}
-          <label className="field">
-            <span>标题</span>
-            <input className="input" value={editing.day.title} onChange={(event) => patchDay({ title: event.target.value })} />
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={Boolean(editing.day.isFreeDay)} onChange={(event) => patchDay({ isFreeDay: event.target.checked })} />
-            设为自由日
-          </label>
+          {/* 摘要卡：训练名称与动作数量在左，总组数在右；组数跟草稿走，加减时立刻更新。 */}
+          <section className="card editor-summary">
+            <div className="editor-summary-main">
+              <strong className="t-head">{editing.day.isFreeDay ? '自由日' : editing.day.title}</strong>
+              <p className="day-meta">{editing.day.moves.length} 个动作</p>
+            </div>
+            <div className="editor-summary-total">
+              <strong className="t-display">{draftTotal}</strong>
+              <span className="t-cap">总组数</span>
+            </div>
+          </section>
+
           {!editing.day.isFreeDay && (
-            <>
+            <section className="card">
+              {/* 栏目标题与每一行共用同一套三栏网格：名称列、组数列、删除列上下对齐。 */}
+              <div className="plan-cols">
+                <span>训练动作</span>
+                <span>组数</span>
+              </div>
+              <ul className="plan-moves">
+                {editing.day.moves.map((move, index) => {
+                  const sets = targetSets(move) ?? 0
+                  return (
+                    <li key={`${move.id}-${index}`}>
+                      <div className="plan-move">
+                        {/* 左：名称在上、推荐次数在下，同一左边缘；推荐值只是参考，不写进计划数据，也不改已有目标。 */}
+                        <div className="plan-move-info">
+                          <strong className="plan-edit-name">{move.name}</strong>
+                          <span className="plan-recommend">{recommendationText(move.id)}</span>
+                        </div>
+                        {/* 中：减号 / 数字 / 加号合成一个等宽控件，各行左右边缘一致。 */}
+                        <div className="sets-stepper">
+                          <button type="button" className="step-btn" aria-label={`减少 ${move.name} 组数`} disabled={sets <= 1} onClick={() => patchMove(index, withTargetSets(move, sets - 1))}><Icon name="minus" size={18} /></button>
+                          <input
+                            className="input sets-input"
+                            type="number"
+                            inputMode="numeric"
+                            min="1"
+                            max="99"
+                            value={targetSets(move) ?? ''}
+                            aria-label={`${move.name} 目标组数`}
+                            placeholder="组数"
+                            onChange={(event) => patchMove(index, withTargetSets(move, Number.parseInt(event.target.value, 10) || 0))}
+                          />
+                          <button type="button" className="step-btn" aria-label={`增加 ${move.name} 组数`} disabled={sets >= 99} onClick={() => patchMove(index, withTargetSets(move, sets + 1))}><Icon name="plus" size={18} /></button>
+                        </div>
+                        {/* 右：删除固定在每行最右。 */}
+                        <button type="button" className="icon-btn plan-drop" onClick={() => dropMove(index)} aria-label={`删除 ${move.name}`}><Icon name="close" size={16} /></button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+              <button type="button" className="text-btn plan-add" onClick={pickMove} aria-label="添加动作"><Icon name="plus" size={16} /> 添加动作</button>
+            </section>
+          )}
+
+          {/* 标题 / 自由日 / 说明：留在列表卡下方、导入导出上方，不另起卡片。 */}
+          <div className="editor-fields">
+            <label className="field">
+              <span>标题</span>
+              <input className="input" value={editing.day.title} onChange={(event) => patchDay({ title: event.target.value })} />
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={Boolean(editing.day.isFreeDay)} onChange={(event) => patchDay({ isFreeDay: event.target.checked })} />
+              设为自由日
+            </label>
+            {!editing.day.isFreeDay && (
               <label className="field">
                 <span>说明</span>
                 {/* 多行自适应：说明常有一两句话，单行输入框会把后半句横向截掉。 */}
                 <textarea ref={noteRef} className="input" rows={2} value={editing.day.note || ''} placeholder="可不填" onChange={(event) => patchDay({ note: event.target.value })} />
               </label>
-              <ul className="plan-moves">
-                {editing.day.moves.map((move, index) => (
-                  <li key={`${move.id}-${index}`}>
-                    <strong>{move.name}</strong>
-                    <div className="row">
-                      <input
-                        className="input sets-input"
-                        type="number"
-                        inputMode="numeric"
-                        min="1"
-                        max="99"
-                        value={targetSets(move) ?? ''}
-                        aria-label={`${move.name} 目标组数`}
-                        placeholder="组数"
-                        onChange={(event) => patchMove(index, withTargetSets(move, Number.parseInt(event.target.value, 10) || 0))}
-                      />
-                      <input className="input" value={move.target ?? ''} aria-label={`${move.name} 目标说明`} placeholder="目标说明" onChange={(event) => patchMove(index, { target: event.target.value })} />
-                      <button type="button" className="icon-btn" onClick={() => dropMove(index)} aria-label={`删除 ${move.name}`}><Icon name="close" size={18} /></button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              <div className="row">
-                <button type="button" className="picker-btn" onClick={pickMove} aria-label="添加动作">
-                  <span className="picker-label picker-placeholder"><Icon name="plus" size={16} /> 添加动作</span>
-                  <Icon name="chevronDown" size={16} />
-                </button>
-              </div>
-              {/* 不习惯长按今日卡片的人：在单日编辑页也能导入 / 导出这一天。 */}
-              <button type="button" className="text-btn" style={{ marginTop: 8 }} onClick={() => openExchange({ mode: 'day', weekday: editing.weekday })} aria-label="导入/导出这一天">导入/导出这一天</button>
-            </>
+            )}
+          </div>
+
+          {/* 不习惯长按今日卡片的人：在单日编辑页也能导入 / 导出这一天。 */}
+          {!editing.day.isFreeDay && (
+            <button type="button" className="text-btn editor-exchange" onClick={() => openExchange({ mode: 'day', weekday: editing.weekday })} aria-label="导入/导出这一天">导入 / 导出</button>
           )}
+
           {/* 保存栏吸在面板底部：动作一多，滚到卡片底才看得到保存就太远了。 */}
           <div className="row editor-actions">
             <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>取消</button>
-            <button type="button" className="btn btn-primary" onClick={saveDay}>保存</button>
+            <button type="button" className="btn btn-primary" onClick={saveDay}>保存计划</button>
           </div>
-        </section>
+        </>
       ) : (
         <section className="card">
           <div className="card-head">

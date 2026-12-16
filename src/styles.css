@@ -424,7 +424,24 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .plan-meta { flex: none; font-size: var(--fs-sub); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .plan-note { margin-top: 2px; }
 .plan-moves li { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.plan-moves .sets-input { flex: 0 0 76px; }
+/* 单日编辑：栏目标题与每一行共用同一套三栏网格——左名称 + 推荐次数、中组数步进、右删除。
+   三列宽度固定：名称与推荐次数左边缘对齐、步进器左右边缘对齐、删除永远贴最右；步进器是减号 / 数字 / 加号合成的一个米灰控件。 */
+.plan-cols, .plan-move { display: grid; grid-template-columns: minmax(0, 1fr) 152px 28px; align-items: center; gap: 8px; }
+.plan-cols { color: var(--ink-3); font-size: var(--fs-cap); }
+.plan-cols span:nth-child(2) { text-align: center; }
+.plan-move-info { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.plan-edit-name { min-width: 0; font-weight: 600; }
+.plan-recommend { color: var(--ink-2); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
+.sets-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; height: var(--tap); background: var(--surface-2); border-radius: var(--radius-btn); }
+/* 步进器已经是一个整体控件：加减按钮不再各自带底色，禁用时只把符号退成暖灰。 */
+.sets-stepper .step-btn { background: transparent; }
+.sets-stepper .step-btn:disabled { background: transparent; }
+.plan-moves .sets-input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; font-size: var(--fs-head); font-weight: 600; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.plan-moves .sets-input::-webkit-outer-spin-button, .plan-moves .sets-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+/* 删除按钮视觉只占 28px，热区用伪元素向两侧补到 44px，不撑宽第三列。 */
+.plan-drop { position: relative; width: 28px; min-width: 28px; padding: 0; color: var(--ink-3); }
+.plan-drop::after { content: ''; position: absolute; inset: -8px -8px; }
+.plan-add { gap: 4px; margin-top: 4px; padding: 0; }
 
 /* ---------- 品牌插画：深色描边的小人靠浅色圆底衬出来 ---------- */
 .mascot { display: inline-grid; flex: none; place-items: center; width: var(--mascot-size, 96px); height: var(--mascot-size, 96px); background: var(--mascot-plate); border-radius: 50%; }
@@ -717,11 +734,23 @@ button.cal-cell { color: var(--ink); }
 .week-day.is-active { background: var(--surface-2); }
 .week-day.is-today strong { color: var(--accent-text); }
 .day-meta { font-size: var(--fs-sub); color: var(--ink-2); }
-/* 编辑卡的保存栏吸在面板底部：动作再多也不用滚到卡片底才能保存。
-   吸住时保存栏底边就是面板底边（方角、无缝），滚过去的输入框文字不会从圆角或卡片边线的缝里透出来；
-   不吸时它落在卡片内边距上方，卡片自己的圆角照常。 */
-.editor-actions { position: sticky; bottom: 0; z-index: 1; margin: 12px -16px 0; padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 0 0 1px var(--surface); }
+/* 编辑页顶部：大标题 + 日期在左，关闭在右；整块与页面同底色，不另起卡片。 */
+.editor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.editor-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* 摘要卡：训练名称与动作数量在左，总组数在右，两侧各自贴卡片内边距。 */
+.editor-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.editor-summary-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.editor-summary-total { display: flex; flex: none; flex-direction: column; align-items: flex-end; }
+/* 标题 / 自由日 / 说明直接排在列表卡下方：只收掉各自的顶部外边距，间距由这一栏统一给。 */
+.editor-fields { display: flex; flex-direction: column; gap: 10px; }
+.editor-fields .field, .editor-fields .check { margin-top: 0; }
+/* 导入 / 导出：灰色小字，贴左对齐，不拉伸成整行按钮。 */
+.editor-exchange { align-self: flex-start; padding: 0; color: var(--ink-2); }
+/* 编辑页的保存栏直接落在页面栈里、吸在面板底部：动作再多也不用滚到底才能保存。
+   底色用页面暖白并向两侧铺满，滚过去的输入框文字不会从下面透出来；取消窄、保存计划宽。 */
+.editor-actions { position: sticky; bottom: 0; z-index: 1; margin: 0 -16px; padding: 10px 16px; background: var(--bg); }
 .editor-actions .btn { flex: 1; }
+.editor-actions .btn-primary { flex: 2; }
 
 /* 数据页：3 列核心身体指标 + 入口行 + 进步数值 */
 .body-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
