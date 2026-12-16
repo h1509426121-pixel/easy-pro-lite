@@ -90,7 +90,7 @@ jobs:
           mkdir -p shell/www
           cp -a dist/. shell/www/
           cd shell
-          cordova platform add android
+          cordova platform add android@15.1.0
           # 系统栏与开屏颜色：cordova 的 SystemBarPlugin 读 cdv_background_color，开屏读 cdv_splashscreen_background。
           # 浅色与夜间各写一份（含 values-v34 / values-night-v34），彻底去掉默认的浅紫底。
           res=platforms/android/app/src/main/res

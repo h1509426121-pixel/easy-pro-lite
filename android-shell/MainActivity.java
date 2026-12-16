@@ -7,6 +7,11 @@ import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
+import android.widget.FrameLayout;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -77,6 +82,8 @@ public class MainActivity extends CordovaActivity {
     // 仅 UI 线程访问：网页提供不透明目标色，原生负责插值与图标对比度。
     private Integer chromeTop, chromeBottom, paintedTop, paintedBottom;
     private ValueAnimator chromeAnimator;
+    // 顶部由 WebView 连续绘制；底部/IME 仍沿用 Cordova 15.1 的原生边距。
+    private volatile int topInsetCssPx = 0;
     /** 返回键拦截：默认关着（没有弹层时放行给系统），网页有弹层时才由 setCanCloseLayer 打开。 */
     private OnBackPressedCallback backCallback;
     /** 系统开屏是否继续留在屏幕上；网页首帧挂载（markReady）或超时后置 false。 */
@@ -151,6 +158,48 @@ public class MainActivity extends CordovaActivity {
         scheduleOtaFallback();
     }
 
+    /** 仅放开顶部边距：状态栏的底色由网页真实遮罩绘制，不再复制一份颜色。 */
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void createViews() {
+        super.createViews();
+        View web = appView.getView();
+        if (!(web.getParent() instanceof FrameLayout)) return;
+        FrameLayout root = (FrameLayout) web.getParent();
+        View status = root.findViewWithTag("statusBarView");
+        if (status != null) {
+            status.setBackgroundColor(Color.TRANSPARENT);
+            status.setVisibility(View.GONE);
+        }
+        Window window = getWindow();
+        window.setStatusBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) window.setStatusBarContrastEnforced(false);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            int bottom = Math.max(bars.bottom, ime.bottom);
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) web.getLayoutParams();
+            if (params.leftMargin != bars.left || params.topMargin != 0 || params.rightMargin != bars.right || params.bottomMargin != bottom) {
+                params.setMargins(bars.left, 0, bars.right, bottom);
+                web.setLayoutParams(params);
+            }
+            int next = Math.max(0, Math.round(bars.top / getResources().getDisplayMetrics().density));
+            if (topInsetCssPx != next) {
+                topInsetCssPx = next;
+                publishTopInset();
+            }
+            return insets;
+        });
+        root.post(() -> ViewCompat.requestApplyInsets(root));
+    }
+
+    private void publishTopInset() {
+        View view = appView == null ? null : appView.getView();
+        if (view instanceof WebView) {
+            ((WebView) view).evaluateJavascript("if(window.__easyProTopInset)window.__easyProTopInset(" + topInsetCssPx + ");", null);
+        }
+    }
+
     /** 网页没接住这次返回键（没挂上 __easyProBack、或它说没消费）：放开拦截，让系统照常退应用 / 触发预测式返回。 */
     private void releaseBack() {
         runOnUiThread(() -> {
@@ -199,6 +248,9 @@ public class MainActivity extends CordovaActivity {
         paintedTop = top;
         paintedBottom = bottom;
         Window window = getWindow();
+        // Cordova 在恢复/开屏时可能重刷系统栏；确保顶部继续透明。
+        window.setStatusBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) window.setStatusBarContrastEnforced(false);
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
         if (controller != null) {
             controller.setAppearanceLightStatusBars(useDarkIcons(top));
@@ -209,7 +261,7 @@ public class MainActivity extends CordovaActivity {
         if (content != null) {
             content.setBackgroundColor(bottom);
             View statusBar = content.findViewWithTag("statusBarView");
-            if (statusBar != null) statusBar.setBackgroundColor(top);
+            if (statusBar != null) statusBar.setBackgroundColor(Color.TRANSPARENT);
         }
     }
 
@@ -259,7 +311,10 @@ public class MainActivity extends CordovaActivity {
     public Object onMessage(String id, Object data) {
         Object result = super.onMessage(id, data);
         if ("updateSystemBars".equals(id) || "onPageFinished".equals(id)) {
-            getWindow().getDecorView().post(() -> applyChrome(darkTheme));
+            getWindow().getDecorView().post(() -> {
+                applyChrome(darkTheme);
+                publishTopInset();
+            });
         } else if ("onPageStarted".equals(id)) {
             // 页面重载后网页侧的弹层栈清零，原生这边也要把拦截放开，否则会卡在壳里退不出去。
             setCanCloseLayer(false);
@@ -641,6 +696,12 @@ public class MainActivity extends CordovaActivity {
         @JavascriptInterface
         public void setTheme(String theme) {
             applyChrome("dark".equals(theme));
+        }
+
+        /** 以 CSS 像素返回真实顶部安全区；底部仍由原生占位。 */
+        @JavascriptInterface
+        public int getTopInset() {
+            return topInsetCssPx;
         }
 
         /** 新壳视觉接口；旧网页仍可只调用 setTheme。 */

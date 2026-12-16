@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<widget id="io.github.h1509426121pixel.easypro.lite" version="1.0.20" xmlns="http://www.w3.org/ns/widgets">
+<widget id="io.github.h1509426121pixel.easypro.lite" version="1.0.21" xmlns="http://www.w3.org/ns/widgets">
     <name>Easy Pro</name>
     <description>Easy Pro 极简训练记录</description>
     <author email="h1509426121pixel@users.noreply.github.com" href="https://github.com/h1509426121pixel">Easy Pro</author>
@@ -29,6 +29,6 @@
     <preference name="AndroidWindowSplashScreenIconBackgroundColor" value="#F6F4EF" />
     <preference name="AndroidWindowSplashScreenAnimationDuration" value="200" />
     <!-- 状态栏与窗口底色：cordova 的 SystemBarPlugin 与开屏退出时会按这两项重刷系统栏。 -->
-    <preference name="StatusBarBackgroundColor" value="#F6F4EF" />
+    <preference name="StatusBarBackgroundColor" value="#00000000" />
     <preference name="BackgroundColor" value="0xFFF6F4EF" />
 </widget>

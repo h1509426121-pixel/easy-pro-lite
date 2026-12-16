@@ -5,9 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#F6F4EF" />
     <script>
-      // 安卓壳已由原生为状态栏 / 导航栏留出边距：壳内把安全区变量归零，避免与原生边距叠加成双倍空白。同步执行，首帧不闪跳。
+      // 新壳顶部由网页绘制，底部仍由原生留边；老壳上下都由原生留边。
       try {
-        if (window.EasyProShell) document.documentElement.dataset.shell = 'android'
+        const root = document.documentElement
+        if (window.EasyProShell) {
+          root.dataset.shell = 'android'
+          if (typeof window.EasyProShell.getTopInset === 'function') {
+            root.dataset.shell = 'android-edge-top'
+            window.__easyProTopInset = (value) => {
+              const inset = Number(value)
+              if (Number.isFinite(inset) && inset >= 0) root.style.setProperty('--native-safe-top', `${inset}px`)
+            }
+            window.__easyProTopInset(window.EasyProShell.getTopInset())
+          }
+        }
       } catch (error) {}
     </script>
     <meta name="mobile-web-app-capable" content="yes" />
@@ -19,7 +30,7 @@
     <title>Easy Pro</title>
     <style>
       /* 首屏骨架：React 挂载时整体替换掉，开屏退场到网页首帧之间不再是一片空白。颜色只用中性占位，深浅各一套。 */
-      .boot { padding: calc(6px + env(safe-area-inset-top)) 16px 16px; }
+      .boot { padding: calc(6px + var(--native-safe-top, env(safe-area-inset-top))) 16px 16px; }
       .boot i { display: block; border-radius: 12px; background: rgba(31, 27, 24, 0.08); }
       .boot-title { width: 84px; height: 34px; margin-bottom: 14px; }
       .boot-card { height: 96px; margin-bottom: 12px; border-radius: 16px; }

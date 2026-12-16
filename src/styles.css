@@ -67,6 +67,8 @@
 }
 
 [data-shell='android'] { --safe-top: 0px; --safe-bottom: 0px; }
+/* 新壳仅顶部延伸：标题/抽屉避开状态栏，fixed 遮罩覆盖整个 WebView。 */
+[data-shell='android-edge-top'] { --safe-top: var(--native-safe-top, env(safe-area-inset-top)); --safe-bottom: 0px; }
 
 [data-theme='dark'] {
   color-scheme: dark;
