@@ -17,6 +17,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      ota_version: ${{ steps.ota.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,6 +46,9 @@ jobs:
             echo "::error::dist 里出现预期外的 JSON：$extra"
             exit 1
           fi
+      - name: Record OTA fingerprint
+        id: ota
+        run: node -e 'const m = require("./dist/manifest-ota.json"); console.log("version=" + m.version)' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -57,3 +62,43 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      # 模拟已安装安卓壳的真实下载路径：清单带时间戳，资源不带额外参数。
+      # Pages 报成功不代表 CDN 所有资源都已可下载；逐一校验，才能确认线上包可安装。
+      - name: Verify live OTA package
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          EXPECTED_OTA: ${{ needs.build.outputs.ota_version }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, time, urllib.request
+          base = os.environ["PAGE_URL"].rstrip("/") + "/"
+          expected = os.environ["EXPECTED_OTA"]
+          if not expected:
+              raise SystemExit("Missing build fingerprint")
+          def fetch(path):
+              request = urllib.request.Request(base + path, headers={"Cache-Control": "no-cache"})
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  if response.status != 200:
+                      raise RuntimeError(f"{path}: HTTP {response.status}")
+                  return response.read()
+          for attempt in range(6):
+              try:
+                  manifest = json.loads(fetch("manifest-ota.json?_t=" + str(int(time.time() * 1000))))
+                  if manifest.get("version") != expected:
+                      raise RuntimeError(f"CDN fingerprint {manifest.get('version')} != {expected}")
+                  files = manifest["files"]
+                  if "index.html" not in files:
+                      raise RuntimeError("Missing index.html")
+                  for path, digest in files.items():
+                      body = fetch(path)
+                      if not body or hashlib.sha256(body).hexdigest() != digest:
+                          raise RuntimeError(f"OTA resource empty or hash mismatch: {path}")
+                  print(f"Live OTA verified: {expected}, {len(files)} files")
+                  break
+              except Exception as error:
+                  print(f"Attempt {attempt + 1}: {error}", flush=True)
+                  if attempt == 5:
+                      raise
+                  time.sleep(10)
+          PY
