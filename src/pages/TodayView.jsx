@@ -48,31 +48,37 @@ function SetRows({ rows, sets, equipmentId, confirmId, onEdit, onRemove }) {
   )
 }
 
-/** 进度格子：已记录一律品牌黄，完成计划后不切换颜色；自由加练没有目标，只表达已练的量。 */
+/**
+ * 进度：组数数字在前、短条在后，数字区固定宽度，各行短条起点对齐。
+ * 实际完成的每一组都有一根黄色短条——超额完成的那几组也照画，不停在目标数上。
+ */
 function SetProgress({ done, target }) {
-  const over = Boolean(target && done > target)
-  const text = target ? `${done}/${target}${over ? ` · 多 ${done - target}` : ''}` : `${done}组`
-  // 自由加练：黄色格子只代表已记录的组数，不伪造完成百分比；格子最多画 8 个，文字始终写真实组数。
+  const text = target ? `${done}/${target}` : `${done}组`
+  // 超额只在短条后面补一句「多 N」，数字区宽度不变，短条起点不会被撑歪。
+  const over = target && done > target ? <span className="set-progress-over">多 {done - target}</span> : null
+  // 自由加练没有目标：黄色短条只代表已记录的组数，不伪造完成百分比；短条画满一行会自己换行，文字始终写真实组数。
   if (!target) {
     return (
       <span className="set-progress">
-        {Array.from({ length: Math.min(done, 8) }, (_, index) => <i key={index} className="is-done" />)}
         <span className="set-progress-text">{text}</span>
+        {Array.from({ length: done }, (_, index) => <i key={index} className="is-done" />)}
       </span>
     )
   }
   if (target > 8) {
     return (
       <span className="set-progress is-continuous">
-        <span className="continuous-track"><i style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>
         <span className="set-progress-text">{text}</span>
+        <span className="continuous-track"><i style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>
+        {over}
       </span>
     )
   }
   return (
     <span className="set-progress">
-      {Array.from({ length: target }, (_, index) => <i key={index} className={index < done ? 'is-done' : ''} />)}
       <span className="set-progress-text">{text}</span>
+      {Array.from({ length: Math.max(target, done) }, (_, index) => <i key={index} className={index < done ? 'is-done' : ''} />)}
+      {over}
     </span>
   )
 }
@@ -375,7 +381,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                       {/* 定位跟随动作名称：独立按钮，不与信息区或加号嵌套，四种点击互不冒泡。 */}
                       {item && (
                         <button type="button" className="icon-btn is-quiet move-pin" onClick={() => onLocate(equipmentId, move.id)} aria-label={`定位 ${move.name}`}>
-                          <Icon name="pin" size={16} />
+                          <Icon name="pin" size={18} />
                         </button>
                       )}
                     </div>
@@ -449,7 +455,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                         </button>
                         {item && (
                           <button type="button" className="icon-btn is-quiet move-pin" onClick={() => onLocate(equipmentId, movementId)} aria-label={`定位 ${name}`}>
-                            <Icon name="pin" size={16} />
+                            <Icon name="pin" size={18} />
                           </button>
                         )}
                       </div>

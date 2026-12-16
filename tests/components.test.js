@@ -144,6 +144,35 @@ describe('训练页', () => {
     expect(html).not.toContain('<select')
   })
 
+  it('今日动作行：数字在前、短条在后；超额完成的组也画黄色短条', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    // 周一计划里的倒蹬目标 3 组，今天记了 4 组：数字写 4/3，4 根全是黄条，短条后面补一句「多 1」
+    for (let index = 0; index < 4; index += 1) {
+      document = withSet(document, makeSet({ profileId, day: DAY, movementId: 'preset:leg-press', movementName: '倒蹬', equipmentId: 'eq-26', mode: 'total', weight: 60, reps: 12 }))
+    }
+    const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
+    expect(html).toContain('<span class="set-progress-text">4/3</span><i class="is-done"></i><i class="is-done"></i><i class="is-done"></i><i class="is-done"></i><span class="set-progress-over">多 1</span>')
+    // 没练的动作：数字在前，后面是三根未完成的灰条
+    expect(html).toContain('<span class="set-progress-text">0/3</span><i class=""></i><i class=""></i><i class=""></i>')
+    // 定位图标与加号 / 更多同一档 18px
+    const pin = html.slice(html.indexOf('move-pin'))
+    expect(pin.slice(0, pin.indexOf('</button>'))).toContain('width="18" height="18"')
+  })
+
+  it('动作行排版：名称恢复主文字色，定位图标紧贴名称，数字区固定宽度', () => {
+    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+    // 名称不再被常驻的按压透明度洗淡：只有按下时才 0.65
+    expect(css).not.toContain('.add-set:active, .move-title, .move-detail:active')
+    expect(css).toContain('.add-set:active, .move-title:active, .move-detail:active')
+    // 定位图标：按钮盒 24px（不把标题行撑高），与名称只隔 2px
+    expect(css).toContain('.icon-btn.is-quiet.move-pin { flex: none; width: 24px;')
+    expect(css).toContain('.move-heading { display: flex; align-items: center; gap: 2px;')
+    // 数字区固定宽度，各行短条起点对齐；短条一行画满会换行
+    expect(css).toContain('.set-progress-text { flex: none; min-width: 40px;')
+    expect(css).toContain('.set-progress { display: inline-flex; flex-wrap: wrap;')
+  })
+
   it('每周可管理多套方案并逐日编辑', () => {
     const html = render(h(WeekPlanView), trainingToday(seeded()))
     for (const text of ['当前生效方案', '方案管理', '周一', '周日', '编辑', '3 组 × 10–12 次']) {
@@ -877,8 +906,8 @@ describe('顺手度与自由加练', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
     const free = html.slice(html.indexOf('今日自由加练'))
     expect(free).toContain('哑铃弯举')
-    // 自由加练不写裸数字：两颗黄色格子 + 明确的「2组」，且标题右侧汇总真实总组数。
-    expect(free).toContain('<i class="is-done"></i><i class="is-done"></i><span class="set-progress-text">2组</span>')
+    // 自由加练不写裸数字：明确的「2组」在前、两颗黄色短条在后，且标题右侧汇总真实总组数。
+    expect(free).toContain('<span class="set-progress-text">2组</span><i class="is-done"></i><i class="is-done"></i>')
     expect(html).toContain('共2组')
     expect(free).toContain('12.5 kg × 10 次')
     expect(free).toContain('aria-label="哑铃弯举，记一组"')
