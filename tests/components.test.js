@@ -1459,14 +1459,35 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(css).toContain('.option-main strong, .day summary strong { font-weight: 400; }')
     expect(rule('.day-line1-right')).toContain('min-width: 0')
     expect(rule('.day-line1-right .tag')).toContain('max-width: 11em')
-    // 顶栏标题与分段在切视图时重新挂载播一遍渐显，且兄弟节点 key 必须互相区分
+    // 主标题原地渐显；训练导航在各自滚动屏内吸顶，不能改变全局页头高度。
     const chrome = readFileSync(join(SRC_DIR, 'components/Chrome.jsx'), 'utf8')
     expect(chrome).toContain('<h1 key={`title-${tab}`} className="t-title">{title}</h1>')
-    expect(chrome).toContain('key={`extra-${tab}`}')
-    expect(rule('.head-extra')).toContain('animation: head-in 240ms var(--ease-out) both')
+    expect(chrome).not.toContain('headExtra')
+    expect(rule('.page-head h1')).toContain('animation: head-in 240ms var(--ease-out) both')
+    expect(css).toContain('@keyframes head-in { from { opacity: 0; } to { opacity: 1; } }')
   })
 
-  it('训练核心三屏：顶栏两层文字导航、动作分段进度、记组数字单位同行', () => {
+  it('四屏共用稳定页头和横滑容器，训练两屏独立吸顶且保留原周计划高度', () => {
+    const html = render(h(App), trainingToday(newDeviceDocument()))
+    const header = html.slice(html.indexOf('<header class="page-head"'), html.indexOf('</header>'))
+    expect(header).not.toContain('text-tabs')
+    expect(html.match(/class="training-nav"/g)).toHaveLength(2)
+    expect(html).toMatch(/data-screen="today"[^>]*aria-hidden="false"/)
+    expect(html).toMatch(/data-screen="week"[^>]*aria-hidden="true"/)
+    expect(html).toContain('data-screen="map"')
+    expect(html).toContain('data-screen="data"')
+    expect(rule('.page-head')).toContain('padding: calc(6px + var(--safe-top)) var(--pad) 0')
+    expect(rule('.head-main')).toContain('min-height: 44px')
+    expect(rule('.training-nav')).toContain('position: sticky')
+    expect(rule('.training-nav')).toContain('top: 0')
+    expect(rule('.training-nav')).toContain('height: 44px')
+    expect(css).not.toContain('.page-head:has(')
+    expect(css).toContain('.panel[data-screen="map"], .panel[data-screen="data"] { padding-top: 6px; }')
+    expect(rule('.panel')).toContain('height: 100%')
+    expect(rule('.track')).toContain('width: 400%')
+  })
+
+  it('训练核心：两层文字导航、动作分段进度、记组数字单位同行', () => {
     const app = render(h(App), trainingToday(newDeviceDocument()))
     expect(app).toContain('class="text-tabs"')
     expect(app).toContain('今日训练')
