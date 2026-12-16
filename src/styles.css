@@ -387,32 +387,35 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .move { padding: 8px 0; }
 .move + .move { border-top: 1px solid var(--line); }
 .move-line { display: flex; align-items: flex-start; gap: 8px; }
-/* 左侧信息区：名称与定位同一行、详情与进度另起一行；两处都独立成按钮，互不嵌套。 */
+/* 左侧名称负责定位（无器械时展开），详情负责展开；按钮互不嵌套。 */
 .move-main { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; min-height: 56px; }
 .move-heading { display: flex; align-items: center; gap: 2px; max-width: 100%; min-width: 0; min-height: 24px; }
 .move-title { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
-.move-detail { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
-.move-name { max-width: 100%; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.move-detail { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; max-width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.move-name { max-width: 100%; font-size: 16px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .move-last { max-width: 100%; overflow: hidden; color: var(--ink-2); font-size: var(--fs-sub); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .move-sub { margin-top: 2px; margin-left: 0; }
-/* 定位按钮紧贴动作名称：按钮盒收到 24px（图标与加号 / 更多同为 18px），不再把标题行撑高；
-   热区向右、上下补到 44px 高，不往左压名称。与信息区 / 加号都不嵌套。 */
-.icon-btn.is-quiet.move-pin { flex: none; width: 24px; min-width: 24px; height: 24px; min-height: 24px; margin: 0; padding: 0; }
-.icon-btn.is-quiet.move-pin::after { inset: -10px -10px -10px 0; }
-.move-icons { display: flex; flex: none; align-self: center; align-items: center; gap: 2px; }
-.move-icons .icon-btn.is-quiet.move-more { width: 44px; min-width: 44px; min-height: 44px; }
-.move-icons .icon-btn.is-quiet.move-more::after { content: none; }
-/* 36px 黄色视觉块置于真实 48px 热区内，与更多按钮同轴居中；不靠重叠热区扩大点击范围。 */
+/* 加号相对原来的 56px 信息区定位，明细、管理栏与长名称不会改变它的基准。 */
+.move-icons { display: flex; flex: none; align-self: flex-start; align-items: center; margin-top: 4px; }
+.today-manage-head { display: flex; align-items: center; justify-content: space-between; padding-inline: var(--pad); min-height: 44px; margin-block: -6px; }
+.today-manage-toggle { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; text-align: right; touch-action: manipulation; }
+.today-manage-toggle[aria-pressed="true"] { color: var(--ink); }
+/* 32px 视觉栏，44px 实际热区，背景与字色随原主题；不与相邻动作共享热区。 */
+.move-actions { position: relative; display: flex; align-items: stretch; min-height: 44px; margin-top: 2px; isolation: isolate; }
+.move-actions::before { content: ''; position: absolute; inset: 6px 0; z-index: -1; border-radius: 8px; background: var(--surface-3); background: color-mix(in srgb, var(--surface-2) 50%, var(--surface) 50%); pointer-events: none; }
+.move-actions > button { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; touch-action: manipulation; }
+.move-actions > button + button::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 12px; background: var(--line); transform: translateY(-50%); pointer-events: none; }
+.move-actions > button:active, .today-manage-toggle:active { opacity: 0.65; }
+/* 36px 黄色视觉块置于真实 48px 热区内；不靠重叠热区扩大点击范围。 */
 .add-set { position: relative; display: inline-grid; flex: none; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--accent-ink); }
 .add-set::before { content: ''; position: absolute; inset: 6px; border-radius: var(--radius-btn); background: var(--accent); }
 .add-set > .icon { position: relative; }
-/* 进度：组数数字在前、短条在后。数字区至少 36px 宽，各行短条起点对齐；短条一行画满会自己换行，不截断也不横向溢出。
-   已记录一律品牌黄，未完成暖灰；超额完成的组照画黄条，只在短条后面补一句「多 N」，不切换成别的强调色。 */
-.set-progress { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; max-width: 100%; min-height: 14px; }
-.set-progress > i { width: 12px; height: 5px; border-radius: 999px; background: var(--surface-2); }
-.set-progress > i.is-done { background: var(--accent); }
-.set-progress-text { flex: none; min-width: 36px; color: var(--ink-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
-.set-progress-over { color: var(--ink-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
+/* 固定组数列；短条在独立区域换行，始终从同一位置起笔。 */
+.set-progress { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 3px; width: 100%; min-height: 14px; }
+.set-progress-bars { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
+.set-progress-bars > i { flex: none; width: 12px; height: 5px; border-radius: 999px; background: var(--surface-2); }
+.set-progress-bars > i.is-done { background: var(--accent); }
+.set-progress-text { color: var(--ink-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .continuous-track { display: inline-block; width: 56px; height: 5px; overflow: hidden; border-radius: 999px; background: var(--surface-2); }
 .continuous-track i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
 .compact-card.is-empty { padding-top: 10px; padding-bottom: 10px; }
@@ -734,13 +737,10 @@ button.cal-cell { color: var(--ink); }
 .hints { margin: 4px 0; padding-left: 18px; list-style: disc; color: var(--ink-2); font-size: var(--fs-sub); }
 .last-line { margin: 4px 0; font-size: var(--fs-sub); font-weight: 600; }
 
-/* 今日动作行：标题 + 次数 + 进度 ｜ 定位图标 + 记一组 + 更多 */
-.move-icons { display: flex; flex: none; align-items: center; gap: 2px; }
 .icon-btn.is-quiet { position: relative; min-width: 34px; min-height: 34px; padding: 0; color: var(--ink-3); }
 /* 视觉上 34px 的小图标，热区用透明外框补到 44×44；向哪边扩要看邻居：动作行首尾分别向左 / 向右扩进空白，卡片标题行与搜索框向右扩进内边距。 */
 .icon-btn.is-quiet::after { content: ''; position: absolute; inset: -5px 0; }
-.move-icons .icon-btn.is-quiet:first-child::after { inset: -5px 0 -5px -10px; }
-.move-icons .icon-btn.is-quiet:last-child::after, .card-head .icon-btn.is-quiet::after, .search-box .icon-btn.is-quiet::after, .list-actions .icon-btn.is-quiet::after { inset: -5px -10px -5px 0; }
+.card-head .icon-btn.is-quiet::after, .search-box .icon-btn.is-quiet::after, .list-actions .icon-btn.is-quiet::after { inset: -5px -10px -5px 0; }
 /* 地图缩放按钮：36px 的方块，四周补 4px 凑够 44×44。 */
 .map-buttons .icon-btn::after { content: ''; position: absolute; inset: -4px; }
 

@@ -27,6 +27,7 @@ import Chrome, { nextProfile, pillText } from '../src/components/Chrome.jsx'
 import MapPage, { liveTransform, readableScale, settledStyle, settledTransform, settleView } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
+import { MoveActions, SetProgress } from '../src/pages/TodayView.jsx'
 import WeekPlanView, { withTargetSets } from '../src/pages/WeekPlanView.jsx'
 import { StoreProvider } from '../src/state/StoreContext.jsx'
 
@@ -144,37 +145,64 @@ describe('训练页', () => {
     expect(html).not.toContain('<select')
   })
 
-  it('今日动作行：数字在前、短条在后；超额完成的组也画黄色短条', () => {
+  it('今日动作行：统一组数单位，超额组照画黄色短条，名称负责定位', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
-    // 周一计划里的倒蹬目标 3 组，今天记了 4 组：数字写 4/3，4 根全是黄条，短条后面补一句「多 1」
     for (let index = 0; index < 4; index += 1) {
       document = withSet(document, makeSet({ profileId, day: DAY, movementId: 'preset:leg-press', movementName: '倒蹬', equipmentId: 'eq-26', mode: 'total', weight: 60, reps: 12 }))
     }
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
-    expect(html).toContain('<span class="set-progress-text">4/3</span><i class="is-done"></i><i class="is-done"></i><i class="is-done"></i><i class="is-done"></i><span class="set-progress-over">多 1</span>')
-    // 没练的动作：数字在前，后面是三根未完成的灰条
-    expect(html).toContain('<span class="set-progress-text">0/3</span><i class=""></i><i class=""></i><i class=""></i>')
-    // 定位图标与加号 / 更多同一档 18px
-    const pin = html.slice(html.indexOf('move-pin'))
-    expect(pin.slice(0, pin.indexOf('</button>'))).toContain('width="18" height="18"')
+    expect(html).toContain('<span class="set-progress-text">4/3 组</span><span class="set-progress-bars" aria-hidden="true"><i class="is-done"></i><i class="is-done"></i><i class="is-done"></i><i class="is-done"></i></span>')
+    expect(html).toContain('<span class="set-progress-text">0/3 组</span><span class="set-progress-bars" aria-hidden="true"><i class=""></i><i class=""></i><i class=""></i></span>')
+    expect(html).toMatch(/class="move-title" aria-label="定位 倒蹬"/)
+    expect(html).not.toContain('move-pin')
+    expect(html).not.toContain('move-more')
+    expect(html).toContain('class="today-manage-toggle" aria-pressed="false">管理')
+    expect(html).not.toContain('class="move-actions"')
+    expect(html).toContain('aria-label="今日更多操作"')
   })
 
-  it('动作行排版：名称恢复主文字色，定位图标紧贴名称，数字区固定宽度', () => {
+  it('管理栏按动作实际能力展示，计划可跳过，备选和恢复默认按需出现', () => {
+    const props = { move: { id: 'move', name: '测试动作' }, onReplace: noop, onReset: noop, onAlt: noop, onSkip: noop }
+    const free = renderToStaticMarkup(h(MoveActions, props))
+    expect(free.match(/<button/g)).toHaveLength(1)
+    expect(free).toContain('换器械')
+    expect(free).not.toContain('跳过')
+    const plan = renderToStaticMarkup(h(MoveActions, { ...props, canSkip: true }))
+    expect(plan.match(/<button/g)).toHaveLength(2)
+    expect(plan).toContain('今日跳过')
+    const all = renderToStaticMarkup(h(MoveActions, { ...props, move: { ...props.move, altId: 'alt', altName: '备选' }, substituted: true, canSkip: true }))
+    expect(all.match(/<button/g)).toHaveLength(4)
+    expect(all).toContain('恢复默认器械')
+    expect(all).toContain('改练：备选')
+    const restoredFree = renderToStaticMarkup(h(MoveActions, { ...props, substituted: true }))
+    expect(restoredFree.match(/<button/g)).toHaveLength(2)
+    expect(restoredFree).not.toContain('跳过')
+  })
+
+  it('组数真实显示，保留长目标连续条和自由加练短条', () => {
+    const long = renderToStaticMarkup(h(SetProgress, { done: 12, target: 10 }))
+    expect(long).toContain('12/10 组')
+    expect(long).toContain('continuous-track')
+    expect(long).toContain('width:100%')
+    const free = renderToStaticMarkup(h(SetProgress, { done: 12, target: 0 }))
+    expect(free).toContain('12 组')
+    expect(free.match(/class="is-done"/g)).toHaveLength(12)
+  })
+
+  it('动作行排版：保留原版字号、加号热区，组数分栏与管理栏触控独立', () => {
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
-    // 名称不再被常驻的按压透明度洗淡：只有按下时才 0.65
     expect(css).not.toContain('.add-set:active, .move-title, .move-detail:active')
     expect(css).toContain('.add-set:active, .move-title:active, .move-detail:active')
-    // 定位图标：按钮盒 24px（不把标题行撑高），与名称只隔 2px
-    expect(css).toContain('.icon-btn.is-quiet.move-pin { flex: none; width: 24px;')
+    expect(css).not.toContain('.move-pin')
+    expect(css).not.toContain('.move-more')
     expect(css).toContain('.move-heading { display: flex; align-items: center; gap: 2px;')
-    // 数字区保留 36px 最小宽度，各行短条起点对齐；短条一行画满会换行
-    expect(css).toContain('.set-progress-text { flex: none; min-width: 36px;')
-    expect(css).toContain('.set-progress { display: inline-flex; flex-wrap: wrap;')
-    // 黄色视觉块为 36px，实际按钮为 48px，不依赖重叠的透明热区。
+    expect(css).toContain('grid-template-columns: 56px minmax(0, 1fr)')
+    expect(css).toContain('.set-progress-bars { display: flex; flex-wrap: wrap;')
     expect(css).toMatch(/\.add-set \{[^}]*width: 48px; height: 48px;/)
     expect(css).toMatch(/\.add-set::before \{[^}]*inset: 6px;/)
-    expect(css).toMatch(/\.move-icons \.icon-btn\.is-quiet\.move-more \{[^}]*width: 44px; min-width: 44px; min-height: 44px;/)
+    expect(css).toMatch(/\.move-actions > button \{[^}]*min-height: 44px;/)
+    expect(css).toMatch(/\.move-actions::before \{[^}]*inset: 6px 0;/)
   })
 
   it('每周可管理多套方案并逐日编辑', () => {
@@ -720,7 +748,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.5']) {
+    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.6']) {
       expect(html).toContain(text)
     }
     // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
@@ -949,12 +977,12 @@ describe('顺手度与自由加练', () => {
     const free = html.slice(html.indexOf('今日自由加练'))
     expect(free).toContain('哑铃弯举')
     // 自由加练不写裸数字：明确的「2组」在前、两颗黄色短条在后，且标题右侧汇总真实总组数。
-    expect(free).toContain('<span class="set-progress-text">2组</span><i class="is-done"></i><i class="is-done"></i>')
-    expect(html).toContain('共2组')
+    expect(free).toContain('<span class="set-progress-text">2 组</span><span class="set-progress-bars" aria-hidden="true"><i class="is-done"></i><i class="is-done"></i></span>')
+    expect(html).toContain('共 2 组')
     expect(free).toContain('12.5 kg × 10 次')
     expect(free).toContain('aria-label="哑铃弯举，记一组"')
     expect(free).toContain('aria-label="定位 哑铃弯举"')
-    expect(free).toContain('aria-label="哑铃弯举 更多操作"')
+    expect(free).not.toContain('aria-label="哑铃弯举 更多操作"')
     expect(free).toContain('aria-expanded="false"')
     // 计划内动作不重复出现在自由加练里；触发器还在，续加之外还能再选别的动作
     expect(free).not.toContain('倒蹬')

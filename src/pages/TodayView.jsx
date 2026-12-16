@@ -9,7 +9,7 @@ import PickerSheet from '../components/PickerSheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
 import { buildPlanPrompt } from '../core/planExchange.js'
-import { displayName, resolveEquipmentForMove } from '../core/equipment.js'
+import { resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
 import { dayOfWeek, dayPlan } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
@@ -48,42 +48,35 @@ function SetRows({ rows, sets, equipmentId, confirmId, onEdit, onRemove }) {
   )
 }
 
-/**
- * 进度：组数数字在前、短条在后，数字区固定宽度，各行短条起点对齐。
- * 实际完成的每一组都有一根黄色短条——超额完成的那几组也照画，不停在目标数上。
- */
-function SetProgress({ done, target }) {
-  const text = target ? `${done}/${target}` : `${done}组`
-  // 超额只在短条后面补一句「多 N」，数字区宽度不变，短条起点不会被撑歪。
-  const over = target && done > target ? <span className="set-progress-over">多 {done - target}</span> : null
-  // 自由加练没有目标：黄色短条只代表已记录的组数，不伪造完成百分比；短条画满一行会自己换行，文字始终写真实组数。
-  if (!target) {
-    return (
-      <span className="set-progress">
-        <span className="set-progress-text">{text}</span>
-        {Array.from({ length: done }, (_, index) => <i key={index} className="is-done" />)}
-      </span>
-    )
-  }
-  if (target > 8) {
-    return (
-      <span className="set-progress is-continuous">
-        <span className="set-progress-text">{text}</span>
-        <span className="continuous-track"><i style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>
-        {over}
-      </span>
-    )
-  }
+/** 数字区与短条分栏，计划组和自由加练统一单位；超额组照常显示。 */
+export function SetProgress({ done, target }) {
   return (
     <span className="set-progress">
-      <span className="set-progress-text">{text}</span>
-      {Array.from({ length: Math.max(target, done) }, (_, index) => <i key={index} className={index < done ? 'is-done' : ''} />)}
-      {over}
+      <span className="set-progress-text">{target ? `${done}/${target} 组` : `${done} 组`}</span>
+      <span className="set-progress-bars" aria-hidden="true">
+        {target > 8 ? (
+          <span className="continuous-track"><i style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>
+        ) : Array.from({ length: Math.max(target || 0, done) }, (_, index) => (
+          <i key={index} className={index < done ? 'is-done' : ''} />
+        ))}
+      </span>
     </span>
   )
 }
 
-/** 今日训练：概览卡 + 极简动作行（定位图标、记一组、更多菜单）+ 自由加练与其它运动。 */
+/** 管理模式共用操作栏：只展示当前动作拥有的功能，不再进入二级菜单。 */
+export function MoveActions({ move, substituted, canSkip = false, onReplace, onReset, onAlt, onSkip }) {
+  return (
+    <div className="move-actions" role="group" aria-label={`${move.name} 管理操作`}>
+      <button type="button" onClick={onReplace} aria-label={`${move.name}，换器械`}>换器械</button>
+      {substituted && <button type="button" onClick={onReset} aria-label={`${move.name}，恢复默认器械`}>恢复默认</button>}
+      {move.altId && <button type="button" onClick={onAlt} aria-label={`${move.name}，改练：${move.altName || '备选动作'}`} title={move.altName || '备选动作'}>改练</button>}
+      {canSkip && <button type="button" onClick={onSkip} aria-label={`${move.name}，今日跳过`}>跳过</button>}
+    </div>
+  )
+}
+
+/** 今日训练：保留原有动作列表与记录流程，名称定位、统一管理入口。 */
 export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate, openPlanImport }) {
   const { document, profile, device, commit, updateDevice, touch } = useStore()
   const picker = usePicker(openPicker)
@@ -95,7 +88,12 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
   const [confirmId, setConfirmId] = useState('')
   // 组明细默认折叠；换人或换日期时清空，避免把 A 的展开状态带到 B 的那一天。
   const [openMoves, setOpenMoves] = useState(() => new Set())
-  useEffect(() => setOpenMoves(new Set()), [profile.id, day])
+  const [managing, setManaging] = useState(false)
+  useEffect(() => {
+    setOpenMoves(new Set())
+    setManaging(false)
+    setConfirmId('')
+  }, [profile.id, day])
   const toggleMove = (key) =>
     setOpenMoves((current) => {
       const next = new Set(current)
@@ -156,26 +154,10 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
     })
   }
 
-  // 动作行只留图标：次级操作收进「更多」菜单，器械编号与名称不再占一行。
-  // canSkip 只给计划动作：自由加练本来就不在计划里，没有「今日跳过」可言。
-  const openMenu = (move, equipmentId, item, canSkip = false) => {
-    const options = [{ value: 'replace', label: '换器械', sub: item ? `${item.displayCode} ${displayName(item)}` : '' }]
-    if (subs[move.id]) options.push({ value: 'reset', label: '恢复默认器械', sub: '取消当天的临时替换' })
-    // 计划自带的备选动作（如卧推 ↔ 坐姿器械推胸）：直接改练，组数照样计入同一个目标。
-    if (move.altId) options.push({ value: 'alt', label: `改练：${move.altName || '备选动作'}` })
-    if (canSkip) options.push({ value: 'skip', label: '今日跳过', sub: '只影响今天，不改周计划' })
-    picker.open({
-      title: move.name,
-      options,
-      onPick: (action) => {
-        if (action === 'replace') replaceMove(move, equipmentId)
-        else if (action === 'alt') {
-          const altEquipmentId = resolveEquipmentForMove(document.sets, { profileId: profile.id, move: { id: move.altId } })
-          onOpenSet({ movementId: move.altId, equipmentId: altEquipmentId, day })
-        } else if (action === 'skip') skipMove(move.id)
-        else clearSub(move.id)
-      },
-    })
+  // 沿用原有备选动作记组入口，不修改计划和历史记录。
+  const startAlt = (move) => {
+    const altEquipmentId = resolveEquipmentForMove(document.sets, { profileId: profile.id, move: { id: move.altId } })
+    onOpenSet({ movementId: move.altId, equipmentId: altEquipmentId, day })
   }
 
   // 调休换天：今天没去成、想直接套用另一天的计划。覆盖只影响今天，不改周计划模板。
@@ -353,6 +335,13 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
         </section>
       )}
 
+      {(plan.moves.length > 0 || freeGroups.length > 0) && (
+        <div className="today-manage-head">
+          <span className="t-sub">训练动作</span>
+          <button type="button" className="today-manage-toggle" aria-pressed={managing} onClick={() => setManaging((value) => !value)}>{managing ? '完成' : '管理'}</button>
+        </div>
+      )}
+
       {plan.moves.length > 0 && (
         <section className="card moves" aria-label="今日动作">
           {activeMoves.map(({ move, done: moveDone, target }) => {
@@ -372,18 +361,12 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                       <button
                         type="button"
                         className="move-title"
-                        aria-expanded={expanded}
-                        aria-label={`${move.name}，查看已记录组`}
-                        onClick={() => toggleMove(move.id)}
+                        aria-expanded={item ? undefined : expanded}
+                        aria-label={item ? `定位 ${move.name}` : `${move.name}，查看已记录组`}
+                        onClick={() => item ? onLocate(equipmentId, move.id) : toggleMove(move.id)}
                       >
                         <h3 className="move-name">{move.name}</h3>
                       </button>
-                      {/* 定位跟随动作名称：独立按钮，不与信息区或加号嵌套，四种点击互不冒泡。 */}
-                      {item && (
-                        <button type="button" className="icon-btn is-quiet move-pin" onClick={() => onLocate(equipmentId, move.id)} aria-label={`定位 ${move.name}`}>
-                          <Icon name="pin" size={18} />
-                        </button>
-                      )}
                     </div>
                     <button type="button" className="move-detail" aria-expanded={expanded} aria-label={`${move.name}，查看已记录组`} onClick={() => toggleMove(move.id)}>
                       <span className="move-last">{lastText}</span>
@@ -400,14 +383,12 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                     >
                       <Icon name="plus" size={18} />
                     </button>
-                    <button type="button" className="icon-btn is-quiet move-more" onClick={() => openMenu(move, equipmentId, item, true)} aria-label={`${move.name} 更多操作`}>
-                      <Icon name="more" size={18} />
-                    </button>
                   </div>
                 </div>
                 {expanded && rows.length > 0 && (
                   <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
                 )}
+                {managing && <MoveActions move={move} substituted={Boolean(subs[move.id])} canSkip onReplace={() => replaceMove(move, equipmentId)} onReset={() => clearSub(move.id)} onAlt={() => startAlt(move)} onSkip={() => skipMove(move.id)} />}
               </article>
             )
           })}
@@ -428,7 +409,7 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
       <section className={freeGroups.length ? 'card compact-card' : 'card compact-card is-empty'}>
         <div className="card-head">
           <h3 className="t-head">自由加练</h3>
-          {freeTotal > 0 && <span className="free-total">共{freeTotal}组</span>}
+          {freeTotal > 0 && <span className="free-total">共 {freeTotal} 组</span>}
         </div>
         {freeGroups.length > 0 && (
           <div className="free-moves" aria-label="今日自由加练">
@@ -447,17 +428,12 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                         <button
                           type="button"
                           className="move-title"
-                          aria-expanded={openMoves.has(movementId)}
-                          aria-label={`${name}，查看已记录组`}
-                          onClick={() => toggleMove(movementId)}
+                          aria-expanded={item ? undefined : openMoves.has(movementId)}
+                          aria-label={item ? `定位 ${name}` : `${name}，查看已记录组`}
+                          onClick={() => item ? onLocate(equipmentId, movementId) : toggleMove(movementId)}
                         >
                           <h3 className="move-name">{name}</h3>
                         </button>
-                        {item && (
-                          <button type="button" className="icon-btn is-quiet move-pin" onClick={() => onLocate(equipmentId, movementId)} aria-label={`定位 ${name}`}>
-                            <Icon name="pin" size={18} />
-                          </button>
-                        )}
                       </div>
                       <button type="button" className="move-detail" aria-expanded={openMoves.has(movementId)} aria-label={`${name}，查看已记录组`} onClick={() => toggleMove(movementId)}>
                         <span className="move-last">{describeSet(last)}</span>
@@ -469,14 +445,12 @@ export default function TodayView({ day, onDay, onLocate, onOpenSet, onOpenRepla
                       <button type="button" className="add-set" aria-label={`${name}，记一组`} onClick={() => onOpenSet({ movementId, equipmentId, day })}>
                         <Icon name="plus" size={18} />
                       </button>
-                      <button type="button" className="icon-btn is-quiet move-more" onClick={() => openMenu({ id: movementId, name }, equipmentId, item)} aria-label={`${name} 更多操作`}>
-                        <Icon name="more" size={18} />
-                      </button>
                     </div>
                   </div>
                   {openMoves.has(movementId) && (
                     <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
                   )}
+                  {managing && <MoveActions move={{ id: movementId, name }} substituted={Boolean(subs[movementId])} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(movementId)} />}
                 </article>
               )
             })}
