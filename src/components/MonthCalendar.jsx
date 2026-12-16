@@ -27,8 +27,8 @@ const monthLabel = (month) => {
 
 /**
  * 月历网格：周一起始的 7 列，头部用 < 上月 / 下月 > 两个按钮翻月（不用原生下拉框），颜色全走浅 / 深两套变量。
- * marks: { 'YYYY-MM-DD': { sets: [...], sports: [...] } }——有力量训练的日子点活力黄圆点，只有其它运动的点次级小圆环。
- * value 传入时，选中那天画活力黄实心圆 + 墨黑数字；onlyMarked 为真时只有打过卡的日子可点（训练历史用）。
+ * marks: { 'YYYY-MM-DD': { sets: [...], sports: [...] } }——所有有训练记录的日子统一一颗活力黄圆点，不按类型或完成度分级。
+ * value 传入时，选中那天铺浅黄圆角矩形 + 墨黑数字（今天仍保留深黄字）；onlyMarked 为真时只有打过卡的日子可点（训练历史用）。
  */
 export default function MonthCalendar({ month, onMonth, value = '', onPick, marks = {}, today = localDate(), maxMonth = '', onlyMarked = false, label = '打卡月历' }) {
   return (

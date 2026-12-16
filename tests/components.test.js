@@ -649,7 +649,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.4']) {
+    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.5']) {
       expect(html).toContain(text)
     }
     // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
@@ -802,7 +802,7 @@ describe('日期弹层与月历', () => {
     expect(html).toContain('aria-label="12月10日，力量训练 2 组"')
   })
 
-  it('DateSheet：翻月用 < 上月 / 下月 > 按钮；选中那天是活力黄实心圆，今天有标记', () => {
+  it('DateSheet：翻月用 < 上月 / 下月 > 按钮；选中铺浅黄圆角底，所有训练日统一黄点，今天深黄加粗', () => {
     const html = render(h(DateSheet, { value: DAY, onPick: noop, onClose: noop }), marked())
     expect(html).toContain('aria-label="上个月"')
     expect(html).toContain('aria-label="下个月"')
@@ -810,9 +810,13 @@ describe('日期弹层与月历', () => {
     expect(html).toContain('class="cal-cell is-selected"')
     expect(html).toContain('aria-pressed="true"')
     expect(html).toContain('is-today')
-    // 打卡标记：有力量训练的点是黄点（is-sets），只有其它运动的是灰环（is-sports）
+    // 打卡标记：力量与其它运动都渲染同一颗黄点，只是 a11y 文案不同；选中态也不改点色。
     expect(html).toContain('class="cal-cell is-sets"')
     expect(html).toContain('class="cal-cell is-sports"')
+    expect(html.match(/<i class="cal-dot"><\/i>/g)).toHaveLength(3)
+    // 底部图例只说明「圆点 = 有训练记录」，没有重复的今天图例。
+    expect(html).toContain('class="cal-legend"><i class="cal-legend-dot"></i>有训练记录</p>')
+    expect(html).not.toContain('今天图例')
     expect(shiftMonth('2026-12', -1)).toBe('2026-11')
     expect(shiftMonth('2026-12', 1)).toBe('2027-01')
   })
@@ -873,7 +877,9 @@ describe('顺手度与自由加练', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
     const free = html.slice(html.indexOf('今日自由加练'))
     expect(free).toContain('哑铃弯举')
-    expect(free).toContain('set-progress-text">2<')
+    // 自由加练不写裸数字：两颗黄色格子 + 明确的「2组」，且标题右侧汇总真实总组数。
+    expect(free).toContain('<i class="is-done"></i><i class="is-done"></i><span class="set-progress-text">2组</span>')
+    expect(html).toContain('共2组')
     expect(free).toContain('12.5 kg × 10 次')
     expect(free).toContain('aria-label="哑铃弯举，记一组"')
     expect(free).toContain('aria-label="定位 哑铃弯举"')
@@ -1022,6 +1028,29 @@ describe('跨夜、防记串与调休', () => {
     expect(html).toContain('>我</span>')
   })
 
+  it('记组弹层：两行标题、合并可展开的上次参考、组合式步进器与当前器械区', () => {
+    const ctx = { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }
+    const html = render(h(SetSheet, { ctx, onClose: noop, onReplace: noop }), seeded())
+    // 第一行动作名 + 关闭，第二行组序 / 训练人 / 非今日日期都是同一级次级文字，不再有黄色胶囊。
+    expect(html).toContain('class="set-title-sub"><span>第 1 组</span>')
+    expect(html).toContain('<span>12月14日</span>')
+    expect(html).not.toContain('date-badge')
+    // 上次摘要与详情合成一条默认收起的可点整行，原有整轮内容仍在里面。
+    expect(html).toContain('class="ref-bar"><summary>')
+    expect(html).toContain('上次第 1 组')
+    expect(html).toContain('class="ref-bar-right"><strong>')
+    expect(html).toContain('上次全轮：42.5×12 · 45×10')
+    expect(html).not.toContain('上次详情与参考')
+    // 左侧字段只留名称，单位在数字右侧同一行。
+    expect(html).toContain('<span class="metric-label">重量</span>')
+    expect(html).toContain('<span class="metric-label">次数</span>')
+    expect(html).not.toContain('重量（kg）')
+    expect(html).toContain('class="metric-stepper"')
+    expect(html).toContain('class="set-equipment-label">当前器械</span>')
+    expect(html).toContain('更换 <svg')
+    expect(html).toContain('保存第1组')
+  })
+
   it('记组参考：上次整轮超过一组时补一行各组阶梯', () => {
     // seeded：12-10 卧推两组 42.5×12 与 45×10
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
@@ -1159,9 +1188,31 @@ describe('强迫症级 UI 精修', () => {
     expect(cal).toContain('height: var(--tap)')
     expect(cal).not.toContain('flex-direction: column')
     expect(cal).toContain('.cal-dot { position: absolute; left: 50%; bottom: 6px;')
-    expect(cal).toContain('.cal-cell::before { content: \'\'; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px;')
-    // 选中态不再改格子尺寸（以前 36px 会把黄圈顶到网格顶边）
+    // 选中态改成 36×36 浅黄圆角矩形，圆点走独立一层，不再有实心圆 / 描边圆。
+    expect(cal).toContain('.cal-cell::before { content: \'\'; position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; border-radius: 10px;')
+    expect(cal).toContain('.cal-cell.is-selected::before { background: var(--cal-selected-bg); }')
+    expect(cal).toContain('.cal-cell.is-today { color: var(--accent-text); font-weight: 600; }')
+    expect(cal).toContain('.cal-cell.is-today.is-selected { color: var(--accent-text); }')
+    // 所有训练日共用同一颗黄点：没有按 sets / sports 或选中态改圆点颜色的规则。
+    expect(cal).not.toContain('.cal-cell.is-sports .cal-dot')
+    expect(cal).not.toContain('.cal-cell.is-selected .cal-dot')
+    // 选中态不再改格子尺寸（以前改尺寸会把选中背景顶到网格顶边）
     expect(cal).not.toMatch(/\.cal-cell\.is-selected \{[^}]*height:/)
+  })
+
+  it('训练反馈：练了就是黄色，完成计划不切成绿色，步进器保持组合式尺寸', () => {
+    expect(rule('.set-progress.is-done > i.is-done')).toBe('')
+    expect(rule('.set-progress.is-done .set-progress-text')).toBe('')
+    expect(rule('.set-progress.is-done .continuous-track i')).toBe('')
+    expect(rule('.day-progress i.is-full')).toContain('background: var(--accent)')
+    expect(rule('.day-count.is-full strong')).toContain('color: var(--ink)')
+    expect(rule('.metric-stepper')).toContain('border-radius: 12px')
+    expect(rule('.metric-stepper')).toContain('background: var(--surface-3)')
+    expect(rule('.step-btn')).toContain('width: 44px')
+    expect(rule('.step-btn')).toContain('height: 44px')
+    expect(rule('.metric-input')).toContain('font-size: 26px')
+    expect(rule('.metric-input')).toContain('font-weight: 600')
+    expect(rule('.set-save')).toContain('min-height: 50px')
   })
 
   it('周计划：卡片头不再重复放「AI 模板」，入口只在 ··· 方案管理里', () => {
