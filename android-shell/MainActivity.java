@@ -84,6 +84,7 @@ public class MainActivity extends CordovaActivity {
     private ValueAnimator chromeAnimator;
     // 顶部由 WebView 连续绘制；底部/IME 仍沿用 Cordova 15.1 的原生边距。
     private volatile int topInsetCssPx = 0;
+    private volatile boolean edgeTopEnabled = false;
     /** 返回键拦截：默认关着（没有弹层时放行给系统），网页有弹层时才由 setCanCloseLayer 打开。 */
     private OnBackPressedCallback backCallback;
     /** 系统开屏是否继续留在屏幕上；网页首帧挂载（markReady）或超时后置 false。 */
@@ -190,6 +191,7 @@ public class MainActivity extends CordovaActivity {
             }
             return insets;
         });
+        edgeTopEnabled = true;
         root.post(() -> ViewCompat.requestApplyInsets(root));
     }
 
@@ -249,8 +251,10 @@ public class MainActivity extends CordovaActivity {
         paintedBottom = bottom;
         Window window = getWindow();
         // Cordova 在恢复/开屏时可能重刷系统栏；确保顶部继续透明。
-        window.setStatusBarColor(Color.TRANSPARENT);
-        if (Build.VERSION.SDK_INT >= 29) window.setStatusBarContrastEnforced(false);
+        if (edgeTopEnabled) {
+            window.setStatusBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 29) window.setStatusBarContrastEnforced(false);
+        }
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
         if (controller != null) {
             controller.setAppearanceLightStatusBars(useDarkIcons(top));
@@ -261,7 +265,7 @@ public class MainActivity extends CordovaActivity {
         if (content != null) {
             content.setBackgroundColor(bottom);
             View statusBar = content.findViewWithTag("statusBarView");
-            if (statusBar != null) statusBar.setBackgroundColor(Color.TRANSPARENT);
+            if (statusBar != null) statusBar.setBackgroundColor(edgeTopEnabled ? Color.TRANSPARENT : top);
         }
     }
 
@@ -701,7 +705,7 @@ public class MainActivity extends CordovaActivity {
         /** 以 CSS 像素返回真实顶部安全区；底部仍由原生占位。 */
         @JavascriptInterface
         public int getTopInset() {
-            return topInsetCssPx;
+            return edgeTopEnabled ? topInsetCssPx : -1;
         }
 
         /** 新壳视觉接口；旧网页仍可只调用 setTheme。 */

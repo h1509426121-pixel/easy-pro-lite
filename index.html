@@ -11,12 +11,15 @@
         if (window.EasyProShell) {
           root.dataset.shell = 'android'
           if (typeof window.EasyProShell.getTopInset === 'function') {
-            root.dataset.shell = 'android-edge-top'
-            window.__easyProTopInset = (value) => {
-              const inset = Number(value)
-              if (Number.isFinite(inset) && inset >= 0) root.style.setProperty('--native-safe-top', `${inset}px`)
+            const initial = Number(window.EasyProShell.getTopInset())
+            if (Number.isFinite(initial) && initial >= 0) {
+              root.dataset.shell = 'android-edge-top'
+              window.__easyProTopInset = (value) => {
+                const inset = Number(value)
+                if (Number.isFinite(inset) && inset >= 0) root.style.setProperty('--native-safe-top', `${inset}px`)
+              }
+              window.__easyProTopInset(initial)
             }
-            window.__easyProTopInset(window.EasyProShell.getTopInset())
           }
         }
       } catch (error) {}
