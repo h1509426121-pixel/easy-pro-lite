@@ -227,7 +227,8 @@ describe('推荐次数与实际完成次数完全分开', () => {
     const profileId = base.profiles[0].id
     const doc = withSet(base, makeSet({ profileId, day: '2026-12-10', movementId: 'preset:leg-press', movementName: '倒蹬', equipmentId: 'eq-26', mode: 'total', weight: 60, reps: 8 }))
     const record = doc.sets.at(-1)
-    expect(Object.keys(record).sort()).toEqual(['day', 'equipmentId', 'id', 'mode', 'movementId', 'movementName', 'note', 'perSide', 'profileId', 'reps', 'updatedAt', 'weight'])
+    expect(Object.keys(record).sort()).toEqual(['createdAt', 'day', 'equipmentId', 'id', 'mode', 'movementId', 'movementName', 'note', 'perSide', 'profileId', 'reps', 'updatedAt', 'weight'])
+    expect(Number.isFinite(Date.parse(record.createdAt))).toBe(true)
     expect(record.reps).toBe(8)
   })
 })

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
+import { makeSet, newDeviceDocument, patchSet, withSet } from '../src/core/schema.js'
 import { canonicalMovementId } from '../src/core/movements.js'
 import { compareToAligned, fallbackReference, orderedSets, ordinalOnDay, preferredMode, setReference } from '../src/core/setReference.js'
 
@@ -230,4 +231,16 @@ describe('跨设备新组排序与单侧参考', () => {
     expect(fallbackReference([both, side], ctx({ perSide: true })).id).toBe('side')
     expect(fallbackReference([both, side], ctx()).id).toBe('both')
   })
+})
+
+it('修改已有训练组不改变创建时间和组序', () => {
+  let doc = newDeviceDocument()
+  const profileId = doc.profiles[0].id
+  const fields = { profileId, day: '2026-12-10', movementId: 'preset:bench-press', mode: 'total', equipmentId: 'eq-29', weight: 20, reps: 10 }
+  const first = makeSet(fields)
+  const second = makeSet(fields)
+  doc = withSet(withSet(doc, first), second)
+  const edited = patchSet(doc, first.id, { weight: 25 })
+  expect(edited.sets[0].createdAt).toBe(first.createdAt)
+  expect(orderedSets(edited.sets).map((row) => row.id)).toEqual([first.id, second.id])
 })
