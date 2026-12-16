@@ -19,7 +19,7 @@ export const BODY_FIELDS = [
 
 const toNumber = (text) => {
   const value = Number(text)
-  return text !== '' && Number.isFinite(value) ? value : null
+  return text != null && String(text).trim() !== '' && Number.isFinite(value) ? value : null
 }
 
 const valuesOf = (stat) => Object.fromEntries(BODY_FIELDS.map(({ key }) => [key, stat?.[key] ?? '']))
@@ -85,36 +85,37 @@ export default function BodySheet({ ctx, open, onClose, openDate }) {
           <h2 className="t-head">{current ? '修改身体指标' : '记录身体指标'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
-        <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
-          <div className="field">
+        <div className="sheet-body body-form" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
+          <div className="body-form-row body-form-date">
             <span>日期</span>
             {/* 统一日期弹层：点一下就选定，没有「清除」，不会存出没有日期的记录（列表里会显示成「NaN月NaN日」）。 */}
             <button type="button" className="picker-btn" onClick={() => date.open({ value: day, onPick: changeDay })} aria-label="日期">
-              <span className="picker-label"><Icon name="calendar" size={16} /> {listDate(day)}</span>
+              <span className="picker-label">{listDate(day)}</span>
               <Icon name="chevronDown" size={16} />
             </button>
           </div>
-          {BODY_FIELDS.map(({ key, label }) => (
-            <label className="field" key={key}>
-              <span>{label}</span>
+          {BODY_FIELDS.map(({ key, label }, index) => (
+            <label className={index === 3 ? 'body-form-row body-form-divider' : 'body-form-row'} key={key}>
+              <span>{label.replace(/（.*）/, '')}</span>
               <input
                 className="input"
                 type="number"
                 inputMode="decimal"
                 min="0"
                 step="0.1"
+                aria-label={label}
                 value={values[key]}
                 onChange={(event) => patch(key, event.target.value)}
-                placeholder="可不填"
+                placeholder="—"
               />
+              <span className="body-form-unit">{label.match(/（(.+)）/)?.[1]}</span>
             </label>
           ))}
           {error && <p className="error">{error}</p>}
         </div>
         <footer className="sheet-foot">
           {current && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-ghost" onClick={onClose}>取消</button>
-          <button type="button" className="btn btn-lg btn-primary" onClick={save}>保存</button>
+          <button type="button" className="btn btn-lg btn-primary" disabled={BODY_FIELDS.every(({ key }) => toNumber(values[key]) === null)} onClick={save}>保存</button>
         </footer>
       </Sheet>
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}

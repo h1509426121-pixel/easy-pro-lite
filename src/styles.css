@@ -823,3 +823,28 @@ button.cal-cell { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* 数据页与身体记录：局部精简，不影响其它记录列表或通用弹层。 */
+.data-page .hero-line { font-variant-numeric: tabular-nums; }
+.data-page .hero-line .t-display { font-size: 24px; font-weight: 600; }
+.data-page .data-growth-list { border-top: 0; margin-top: 8px; }
+.data-page .data-growth-list li { border-bottom: 0; }
+.data-page .data-growth-list .record { padding: 4px 0; }
+.data-page .data-growth-list .list-main { gap: 1px; }
+.data-page .data-growth-list .delta-num { font-weight: 600; }
+.data-page .body-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.data-page .body-cell { min-width: 0; padding: 0; background: none; gap: 4px; }
+.data-page .body-cell strong { font-weight: 600; }
+.data-page .body-value { min-width: 0; flex-wrap: wrap; column-gap: 3px; row-gap: 0; }
+.data-page .body-date { color: var(--ink-2); }
+.data-page .data-body-record { background: transparent; padding: 0 4px; min-width: var(--tap); }
+.data-page .body-grid + .entry-row { border-top: 1px solid var(--line); margin-top: 12px; }
+.body-form { display: flex; flex-direction: column; gap: 6px; }
+.body-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(76px, 112px) 26px; align-items: center; gap: 8px; flex: none; min-height: var(--tap); color: var(--ink); font-size: var(--fs-body); }
+.body-form-row .input { min-width: 0; padding: 0 10px; text-align: right; font-variant-numeric: tabular-nums; }
+.body-form-row .input::-webkit-inner-spin-button, .body-form-row .input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.body-form-row .input[type=number] { appearance: textfield; }
+.body-form-unit { color: var(--ink-2); font-size: var(--fs-sub); white-space: nowrap; }
+.body-form-date { grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.body-form-date .picker-btn { width: auto; background: none; border: 0; padding: 0 0 0 8px; }
+.body-form-divider { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }

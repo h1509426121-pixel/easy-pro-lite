@@ -39,7 +39,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
   const dimensions = [...new Set(visibleGrowth.map((entry) => DIMENSION[entry.type]).filter(Boolean))].join(' · ')
 
   return (
-    <div className="page-inner stack">
+    <div className="page-inner stack data-page">
       <section className="card">
         <p className="hero-line">
           <span className="t-sub">本周训练</span>
@@ -48,11 +48,11 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
           <strong className="t-display">{week.sets}</strong><span className="unit">组</span>
         </p>
         {/* 一条记录都没有时不重复说一遍「0 周 0 天 0 组」。数字加粗提亮，单位与说明留在灰字里。 */}
-        {total.days > 0 && <p className="t-sub stat-line">累计 <strong>{total.weeks}</strong> 周 · <strong>{total.days}</strong> 天 · <strong>{total.sets}</strong> 组 · 其它运动 <strong>{total.sports}</strong> 项</p>}
+        {total.days > 0 && <p className="t-sub stat-line">累计 <strong>{total.weeks}</strong> 周 · <strong>{total.days}</strong> 天 · <strong>{total.sets}</strong> 组 {total.sports > 0 && <> · 其它运动 <strong>{total.sports}</strong> 项</>}</p>}
       </section>
 
       <section className="card">
-        <h3 className="t-head">近期进步 <span className="t-cap">近 30 天</span></h3>
+        <div className="card-head"><h3 className="t-head">近期进步</h3><span className="t-cap">近 30 天</span></div>
         {growth.length === 0 ? (
           <div className="empty-state">
             <MascotIllustration mood="empty" size={72} />
@@ -60,7 +60,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
           </div>
         ) : (
           <>
-            <ul className="record-list">
+            <ul className="record-list data-growth-list">
               {visibleGrowth.map((entry) => {
                 const delta = deltaParts(entry)
                 return (
@@ -88,7 +88,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
       <section className="card">
         <div className="card-head">
           <h3 className="t-head">身体数据</h3>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenBody({ day: today })}><Icon name="plus" size={14} /> 记录</button>
+          <button type="button" className="btn btn-sm data-body-record" onClick={() => onOpenBody({ day: today })}><Icon name="plus" size={14} /> 记录</button>
         </div>
         <div className="body-grid">
           {BODY_FIELDS.slice(0, 3).map(({ key, label }) => {
