@@ -48,7 +48,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
           <strong className="t-display">{week.sets}</strong><span className="unit">组</span>
         </p>
         {/* 一条记录都没有时不重复说一遍「0 周 0 天 0 组」。数字加粗提亮，单位与说明留在灰字里。 */}
-        {total.days > 0 && <p className="t-sub stat-line">累计 <strong>{total.weeks}</strong> 周 · <strong>{total.days}</strong> 天 · <strong>{total.sets}</strong> 组 {total.sports > 0 && <> · 其它运动 <strong>{total.sports}</strong> 项</>}</p>}
+        {total.days > 0 && <p className="t-sub stat-line">累计 <strong>{total.weeks}</strong> 周 · <strong>{total.days}</strong> 天 · <strong>{total.sets}</strong> 组{total.sports > 0 && <> · 其它运动 <strong>{total.sports}</strong> 项</>}</p>}
       </section>
 
       <section className="card">

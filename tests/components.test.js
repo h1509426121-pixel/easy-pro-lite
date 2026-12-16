@@ -386,6 +386,13 @@ describe('数据页', () => {
     expect(html).not.toContain('sheet-backdrop')
   })
 
+  it('累计训练：没有其它运动时省略该项，也没有多余分隔符', () => {
+    const document = { ...seeded(), sports: [] }
+    const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
+    expect(html).toContain('累计 <strong>1</strong> 周 · <strong>2</strong> 天 · <strong>3</strong> 组</p>')
+    expect(html).not.toContain('其它运动')
+  })
+
   it('近期进步：数字与单位分两栏对齐；身体数据缺失只写「—」不带单位', () => {
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), seeded())
     // 数字右对齐到固定宽度、单位从同一处起头：行与行之间两栏各自成列
@@ -694,6 +701,10 @@ describe('弹层', () => {
   it('身体指标：6 个手动字段', () => {
     const html = render(h(BodySheet, { ctx: { day: DAY }, onClose: noop }), seeded())
     for (const label of ['体重（kg）', '体脂率（%）', '骨骼肌量（kg）', '胸围（cm）', '腰围（cm）', '臀围（cm）']) expect(html).toContain(label)
+    expect(html).not.toContain('可不填')
+    expect(html).not.toContain('按需填写')
+    expect(html).toMatch(/<button[^>]*class="btn btn-lg btn-primary"[^>]*disabled=""[^>]*>保存<\/button>/)
+    expect(bodyError({ weight: null, bodyFat: ' ' })).toBe('请至少填写一项')
   })
 
   it('身体指标：按日期载入那天已有的数值；全空与负数都不放行', () => {
