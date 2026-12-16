@@ -141,7 +141,10 @@ describe('训练页', () => {
       expect(html).toContain(text)
     }
     // 卡片标题已经写了「自由加练 / 其它运动」，按钮不再把同一句话再说一遍
-    expect(html).toContain('选择动作</span>')
+    expect(html).toContain('class="card today-extras"')
+    expect(html).toContain('添加计划外的训练动作')
+    expect(html).toContain('记录跑步、有氧等运动')
+    expect(html).toMatch(/aria-label="选择自由加练动作"[^>]*>.*?添加<\/button>/)
     expect(html).toContain('添加</button>')
     expect(html).not.toContain('> 记其它运动</button>')
     expect(html).not.toContain('<select')
@@ -987,7 +990,7 @@ describe('顺手度与自由加练', () => {
     document = add('preset:dumbbell-curl', '哑铃弯举', 'eq-31', 12, 10)
     document = add('preset:dumbbell-curl', '哑铃弯举', 'eq-31', 12.5, 10)
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
-    const free = html.slice(html.indexOf('今日自由加练'))
+    const free = html.slice(html.indexOf('class="today-extra" aria-label="自由加练"'), html.indexOf('class="today-extra" aria-label="其它运动"'))
     expect(free).toContain('哑铃弯举')
     // 自由加练不写裸数字：明确的「2组」在前、两颗黄色短条在后，且标题右侧汇总真实总组数。
     expect(free).toContain('<span class="set-progress-text">2 组</span><span class="set-progress-bars" aria-hidden="true"><i class="is-done"></i><i class="is-done"></i></span>')

@@ -292,7 +292,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   }
 
   return (
-    <div className="stack">
+    <div className="stack today-view">
       <header
         className="card day-head"
         onPointerDown={startHold}
@@ -415,89 +415,89 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         </section>
       )}
 
-      <section className={freeGroups.length ? 'card compact-card' : 'card compact-card is-empty'}>
-        <div className="card-head">
-          <h3 className="t-head">自由加练</h3>
-          {freeTotal > 0 && <span className="free-total">共 {freeTotal} 组</span>}
-        </div>
-        {freeGroups.length > 0 && (
-          <div className="free-moves" aria-label="今日自由加练">
-            {freeGroups.map((rows) => {
-              // 续加就接着今天最后一组的那台器械、那个动作 id 记：组序与对齐序列才和记组弹层一致。
-              const last = rows[rows.length - 1]
-              const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
-              const movementId = last.movementId
-              const name = movementName(movementId, document.movements)
-              const equipmentId = subs[movementId] ?? last.equipmentId
-              const item = EQUIPMENT_BY_ID[equipmentId]
-              const move = { id: movementId, name }
-              const baseline = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true })
-              const substituted = subs[movementId] != null && subs[movementId] !== baseline
-              return (
-                <article className="move" key={canonicalMovementId(movementId)}>
-                  <div className="move-line">
-                    <div className="move-main">
-                      <div className="move-heading">
-                        <button
-                          type="button"
-                          className="move-title"
-                          aria-expanded={item ? undefined : openMoves.has(movementId)}
-                          aria-label={item ? `定位 ${name}` : `${name}，查看已记录组`}
-                          onClick={() => item ? onLocate(equipmentId, movementId) : toggleMove(movementId)}
-                        >
-                          <h3 className="move-name">{name}</h3>
+      <div className="card today-extras">
+        <section className="today-extra" aria-label="自由加练">
+          <div className="card-head">
+            <div className="today-extra-copy">
+              <h3 className="t-head">自由加练</h3>
+              {freeTotal > 0 ? <span className="free-total">共 {freeTotal} 组</span> : <p className="t-sub">添加计划外的训练动作</p>}
+            </div>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={14} /> 添加</button>
+          </div>
+          {freeGroups.length > 0 && (
+            <div className="free-moves" aria-label="今日自由加练">
+              {freeGroups.map((rows) => {
+                // 续加就接着今天最后一组的那台器械、那个动作 id 记：组序与对齐序列才和记组弹层一致。
+                const last = rows[rows.length - 1]
+                const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
+                const movementId = last.movementId
+                const name = movementName(movementId, document.movements)
+                const equipmentId = subs[movementId] ?? last.equipmentId
+                const item = EQUIPMENT_BY_ID[equipmentId]
+                const move = { id: movementId, name }
+                const baseline = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true })
+                const substituted = subs[movementId] != null && subs[movementId] !== baseline
+                return (
+                  <article className="move" key={canonicalMovementId(movementId)}>
+                    <div className="move-line">
+                      <div className="move-main">
+                        <div className="move-heading">
+                          <button
+                            type="button"
+                            className="move-title"
+                            aria-expanded={item ? undefined : openMoves.has(movementId)}
+                            aria-label={item ? `定位 ${name}` : `${name}，查看已记录组`}
+                            onClick={() => item ? onLocate(equipmentId, movementId) : toggleMove(movementId)}
+                          >
+                            <h3 className="move-name">{name}</h3>
+                          </button>
+                        </div>
+                        <button type="button" className="move-detail" aria-expanded={openMoves.has(movementId)} aria-label={`${name}，查看已记录组`} onClick={() => toggleMove(movementId)}>
+                          <MoveMeta text={describeSet(last)} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
+                          <SetProgress done={rows.length} target={0} feedback={rowFeedback} />
+                          {substituted && <span className="tag move-sub">已替换</span>}
                         </button>
                       </div>
-                      <button type="button" className="move-detail" aria-expanded={openMoves.has(movementId)} aria-label={`${name}，查看已记录组`} onClick={() => toggleMove(movementId)}>
-                        <MoveMeta text={describeSet(last)} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
-                        <SetProgress done={rows.length} target={0} feedback={rowFeedback} />
-                        {substituted && <span className="tag move-sub">已替换</span>}
-                      </button>
+                      <div className="move-icons">
+                        <button type="button" className="add-set" aria-label={`${name}，记一组`} onClick={() => onOpenSet({ movementId, equipmentId, day })}>
+                          <Icon name="plus" size={18} />
+                        </button>
+                      </div>
                     </div>
-                    <div className="move-icons">
-                      <button type="button" className="add-set" aria-label={`${name}，记一组`} onClick={() => onOpenSet({ movementId, equipmentId, day })}>
-                        <Icon name="plus" size={18} />
-                      </button>
-                    </div>
-                  </div>
-                  {openMoves.has(movementId) && (
-                    <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
-                  )}
-                  {managing && <MoveActions move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(move, true)} />}
-                </article>
-              )
-            })}
-          </div>
-        )}
-        <div className="row">
-          <button type="button" className="picker-btn" onClick={startFree} aria-label="选择自由加练动作">
-            <span className="picker-label picker-placeholder"><Icon name="plus" size={16} /> 选择动作</span>
-            <Icon name="chevronDown" size={16} />
-          </button>
-        </div>
-      </section>
+                    {openMoves.has(movementId) && (
+                      <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
+                    )}
+                    {managing && <MoveActions move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(move, true)} />}
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </section>
 
-      <section className={sports.length ? 'card compact-card' : 'card compact-card is-empty'}>
-        <div className="card-head">
-          <h3 className="t-head">其它运动</h3>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenSport({ day })} aria-label="记其它运动"><Icon name="plus" size={14} /> 添加</button>
-        </div>
-        {sports.length === 0 ? (
-          <p className="t-sub empty">{isToday ? '今天还没有记录。' : '这天还没有记录。'}</p>
-        ) : (
-          <ul className="record-list">
-            {sports.map((sport) => (
-              <li key={sport.id}>
-                <button type="button" className="record" onClick={() => onOpenSport({ id: sport.id })}>
-                  <span>{sport.sportName}</span>
-                  <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span>
-                </button>
-                <button type="button" className={confirmId === sport.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('sport', sport.id)} aria-label={`删除 ${sport.sportName}`}>{confirmId === sport.id ? '确认' : <Icon name="close" size={18} />}</button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        <section className="today-extra" aria-label="其它运动">
+          <div className="card-head">
+            <div className="today-extra-copy">
+              <h3 className="t-head">其它运动</h3>
+              {sports.length === 0 && <p className="t-sub">记录跑步、有氧等运动</p>}
+            </div>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenSport({ day })} aria-label="记其它运动"><Icon name="plus" size={14} /> 添加</button>
+          </div>
+          {sports.length > 0 && (
+            <ul className="record-list">
+              {sports.map((sport) => (
+                <li key={sport.id}>
+                  <button type="button" className="record" onClick={() => onOpenSport({ id: sport.id })}>
+                    <span>{sport.sportName}</span>
+                    <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span>
+                  </button>
+                  <button type="button" className={confirmId === sport.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('sport', sport.id)} aria-label={`删除 ${sport.sportName}`}>{confirmId === sport.id ? '确认' : <Icon name="close" size={18} />}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
 
       {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}

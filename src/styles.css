@@ -211,6 +211,8 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .head-extra { display: flex; flex: 0 1 auto; min-width: 0; animation: head-in 240ms var(--ease-out) both; }
 /* 训练的两级导航共用紧凑页头，今日/周计划切换时高度不跳变。 */
 .page-head:has(.text-tabs) { gap: 6px; }
+/* 仅今日训练压缩页头留白，保留安全区与原有控件热区；周计划维持原样。 */
+.page-head:has(.text-tabs button:first-child.is-active) { gap: 2px; padding-top: var(--safe-top); }
 /* 训练页二级导航：无胶囊底，当前项墨色 600 + 3px 品牌指示线，两个标签间隔 24px。 */
 .text-tabs { display: inline-flex; align-items: center; gap: 24px; }
 .text-tabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink-3); font-size: 15px; font-weight: 400; line-height: 1; white-space: nowrap; }
@@ -417,6 +419,10 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .today-manage-head { display: flex; align-items: center; justify-content: space-between; padding-inline: var(--pad); min-height: 44px; margin-block: -6px; }
 .today-manage-toggle { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sub); font-weight: 400; text-align: right; touch-action: manipulation; }
 .today-manage-toggle[aria-pressed="true"] { color: var(--ink); }
+/* 今日分区标题保持 44px 热区，压缩外部留白并与卡片内容（含 1px 边框）对齐。 */
+.today-view .today-manage-head { padding-inline: calc(var(--pad) + 1px); margin-block: -10px; }
+/* 仅平移原有按钮，使黄色视觉边缘对齐内容右线，保持 36px 外观 / 48px 热区。 */
+.today-view .move-icons { margin-inline-end: -6px; }
 /* 32px 视觉栏，44px 实际热区，背景与字色随原主题；不与相邻动作共享热区。 */
 .move-actions { position: relative; display: flex; align-items: stretch; min-height: 44px; margin-top: 2px; isolation: isolate; }
 .move-actions::before { content: ''; position: absolute; inset: 6px 0; z-index: -1; border-radius: 8px; background: var(--surface-3); background: color-mix(in srgb, var(--surface-2) 50%, var(--surface) 50%); pointer-events: none; }
@@ -450,6 +456,14 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .compact-card.is-empty:has(> .empty) > .empty { grid-area: 2 / 1; }
 /* 次级添加入口使用统一圆角，仍保持灰底，选择动作保留全宽。 */
 .compact-card > .card-head > .btn-ghost { border-radius: var(--radius-btn); }
+
+/* 今日训练两类补充记录共用一张卡，保留各自原有列表和入口。 */
+.today-view .today-extras { padding-block: 4px; }
+.today-view .today-extra { padding-block: 10px; }
+.today-view .today-extra + .today-extra { border-top: 1px solid var(--line); }
+.today-view .today-extra-copy { flex: 1; min-width: 0; }
+.today-view .today-extra-copy > .t-sub { margin-top: 2px; }
+.today-view .today-extra > .card-head > .btn-ghost { flex: none; border-radius: var(--radius-btn); }
 
 .rest-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px var(--pad); text-align: center; }
 .done-strip { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
