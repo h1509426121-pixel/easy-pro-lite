@@ -19,10 +19,14 @@ import { usePicker } from '../hooks/usePicker.js'
 import { clearDayOverride, clearSkip, rememberDayOverride, rememberSkip, rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 
-/** 目标里的次数 / 时长部分：「3 组 × 10–12 次（…）」→「10–12次」；没有就留空。 */
-const repsOf = (target) => {
-  const part = String(target ?? '').split('×')[1]
-  return part ? part.split('（')[0].trim().replace(/\s+/g, '') : ''
+/** 只精简与进度条组数一致的普通次数/时长目标；其它说明一律原样展示，不写回计划。 */
+export function plannedTargetText(target, groups) {
+  const raw = String(target ?? '')
+  if (!groups) return raw || '自由加练'
+  if (!raw.trim()) return ''
+  const simple = raw.match(/^\s*(\d+)\s*组(?:\s*×\s*(\d+(?:\s*[–—~～至-]\s*\d+)?)\s*(次|秒))?\s*$/)
+  if (!simple || Number(simple[1]) !== groups) return raw
+  return simple[2] ? `目标 ${simple[2].replace(/\s+/g, '')} ${simple[3]}` : ''
 }
 
 /** 已记组明细：点一下修改，删除要二次确认。计划动作与今日自由加练共用这一套。 */
@@ -66,9 +70,9 @@ export function SetProgress({ done, target, feedback }) {
 }
 
 /** 瞬时差值和纪录与原数值同行，不插入新卡片、不改变行高。 */
-export function MoveMeta({ text, feedback }) {
+export function MoveMeta({ text, feedback, planned = false }) {
   return (
-    <span className="move-meta">
+    <span className={planned ? 'move-meta is-target' : 'move-meta'}>
       <span className="move-last">{text}</span>
       {feedback?.label && <span key={feedback.setId} className={`move-feedback is-${feedback.kind}`} role="status">{feedback.label}</span>}
     </span>
@@ -354,10 +358,9 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             const item = EQUIPMENT_BY_ID[equipmentId]
             const baseline = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day })
             const substituted = subs[move.id] != null && subs[move.id] !== baseline
-            const reps = repsOf(move.target)
             const last = rows.at(-1)
             const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
-            const lastText = last ? describeSet(last) : target ? `计划${target}组${reps ? ` × ${reps}` : ''}` : move.target || '自由加练'
+            const lastText = last ? describeSet(last) : plannedTargetText(move.target, target)
             const expanded = openMoves.has(move.id)
             return (
               <article className="move" key={move.id}>
@@ -375,7 +378,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                       </button>
                     </div>
                     <button type="button" className="move-detail" aria-expanded={expanded} aria-label={`${move.name}，查看已记录组`} onClick={() => toggleMove(move.id)}>
-                      <MoveMeta text={lastText} feedback={last?.id === rowFeedback?.setId ? rowFeedback : null} />
+                      <MoveMeta text={lastText} planned={!last} feedback={last?.id === rowFeedback?.setId ? rowFeedback : null} />
                       <SetProgress done={moveDone} target={target} feedback={rowFeedback} />
                       {substituted && <span className="tag move-sub">已替换</span>}
                     </button>

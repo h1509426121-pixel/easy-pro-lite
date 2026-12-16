@@ -69,7 +69,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
                       <span className="list-main">
                         <span className="list-title">{movementName(entry.set.movementId, document.movements)}</span>
                         {/* 今天刚刷新的纪录写「今天」：原来只有今天那几行挂个吉祥物头像，规则没人看得懂，行与行也对不齐。 */}
-                        <span className={entry.set.day === today ? 't-sub is-today' : 't-sub'}>{entry.set.day === today ? '今天' : shortDate(entry.set.day)}</span>
+                        <span className={entry.set.day === today ? 't-sub growth-date is-today' : 't-sub growth-date'}>{entry.set.day === today ? '今天' : shortDate(entry.set.day)}</span>
                       </span>
                       <span className="delta"><span className="delta-num">{delta.value}</span><span className="delta-unit">{delta.unit}</span></span>
                     </button>

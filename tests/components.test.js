@@ -27,7 +27,7 @@ import Chrome, { nextProfile, pillText } from '../src/components/Chrome.jsx'
 import MapPage, { liveTransform, readableScale, settledStyle, settledTransform, settleView } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
-import { MoveActions, MoveMeta, SetProgress } from '../src/pages/TodayView.jsx'
+import { MoveActions, MoveMeta, plannedTargetText, SetProgress } from '../src/pages/TodayView.jsx'
 import WeekPlanView, { withTargetSets } from '../src/pages/WeekPlanView.jsx'
 import { StoreProvider, useStore } from '../src/state/StoreContext.jsx'
 import { dayPlan } from '../src/core/plans.js'
@@ -391,7 +391,7 @@ describe('数据页', () => {
     // 数字右对齐到固定宽度、单位从同一处起头：行与行之间两栏各自成列
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
     expect(css).toContain('.delta-num { min-width: 3em;')
-    expect(css).toContain('.delta-unit { min-width: 2.8em;')
+    expect(css).toContain('.delta-unit { flex: 0 0 3.5em; width: 3.5em;')
     // 数字是主角（标题字号加粗），单位退成小字
     expect(css).toContain('font-size: var(--fs-head); font-weight: 700; text-align: right;')
     expect(css).toContain('font-size: var(--fs-sub); font-weight: 400; text-align: left;')
@@ -411,7 +411,7 @@ describe('数据页', () => {
     document = withSet(document, bench(addDays(today, -3), 40))
     document = withSet(document, bench(today, 42.5))
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
-    expect(html).toContain('<span class="t-sub is-today">今天</span>')
+    expect(html).toContain('<span class="t-sub growth-date is-today">今天</span>')
     expect(html).not.toContain('mascot')
   })
 
@@ -750,7 +750,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.11']) {
+    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.12']) {
       expect(html).toContain(text)
     }
     // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
@@ -1259,7 +1259,7 @@ describe('强迫症级 UI 精修', () => {
     return match ? match[0] : ''
   }
 
-  it('设计系统：胶囊 / 标签 / 按钮统一 flex 居中 + line-height: 1，全站不再留 500 字重', () => {
+  it('设计系统：胶囊 / 标签 / 按钮统一 flex 居中 + line-height: 1，500 字重仅限明确指定的两处', () => {
     for (const selector of ['.chip', '.pill', '.tag', '.switch-pill', '.segmented button', '.btn', '.text-btn', '.day-date']) {
       const text = rule(selector)
       expect(text, selector).toContain('display: inline-flex')
@@ -1267,9 +1267,10 @@ describe('强迫症级 UI 精修', () => {
       expect(text, selector).toContain('justify-content: center')
       expect(text, selector).toContain('line-height: 1')
     }
-    // 安卓中文字体对 500 会伪加粗：界面文字只留大标题 700、卡片标题 / 选中态 / 主按钮 600 与关键数字；
-    // 全站唯一的 500 是平面图 SVG 里的器械编号与区域名（SVG 文字不走安卓伪加粗那条路）。
-    expect(css.match(/font-weight:\s*500/g) || []).toHaveLength(1)
+    // 安卓中文字体可能将 500 映射为伪加粗。只允许用户确认的训练动作名称及原地图文字两处例外；
+    // 其余页面维持原字号与字重规范。
+    expect(css.match(/font-weight:\s*500/g) || []).toHaveLength(2)
+    expect(rule('.move-name')).toContain('font-size: 16px; font-weight: 500;')
     const floorplanRule = css.slice(css.indexOf('.floorplan .floorplan-drawing [data-map-text-role'))
     expect(floorplanRule.slice(0, floorplanRule.indexOf('}'))).toContain('font-weight: 500')
     // 允许折行的按钮保留多行行高
@@ -1666,5 +1667,67 @@ describe('编辑目标与备选动作的局部保护', () => {
     const doc = { ...base, plans: base.plans.map((plan) => ({ ...plan, days: { ...plan.days, 1: { title: '测试', isFreeDay: false, moves } } })) }
     const device = { subs: { [profileId]: { [DAY]: { [primary]: 'eq-29' } } } }
     expect(planEquipmentSubs({ document: doc, device, profileId, set: { day: DAY, movementId: alias, equipmentId: 'eq-31' } })).toEqual({ [profileId]: { [DAY]: { [primary]: 'eq-31' } } })
+  })
+})
+
+describe('训练与数据页文字精修', () => {
+  it('普通次数和时长目标只展示目标次数或时长，组数交给进度条', () => {
+    expect(plannedTargetText('4 组 × 10–15 次', 4)).toBe('目标 10–15 次')
+    expect(plannedTargetText('3组×30秒', 3)).toBe('目标 30 秒')
+    expect(plannedTargetText('3 组 × 30–45 秒', 3)).toBe('目标 30–45 秒')
+    expect(plannedTargetText('3 组', 3)).toBe('')
+    expect(plannedTargetText('', 3)).toBe('')
+    expect(plannedTargetText('', null)).toBe('自由加练')
+  })
+  it('特殊目标、不一致组数、自定义说明原样保留，且允许自然换行', () => {
+    for (const value of ['3 组 × 每侧 10 次', '3 组 × 8–12 次（保留约 3 次余力）', '3 组 × 10 次/侧', '3 组 × 10 次 × 2 轮', '3 组 × 30 秒（间隔 10 秒）', '3 组 × 8–12 次', '控制离心速度']) {
+      expect(plannedTargetText(value, 4)).toBe(value)
+    }
+    expect(plannedTargetText('3 组 × 每侧 10 次', 3)).toBe('3 组 × 每侧 10 次')
+    expect(plannedTargetText('3 组 × 8–12 次（保留约 3 次余力）', 3)).toBe('3 组 × 8–12 次（保留约 3 次余力）')
+    const html = renderToStaticMarkup(h(MoveMeta, { text: '3 组 × 每侧 10 次', planned: true }))
+    expect(html).toContain('class="move-meta is-target"')
+    expect(html).toContain('3 组 × 每侧 10 次')
+    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+    expect(css).toContain('.move-meta.is-target .move-last { white-space: normal; overflow-wrap: anywhere; }')
+  })
+  it('今日训练仅改变未记组目标文案，实际记录、进度及存储目标保持原样', () => {
+    const doc = seeded()
+    const profileId = doc.profiles[0].id
+    const props = { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }
+    const original = JSON.stringify(doc.plans)
+    const html = render(h(TrainingPage, props), doc)
+    expect(html).toContain('目标 10–12 次')
+    expect(html).toContain('0/3 组')
+    expect(html).not.toContain('计划3组 × 10–12次')
+    const record = makeSet({ profileId, day: DAY, movementId: 'preset:leg-press', movementName: '倒蹬', equipmentId: 'eq-26', mode: 'total', weight: 60, reps: 12 })
+    const next = withSet(doc, record)
+    const recorded = render(h(TrainingPage, props), next)
+    expect(recorded).toContain('60 kg × 12 次')
+    expect(recorded).toContain('1/3 组')
+    expect(JSON.stringify(next.plans)).toBe(original)
+  })
+  it('近期进步日期局部缩小，原始数值与单位、今日高亮保持完整', () => {
+    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+    expect(css).toContain('.list-main .growth-date { font-size: var(--fs-cap); }')
+    expect(css).toContain('.list-main .t-sub.is-today { color: var(--accent-text); font-weight: 600; }')
+    expect(css).toContain('.delta-num { min-width: 3em; font-size: var(--fs-head); font-weight: 700; text-align: right;')
+    expect(css).toContain('.delta-unit { flex: 0 0 3.5em; width: 3.5em;')
+    let doc = newDeviceDocument()
+    const profileId = doc.profiles[0].id
+    const day = localDate()
+    const add = (movementId, equipmentId, mode, weight, reps, date) => { doc = withSet(doc, makeSet({ profileId, day: date, movementId, equipmentId, mode, weight, reps })) }
+    add('preset:bench-press', 'eq-29', 'plates', 20, 10, addDays(day, -3))
+    add('preset:bench-press', 'eq-29', 'plates', 22.5, 10, day)
+    add('preset:leg-press', 'eq-26', 'total', 100, 10, addDays(day, -4))
+    add('preset:leg-press', 'eq-26', 'total', 225, 10, addDays(day, -1))
+    add('preset:dumbbell-curl', 'eq-31', 'dumbbell', 10, 10, addDays(day, -5))
+    add('preset:dumbbell-curl', 'eq-31', 'dumbbell', 12.5, 10, addDays(day, -2))
+    const html = render(h(DataPage, {}), doc)
+    expect(html).toContain('t-sub growth-date is-today">今天')
+    expect(html).toContain('class="t-sub growth-date"')
+    expect(html).toContain('<span class="delta-num">+2.5</span><span class="delta-unit">kg/侧</span>')
+    expect(html).toContain('<span class="delta-num">+125</span><span class="delta-unit">kg</span>')
+    expect(html).toContain('<span class="delta-num">+2.5</span><span class="delta-unit">kg/只</span>')
   })
 })
