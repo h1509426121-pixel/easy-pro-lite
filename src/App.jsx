@@ -198,12 +198,12 @@ export default function App() {
     openSet(pickedSetContext(pending, equipmentId))
   }
 
-  // 「今日 | 周计划」并进标题行，省掉单独一行，顶部更紧凑。
+  // 训练页二级导航：轻量文字标签 + 品牌色短指示线，横滑与点击共用同一个 screen 状态。
   const trainingTabs = (
-    <div className="segmented" role="tablist" aria-label="训练视图">
-      <button type="button" role="tab" aria-selected={screen === 0} className={screen === 0 ? 'is-active' : ''} onClick={() => goScreen(0)}>今日</button>
+    <nav className="text-tabs" role="tablist" aria-label="训练视图">
+      <button type="button" role="tab" aria-selected={screen === 0} className={screen === 0 ? 'is-active' : ''} onClick={() => goScreen(0)}>今日训练</button>
       <button type="button" role="tab" aria-selected={screen === 1} className={screen === 1 ? 'is-active' : ''} onClick={() => goScreen(1)}>周计划</button>
-    </div>
+    </nav>
   )
 
   return (
