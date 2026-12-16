@@ -69,6 +69,7 @@ function useBackdrop(dismiss) {
     onPointerDown: (event) => {
       started.current = event.target === event.currentTarget
     },
+    onPointerCancel: () => { started.current = false },
     onClick: (event) => {
       const hit = started.current && event.target === event.currentTarget
       started.current = false
@@ -100,6 +101,7 @@ export function Sheet({ open, onClose, label, className, children }) {
 
   const grab = (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (drag.current || (event.pointerType === 'touch' && event.isPrimary === false)) return
     if (!canGrabFrom(event.target)) return
     const element = node.current
     if (!element) return
@@ -123,7 +125,7 @@ export function Sheet({ open, onClose, label, className, children }) {
     })
   }
 
-  const release = (event) => {
+  const release = (event, cancelled = false) => {
     const state = drag.current
     if (!state || event.pointerId !== state.id) return
     drag.current = null
@@ -133,7 +135,7 @@ export function Sheet({ open, onClose, label, className, children }) {
     setDragging(false)
     if (!element) return
     // 收：位移留在 --drag 上，退场动画从松手的位置接着往下滑。
-    if (shouldDismiss(state.dy, performance.now() - state.t)) {
+    if (!cancelled && shouldDismiss(state.dy, performance.now() - state.t)) {
       element.style.setProperty('--drag', `${state.dy}px`)
       dismiss()
       return
@@ -159,8 +161,8 @@ export function Sheet({ open, onClose, label, className, children }) {
         onPointerDown={grab}
         onPointerMove={move}
         onPointerUp={release}
-        onPointerCancel={release}
-        onLostPointerCapture={release}
+        onPointerCancel={(event) => release(event, true)}
+        onLostPointerCapture={(event) => release(event, true)}
       >
         <div className="sheet-grabber" aria-hidden="true" />
         {children}

@@ -1,5 +1,8 @@
 package io.github.h1509426121pixel.easypro.lite;
 
+import android.animation.ValueAnimator;
+import android.graphics.Color;
+import android.view.animation.PathInterpolator;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.net.Uri;
@@ -70,7 +73,10 @@ public class MainActivity extends CordovaActivity {
     private static final int CONNECT_TIMEOUT_MS = 4000;
     private static final int READ_TIMEOUT_MS = 6000;
 
-    private boolean darkTheme = false;
+    private volatile boolean darkTheme = false;
+    // 仅 UI 线程访问：网页提供不透明目标色，原生负责插值与图标对比度。
+    private Integer chromeTop, chromeBottom, paintedTop, paintedBottom;
+    private ValueAnimator chromeAnimator;
     /** 返回键拦截：默认关着（没有弹层时放行给系统），网页有弹层时才由 setCanCloseLayer 打开。 */
     private OnBackPressedCallback backCallback;
     /** 系统开屏是否继续留在屏幕上；网页首帧挂载（markReady）或超时后置 false。 */
@@ -167,27 +173,84 @@ public class MainActivity extends CordovaActivity {
         maybeCheckOta();
     }
 
-    /** 状态栏、导航栏与窗口底色一起跟随主题；保持 cordova-android 的 edge-to-edge 布局，由 statusBarView 承担状态栏颜色。 */
+    /** 主题底色与系统栏目标色分开；恢复前台/插件重刷时保留网页的弹层视觉状态。 */
     private void applyChrome(final boolean dark) {
         darkTheme = dark;
-        final int background = dark ? DARK_BG : LIGHT_BG;
-        final int navigation = dark ? DARK_NAV : LIGHT_NAV;
         runOnUiThread(() -> {
-            Window window = getWindow();
-            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
-            if (controller != null) {
-                controller.setAppearanceLightStatusBars(!dark);
-                controller.setAppearanceLightNavigationBars(!dark);
+            if (appView != null && appView.getView() != null) {
+                appView.getView().setBackgroundColor(darkTheme ? DARK_BG : LIGHT_BG);
             }
-            // 底部系统导航栏区域与 .tabs 同色；状态栏由 statusBarView 承担。
-            window.getDecorView().setBackgroundColor(navigation);
-            View content = findViewById(android.R.id.content);
-            if (content != null) {
-                content.setBackgroundColor(navigation);
-                View statusBar = content.findViewWithTag("statusBarView");
-                if (statusBar != null) statusBar.setBackgroundColor(background);
-            }
-            if (appView != null && appView.getView() != null) appView.getView().setBackgroundColor(background);
+            renderChrome(0);
+        });
+    }
+
+    private static boolean useDarkIcons(int color) {
+        // WCAG 相对亮度的黑/白对比度交点。深色遮罩不再固定使用浅色主题图标。
+        double luminance = 0.2126 * linear(Color.red(color)) + 0.7152 * linear(Color.green(color)) + 0.0722 * linear(Color.blue(color));
+        return luminance > 0.179;
+    }
+
+    private static double linear(int component) {
+        double value = component / 255.0;
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+    }
+
+    private void paintChrome(int top, int bottom) {
+        paintedTop = top;
+        paintedBottom = bottom;
+        Window window = getWindow();
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
+        if (controller != null) {
+            controller.setAppearanceLightStatusBars(useDarkIcons(top));
+            controller.setAppearanceLightNavigationBars(useDarkIcons(bottom));
+        }
+        window.getDecorView().setBackgroundColor(bottom);
+        View content = findViewById(android.R.id.content);
+        if (content != null) {
+            content.setBackgroundColor(bottom);
+            View statusBar = content.findViewWithTag("statusBarView");
+            if (statusBar != null) statusBar.setBackgroundColor(top);
+        }
+    }
+
+    private void renderChrome(int duration) {
+        int top = chromeTop == null ? (darkTheme ? DARK_BG : LIGHT_BG) : chromeTop;
+        int bottom = chromeBottom == null ? (darkTheme ? DARK_NAV : LIGHT_NAV) : chromeBottom;
+        if (chromeAnimator != null) {
+            chromeAnimator.cancel();
+            chromeAnimator = null;
+        }
+        if (duration <= 0 || paintedTop == null || paintedBottom == null || (paintedTop == top && paintedBottom == bottom)) {
+            paintChrome(top, bottom);
+            return;
+        }
+        final int fromTop = paintedTop, fromBottom = paintedBottom;
+        // RGB 逐通道插值，与 CSS 的不透明目标色保持一致。
+        chromeAnimator = ValueAnimator.ofFloat(0f, 1f);
+        chromeAnimator.setDuration(duration);
+        chromeAnimator.setInterpolator(duration >= 300 ? new PathInterpolator(0.22f, 1f, 0.36f, 1f) : new PathInterpolator(0.32f, 0.72f, 0f, 1f));
+        chromeAnimator.addUpdateListener(animation -> {
+            float fraction = (Float) animation.getAnimatedValue();
+            paintChrome(mixColor(fromTop, top, fraction), mixColor(fromBottom, bottom, fraction));
+        });
+        chromeAnimator.start();
+    }
+
+    private static int mixColor(int a, int b, float fraction) {
+        return Color.rgb(
+            Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * fraction),
+            Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * fraction),
+            Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * fraction));
+    }
+
+    private void setSystemBars(String top, String bottom, int duration) {
+        if (top == null || bottom == null || !top.matches("#[0-9a-fA-F]{6}") || !bottom.matches("#[0-9a-fA-F]{6}")) return;
+        final int nextTop = Color.parseColor(top), nextBottom = Color.parseColor(bottom);
+        runOnUiThread(() -> {
+            if (chromeTop != null && chromeBottom != null && chromeTop == nextTop && chromeBottom == nextBottom) return;
+            chromeTop = nextTop;
+            chromeBottom = nextBottom;
+            renderChrome(Math.max(0, Math.min(400, duration)));
         });
     }
 
@@ -200,6 +263,11 @@ public class MainActivity extends CordovaActivity {
         } else if ("onPageStarted".equals(id)) {
             // 页面重载后网页侧的弹层栈清零，原生这边也要把拦截放开，否则会卡在壳里退不出去。
             setCanCloseLayer(false);
+            runOnUiThread(() -> {
+                chromeTop = null;
+                chromeBottom = null;
+                renderChrome(0);
+            });
             pageReady = false;
         } else if ("setupSplashScreen".equals(id) && data instanceof SplashScreen) {
             // Cordova 底层已经装好系统开屏（不要再调 installSplashScreen），这里只接管「什么时候收」：
@@ -573,6 +641,12 @@ public class MainActivity extends CordovaActivity {
         @JavascriptInterface
         public void setTheme(String theme) {
             applyChrome("dark".equals(theme));
+        }
+
+        /** 新壳视觉接口；旧网页仍可只调用 setTheme。 */
+        @JavascriptInterface
+        public void setSystemBars(String top, String bottom, int duration) {
+            MainActivity.this.setSystemBars(top, bottom, duration);
         }
 
         /** 弹层栈有弹层时拦下返回键；关空了就放行，下一次返回直接退应用。 */

@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: [main]
+    paths:
+      - 'android-shell/**'
+      - '.github/workflows/build-android.yml'
 
 jobs:
   apk:
