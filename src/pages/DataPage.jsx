@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { BODY_FIELDS } from '../components/BodySheet.jsx'
 import Icon from '../components/Icon.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
-import { addDays, localDate, shortDate } from '../core/date.js'
+import { addDays, listDate, localDate, shortDate } from '../core/date.js'
 import { growthSummary } from '../core/growth.js'
 import { isTimed, movementName } from '../core/movements.js'
 import { historyDays, totalStats, weekStats } from '../core/stats.js'
@@ -98,6 +98,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
                 <span>{label.replace(/（.*）/, '')}</span>
                 {/* 没记录过就只写一个「—」：空值后面再挂个单位，读起来像「— kg」这种不存在的数。 */}
                 <p className="body-value"><strong>{stat ? stat[key] : '—'}</strong>{stat && <span>{unitOf(label)}</span>}</p>
+                {stat && <span className="body-date">{stat.day === today ? '今天' : listDate(stat.day, today)}</span>}
               </div>
             )
           })}

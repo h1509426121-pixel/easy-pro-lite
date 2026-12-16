@@ -87,15 +87,24 @@ export function ordinalOnDay(sets, set) {
 }
 
 /** 该人该动作该器械最近用过的计重方式（记录日之前或当天），用于记组页默认方式。 */
-export function preferredMode(sets, { profileId, movementId, equipmentId = '', day = '' }) {
+export function preferredSet(sets, { profileId, movementId, equipmentId = '', day = '', mode = '' }) {
   const key = JSON.stringify([profileId, canonicalMovementId(movementId), equipmentId || ''])
   let best = null
   for (const set of orderedSets(sets)) {
     if (JSON.stringify([set.profileId, canonicalMovementId(set.movementId), set.equipmentId || '']) !== key) continue
     if (day && set.day > day) continue
+    if (mode && set.mode !== mode) continue
     if (!best || set.day >= best.day) best = set
   }
-  return best?.mode || ''
+  return best
+}
+
+export const preferredMode = (sets, ctx) => preferredSet(sets, ctx)?.mode || ''
+
+/** 只使用同人、同动作、同器械、同计重方式且不晚于记录日的真实设置。 */
+export const preferredPerSide = (sets, ctx, fallback = false) => {
+  const value = preferredSet(sets, ctx)?.perSide
+  return typeof value === 'boolean' ? value : fallback
 }
 
 /** 与对齐组相比的差值：重量、次数各自变化；null 表示无法比较。 */

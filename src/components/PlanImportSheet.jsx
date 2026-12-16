@@ -19,10 +19,17 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
   const { document, profile, commit, touch } = useStore()
   const [text, setText] = useState('')
   const [parsed, setParsed] = useState(null)
+  const [previewText, setPreviewText] = useState('')
   const [error, setError] = useState('')
   const options = useMemo(() => movementOptions(document.movements), [document.movements])
   const title = mode === 'week' ? 'AI 模板导入' : `AI 模板 · ${DAY_NAMES[weekday]}`
 
+  const changeText = (value) => {
+    setText(value)
+    setParsed(null)
+    setPreviewText('')
+    setError('')
+  }
   const preview = (value) => {
     const result = parsePlanText(value, { existingMovements: options, weekday })
     if (result.error) {
@@ -32,6 +39,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
     }
     setError('')
     setParsed(result)
+    setPreviewText(value)
   }
 
   const copy = async () => {
@@ -41,8 +49,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
       showToast('已复制模板，去 AI 里粘贴吧')
     } catch {
       // WebView / 手机浏览器拦复制：把模板放进文本框，让用户自己全选复制
-      setText(prompt)
-      setParsed(null)
+      changeText(prompt)
       setError('浏览器不让自动复制，模板已放在下面，请全选复制')
     }
   }
@@ -51,7 +58,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
     try {
       const value = await navigator.clipboard.readText()
       if (value && value.trim()) {
-        setText(value)
+        changeText(value)
         preview(value)
         return
       }
@@ -62,7 +69,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
   }
 
   const confirm = () => {
-    if (!parsed) return
+    if (!parsed || previewText !== text || open === false) return
     const result = buildImport({ document, profileId: profile.id, parsed })
     let next = result.document
     if (parsed.mode === 'week') {
@@ -102,11 +109,11 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
           value={text}
           placeholder="把 AI 回复整段粘贴到这里（含 ```json 代码块也行），再点「识别预览」"
           aria-label="AI 计划文本"
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => changeText(event.target.value)}
         />
         <button type="button" className="btn btn-primary block" onClick={() => preview(text)}>识别预览</button>
         {error && <p className="error">{error}</p>}
-        {parsed && (
+        {parsed && previewText === text && (
           <div className="plan-preview">
             {parsed.mode === 'week' && <p className="t-sub">方案名称：{parsed.name}</p>}
             <ul className="plan-preview-days">

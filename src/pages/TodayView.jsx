@@ -11,7 +11,7 @@ import { DAY_NAMES, listDate, localDate } from '../core/date.js'
 import { buildPlanPrompt } from '../core/planExchange.js'
 import { defaultEquipmentForDay, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
-import { dayOfWeek, dayPlan } from '../core/plans.js'
+import { dayOfWeek, dayPlan, planCompletion } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
 import { orderedSets, ordinalOnDay, preferredMode } from '../core/setReference.js'
 import { feedbackForRows } from '../core/trainingFeedback.js'
@@ -125,12 +125,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const activeMoves = plan.moves.filter((entry) => !skippedForDay[entry.move.id])
   const skippedMoves = plan.moves.filter((entry) => skippedForDay[entry.move.id])
   // 被跳过的动作不计入当天目标，也不再拖累进度；全部跳过时不算「已完成」。
-  const total = activeMoves.reduce((sum, entry) => sum + (entry.target || 0), 0)
-  const done = activeMoves.reduce((sum, entry) => sum + entry.done, 0)
-  const counted = activeMoves.filter((entry) => entry.target > 0)
-  const allDone = counted.length > 0 && counted.every((entry) => entry.done >= entry.target)
-  const percent = total ? Math.min(100, Math.round((done / total) * 100)) : 0
-  const full = percent >= 100
+  const { total, done, extra, allDone, percent, full } = planCompletion(activeMoves)
 
   const skipMove = (moveId) => {
     updateDevice({ skipped: rememberSkip(device, profile.id, day, moveId) })
@@ -318,8 +313,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
           {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}
           {!plan.day.isFreeDay && total > 0 && (
             <span className={full ? 'day-count is-full' : 'day-count'}>
-              <strong>{done > total ? total : done}</strong>
-              <span className="day-count-unit">{done > total ? ` / ${total} 组 · 多练 ${done - total} 组` : ` / ${total} 组`}</span>
+              <strong>{done}</strong>
+              <span className="day-count-unit">{extra > 0 ? ` / ${total} 组 · 多练 ${extra} 组` : ` / ${total} 组`}</span>
             </span>
           )}
         </div>

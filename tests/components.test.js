@@ -748,7 +748,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('档案、备份、自动云同步、主题与版本', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.8']) {
+    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', 'v1.0.9']) {
       expect(html).toContain(text)
     }
     // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
@@ -1509,4 +1509,50 @@ it('今日训练：只有刚保存的动作出现反馈，切换训练人或日�
   const free = makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 47.5, reps: 10 })
   const withFree = withSet(document, free)
   expect(render(h(TrainingPage, { ...props, feedback: { ...feedback, setId: free.id } }), withFree).match(/move-feedback is-record/g)).toHaveLength(1)
+})
+
+describe('低风险使用逻辑回归', () => {
+  const props = { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }
+  it('超额组不能抵消缺组，总体进度、数值和完成提示一致', () => {
+    let doc = seeded()
+    const profileId = doc.profiles[0].id
+    for (const [movementId, count] of [['preset:leg-press', 5], ['preset:seated-leg-curl', 3], ['equipment:eq-16', 3], ['preset:core-training', 1]]) {
+      for (let i = 0; i < count; i++) doc = withSet(doc, makeSet({ profileId, day: DAY, movementId, movementName: movementId, mode: 'body', reps: 10 }))
+    }
+    const html = render(h(TrainingPage, props), doc)
+    expect(html).toContain('<strong>10</strong><span class="day-count-unit"> / 12 组 · 多练 2 组</span>')
+    expect(html).toContain('aria-valuenow="10"')
+    expect(html).not.toContain('day-count is-full')
+    expect(html).not.toContain('计划已完成')
+  })
+  it('自由日旧动作不再成为任务，已记录的组进入自由加练', () => {
+    let doc = seeded()
+    const profileId = doc.profiles[0].id
+    doc = { ...doc, plans: doc.plans.map((p) => ({ ...p, days: { ...p.days, 1: { ...p.days[1], isFreeDay: true } } })) }
+    doc = withSet(doc, makeSet({ profileId, day: DAY, movementId: 'preset:leg-press', movementName: '倒蹬', equipmentId: 'eq-26', mode: 'total', weight: 30, reps: 12 }))
+    const html = render(h(TrainingPage, props), doc)
+    expect(html).not.toContain('aria-label="今日动作"')
+    expect(html).not.toContain('day-progress')
+    expect(html).toContain('aria-label="今日自由加练"')
+    expect(html).toContain('共 1 组')
+    expect(doc.plans[0].days[1].moves.length).toBeGreaterThan(0)
+  })
+  it('身体指标的最新值按各自日期显示，体脂率超过百分之百不允许新保存', () => {
+    let doc = seeded()
+    const profileId = doc.profiles[0].id
+    doc = withBodyStat(doc, makeBodyStat({ profileId, day: '2026-12-11', weight: 72 }))
+    const html = render(h(DataPage, {}), doc)
+    expect(html).toContain('class="body-date">12月11日')
+    expect(html).toContain('class="body-date">12月10日')
+    expect(bodyError({ weight: '72', bodyFat: '101' })).toBe('体脂率不能超过 100%')
+    expect(bodyError({ weight: '72', bodyFat: '100' })).toBe('')
+  })
+  it('导入文本修改时清掉旧预览，确认需与当前文本一致；换人保留地图视角', () => {
+    const importer = readFileSync(join(SRC_DIR, 'components/PlanImportSheet.jsx'), 'utf8')
+    expect(importer).toContain('onChange={(event) => changeText(event.target.value)}')
+    expect(importer).toMatch(/const changeText = \(value\) => \{[\s\S]*?setParsed\(null\)/)
+    expect(importer).toContain('if (!parsed || previewText !== text || open === false) return')
+    const map = readFileSync(join(SRC_DIR, 'pages/MapPage.jsx'), 'utf8')
+    expect(map).toMatch(/useEffect\(\(\) => \{\s*close\('equipment'\)\s*\}, \[profile.id\]\)/)
+  })
 })

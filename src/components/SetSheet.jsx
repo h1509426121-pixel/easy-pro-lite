@@ -18,7 +18,7 @@ import {
 } from '../core/movements.js'
 import { dayPlan, ownerForMovement } from '../core/plans.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
-import { compareToAligned, fallbackReference, preferredMode, setReference } from '../core/setReference.js'
+import { compareToAligned, fallbackReference, preferredMode, preferredPerSide, setReference } from '../core/setReference.js'
 import { createTrainingFeedback } from '../core/trainingFeedback.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { rememberSubstitution } from '../state/session.js'
@@ -175,7 +175,8 @@ export default function SetSheet({ ctx, open, openPicker, openDate, onClose, onR
     }
     const equipmentId = ctx.equipmentId || ''
     const mode = preferredMode(document.sets, { profileId: profile.id, movementId, equipmentId, day: ctx.day }) || defaultMode(movementId, equipmentId)
-    const state = { day: ctx.day, equipmentId, mode, perSide: isPerSide(movementId), note: '' }
+    const perSide = timed ? false : preferredPerSide(document.sets, { profileId: profile.id, movementId, equipmentId, mode, day: ctx.day }, isPerSide(movementId))
+    const state = { day: ctx.day, equipmentId, mode, perSide, note: '' }
     return { ...state, ...prefillFor(reference(state), timed) }
   })
   const [error, setError] = useState('')

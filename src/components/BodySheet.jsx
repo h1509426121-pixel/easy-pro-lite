@@ -29,6 +29,7 @@ export const bodyError = (values) => {
   const numbers = BODY_FIELDS.map(({ key }) => toNumber(values[key]))
   if (numbers.every((value) => value === null)) return '请至少填写一项'
   if (numbers.some((value) => value !== null && value < 0)) return '数值不能小于 0'
+  if (toNumber(values.bodyFat) > 100) return '体脂率不能超过 100%'
   return ''
 }
 

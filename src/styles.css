@@ -790,6 +790,7 @@ button.cal-cell { color: var(--ink); }
 /* 数值与单位同行、基线对齐：不再被拆成三行。 */
 .body-value { display: flex; align-items: baseline; gap: 3px; }
 .body-value span { font-size: var(--fs-cap); color: var(--ink-2); }
+.body-cell .body-date { color: var(--ink-3); font-size: var(--fs-cap); white-space: nowrap; }
 /* 入口行与卡片内容左右对齐：文字、箭头都贴着卡片内边距，不再比标题和指标格多缩进 4px。 */
 .entry-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); margin-top: 8px; padding: 0; background: none; border: 0; color: var(--ink); font-size: var(--fs-body); text-align: left; }
 .entry-row .icon { color: var(--ink-3); }

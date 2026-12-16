@@ -4,7 +4,7 @@ import { defaultEquipmentForDay, resolveEquipmentForMove } from '../src/core/equ
 import { TEMPLATES } from '../src/data/planTemplates.js'
 import { rolloverDay } from '../src/core/date.js'
 import { newDeviceDocument, withSet, makeSet } from '../src/core/schema.js'
-import { activateScheme, addScheme, dayOfWeek, dayPlan, deleteScheme, moveProgress, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../src/core/plans.js'
+import { activateScheme, addScheme, dayOfWeek, dayPlan, deleteScheme, moveProgress, planCompletion, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../src/core/plans.js'
 
 const profileId = () => newDeviceDocument().profiles[0].id
 
@@ -154,5 +154,15 @@ describe('计划归属与默认器械回归', () => {
     expect(resolveEquipmentForMove(sets, { profileId, move })).toBe('eq-28')
     expect(defaultEquipmentForDay(sets, { profileId, move, day: '2026-12-14' })).toBe('eq-29')
     expect(sets).toHaveLength(2)
+  })
+})
+
+describe('计划完成度独立计数', () => {
+  it('超额组与有效组分开；所有目标完成才满进度', () => {
+    expect(planCompletion([{ done: 5, target: 3 }, { done: 1, target: 3 }])).toEqual({ total: 6, done: 4, extra: 2, allDone: false, percent: 66, full: false })
+    expect(planCompletion([{ done: 5, target: 3 }, { done: 3, target: 3 }])).toMatchObject({ total: 6, done: 6, extra: 2, allDone: true, percent: 100 })
+    expect(planCompletion([])).toMatchObject({ total: 0, done: 0, allDone: false, percent: 0 })
+    expect(planCompletion([{ done: 1, target: null }])).toMatchObject({ total: 0, done: 0, extra: 1, allDone: false })
+    expect(planCompletion([{ done: 998, target: 999 }])).toMatchObject({ percent: 99, allDone: false })
   })
 })

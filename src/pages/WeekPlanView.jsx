@@ -68,9 +68,9 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
   const rawDay = dayOfWeek(scheme, weekday)
   const moves = uniqueDayMoves(rawDay.moves)
   const day = { ...rawDay, moves }
-  const groupTotal = moves.reduce((sum, move) => sum + (targetSets(move) || 0), 0)
+  const groupTotal = day.isFreeDay ? 0 : moves.reduce((sum, move) => sum + (targetSets(move) || 0), 0)
   // 编辑页顶部的「总组数」跟草稿走：加减组数时立刻更新，不等保存。
-  const draftTotal = (editing?.day.moves || []).reduce((sum, move) => sum + (targetSets(move) || 0), 0)
+  const draftTotal = editing?.day.isFreeDay ? 0 : (editing?.day.moves || []).reduce((sum, move) => sum + (targetSets(move) || 0), 0)
   const dirty = editing ? JSON.stringify(editing.day) !== JSON.stringify(day) : false
 
   const reset = () => {
@@ -268,7 +268,7 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
           <section className="card editor-summary">
             <div className="editor-summary-main">
               <strong className="t-head">{editing.day.isFreeDay ? '自由日' : editing.day.title}</strong>
-              <p className="day-meta">{editing.day.moves.length} 个动作</p>
+              <p className="day-meta">{editing.day.isFreeDay ? 0 : editing.day.moves.length} 个动作</p>
             </div>
             <div className="editor-summary-total">
               <strong className="t-display">{draftTotal}</strong>

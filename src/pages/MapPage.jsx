@@ -105,7 +105,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   const { open, close, isOpen } = layers
   const mode = device.mapMode === 'real' ? 'real' : 'portrait'
   const content = mode === 'real' ? REAL_SIZE : PORTRAIT_FLOOR
-  // 筛选、搜索词、选中的器械都跟着训练人走：换人后回到全览，不把上一个人留下的筛选带过来。
+  // 筛选、搜索词、选中的器械跟训练人走，地图的物理视角在同一健身房共用。
   const [query, setQuery] = useProfileScoped(profile.id, '')
   const [category, setCategory] = useProfileScoped(profile.id, '')
   const [selectedId, setSelectedId] = useProfileScoped(profile.id, '')
@@ -322,12 +322,9 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     commit(settle(transformRef.current))
   }, [isOpen])
 
-  // 换人后器械卡已经没了，弹层状态也要一起关掉——否则翻页锁还挂着；视图同样回到全览，不把上一个人的缩放位置带过来。
+  // 换人仍关闭旧档案器械详情，保留两种地图的合法缩放和位置。
   useEffect(() => {
     close('equipment')
-    // 两种模式各自记住的视图也一并清掉：否则切到另一种地图模式时，会冒出上一个人的缩放位置。
-    views.current = {}
-    commit(settle({ scale: fitScale, x: 0, y: 0 }))
   }, [profile.id])
 
   useEffect(() => {

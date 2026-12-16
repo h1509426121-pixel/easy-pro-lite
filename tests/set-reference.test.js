@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { makeSet, newDeviceDocument, patchSet, withSet } from '../src/core/schema.js'
 import { canonicalMovementId } from '../src/core/movements.js'
-import { compareToAligned, fallbackReference, orderedSets, ordinalOnDay, preferredMode, setReference } from '../src/core/setReference.js'
+import { compareToAligned, fallbackReference, orderedSets, ordinalOnDay, preferredMode, preferredPerSide, setReference } from '../src/core/setReference.js'
 
 const set = (id, day, weight, reps, extra = {}) => ({
   id,
@@ -243,4 +243,18 @@ it('修改已有训练组不改变创建时间和组序', () => {
   const edited = patchSet(doc, first.id, { weight: 25 })
   expect(edited.sets[0].createdAt).toBe(first.createdAt)
   expect(orderedSets(edited.sets).map((row) => row.id)).toEqual([first.id, second.id])
+})
+
+it('单双侧沿用同人同器械同模式的最新有效设置，不读取未来或另一人的记录', () => {
+  const rows = [
+    set('old', '2026-12-08', 20, 10, { perSide: false }),
+    set('recent', '2026-12-11', 20, 10, { perSide: true }),
+    set('future', '2026-12-13', 20, 10, { perSide: false }),
+    set('other', '2026-12-12', 20, 10, { profileId: 'p2', perSide: false }),
+    set('mode', '2026-12-12', 20, 10, { mode: 'plates', perSide: false }),
+  ]
+  expect(preferredPerSide(rows, ctx(), false)).toBe(true)
+  expect(preferredPerSide(rows, ctx({ day: '2026-12-09' }), true)).toBe(false)
+  expect(preferredPerSide(rows, ctx({ equipmentId: 'eq-28' }), true)).toBe(true)
+  expect(preferredPerSide(rows, ctx({ equipmentId: 'eq-28' }), false)).toBe(false)
 })

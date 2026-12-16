@@ -109,7 +109,8 @@ export function dayPlan(document, profileId, dayIso, overrideWeekday) {
   const weekday = Number.isInteger(overrideWeekday) && overrideWeekday >= 1 && overrideWeekday <= 7 ? overrideWeekday : natural
   const scheme = activeScheme(document, profileId)
   const day = scheme ? dayOfWeek(scheme, weekday) : { ...FREE_DAY, moves: [] }
-  const distinct = uniqueDayMoves(day.moves)
+  // 自由日只停用固定任务，不删除模板动作或实际训练记录。
+  const distinct = day.isFreeDay ? [] : uniqueDayMoves(day.moves)
   const rows = orderedSets(document.sets.filter((set) => set.profileId === profileId && set.day === dayIso))
   const byMove = new Map(distinct.map((move) => [move.id, []]))
   for (const set of rows) {
@@ -121,4 +122,15 @@ export function dayPlan(document, profileId, dayIso, overrideWeekday) {
     canAlt: Boolean(move.altId && ownerForMovement(distinct, move.altId) === move),
   }))
   return { weekday, naturalWeekday: natural, dayName: DAY_NAMES[weekday], scheme, day, moves }
+}
+
+/** 每个固定动作独立封顶，超额组不能填补另一个动作的缺口。 */
+export function planCompletion(moves) {
+  const counted = moves.filter((entry) => entry.target > 0)
+  const total = counted.reduce((sum, entry) => sum + entry.target, 0)
+  const done = counted.reduce((sum, entry) => sum + Math.min(entry.done, entry.target), 0)
+  const extra = moves.reduce((sum, entry) => sum + Math.max(0, entry.done - (entry.target || 0)), 0)
+  const allDone = total > 0 && done === total
+  const percent = total ? (allDone ? 100 : Math.min(99, Math.floor(done / total * 100))) : 0
+  return { total, done, extra, allDone, percent, full: allDone }
 }
