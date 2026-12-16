@@ -16,7 +16,7 @@ import { useLayerStack } from './hooks/useLayerStack.js'
 import { useSwipeTrack } from './hooks/useSwipeTrack.js'
 import DataPage from './pages/DataPage.jsx'
 import SettingsDrawer from './pages/SettingsDrawer.jsx'
-import TrainingPage from './pages/TrainingPage.jsx'
+import TrainingPage, { TrainingTabs } from './pages/TrainingPage.jsx'
 import { rememberSubstitution } from './state/session.js'
 import { useStore } from './state/StoreContext.jsx'
 
@@ -227,8 +227,9 @@ export default function App() {
 
   return (
     <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')}>
+      {screen <= 1 && <TrainingTabs active={screen} onScreen={goScreen} />}
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
-        <TrainingPage onScreen={goScreen} feedback={screen === 0 ? trainingFeedback : null} screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
+        <TrainingPage feedback={screen === 0 ? trainingFeedback : null} screen={screen} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
         <section className="panel" data-screen="map" inert={screen !== 2} aria-hidden={screen !== 2}>
           <Suspense fallback={<div className="map-page" />}>
             <MapPage

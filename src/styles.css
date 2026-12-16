@@ -209,7 +209,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .switch-pill::after { content: ''; position: absolute; inset: -6px 0; }
 .switch-pill .icon { color: var(--ink-3); }
 /* 50px 主标题 + 44px 训练导航 = 原周计划的 94px 内容起点（另加安全区）。 */
-.training-nav { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; height: 44px; padding: 6px var(--pad); background: var(--bg); }
+.training-nav { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; height: var(--training-nav-height); padding: 6px var(--pad); background: var(--bg); }
 /* 训练页二级导航：无胶囊底，当前项墨色 600 + 3px 品牌指示线，两个标签间隔 24px。 */
 .text-tabs { display: inline-flex; align-items: center; gap: 24px; }
 .text-tabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink-3); font-size: 15px; font-weight: 400; line-height: 1; white-space: nowrap; }
@@ -229,7 +229,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .tab.is-active .icon { color: var(--accent-text); }
 
 /* ---------- 页面与通用块 ---------- */
-.page { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.page { position: relative; --training-nav-height: 44px; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
 .page-inner { padding: 0 var(--pad) 16px; }
 /* 4 屏横向轨道：今日 / 周计划 / 地图 / 数据；视口本身不横向溢出，每屏各自滚动。 */
 .track { display: flex; flex: 1; min-height: 0; width: 400%; transform: translateX(calc(var(--screen, 0) * -25%)); transition: transform 340ms var(--ease-out); will-change: transform; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
@@ -238,9 +238,9 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .track input, .track textarea { -webkit-user-select: text; user-select: text; }
 .track.is-dragging { transition: none; }
 .panel { flex: 0 0 25%; min-width: 0; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; scroll-padding-bottom: 96px; contain: layout style; }
-/* 单层页面保留原来的 6px 标题下留白；训练导航的上下留白由自身承担。 */
+/* 地图与数据保留原留白；训练用透明上边框预留固定导航空间，滚动区从导航下方开始。 */
 .panel[data-screen="map"], .panel[data-screen="data"] { padding-top: 6px; }
-.panel[data-screen="today"], .panel[data-screen="week"] { scroll-padding-top: 44px; }
+.panel[data-screen="today"], .panel[data-screen="week"] { border-top: var(--training-nav-height) solid transparent; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .card { padding: var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-card); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
