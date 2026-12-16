@@ -264,9 +264,11 @@ describe('训练页', () => {
 
   it('翻到别的日期时，文案不再说「今天」', () => {
     const html = render(h(TrainingPage, { day: '2026-12-11', onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
-    // 合并卡片后的空状态使用不依赖日期的功能说明，历史日期仍不能误称今天。
+    // 历史日期仍显示两个简洁的补充操作，不使用今天的空状态文案。
     expect(html).toContain('12月11日 · 周五')
-    expect(html).toContain('记录跑步、有氧等运动')
+    expect(html).toContain('aria-label="选择自由加练动作"')
+    expect(html).toContain('aria-label="记其他运动"')
+    expect(html).not.toContain('记录跑步、有氧等运动')
     expect(html).not.toContain('今天还没有记录。')
     expect(html).not.toContain('这天还没有记录。')
   })
