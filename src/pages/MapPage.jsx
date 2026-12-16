@@ -267,9 +267,6 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     apply(factor, 0, 0, size.width / 2, visible / 2)
   }
 
-  // 全览时一键跳到可读比例：不用连点两三次 +，字就看得清了。
-  const zoomReadable = () => zoomAroundVisible(zoomScale / transformRef.current.scale)
-
   useEffect(() => {
     const node = viewportRef.current
     if (!node) return undefined
@@ -406,30 +403,17 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
           <button type="button" className="text-btn" onClick={onCancelPick}>取消</button>
         </div>
       )}
+      {/* 搜索框独占一行、部位筛选独占一行（可横滑）：顶部不再放两种地图的切换栏，图层切换挪到地图右下角。 */}
       <div className="map-tools">
-        <div className="row">
-          <div className="segmented">
-            <button type="button" className={mode === 'portrait' ? 'is-active' : ''} onClick={() => updateDevice({ mapMode: 'portrait' })}>示意图</button>
-            <button type="button" className={mode === 'real' ? 'is-active' : ''} onClick={() => updateDevice({ mapMode: 'real' })}>平面图</button>
-          </div>
-          <div className="search-box">
-            <input className="input" type="search" value={query} placeholder="搜器械" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
-            {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
-          </div>
+        <div className="search-box">
+          <input className="input" type="search" value={query} placeholder="搜器械" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
+          {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
         </div>
-        {/* 缩放按钮放在筛选行右侧、不再浮在地图上：浮在右上角时会把最右一列器械盖住，全览下根本点不到。
-            只留放大 / 缩小两个：缩小到底就是全览，第三个「复位」白占 44px，把筛选胶囊挤得只露三个。 */}
-        <div className="map-filters">
-          <div className="chips">
-            <button type="button" className={category ? 'chip' : 'chip is-active'} onClick={() => setCategory('')}>全部</button>
-            {equipmentCategories().map((entry) => (
-              <button key={entry.key} type="button" className={category === entry.key ? 'chip is-active' : 'chip'} onClick={() => setCategory(category === entry.key ? '' : entry.key)}>{entry.label}</button>
-            ))}
-          </div>
-          <div className="map-buttons">
-            <button type="button" className="icon-btn" aria-label="放大" disabled={transform.scale >= maxScale * 0.99} onClick={() => zoomAroundVisible(1.5)}><Icon name="plus" /></button>
-            <button type="button" className="icon-btn" aria-label="缩小" disabled={transform.scale <= fitScale * 1.01} onClick={() => zoomAroundVisible(1 / 1.5)}><Icon name="minus" /></button>
-          </div>
+        <div className="chips">
+          <button type="button" className={category ? 'chip' : 'chip is-active'} onClick={() => setCategory('')}>全部</button>
+          {equipmentCategories().map((entry) => (
+            <button key={entry.key} type="button" className={category === entry.key ? 'chip is-active' : 'chip'} onClick={() => setCategory(category === entry.key ? '' : entry.key)}>{entry.label}</button>
+          ))}
         </div>
         {/* 结果列表只在搜索时出现：分类筛选地图自己会把不匹配的器械压暗，再挂一列名单只是把地图挤小。 */}
         {query.trim() !== '' && (
@@ -461,21 +445,24 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
             {mode === 'real' ? <FloorPlan visibleIds={visibleIds} selectedId={selectedId} /> : <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />}
           </div>
         </div>
-        {/* 平面图全览字太小、器械块也点不准：给一个一键放大的入口；已经放大或开着详情卡时不再打扰。 */}
-        {mode === 'real' && !zoomed && !selected && (
-          <div className="map-hint-wrap">
-            <button type="button" className="map-hint" onClick={zoomReadable}><Icon name="plus" size={14} />放大看细节</button>
+        {/* 图层切换与放大 / 缩小浮在地图右下角；详情卡打开时整组控件落在卡片上方，仍是可见区的右下角。
+            示意图是默认地图，平面图是辅助图层：两种地图共用同一个搜索、筛选、缩放与显示容器。 */}
+        <div className="map-overlay">
+          <div className="map-buttons map-controls">
+            <button type="button" className="icon-btn" aria-label={mode === 'real' ? '切换到示意图' : '切换到平面图'} onClick={() => updateDevice({ mapMode: mode === 'real' ? 'portrait' : 'real' })}><Icon name="layers" /></button>
+            <button type="button" className="icon-btn" aria-label="放大" disabled={transform.scale >= maxScale * 0.99} onClick={() => zoomAroundVisible(1.5)}><Icon name="plus" /></button>
+            <button type="button" className="icon-btn" aria-label="缩小" disabled={transform.scale <= fitScale * 1.01} onClick={() => zoomAroundVisible(1 / 1.5)}><Icon name="minus" /></button>
           </div>
-        )}
-        {selected && (
-          <EquipmentCard
-            item={selected}
-            pendingMoveId={pick?.movementId || focus?.moveId || ''}
-            onClose={() => close('equipment')}
-            onStartSet={(movementId) => onStartSet(selected.id, movementId)}
-            onUseAsReplacement={onUseAsReplacement}
-          />
-        )}
+          {selected && (
+            <EquipmentCard
+              item={selected}
+              pendingMoveId={pick?.movementId || focus?.moveId || ''}
+              onClose={() => close('equipment')}
+              onStartSet={(movementId) => onStartSet(selected.id, movementId)}
+              onUseAsReplacement={onUseAsReplacement}
+            />
+          )}
+        </div>
       </div>
     </div>
   )

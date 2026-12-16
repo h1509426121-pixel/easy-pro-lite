@@ -178,8 +178,8 @@ html, body, .panel, .drawer-body, .sheet-body { scrollbar-width: thin; scrollbar
 .is-picked { color: var(--ok); }
 
 /* 苹果式轻压反馈：去掉 0ms 硬闪的遮罩与图层抖动的微缩动画，按钮只做柔和透明度渐变，列表行只做背景色渐变。 */
-.btn, .icon-btn, .chip, .segmented button, .text-tabs button, .tab, .step-btn, .day-date, .text-btn, .picker-btn, .map-hint, .cal-cell, .switch-pill, .add-set, .move-title, .move-detail { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out); }
-.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .text-tabs button:active, .tab:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .map-hint:active, .cal-cell:active, .switch-pill:active, .add-set:active, .move-title:active, .move-detail:active { opacity: 0.65; }
+.btn, .icon-btn, .chip, .segmented button, .text-tabs button, .tab, .step-btn, .day-date, .text-btn, .picker-btn, .cal-cell, .switch-pill, .add-set, .move-title, .move-detail { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out); }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .text-tabs button:active, .tab:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .cal-cell:active, .switch-pill:active, .add-set:active, .move-title:active, .move-detail:active { opacity: 0.65; }
 /* 长列表行只留底色反馈：按下缩 2% 会让整行重绘，列表里滑动时跟着卡一下。 */
 .record, .list-row, .option, .week-day, .entry-row, .profile-card, .more summary, .day summary { transition: background-color 160ms var(--ease-out); }
 .record:active, .list-row:active, .option:active, .week-day:active, .entry-row:active, .profile-card:active, .more summary:active, .day summary:active { background-color: var(--surface-3); }
@@ -633,8 +633,8 @@ button.cal-cell { color: var(--ink); }
 .map-pick-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 4px var(--pad); background: var(--accent-soft); border-bottom: 1px solid var(--line); }
 .map-pick-bar .t-sub { color: var(--ink); font-weight: 400; }
 .map-tools { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 4px var(--pad) 8px; }
-.map-tools .row { margin-top: 0; }
-.map-tools .row > .segmented { flex: none; }
+/* 搜索框独占一行：整行都是输入区，清空按钮仍压在框内右侧。 */
+.map-tools .search-box { flex: none; }
 .search-box { position: relative; flex: 1; min-width: 0; }
 .search-box .input { padding-right: 38px; }
 /* 浏览器自带的蓝色 × 会和我们的清空按钮并排出现两个，统一只留自己的。 */
@@ -650,18 +650,16 @@ button.cal-cell { color: var(--ink); }
    只有手指拖动 / 双指捏合期间才临时开 will-change，保证 60fps 跟手。 */
 .map-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .map-content.is-gesturing { will-change: transform; }
-/* 筛选胶囊在左、缩放按钮在右：按钮不再浮在地图上——浮在右上角会把最右一列器械盖住，全览时根本点不到。 */
-.map-filters { display: flex; align-items: center; gap: 8px; }
-.map-filters .chips { flex: 1; min-width: 0; }
-/* 胶囊左右各收 2px：360 宽下让「全部 + 三个部位」完整露出来，多一个按钮就挤掉一个胶囊。 */
-.map-filters .chip { padding: 0 12px; }
+/* 浮在地图上的控件与详情卡共用一条贴底轨道：外层不拦手势（点空白照样拖地图），卡片打开时控件整组落在卡片上方，
+   仍是可见区的右下角。 */
+.map-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; pointer-events: none; }
+.map-controls { align-self: flex-end; flex: none; margin: 0 12px 12px; pointer-events: auto; }
 .map-buttons { display: flex; flex: none; gap: 8px; }
 /* 按钮自身必须 relative：透明热区以它为定位基准；间距 8px 正好让相邻的 44px 热区不重叠。 */
 .map-buttons .icon-btn { position: relative; width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--surface-2); border-radius: 10px; }
-/* 平面图全览的放大入口：浮在地图底部居中。外层只负责居中、不拦手势，按钮自己才有按压反馈。 */
-.map-hint-wrap { position: absolute; left: 0; right: 0; bottom: 16px; display: flex; justify-content: center; pointer-events: none; }
-.map-hint { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: var(--fs-sub); font-weight: 400; line-height: 1; box-shadow: var(--shadow-pop); pointer-events: auto; }
-.map-hint .icon { color: var(--accent-text); }
+/* 浮在地图上要和器械块拉开：白底 + 细边 + 浮层阴影，不用和器械块同色的暖灰。 */
+.map-controls .icon-btn { background: var(--surface); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-pop); }
+.map-controls .icon-btn:disabled { background: var(--disabled-bg); border-color: transparent; color: var(--disabled-ink); box-shadow: none; }
 
 .portrait-map { display: block; }
 .map-floor { fill: var(--surface); stroke: var(--line); }
@@ -686,8 +684,9 @@ button.cal-cell { color: var(--ink); }
 .floorplan-hit .station.is-dim { fill: var(--bg); fill-opacity: 0.78; }
 .floorplan-hit .station.is-selected { fill: var(--map-pick); fill-opacity: 0.4; stroke: var(--map-pick); stroke-width: 6; }
 
-/* 详情卡：主按钮钉在底部（要点再长也不用滚动就能开记），所以卡片可以比原来高一点，给内容留出位置。 */
-.eq-card { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; max-height: 52%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-pop); }
+/* 详情卡：主按钮钉在底部（要点再长也不用滚动就能开记），所以卡片可以比原来高一点，给内容留出位置。
+   卡片走贴底轨道而不是绝对定位：右下角的控件要落在它上方，轨道一排就够。 */
+.eq-card { display: flex; flex: none; flex-direction: column; max-height: 52%; margin: 0 8px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-pop); pointer-events: auto; }
 .eq-card-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); }
 .eq-card-head h3 { flex: 1; }
 .eq-card-body { padding: 8px 12px; overflow-y: auto; overscroll-behavior: contain; }

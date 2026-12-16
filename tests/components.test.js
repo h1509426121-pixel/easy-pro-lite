@@ -249,23 +249,40 @@ describe('训练页', () => {
 })
 
 describe('地图页', () => {
-  it('竖屏示意默认画出 46 台器械（3 张训练凳按需出现）', () => {
+  it('竖屏示意是默认地图：画出 46 台器械（3 张训练凳按需出现），图层切换指向平面图', () => {
     const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
-    expect(html).toContain('示意图')
-    expect(html).toContain('平面图')
     expect(html).toContain('楼梯口')
     expect(html).toContain('data-eq="eq-29"')
     expect(html.match(/data-eq="/g)).toHaveLength(46)
+    // 顶部不再有「示意图 / 平面图」切换栏，切图层只剩地图右下角那一个按钮
+    expect(html).not.toContain('class="segmented"')
+    expect(html).toContain('aria-label="切换到平面图"')
   })
 
-  it('缩放按钮放在筛选行里，不浮在地图上（浮着会盖住最右一列器械）；只留放大 / 缩小', () => {
+  it('图层切换、放大与缩小在地图右下角；搜索框与部位筛选各占一行；不再有「放大看细节」', () => {
     const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
     const tools = html.slice(html.indexOf('map-tools'), html.indexOf('map-stage'))
-    expect(tools).toContain('aria-label="放大"')
-    expect(tools).toContain('aria-label="缩小"')
+    // 顶部工具区只留搜索框与部位筛选
+    expect(tools).toContain('aria-label="搜索器械"')
+    expect(tools).toContain('class="chips"')
+    expect(tools).not.toContain('aria-label="放大"')
+    expect(tools).not.toContain('aria-label="缩小"')
+    expect(tools).not.toContain('map-buttons')
+    // 三个按钮都浮在地图上
+    const stage = html.slice(html.indexOf('map-stage'))
+    expect(stage).toContain('aria-label="切换到平面图"')
+    expect(stage).toContain('aria-label="放大"')
+    expect(stage).toContain('aria-label="缩小"')
     // 缩小到底就是全览，第三个「复位」白占 44px
-    expect(tools).not.toContain('aria-label="复位"')
-    expect(html.slice(html.indexOf('map-stage'))).not.toContain('map-buttons')
+    expect(stage).not.toContain('aria-label="复位"')
+    // 重复的放大入口删掉了
+    expect(html).not.toContain('放大看细节')
+    // 贴底轨道靠右对齐：按钮落在地图右下角，详情卡打开时落在卡片上方
+    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+    expect(css).toContain('.map-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end;')
+    expect(css).toContain('.map-controls { align-self: flex-end;')
+    expect(css).not.toContain('.map-hint')
+    expect(css).not.toContain('.map-filters')
   })
 
   const renderReal = () => {
@@ -281,10 +298,14 @@ describe('地图页', () => {
     expect(html.match(/data-eq="/g)).toHaveLength(49)
   })
 
-  it('平面图全览给出「放大看细节」入口，示意图不需要', () => {
-    expect(renderReal()).toContain('放大看细节')
-    const portrait = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
-    expect(portrait).not.toContain('放大看细节')
+  it('平面图是辅助图层：同一套搜索、筛选、缩放与显示容器，按钮换成切回示意图', () => {
+    const html = renderReal()
+    expect(html).toContain('aria-label="切换到示意图"')
+    expect(html).toContain('aria-label="搜索器械"')
+    expect(html).toContain('class="chips"')
+    expect(html).toContain('aria-label="放大"')
+    expect(html).toContain('aria-label="缩小"')
+    expect(html).not.toContain('放大看细节')
   })
 
   it('定位放大：平面图落在可读比例，示意图沿用 260 单位窗口', () => {
