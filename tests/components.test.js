@@ -1493,3 +1493,20 @@ describe('训练即时反馈的界面', () => {
     expect(css).toContain('animation: none !important; transition: none !important')
   })
 })
+
+it('今日训练：只有刚保存的动作出现反馈，切换训练人或日期不串行', () => {
+  let document = seeded()
+  const profileId = document.profiles[0].id
+  const set = makeSet({ profileId, day: DAY, movementId: 'preset:leg-press', movementName: '倒蹬', equipmentId: 'eq-26', mode: 'total', weight: 60, reps: 12 })
+  document = withSet(document, set)
+  const feedback = { setId: set.id, profileId, day: DAY, kind: 'record', label: '新纪录 +2.5 kg', rowVisible: true }
+  const props = { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }
+  const html = render(h(TrainingPage, { ...props, feedback }), document)
+  expect(html.match(/move-feedback is-record/g)).toHaveLength(1)
+  expect(html.match(/is-done is-fresh/g)).toHaveLength(1)
+  expect(render(h(TrainingPage, { ...props, feedback: { ...feedback, profileId: 'other' } }), document)).not.toContain('move-feedback')
+  expect(render(h(TrainingPage, { ...props, day: '2026-12-15', feedback }), document)).not.toContain('move-feedback')
+  const free = makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 47.5, reps: 10 })
+  const withFree = withSet(document, free)
+  expect(render(h(TrainingPage, { ...props, feedback: { ...feedback, setId: free.id } }), withFree).match(/move-feedback is-record/g)).toHaveLength(1)
+})
