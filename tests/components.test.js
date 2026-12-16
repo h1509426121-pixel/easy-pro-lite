@@ -137,7 +137,7 @@ describe('全局壳', () => {
 describe('训练页', () => {
   it('今日列出周计划动作、目标与完成组数', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
-    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '10–12次', '0/3', '<strong>0</strong><span class="day-count-unit"> / 12 组</span>', '今日更多操作', '选择自由加练动作']) {
+    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '目标 10–12 次', '0/3', '<strong>0</strong><span class="day-count-unit"> / 12 组</span>', '今日更多操作', '选择自由加练动作']) {
       expect(html).toContain(text)
     }
     // 卡片标题已经写了「自由加练 / 其它运动」，按钮不再把同一句话再说一遍
