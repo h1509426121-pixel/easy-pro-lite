@@ -23,7 +23,7 @@ import { equipmentLabel, targetMusclesText } from '../src/core/equipment.js'
 import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withBodyStat, withProfile, withSet, withSport, withoutRecord } from '../src/core/schema.js'
 import { saveDevice, saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
-import DataSheets, { metricFor, weightUnit } from '../src/components/DataSheets.jsx'
+import DataSheets, { chartDefaultMetric, metricFor, weightUnit } from '../src/components/DataSheets.jsx'
 import { createCustomMovement } from '../src/components/createMovement.js'
 import Chrome, { nextProfile, pillText } from '../src/components/Chrome.jsx'
 import MapPage, { liveTransform, readableScale, settledStyle, settledTransform, settleView } from '../src/pages/MapPage.jsx'
@@ -387,8 +387,13 @@ describe('数据页', () => {
   it('展示坚持度、近期进步、身体指标与训练历史', () => {
     const html = render(h(DataPage, { layers, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
     expect(html).toContain('本周训练')
-    // 累计行：数字加粗提亮，单位与说明留在灰字里
-    expect(html).toContain('累计 <strong>1</strong> 周 · <strong>2</strong> 天 · <strong>3</strong> 组 · 其它运动 <strong>1</strong> 项')
+    // 双卡只突出天数，组数、周数与原有其它运动计数保留为辅助文字。
+    expect(html).toContain('class="data-summary-grid"')
+    expect(html.match(/class="card data-summary-card"/g)).toHaveLength(2)
+    expect(html).toContain('class="t-sub data-summary-meta">3 组 · 1 周</p>')
+    expect(html).toContain('class="t-cap data-summary-sports">其它运动 1 项</p>')
+    expect(html).toContain('class="card data-history-card"')
+    expect(html).not.toContain('>12 天</small>')
     expect(html).toContain('<span class="delta"><span class="delta-num">+2.5</span><span class="delta-unit">kg</span></span>')
     expect(html).toContain('>70</strong>')
     expect(html).toContain('全部身体指标')
@@ -400,7 +405,7 @@ describe('数据页', () => {
   it('累计训练：没有其它运动时省略该项，也没有多余分隔符', () => {
     const document = { ...seeded(), sports: [] }
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
-    expect(html).toContain('累计 <strong>1</strong> 周 · <strong>2</strong> 天 · <strong>3</strong> 组</p>')
+    expect(html).toContain('class="t-sub data-summary-meta">3 组 · 1 周</p>')
     expect(html).not.toContain('其它运动')
   })
 
@@ -429,7 +434,7 @@ describe('数据页', () => {
     document = withSet(document, bench(addDays(today, -3), 40))
     document = withSet(document, bench(today, 42.5))
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
-    expect(html).toContain('<span class="t-sub growth-date is-today">今天</span>')
+    expect(html).toContain('<span class="t-sub growth-date">今天</span>')
     expect(html).not.toContain('mascot')
   })
 
@@ -464,8 +469,8 @@ describe('数据页', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
     document = withSet(document, makeSet({ profileId, day: '2026-12-09', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 40, reps: 12 }))
-    const openAll = { open: noop, close: noop, isOpen: () => true }
-    const html = render(h(DataSheets, { layers: openAll, chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), document)
+    const historyOnly = { open: noop, close: noop, isOpen: (id) => id === 'history' }
+    const html = render(h(DataSheets, { layers: historyOnly, chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), document)
     const history = html.slice(html.indexOf('训练历史'))
     // 三天：12-10（2 组 + 1 项运动）、12-09（1 组）展开；12-08 只留标题，不渲染它的 3 组
     expect(history).toContain('12月8日')
@@ -490,6 +495,24 @@ describe('数据页', () => {
     // 进步列表里写的是「+5 kg/侧」，图上终点也得是「30 kg/侧」
     expect(html).toContain('30 kg/侧')
     expect(html).not.toContain('30 kg<')
+  })
+
+  it('趋势图按点击的进步类型默认进入次数或重量，避免次数进步误开重量图', () => {
+    expect(chartDefaultMetric({ type: 'reps' })).toBe('reps')
+    expect(chartDefaultMetric({ type: 'duration' })).toBe('reps')
+    expect(chartDefaultMetric({ type: 'weight' })).toBe('weight')
+    expect(chartDefaultMetric({ type: 'assistance' })).toBe('weight')
+    const chartOnly = { open: noop, close: noop, isOpen: (id) => id === 'chart' }
+    const chart = { type: 'reps', set: { id: 's1', movementId: 'preset:bench-press', mode: 'total', day: '2026-12-10' } }
+    const html = render(h(DataSheets, { layers: chartOnly, chart, onCloseChart: noop }), seeded())
+    expect(html).toContain('class="is-active">次数</button>')
+    expect(html).not.toContain('class="is-active">重量</button>')
+  })
+
+  it('数据首页：不再提前扫描训练历史，仅点击历史入口后计算', () => {
+    historyDaysSpy.mockClear()
+    render(h(DataPage, {}), seeded())
+    expect(historyDaysSpy).not.toHaveBeenCalled()
   })
 
   it('全部身体指标：换了训练人后回到默认的体重', () => {
@@ -532,7 +555,7 @@ describe('数据页', () => {
     expect(html).toContain('只画了计重方式为「重量」的记录，另有 1 组没画')
   })
 
-  it('近期进步默认只列最近 5 条，其余折叠', () => {
+  it('近期进步默认只列最近 5 条，顶部全部进入详情，展示同一范围的完整记录', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
     for (const [index, movementId] of ['preset:lat-pulldown', 'preset:leg-press', 'preset:pec-deck-fly', 'preset:barbell-curl', 'preset:seated-leg-curl'].entries()) {
@@ -540,23 +563,33 @@ describe('数据页', () => {
       document = withSet(document, makeSet({ profileId, day: '2026-12-14', movementId, movementName: movementId, equipmentId: 'eq-29', mode: 'total', weight: 40 + (index + 1) * 2.5, reps: 12 }))
     }
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
-    expect(html).toContain('展开全部 6 条')
+    expect(html).toContain('class="data-growth-all" aria-haspopup="dialog">全部')
+    expect(html).not.toContain('展开全部')
+    expect(html).not.toContain('同次数重量提升')
     expect(html.match(/class="record"/g)).toHaveLength(5)
+    const growthOnly = { open: noop, close: noop, isOpen: (id) => id === 'growth' }
+    const full = render(h(DataSheets, { layers: growthOnly, chart: null, onCloseChart: noop, onOpenChart: noop }), document)
+    expect(full).toContain('aria-label="全部进步"')
+    expect(full).toContain('近 30 天')
+    expect(full).toContain('同次数重量提升')
+    expect(full.match(/class="record"/g)).toHaveLength(6)
   })
 
   it('数据页空状态：不重复说「0 周 0 天 0 组」，空文案不与标题里的「近 30 天」重复', () => {
     const html = render(h(DataPage, { layers, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), newDeviceDocument())
     expect(html).toContain('还没有新纪录')
     expect(html).not.toContain('近 30 天还没有新纪录')
-    expect(html).not.toContain('累计 0 周')
+    expect(html).toContain('累计训练')
+    expect(html).not.toContain('0 周')
+    expect(html).not.toContain('data-growth-all')
   })
 
-  it('展开态跟着训练人走：进步列表初始是收起，今日页只有日期触发器', () => {
+  it('近期进步不展开挤压首页，今日页只有日期触发器', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
     // 日期改成弹层触发器：页面里不再有原生日期框，点一下直出 DateSheet
     expect(html).not.toContain('type="date"')
     expect(html).toContain('aria-haspopup="dialog"')
-    // 进步列表收起：只有预览条数，带「展开全部」入口
+    // 进步首页始终只预览，完整列表通过标题右侧的弹层入口打开。
     const data = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), seeded())
     expect(data).not.toContain('>收起</button>')
   })
@@ -967,7 +1000,7 @@ describe('日期弹层与月历', () => {
   it('训练历史复用同一套月历：只有打过卡的日子可点，点某天展开那天并保留懒渲染', () => {
     const props = { layers: openAll, chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }
     const html = render(h(DataSheets, props), marked())
-    const history = html.slice(html.indexOf('训练历史'))
+    const history = html.slice(html.indexOf('训练历史')).split('aria-label="全部进步"')[0]
     expect(history).toContain('打卡月历')
     expect(history).toContain('class="cal-cell is-sets"')
     expect(history).toContain('class="cal-cell is-sports"')
@@ -1783,10 +1816,10 @@ describe('训练与数据页文字精修', () => {
     expect(recorded).toContain('1/3 组')
     expect(JSON.stringify(next.plans)).toBe(original)
   })
-  it('近期进步日期局部缩小，原始数值与单位、今日高亮保持完整', () => {
+  it('近期进步日期字号、颜色统一，原始数值与单位保持完整', () => {
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
     expect(css).toContain('.list-main .growth-date { font-size: var(--fs-cap); }')
-    expect(css).toContain('.list-main .t-sub.is-today { color: var(--accent-text); font-weight: 600; }')
+    expect(css).not.toContain('.list-main .t-sub.is-today {')
     expect(css).toContain('.delta-num { min-width: 3em; font-size: var(--fs-head); font-weight: 700; text-align: right;')
     expect(css).toContain('.delta-unit { flex: 0 0 3.5em; width: 3.5em;')
     let doc = newDeviceDocument()
@@ -1800,7 +1833,7 @@ describe('训练与数据页文字精修', () => {
     add('preset:dumbbell-curl', 'eq-31', 'dumbbell', 10, 10, addDays(day, -5))
     add('preset:dumbbell-curl', 'eq-31', 'dumbbell', 12.5, 10, addDays(day, -2))
     const html = render(h(DataPage, {}), doc)
-    expect(html).toContain('t-sub growth-date is-today">今天')
+    expect(html).toContain('t-sub growth-date">今天')
     expect(html).toContain('class="t-sub growth-date"')
     expect(html).toContain('<span class="delta-num">+2.5</span><span class="delta-unit">kg/侧</span>')
     expect(html).toContain('<span class="delta-num">+125</span><span class="delta-unit">kg</span>')
@@ -1829,7 +1862,7 @@ describe('低风险微交互：局部视觉反馈', () => {
   })
   it('局部展开不增加等待、保留原有状态与原生折叠，趋势图只在指标变化时重挂载', () => {
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
-    for (const selector of ['.motion-collapse[data-open="true"]', '.motion-collapse-inner', '.ref-bar[open] > .ref-panel', '.set-body .more-options[open]', '.data-growth-extra', '.chart { animation: name-reveal', '.eq-card { animation: equipment-reveal']) expect(css).toContain(selector)
+    for (const selector of ['.motion-collapse[data-open="true"]', '.motion-collapse-inner', '.ref-bar[open] > .ref-panel', '.set-body .more-options[open]', '.chart { animation: name-reveal', '.eq-card { animation: equipment-reveal']) expect(css).toContain(selector)
     const week = readFileSync(join(SRC_DIR, 'pages/WeekPlanView.jsx'), 'utf8')
     const sheets = readFileSync(join(SRC_DIR, 'components/DataSheets.jsx'), 'utf8')
     const collapse = readFileSync(join(SRC_DIR, 'components/MotionCollapse.jsx'), 'utf8')

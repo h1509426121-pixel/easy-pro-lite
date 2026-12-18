@@ -8,6 +8,7 @@ import { withoutRecord } from '../core/schema.js'
 import { historyDays } from '../core/stats.js'
 import { useStore } from '../state/StoreContext.jsx'
 import { BODY_FIELDS } from './BodySheet.jsx'
+import GrowthList, { recentGrowth, growthDimensionsText } from './GrowthList.jsx'
 import Icon from './Icon.jsx'
 import LineChart from './LineChart.jsx'
 import MascotIllustration from './MascotIllustration.jsx'
@@ -39,11 +40,13 @@ export const weightUnit = (mode) => (mode === 'plates' ? ' kg/侧' : mode === 'd
 /** 选中的指标记着是谁选的：换了训练人，旧选择作废，回到默认的体重。 */
 export const metricFor = (state, profileId) => (state.profileId === profileId ? state.value : 'weight')
 
+export const chartDefaultMetric = (entry) => entry?.type === 'reps' || entry?.type === 'duration' ? 'reps' : 'weight'
+
 /**
- * 数据页的三个弹层：全部身体指标、训练历史、趋势图。
+ * 数据页弹层：全部进步、全部身体指标、训练历史、趋势图。
  * 由 App 在轨道之外渲染：`.track` 带 transform，position: fixed 的弹层落在里面会被甩到视口外。
  */
-export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onOpenSport, onOpenBody }) {
+export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, onOpenSet, onOpenSport, onOpenBody }) {
   const { document, profile, commit } = useStore()
   const { close, isOpen } = layers
   // 挂载看 isMounted（关掉后还要留一小会儿播退场动画），逻辑开关仍然看 isOpen；单测的假 layers 没有 isMounted 就退回 isOpen。
@@ -51,8 +54,12 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
   const bodyShown = shown('bodyDetail')
   const historyShown = shown('history')
   const chartShown = Boolean(chart) && shown('chart')
-  // 三个弹层都没打开时不算这些：历史要扫全部记录、身体指标要排序，没开时纯白算。
-  const sets = useMemo(() => (chartShown ? document.sets.filter((set) => set.profileId === profile.id) : []), [chartShown, document.sets, profile.id])
+  const growthShown = shown('growth')
+  const today = localDate()
+  // 弹层关闭时不扫描对应数据；全部进步打开才计算完整详情。
+  const needsSets = chartShown || growthShown
+  const sets = useMemo(() => (needsSets ? document.sets.filter((set) => set.profileId === profile.id) : []), [needsSets, document.sets, profile.id])
+  const growth = useMemo(() => growthShown ? recentGrowth(sets, today) : [], [growthShown, sets, today])
   const days = useMemo(() => (historyShown ? historyDays(document, profile.id) : []), [historyShown, document, profile.id])
   const bodyStats = useMemo(
     () => (bodyShown ? document.bodyStats.filter((stat) => stat.profileId === profile.id).sort((a, b) => b.day.localeCompare(a.day)) : []),
@@ -62,9 +69,11 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
   const [metricState, setMetricState] = useState({ profileId: profile.id, value: 'weight' })
   const metric = metricFor(metricState, profile.id)
   const setMetric = (value) => setMetricState({ profileId: profile.id, value })
-  const [weightState, setWeightState] = useState({ profileId: profile.id, value: 'weight' })
-  const weightMetric = metricFor(weightState, profile.id)
-  const setWeightMetric = (value) => setWeightState({ profileId: profile.id, value })
+  // 从次数进步进入时默认看次数，而非残留上一个动作的重量曲线。每次打开独立记住手动切换。
+  const chartSelection = `${profile.id}:${chart?.nonce ?? ''}:${chart?.set.id ?? ''}:${chart?.type ?? ''}`
+  const [weightState, setWeightState] = useState({ selection: '', value: 'weight' })
+  const weightMetric = weightState.selection === chartSelection ? weightState.value : chartDefaultMetric(chart)
+  const setWeightMetric = (value) => setWeightState({ selection: chartSelection, value })
   const [confirmState, setConfirmState] = useState({ profileId: profile.id, id: '' })
   const confirmId = confirmState.profileId === profile.id ? confirmState.id : ''
   const setConfirmId = (id) => setConfirmState({ profileId: profile.id, id })
@@ -78,7 +87,6 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
       return next
     })
   const marks = useMemo(() => Object.fromEntries(days.map((entry) => [entry.day, entry])), [days])
-  const today = localDate()
   const defaultMonth = (days[0]?.day || today).slice(0, 7)
   const [monthState, setMonthState] = useState({ profileId: profile.id, value: defaultMonth })
   const month = monthState.profileId === profile.id ? monthState.value : defaultMonth
@@ -110,14 +118,14 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
   const chartKey = timed ? 'reps' : weightMetric
   // 只画打开这条记录的计重方式：同一动作换了计重方式就是另一条曲线（杠铃 60 kg 与哑铃 20 kg/只混画会像暴跌）。
   const chartMode = chart?.set.mode || ''
-  const chartPoints = chart
+  const chartPoints = chartShown
     ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey }).map((point) => ({
         label: shortDate(point.day),
         value: point.value,
         unmarked: point.unmarked,
       }))
     : []
-  const otherModeCount = chart
+  const otherModeCount = chartShown
     ? sets.filter((set) => canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && chartMode && set.mode !== chartMode).length
     : 0
 
@@ -220,6 +228,24 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
                 ))}
               </>
             )}
+          </div>
+        </Sheet>
+      )}
+
+      {growthShown && (
+        <Sheet open={isOpen('growth')} onClose={() => close('growth')} label="全部进步">
+          <header className="sheet-head">
+            <h2 className="t-head">近期进步</h2>
+            <button type="button" className="icon-btn" onClick={() => close('growth')} aria-label="关闭"><Icon name="close" size={18} /></button>
+          </header>
+          <div className="sheet-body growth-sheet-body">
+            <p className="t-sub">近 30 天</p>
+            {growth.length > 0 ? (
+              <>
+                <GrowthList entries={growth} today={today} movements={document.movements} onOpenChart={onOpenChart} />
+                <p className="t-cap growth-criteria">{growthDimensionsText(growth)}</p>
+              </>
+            ) : <p className="empty">还没有新纪录</p>}
           </div>
         </Sheet>
       )}

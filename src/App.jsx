@@ -67,6 +67,7 @@ export default function App() {
   const [picker, setPicker] = useState(null)
   const [dateCtx, setDateCtx] = useState(null)
   const [chart, setChart] = useState(null)
+  const chartSequence = useRef(0)
   // AI 模板导入弹层由 App 统一挂载（走弹层栈）：系统返回键先关它，横滑也由 anyOpen 锁住。
   const [planImport, setPlanImport] = useState(null)
 
@@ -166,6 +167,10 @@ export default function App() {
     setBodyCtx(ctx)
     open('body')
   }
+  const openChart = (entry) => {
+    setChart({ ...entry, nonce: ++chartSequence.current })
+    open('chart')
+  }
   // 通用选择器也走弹层栈：系统返回键先关它，页面不用各自管开关。
   const openPicker = (config) => {
     setPicker(config)
@@ -250,10 +255,8 @@ export default function App() {
             onOpenBody={openBody}
             onOpenBodyDetail={() => open('bodyDetail')}
             onOpenHistory={() => open('history')}
-            onOpenChart={(entry) => {
-              setChart(entry)
-              open('chart')
-            }}
+            onOpenGrowth={() => open('growth')}
+            onOpenChart={openChart}
           />
         </section>
       </div>
@@ -262,6 +265,7 @@ export default function App() {
         layers={layers}
         chart={chart}
         onCloseChart={() => close('chart')}
+        onOpenChart={openChart}
         onOpenSet={openSet}
         onOpenSport={openSport}
         onOpenBody={openBody}

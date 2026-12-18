@@ -508,15 +508,8 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .mascot img { display: block; width: 80%; height: 80%; object-fit: contain; }
 
 /* ---------- 数据页 ---------- */
-.hero-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
-.hero-dot { color: var(--ink-3); }
-.stat-line { margin-top: 8px; }
-/* 累计行：数字是主角（墨色加粗），单位与说明留在灰字里——整行同字号同灰度时一串数字读不出主次。 */
-.stat-line strong { color: var(--ink); font-weight: 600; }
-/* 今天刚刷新的纪录：日期写「今天」并用品牌色，一眼分出新纪录。 */
+/* 进步日期退为统一辅助信息，「今天」不单独加重、着色。 */
 .list-main .growth-date { font-size: var(--fs-cap); }
-.list-main .t-sub.is-today { color: var(--accent-text); font-weight: 600; }
-.growth-more { margin-top: 8px; }
 .metric-latest { display: flex; align-items: baseline; gap: 4px; margin-top: 10px; }
 .metric-latest .t-sub { margin-left: 6px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0 4px; color: var(--ink-2); font-size: var(--fs-sub); text-align: center; }
@@ -869,7 +862,6 @@ button.cal-cell { color: var(--ink); }
 /* 训练明细与管理栏交给独立折叠容器。 */
 .week-day-content > .card-head > div, .week-day-content > .plan-rows, .week-day-content > .t-sub { animation: micro-reveal 140ms var(--ease-out) both; }
 .ref-bar[open] > .ref-panel, .set-body .more-options[open] > :not(summary) { animation: micro-reveal 150ms var(--ease-out) both; }
-.data-growth-extra { margin-top: 0; }
 .chart { animation: name-reveal 160ms var(--ease-out) both; }
 
 /* 地图只动器械色彩与详情卡本身，画布 transform / 定位 / 缩放不变。 */
@@ -884,7 +876,6 @@ button.cal-cell { color: var(--ink); }
 .motion-collapse[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
 .motion-collapse-inner { min-height: 0; overflow: hidden; }
 .motion-collapse[data-open="false"] { pointer-events: none; }
-.data-page .data-growth-extra { margin-top: 0; }
 .week-day { transition: background-color 160ms var(--ease-out), color 150ms var(--ease-out); }
 .week-day strong { transition: color 150ms var(--ease-out); }
 .text-tabs button { transition: color 180ms var(--ease-out), opacity 140ms var(--ease-out); }
@@ -911,20 +902,38 @@ button.cal-cell { color: var(--ink); }
 }
 
 /* 数据页与身体记录：局部精简，不影响其它记录列表或通用弹层。 */
-.data-page .hero-line { font-variant-numeric: tabular-nums; }
-.data-page .hero-line .t-display { font-size: 24px; font-weight: 600; }
-.data-page .data-growth-list { border-top: 0; margin-top: 8px; }
-.data-page .data-growth-list li { border-bottom: 0; }
-.data-page .data-growth-list .record { padding: 4px 0; }
-.data-page .data-growth-list .list-main { gap: 1px; }
-.data-page .data-growth-list .delta-num { font-weight: 600; }
-.data-page .body-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* 数据首页：双卡同宽同高，每张只突出天数；其余信息共享次级字重。 */
+.data-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.data-summary-card { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.data-summary-value { display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.data-summary-value .t-display { font-size: var(--fs-display); font-weight: 600; }
+.data-summary-value .unit { color: var(--ink-2); font-size: var(--fs-sub); }
+.data-summary-meta { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.data-summary-sports { margin-top: -2px; }
+
+/* 标题与首条记录留白大于记录内部；分割线仅用于相邻记录。 */
+.data-growth-card .card-head { margin-bottom: 12px; }
+.data-growth-all { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: flex-end; gap: 3px; min-height: 28px; min-width: 44px; padding: 0; background: none; border: 0; color: var(--ink-3); font-size: var(--fs-sub); font-weight: 400; }
+.data-growth-all::after { content: ''; position: absolute; inset: -8px 0; }
+.data-growth-all:active { opacity: .65; }
+.data-growth-card .data-growth-list, .growth-sheet-body .data-growth-list { border-top: 0; margin-top: 0; }
+.data-growth-list li { border-bottom: 1px solid var(--line); }
+.data-growth-list li:last-child { border-bottom: 0; }
+.data-growth-list .record { padding: 5px 0; min-height: 48px; }
+.data-growth-list .list-main { gap: 1px; }
+.data-growth-list .delta-num { font-weight: 600; }
+.growth-sheet-body > .t-sub { margin-bottom: 12px; }
+.growth-criteria { margin-top: 12px; }
+
+.data-page .body-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .data-page .body-cell { min-width: 0; padding: 0; background: none; gap: 4px; }
 .data-page .body-cell strong { font-weight: 600; }
 .data-page .body-value { min-width: 0; flex-wrap: wrap; column-gap: 3px; row-gap: 0; }
 .data-page .body-date { color: var(--ink-2); }
 .data-page .data-body-record { background: transparent; padding: 0 4px; min-width: var(--tap); }
-.data-page .body-grid + .entry-row { border-top: 1px solid var(--line); margin-top: 12px; }
+.data-page .body-grid + .entry-row { border-top: 1px solid var(--line); margin-top: 10px; }
+.data-history-card { padding-block: 4px; }
+.data-history-card .entry-row { margin-top: 0; }
 .body-form { display: flex; flex-direction: column; gap: 6px; }
 .body-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(76px, 112px) 26px; align-items: center; gap: 8px; flex: none; min-height: var(--tap); color: var(--ink); font-size: var(--fs-body); }
 .body-form-row .input { min-width: 0; padding: 0 10px; text-align: right; font-variant-numeric: tabular-nums; }
