@@ -12,7 +12,7 @@ import GrowthList, { recentGrowth, growthDimensionsText } from './GrowthList.jsx
 import Icon from './Icon.jsx'
 import LineChart from './LineChart.jsx'
 import MascotIllustration from './MascotIllustration.jsx'
-import MonthCalendar from './MonthCalendar.jsx'
+import MonthCalendar, { MonthNavigation } from './MonthCalendar.jsx'
 import { Sheet } from './Sheet.jsx'
 
 const bodyParts = (stat) =>
@@ -41,6 +41,38 @@ export const weightUnit = (mode) => (mode === 'plates' ? ' kg/侧' : mode === 'd
 export const metricFor = (state, profileId) => (state.profileId === profileId ? state.value : 'weight')
 
 export const chartDefaultMetric = (entry) => entry?.type === 'reps' || entry?.type === 'duration' ? 'reps' : 'weight'
+
+/** 月历范围覆盖全部已有记录（包括误填的未来记录，仍可进入修改），正常情况下止于本月。 */
+export function historyMonthRange(days, today) {
+  const defaultMonth = (days[0]?.day || today).slice(0, 7)
+  const currentMonth = today.slice(0, 7)
+  const firstMonth = (days.at(-1)?.day || today).slice(0, 7)
+  return {
+    defaultMonth,
+    minMonth: firstMonth < currentMonth ? firstMonth : currentMonth,
+    maxMonth: defaultMonth > currentMonth ? defaultMonth : currentMonth,
+  }
+}
+
+export const daysInMonth = (days, month) => days.filter((entry) => entry.day.slice(0, 7) === month)
+
+export function HistoryMonthPicker({ year, month, minMonth, maxMonth, recordedMonths, onPick }) {
+  return (
+    <div className="history-month-grid" role="group" aria-label={`${year}年月份`}>
+      {Array.from({ length: 12 }, (_, i) => {
+        const value = `${year}-${String(i + 1).padStart(2, '0')}`
+        const isSelected = value === month
+        const marked = recordedMonths.has(value)
+        return (
+          <button key={value} type="button" className={isSelected ? 'history-month-option is-selected' : 'history-month-option'} disabled={value < minMonth || value > maxMonth} aria-pressed={isSelected} aria-label={`${year}年${i + 1}月${marked ? '，有训练记录' : ''}`} onClick={() => onPick(value)}>
+            {i + 1}月
+            {marked && <i className="history-month-dot" />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 /**
  * 数据页弹层：全部进步、全部身体指标、训练历史、趋势图。
@@ -78,7 +110,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const confirmId = confirmState.profileId === profile.id ? confirmState.id : ''
   const setConfirmId = (id) => setConfirmState({ profileId: profile.id, id })
   // 历史默认只展开最近两天；其余的天只渲染标题，点开才渲染记录——240 天一次全渲染是 8000 多个节点。
-  const [openDays, setOpenDays] = useState(() => new Set(days.slice(0, 2).map((entry) => entry.day)))
+  const [openDays, setOpenDays] = useState(() => new Set(daysInMonth(days, (days[0]?.day || today).slice(0, 7)).slice(0, 2).map((entry) => entry.day)))
   const toggleDay = (day, open) =>
     setOpenDays((current) => {
       const next = new Set(current)
@@ -87,23 +119,58 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
       return next
     })
   const marks = useMemo(() => Object.fromEntries(days.map((entry) => [entry.day, entry])), [days])
-  const defaultMonth = (days[0]?.day || today).slice(0, 7)
+  const { defaultMonth, minMonth, maxMonth } = historyMonthRange(days, today)
   const [monthState, setMonthState] = useState({ profileId: profile.id, value: defaultMonth })
-  const month = monthState.profileId === profile.id ? monthState.value : defaultMonth
-  const setMonth = (value) => setMonthState({ profileId: profile.id, value })
+  const storedMonth = monthState.profileId === profile.id ? monthState.value : defaultMonth
+  const month = storedMonth < minMonth ? minMonth : storedMonth > maxMonth ? maxMonth : storedMonth
+  const monthDays = useMemo(() => daysInMonth(days, month), [days, month])
+  const recordedMonths = useMemo(() => new Set(days.map((entry) => entry.day.slice(0, 7))), [days])
+  const historyBody = useRef(null)
+  const [pickerState, setPickerState] = useState(null)
+  const pickerYear = pickerState?.profileId === profile.id ? pickerState.year : null
+  const setPickerYear = (year) => setPickerState({ profileId: profile.id, year })
+  const minYear = Number(minMonth.slice(0, 4))
+  const maxYear = Number(maxMonth.slice(0, 4))
+  const year = pickerYear === null ? null : Math.max(minYear, Math.min(maxYear, pickerYear))
+  const resetHistoryScroll = () => { if (historyBody.current) historyBody.current.scrollTop = 0 }
+  const setMonth = (value) => {
+    if (value < minMonth || value > maxMonth) return
+    setPickerState(null)
+    if (value !== month) setOpenDays(new Set())
+    setMonthState({ profileId: profile.id, value })
+    resetHistoryScroll()
+  }
+  const openMonthPicker = () => {
+    setPickerYear(Number(month.slice(0, 4)))
+    resetHistoryScroll()
+  }
+  const closeMonthPicker = () => {
+    setPickerState(null)
+    resetHistoryScroll()
+  }
   // 换了训练人就是另一份历史：展开状态与月历跟着回到新历史的前两天、最近有记录的那个月。
-  // 弹层关着的时候 days 是空的，所以只在「这个人第一次打开历史」时初始化，不能拿空数组把展开状态清掉。
+  // 关掉后保留上次浏览月份，年月选择器则不应残留到下一次打开。
   const primed = useRef('')
   useEffect(() => {
-    if (!historyShown || primed.current === profile.id) return
+    if (!historyShown) {
+      setPickerState(null)
+      return
+    }
+    if (primed.current === profile.id) return
     primed.current = profile.id
-    setOpenDays(new Set(days.slice(0, 2).map((entry) => entry.day)))
+    setOpenDays(new Set(daysInMonth(days, defaultMonth).slice(0, 2).map((entry) => entry.day)))
     setMonthState({ profileId: profile.id, value: defaultMonth })
+    setPickerState(null)
+    resetHistoryScroll()
   }, [historyShown, profile.id, days, defaultMonth])
-  // 点月历上的某一天：展开它并滚过去。记录是点开才渲染的，等这一帧渲染完再滚。
+  // 只滚历史自己的正文；标题与月份导航保持可达，不误滚动页面或其他弹层。
   const jumpTo = (day) => {
     toggleDay(day, true)
-    window.requestAnimationFrame(() => window.document.querySelector(`.day[data-day="${day}"]`)?.scrollIntoView({ block: 'start' }))
+    window.requestAnimationFrame(() => {
+      const body = historyBody.current
+      const target = body?.querySelector(`.day[data-day="${day}"]`)
+      if (target) body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top
+    })
   }
 
   const metricLabel = BODY_FIELDS.find((field) => field.key === metric).label
@@ -178,27 +245,43 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
       )}
 
       {historyShown && (
-        <Sheet open={isOpen('history')} onClose={() => close('history')} label="训练历史">
+        <Sheet open={isOpen('history')} onClose={() => close('history')} label="训练历史" className={days.length ? 'history-sheet' : ''}>
           <header className="sheet-head">
             <h2 className="t-head">训练历史</h2>
             <button type="button" className="icon-btn" onClick={() => close('history')} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
-          <div className="sheet-body">
+          {days.length > 0 && (
+            <div className="history-month-navigation">
+              {year === null ? (
+                <MonthNavigation month={month} onMonth={setMonth} minMonth={minMonth} maxMonth={maxMonth} onOpenMonthPicker={openMonthPicker} />
+              ) : (
+                <div className="cal-head">
+                  <button type="button" className="icon-btn is-quiet" aria-label="上一年" disabled={year <= minYear} onClick={() => setPickerYear(year - 1)}><Icon name="back" size={16} /></button>
+                  <button type="button" className="cal-title cal-title-btn" onClick={closeMonthPicker} aria-label={`${year}年，返回月历`} aria-expanded={true}>{year}年<Icon name="chevronDown" size={14} /></button>
+                  <button type="button" className="icon-btn is-quiet" aria-label="下一年" disabled={year >= maxYear} onClick={() => setPickerYear(year + 1)}><Icon name="chevron" size={16} /></button>
+                </div>
+              )}
+            </div>
+          )}
+          <div className={days.length ? 'sheet-body history-sheet-body' : 'sheet-body'} ref={historyBody}>
             {days.length === 0 ? (
               <div className="empty-state">
                 <MascotIllustration mood="empty" size={72} />
                 <p>还没有训练记录</p>
               </div>
+            ) : year !== null ? (
+              <HistoryMonthPicker year={year} month={month} minMonth={minMonth} maxMonth={maxMonth} recordedMonths={recordedMonths} onPick={setMonth} />
             ) : (
               <>
-                {/* 打卡月历与日期弹层共用同一套网格：点某一天就展开那天并滚过去（记录仍是点开才渲染）。 */}
-                <MonthCalendar month={month} onMonth={setMonth} onPick={jumpTo} marks={marks} today={today} maxMonth={today.slice(0, 7)} onlyMarked />
-                {days.map((entry) => (
+                <MonthCalendar month={month} onPick={jumpTo} marks={marks} today={today} onlyMarked showNavigation={false} />
+                <div className="history-record-heading"><span>训练记录</span><span>{monthDays.length}天</span></div>
+                {monthDays.length === 0 && <p className="empty" role="status">本月还没有训练记录</p>}
+                {monthDays.map((entry) => (
                   <details className="day" key={entry.day} data-day={entry.day} open={openDays.has(entry.day)} onToggle={(event) => toggleDay(entry.day, event.currentTarget.open)}>
                     <summary>
-                      <Icon name="chevron" size={16} />
                       <strong>{listDate(entry.day)}</strong>
                       <span className="t-sub">{entry.sets.length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其它运动` : ''}</span>
+                      <Icon name="chevron" size={16} />
                     </summary>
                     {openDays.has(entry.day) && (
                       <ul className="record-list">

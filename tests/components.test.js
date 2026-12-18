@@ -11,7 +11,7 @@ import BodySheet, { bodyError } from '../src/components/BodySheet.jsx'
 import DateSheet from '../src/components/DateSheet.jsx'
 import EquipmentCard, { activeMove } from '../src/components/EquipmentCard.jsx'
 import LineChart, { labelBaseline } from '../src/components/LineChart.jsx'
-import MonthCalendar, { monthCells, shiftMonth } from '../src/components/MonthCalendar.jsx'
+import MonthCalendar, { monthCells, shiftMonth, MonthNavigation } from '../src/components/MonthCalendar.jsx'
 import PickerSheet, { createCandidate } from '../src/components/PickerSheet.jsx'
 import ReplaceSheet from '../src/components/ReplaceSheet.jsx'
 import SetSheet, { draftError, planEquipmentSubs, prefillFor, savedToast, skipClickAfterHold } from '../src/components/SetSheet.jsx'
@@ -23,7 +23,7 @@ import { equipmentLabel, targetMusclesText } from '../src/core/equipment.js'
 import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withBodyStat, withProfile, withSet, withSport, withoutRecord } from '../src/core/schema.js'
 import { saveDevice, saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
-import DataSheets, { chartDefaultMetric, metricFor, weightUnit } from '../src/components/DataSheets.jsx'
+import DataSheets, { chartDefaultMetric, metricFor, weightUnit, historyMonthRange, daysInMonth, HistoryMonthPicker } from '../src/components/DataSheets.jsx'
 import { createCustomMovement } from '../src/components/createMovement.js'
 import Chrome, { nextProfile, pillText } from '../src/components/Chrome.jsx'
 import MapPage, { liveTransform, readableScale, settledStyle, settledTransform, settleView } from '../src/pages/MapPage.jsx'
@@ -1872,5 +1872,49 @@ describe('低风险微交互：局部视觉反馈', () => {
     expect(week).toContain('<section key={weekday} className="card week-day-content">')
     expect(sheets).toContain('<LineChart key={metric} points={bodyPoints}')
     expect(sheets).toContain('<LineChart key={chartKey} points={chartPoints}')
+  })
+})
+
+describe('训练历史按月浏览', () => {
+  it('按月份过滤倒序记录，覆盖跨年、空月、只有未来误填记录和无记录', () => {
+    const days = [{ day: '2026-12-19' }, { day: '2026-12-01' }, { day: '2026-10-01' }, { day: '2025-03-10' }]
+    expect(historyMonthRange(days, '2026-12-19')).toEqual({ defaultMonth: '2026-12', minMonth: '2025-03', maxMonth: '2026-12' })
+    expect(daysInMonth(days, '2026-12')).toEqual(days.slice(0, 2))
+    expect(daysInMonth(days, '2026-11')).toEqual([])
+    expect(daysInMonth(days, '2025-03')).toEqual(days.slice(-1))
+    expect(historyMonthRange([{ day: '2027-01-01' }], '2026-12-19')).toEqual({ defaultMonth: '2027-01', minMonth: '2026-12', maxMonth: '2027-01' })
+    expect(historyMonthRange([], '2026-12-19')).toEqual({ defaultMonth: '2026-12', minMonth: '2026-12', maxMonth: '2026-12' })
+  })
+  it('历史弹层只渲染当前月份、固定月份入口、记录区分割与当月训练天数', () => {
+    let document = seeded()
+    const profileId = document.profiles[0].id
+    document = withSport(document, makeSport({ profileId, day: '2025-11-30', sportName: '羽毛球', duration: 60 }))
+    const historyOnly = { open: noop, close: noop, isOpen: (id) => id === 'history' }
+    const html = render(h(DataSheets, { layers: historyOnly, chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), document)
+    expect(html).toContain('2026年12月，选择年月')
+    expect(html).toContain('class="history-month-navigation"')
+    expect(html).toContain('class="history-record-heading"><span>训练记录</span><span>2天</span>')
+    expect(html).toContain('data-day="2026-12-08"')
+    expect(html).not.toContain('data-day="2025-11-30"')
+  })
+  it('年月选择支持历史记录标记、当前月份选中态，并禁用越界月份', () => {
+    const html = render(h(HistoryMonthPicker, { year: 2026, month: '2026-10', minMonth: '2025-03', maxMonth: '2026-10', recordedMonths: new Set(['2026-10', '2026-05']), onPick: noop }))
+    expect(html).toContain('class="history-month-option is-selected" aria-pressed="true" aria-label="2026年10月，有训练记录"')
+    expect(html).toContain('disabled="" aria-pressed="false" aria-label="2026年11月"')
+    expect(html.match(/class="history-month-dot"/g)).toHaveLength(2)
+    const nav = render(h(MonthNavigation, { month: '2026-10', minMonth: '2025-03', maxMonth: '2026-10', onMonth: noop, onOpenMonthPicker: noop }))
+    expect(nav).toContain('aria-label="下个月" disabled=""')
+    expect(nav).toContain('aria-label="2026年10月，选择年月"')
+  })
+  it('今天的日期状态与圆点分别独立，训练与其它运动都用同一标记', () => {
+    const props = { month: '2026-12', today: '2026-12-19', onPick: noop, onlyMarked: true, showNavigation: false }
+    const untrained = render(h(MonthCalendar, props))
+    expect(untrained).toContain('class="cal-cell is-today" aria-current="date"><span class="cal-num">19</span></span>')
+    const trained = render(h(MonthCalendar, { ...props, marks: { '2026-12-19': { sets: [{}], sports: [] } } }))
+    expect(trained).toContain('class="cal-cell is-sets is-today"')
+    expect(trained).toContain('aria-current="date"><span class="cal-num">19</span><i class="cal-dot"></i>')
+    const sport = render(h(MonthCalendar, { ...props, marks: { '2026-12-19': { sets: [], sports: [{}] } } }))
+    expect(sport).toContain('class="cal-cell is-sports is-today"')
+    expect(sport).toContain('<i class="cal-dot"></i>')
   })
 })

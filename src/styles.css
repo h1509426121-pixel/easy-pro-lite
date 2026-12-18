@@ -943,3 +943,23 @@ button.cal-cell { color: var(--ink); }
 .body-form-date { grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
 .body-form-date .picker-btn { width: auto; background: none; border: 0; padding: 0 0 0 8px; }
 .body-form-divider { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
+
+/* 训练历史独有：固定月份导航，日历间距及全局弹层标题保持不变。 */
+.history-sheet { height: calc(100vh - 52px - var(--safe-top) - var(--kb, 0px)); height: calc(100dvh - 52px - var(--safe-top) - var(--kb, 0px)); }
+.history-month-navigation { flex: none; padding: 12px var(--pad) 0; }
+.history-sheet-body { padding-top: 0; }
+.cal-title-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: var(--tap); padding: 0 8px; background: transparent; border: 0; border-radius: 10px; color: var(--ink); touch-action: manipulation; }
+.cal-title-btn .icon { color: var(--ink-3); }
+.cal-title-btn:active { opacity: .65; }
+.cal-title-btn[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.history-record-heading { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding: 12px 0 4px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
+.history-sheet-body .day { margin-top: 0; }
+.history-sheet-body .day summary { top: 0; min-height: calc(var(--tap) + 6px); }
+.history-sheet-body .day summary .t-sub { text-align: right; font-variant-numeric: tabular-nums; }
+.history-sheet-body .day summary .icon { flex: none; }
+.history-month-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding-block: 8px 16px; }
+.history-month-option { position: relative; min-height: calc(var(--tap) + 4px); padding: 6px 4px; border: 0; border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink); font-size: var(--fs-body); font-variant-numeric: tabular-nums; touch-action: manipulation; }
+.history-month-option.is-selected { background: var(--cal-selected-bg); color: var(--accent-text); font-weight: 600; }
+.history-month-option:disabled { color: var(--disabled-ink); background: var(--disabled-bg); cursor: default; }
+.history-month-option:active:not(:disabled) { opacity: .65; }
+.history-month-dot { position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
