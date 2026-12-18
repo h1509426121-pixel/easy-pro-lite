@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { listDate, localDate, shortDate } from '../core/date.js'
+import { equipmentLabel } from '../core/equipment.js'
 import { movementSeries } from '../core/growth.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, isTimed, modeLabel, movementName } from '../core/movements.js'
 import { withoutRecord } from '../core/schema.js'
@@ -198,8 +199,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenSet, onO
                           return (
                             <li key={set.id}>
                               <button type="button" className="record" onClick={() => onOpenSet({ editId: set.id })}>
-                                {/* 带上器械编码：同一个动作在两台器械上练过，行长得一模一样就分不出是哪台。 */}
-                                <span>{movementName(set.movementId, document.movements)}{item && <span className="tag">{item.displayCode}</span>}</span>
+                                {/* 带上器械名称：同一个动作在两台器械上练过，行长得一模一样就分不出是哪台。 */}
+                                <span className="equipment-record-title">{movementName(set.movementId, document.movements)}{item && <span className="tag">{equipmentLabel(item)}</span>}</span>
                                 <span className="t-sub">{describeSet(set)}</span>
                               </button>
                             </li>

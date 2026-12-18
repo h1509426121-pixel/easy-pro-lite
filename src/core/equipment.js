@@ -23,9 +23,61 @@ export function displayName(item) {
   return item.name.replace(/（(?:[①②③④⑤⑥⑦⑧⑨⑩]?柱侧|室内侧|靠墙侧|楼梯侧)）$/u, '')
 }
 
-/** 器械在哪：只写编码没说清的地图方位。编码首字母就是分区（A09 = A 区），再补一句「A 区」是重复；同名器械才需要方位来区分。 */
+/** 已知的地图方位：保留真实位置提示，不依赖对用户展示内部编码。 */
 export function locationText(item) {
   return STATION_HINTS[item.id] ?? ''
+}
+
+/** 面向用户的器械名称：保留原有方位词，不暴露内部编码。 */
+export function equipmentLabel(item) {
+  return [item.name, locationText(item)].filter(Boolean).join(' · ')
+}
+
+// 多动作器械按正在选择的动作展示目标肌群；不改变器械归类、替代候选或记录数据。
+const ROW_MUSCLES = '背阔肌、斜方肌中部、菱形肌'
+const MOVE_MUSCLES = {
+  'preset:lat-pulldown': '背阔肌',
+  'preset:seated-cable-row': ROW_MUSCLES,
+  'preset:pull-up': '背阔肌',
+  'preset:assisted-pull-up': '背阔肌',
+  'preset:assisted-dip': '胸大肌、肱三头肌',
+  'preset:cable-fly': '胸大肌',
+  'preset:cable-lateral-raise': '三角肌中束',
+  'preset:triceps-pushdown': '肱三头肌',
+  'preset:face-pull': '三角肌后束、斜方肌中部、菱形肌',
+  'preset:seated-leg-curl': '腘绳肌',
+  'preset:leg-extension': '股四头肌',
+  'preset:hip-adduction': '髋内收肌群',
+  'preset:hip-abduction': '臀中肌、臀小肌',
+  'preset:pec-deck-fly': '胸大肌',
+  'preset:machine-reverse-fly': '三角肌后束',
+  'preset:dumbbell-shoulder-press': '三角肌、肱三头肌',
+  'preset:dumbbell-curl': '肱二头肌',
+  'preset:hammer-curl': '肱肌、肱桡肌、肱二头肌',
+  'preset:dumbbell-extension': '肱三头肌',
+  'preset:dumbbell-bench-press': '胸大肌、肱三头肌',
+  'preset:dumbbell-incline-press': '胸大肌锁骨部、三角肌前束',
+  'preset:dumbbell-row': ROW_MUSCLES,
+  'preset:dumbbell-lateral-raise': '三角肌中束',
+  'preset:goblet-squat': '股四头肌、臀大肌',
+  'preset:dumbbell-romanian-deadlift': '腘绳肌、臀大肌',
+  'preset:barbell-curl': '肱二头肌',
+  'preset:barbell-row': ROW_MUSCLES,
+  'preset:barbell-overhead-press': '三角肌、肱三头肌',
+  'preset:smith-squat': '股四头肌、臀大肌',
+  'preset:smith-bench-press': '胸大肌、肱三头肌',
+  'preset:smith-romanian-deadlift': '腘绳肌、臀大肌',
+}
+
+/** 仅用于详情展示，保留原有不确定性说明；中背部改为更具体的肌群名称。 */
+export function targetMusclesText(item, movementId = '') {
+  if (equipmentMoves(item.id).length > 1) {
+    return MOVE_MUSCLES[canonicalMovementId(movementId)] || item.muscleNote || ''
+  }
+  if (item.muscleNote === '背阔肌、中背部' || item.muscleNote === '中上背（背阔肌、菱形肌、斜方肌中部）') {
+    return ROW_MUSCLES
+  }
+  return item.muscleNote || ''
 }
 
 /** 动作要点：优先器械自身动作名，其次它支持的预设动作名。 */

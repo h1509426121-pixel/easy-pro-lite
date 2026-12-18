@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import { shortDate } from '../core/date.js'
-import { categoryLabel, categoryOf, displayName, hintsFor, hintsForMove, lastRecordOn, locationText } from '../core/equipment.js'
+import { categoryLabel, categoryOf, displayName, hintsFor, hintsForMove, lastRecordOn, locationText, targetMusclesText } from '../core/equipment.js'
 import { canonicalMovementId, describeSet, equipmentMoves, movementForEquipment, movementName } from '../core/movements.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
@@ -10,7 +10,7 @@ import Icon from './Icon.jsx'
 export const activeMove = (moves, picked) => (picked && moves.includes(picked) ? picked : moves[0] || '')
 
 /**
- * 地图上的器械详情卡：编码、位置、动作要点、该人上次记录。
+ * 地图上的器械详情卡：名称、位置、默认收起的动作要点、该人上次记录。
  * 多动作器械把全部动作放在内容区顶部的横向胶囊里（默认选中最近练过的那个）：
  * 点胶囊只切换卡片里选中的动作，部位说明、动作要点与上次记录都跟着换，不用跳走重找。
  * 主按钮钉在卡片底部：要点再长也不用滚动就能直接开记。
@@ -34,14 +34,14 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
   // 部位、要点、上次记录都跟着选中的动作走，别让多动作器械只显示第一个动作的要点。
   const selected = activeMove(moves, picked)
   const hints = (selected && hintsForMove(selected)) || hintsFor(item)
-  const parts = [categoryLabel(hints.category), item.muscleNote, locationText(item)].filter(Boolean)
+  const parts = [categoryLabel(hints.category), targetMusclesText(item, selected), locationText(item)].filter(Boolean)
   const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected })
-  const selectedName = selected ? movementName(selected, document.movements) : ''
+  const recordMove = selected || movementForEquipment(item.id)
+  const lastOtherMove = last && canonicalMovementId(last.movementId) !== canonicalMovementId(recordMove)
 
   return (
-    <section className="eq-card" role="dialog" aria-label={`${item.displayCode} ${item.name}`}>
+    <section className="eq-card" role="dialog" aria-label={displayName(item)}>
       <header className="eq-card-head">
-        <span className="code">{item.displayCode}</span>
         <h3 className="t-head">{displayName(item)}</h3>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
@@ -56,16 +56,22 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
           </div>
         )}
         <p className="t-sub">{parts.join(' · ')}</p>
-        {hints.lines.length > 0 && <ul className="hints">{hints.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
+        {hints.lines.length > 0 && (
+          <details className="eq-guide" key={`${item.id}:${selected}`}>
+            <summary><span>动作指导</span><Icon name="chevronDown" size={16} /></summary>
+            <ul className="hints">{hints.lines.map((line) => <li key={line}>{line}</li>)}</ul>
+          </details>
+        )}
         {last && (
           <p className="last-line">
-            {`上次 ${shortDate(last.day)}：${movementName(last.movementId, document.movements)} ${describeSet(last)}`}
+            <span className="t-sub">{`上次 · ${shortDate(last.day)}`}{lastOtherMove && ` · ${movementName(last.movementId, document.movements)}`}</span>
+            <strong>{describeSet(last)}</strong>
           </p>
         )}
       </div>
       {!storage && (
         <footer className="eq-card-foot">
-          <button type="button" className="btn btn-primary" onClick={() => onStartSet(selected || movementForEquipment(item.id))}>{selectedName ? `开始记组 · ${selectedName}` : '开始记组'}</button>
+          <button type="button" className="btn btn-primary" onClick={() => onStartSet(recordMove)}>开始记组</button>
           {pendingMoveId && <button type="button" className="btn btn-ghost" onClick={() => onUseAsReplacement(item.id)}>设为当前替换器械</button>}
         </footer>
       )}

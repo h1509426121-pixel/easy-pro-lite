@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { listDate, localDate, shortDate } from '../core/date.js'
-import { displayName, resolveEquipmentForMove } from '../core/equipment.js'
+import { equipmentLabel, resolveEquipmentForMove } from '../core/equipment.js'
 import {
   EQUIPMENT_BY_ID,
   MODE_ORDER,
@@ -412,7 +412,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
           <div className="set-equipment-row">
             <div className="set-equipment-info">
               <span className="set-equipment-label">当前器械</span>
-              <span className="set-equipment-name">{item ? `${item.displayCode} ${displayName(item)}` : '未指定器械'}</span>
+              <span className="set-equipment-name">{item ? equipmentLabel(item) : '未指定器械'}</span>
             </div>
             {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
             {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，这两项是还原草稿的全部上下文。 */}

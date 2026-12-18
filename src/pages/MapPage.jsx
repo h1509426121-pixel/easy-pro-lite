@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import floorplanSvg from '../assets/floorplan.svg?raw'
 import EquipmentCard from '../components/EquipmentCard.jsx'
 import Icon from '../components/Icon.jsx'
-import { displayName, equipmentCategories, filterEquipment } from '../core/equipment.js'
+import { equipmentLabel, equipmentCategories, filterEquipment } from '../core/equipment.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, FLOORPLAN_VIEWBOX } from '../core/movements.js'
 import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presentationType, stationLines, symbolPath } from '../data/portraitMap.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -419,8 +419,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
             {matches.map((item) => (
               <li key={item.id}>
                 <button type="button" className="record" onClick={() => { select(item.id, true); setQuery('') }}>
-                  <span className="code">{item.displayCode}</span>
-                  <span>{displayName(item)}</span>
+                  <span>{equipmentLabel(item)}</span>
                 </button>
               </li>
             ))}

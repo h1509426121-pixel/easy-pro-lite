@@ -19,6 +19,7 @@ import { canGrabFrom, shouldDismiss } from '../src/components/Sheet.jsx'
 import SportSheet, { sportError } from '../src/components/SportSheet.jsx'
 import { addDays, listDate, localDate, weekdayNumber } from '../src/core/date.js'
 import { EQUIPMENT_BY_ID } from '../src/core/movements.js'
+import { equipmentLabel, targetMusclesText } from '../src/core/equipment.js'
 import { makeBodyStat, makeProfile, makeSet, makeSport, newDeviceDocument, withBodyStat, withProfile, withSet, withSport, withoutRecord } from '../src/core/schema.js'
 import { saveDevice, saveDocument } from '../src/core/store.js'
 import DataPage from '../src/pages/DataPage.jsx'
@@ -459,7 +460,7 @@ describe('数据页', () => {
     expect(html).not.toContain(`>${year}-12-10<`)
   })
 
-  it('训练历史：默认只渲染最近两天的记录，行内带器械编码', () => {
+  it('训练历史：默认只渲染最近两天的记录，行内只展示器械名称', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
     document = withSet(document, makeSet({ profileId, day: '2026-12-09', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 40, reps: 12 }))
@@ -469,7 +470,8 @@ describe('数据页', () => {
     // 三天：12-10（2 组 + 1 项运动）、12-09（1 组）展开；12-08 只留标题，不渲染它的 3 组
     expect(history).toContain('12月8日')
     expect(history.match(/class="record"/g)).toHaveLength(4)
-    expect(history).toContain('<span class="tag">F01</span>')
+    expect(history).toContain(`<span class="tag">${equipmentLabel(EQUIPMENT_BY_ID['eq-29'])}</span>`)
+    expect(history).not.toContain('<span class="tag">F01</span>')
   })
 
   it('趋势图：重量单位跟着计重方式走（挂片按每侧、哑铃按每只）', () => {
@@ -667,15 +669,17 @@ describe('弹层', () => {
     expect(draftError(null, 12)).toBe('')
   })
 
-  it('换器械：候选带编码与原因', () => {
+  it('换器械：候选带名称与原因，不展示内部编码', () => {
     const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop }), seeded())
     expect(html).toContain('换器械')
     expect(html).toContain('同动作')
     expect(html).toContain('当前：')
-    expect(html).not.toContain('<span class="code">F01</span>')
+    expect(html).not.toContain('class="code"')
+    expect(html).not.toContain('F01')
+    expect(html).toContain(equipmentLabel(EQUIPMENT_BY_ID['eq-29']))
   })
 
-  it('换器械：位置只写编码没说清的地图方位，不再重复「X 区」', () => {
+  it('换器械：保留已有地图方位，不新增分区标签', () => {
     const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop }), seeded())
     // 编码首字母已经是分区（A09 = A 区），只有同名的三台坐姿推胸机才补一句方位
     expect(html).toContain('同部位 · 地图左侧')
@@ -728,19 +732,35 @@ describe('弹层', () => {
     expect(bodyError({ ...empty, weight: '0' })).toBe('')
   })
 
-  it('器械详情卡：编码、要点、上次记录与开始记组', () => {
+  it('器械详情卡：隐藏编码、默认折叠指导并简化开始记组', () => {
     const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-29'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), seeded())
-    expect(html).toContain('F01')
-    expect(html).toContain('开始记组 · 平板杠铃卧推')
-    expect(html).toContain('上次 12月10日：平板杠铃卧推 45 kg × 10 次')
+    expect(html).not.toContain('F01')
+    expect(html).toContain('class="btn btn-primary">开始记组</button>')
+    expect(html).not.toContain('开始记组 ·')
+    expect(html).toContain('<details class="eq-guide"><summary><span>动作指导</span>')
+    expect(html).not.toMatch(/<details class="eq-guide"[^>]* open/)
+    expect(html).toContain('上次 · 12月10日</span><strong>45 kg × 10 次</strong>')
     expect(html).toContain('检查安全杠高度')
   })
 
-  it('器械详情卡：位置只补地图方位，不再重复编码里的分区', () => {
+  it('器械详情卡：保留地图方位而不显示编号或分区', () => {
     const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-43'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), seeded())
-    expect(html).toContain('A09')
+    expect(html).not.toContain('A09')
     expect(html).toContain('地图左侧')
     expect(html).not.toContain('A 区')
+  })
+
+  it('器械详情卡：划船肌群规范化，多动作器械按实际所选动作显示肌群', () => {
+    for (const id of ['eq-08', 'eq-42']) {
+      expect(targetMusclesText(EQUIPMENT_BY_ID[id], 'preset:chest-supported-row')).toBe('背阔肌、斜方肌中部、菱形肌')
+      const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID[id], onClose: noop, onStartSet: noop }), seeded())
+      expect(html).toContain('背部 · 背阔肌、斜方肌中部、菱形肌')
+      expect(html).not.toContain(EQUIPMENT_BY_ID[id].displayCode)
+    }
+    const shared = EQUIPMENT_BY_ID['eq-21']
+    expect(targetMusclesText(shared, 'preset:hip-adduction')).toBe('髋内收肌群')
+    expect(targetMusclesText(shared, 'preset:hip-abduction')).toBe('臀中肌、臀小肌')
+    expect(targetMusclesText(EQUIPMENT_BY_ID['eq-11'])).toContain('暂定')
   })
 
   it('器械详情卡：多动作器械顶部横向胶囊切换，默认选中最近练过的那个', () => {
@@ -753,14 +773,15 @@ describe('弹层', () => {
     expect(chips).toHaveLength(10)
     expect(html).toContain('class="chip is-active">哑铃弯举</button>')
     expect(html.indexOf('class="chips"')).toBeLessThan(html.indexOf('class="hints"'))
-    // 底部只有一个主按钮，写的是当前选中的动作
+    // 底部只有一个主按钮，所选动作由顶部胶囊表达，不重复写进按钮
     const foot = html.slice(html.indexOf('eq-card-foot'))
-    expect(foot).toContain('class="btn btn-primary">开始记组 · 哑铃弯举</button>')
-    expect(html.match(/开始记组 · /g)).toHaveLength(1)
+    expect(foot).toContain('class="btn btn-primary">开始记组</button>')
+    expect(html.match(/开始记组/g)).toHaveLength(1)
     // 要点与上次记录都跟着选中的动作走，不再是器械第一个动作（坐姿哑铃推肩）的
     expect(html).toContain('保持上臂稳定，弯肘提起再控制下降。')
     expect(html).not.toContain('调稳靠背，脚踩地')
-    expect(html).toContain('上次 12月12日：哑铃弯举 12 kg/只 × 10 次')
+    expect(html).toContain('上次 · 12月12日</span><strong>12 kg/只 × 10 次</strong>')
+    expect(html).toContain('手臂 · 肱二头肌')
     // 选中的动作不在当前器械的动作表里时（换了器械 / 换了人），回到排第一的那个
     expect(activeMove(['a', 'b'], 'b')).toBe('b')
     expect(activeMove(['a', 'b'], 'zzz')).toBe('a')
@@ -1234,7 +1255,8 @@ describe('终局升级：4 处交互修复', () => {
     expect(html).toContain('删除')
     // 日期与器械按带回来的上下文还原，不退回记录本身的 12-10 / eq-29
     expect(html).toContain(listDate(DAY))
-    expect(html).toContain(EQUIPMENT_BY_ID['eq-28'].displayCode)
+    expect(html).toContain(equipmentLabel(EQUIPMENT_BY_ID['eq-28']))
+    expect(html).not.toContain(EQUIPMENT_BY_ID['eq-28'].displayCode)
     // 不带 day 的老用法照旧：仍是记录自己的那天
     expect(render(h(SetSheet, { ctx: { editId }, onClose: noop, onReplace: noop }), document)).toContain(listDate('2026-12-10'))
   })

@@ -10,7 +10,7 @@ import PickerSheet from '../components/PickerSheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
 import { buildPlanPrompt } from '../core/planExchange.js'
-import { defaultEquipmentForDay, resolveEquipmentForMove } from '../core/equipment.js'
+import { defaultEquipmentForDay, equipmentLabel, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
 import { dayOfWeek, dayPlan, planCompletion } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
@@ -37,13 +37,13 @@ function SetRows({ rows, sets, equipmentId, confirmId, onEdit, onRemove }) {
       {rows.map((set, index) => {
         // 组序按「同器械 + 同计重方式」数，和记组弹层标题一致；中途换器械就是另一条序列，从第 1 组数起。
         const ordinal = ordinalOnDay(sets, set) || index + 1
-        // 换过器械时，和当前这台不同的记录行标出器械编码：否则两行「第 1 组 31 kg × 10 次」一模一样，分不清是哪台。
+        // 换过器械时，和当前这台不同的记录行标出器械名称：否则两行「第 1 组 31 kg × 10 次」一模一样，分不清是哪台。
         const rowItem = EQUIPMENT_BY_ID[set.equipmentId]
         const onOther = rowItem && set.equipmentId !== equipmentId
         return (
           <li key={set.id}>
             <button type="button" className="record" onClick={() => onEdit(set.id)}>
-              <span>第 {ordinal} 组{onOther && <span className="tag">{rowItem.displayCode}</span>}</span>
+              <span className="equipment-record-title">第 {ordinal} 组{onOther && <span className="tag">{equipmentLabel(rowItem)}</span>}</span>
               <span className="t-sub">{describeSet(set)}</span>
             </button>
             <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => onRemove(set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="close" size={18} />}</button>

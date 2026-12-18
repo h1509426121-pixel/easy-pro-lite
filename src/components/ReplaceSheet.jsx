@@ -1,11 +1,11 @@
 import { shortDate } from '../core/date.js'
 import Icon from './Icon.jsx'
-import { alternatives, displayName, locationText } from '../core/equipment.js'
+import { alternatives, equipmentLabel, locationText } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet } from '../core/movements.js'
 import { Sheet } from './Sheet.jsx'
 import { useStore } from '../state/StoreContext.jsx'
 
-/** 器材被占时的一键替换：同动作 > 同部位 > 同肌群，带位置编码与该人上次记录；候选里没有合适的就去地图自选。 */
+/** 器材被占时的一键替换：同动作 > 同部位 > 同肌群，带名称、方位与该人上次记录；候选里没有合适的就去地图自选。 */
 export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap }) {
   const { document, profile } = useStore()
   const current = EQUIPMENT_BY_ID[ctx.equipmentId]
@@ -21,7 +21,7 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
       <div className="sheet-body">
-        <p className="t-sub">当前：{current ? `${current.displayCode} ${displayName(current)}` : '未指定器械'}</p>
+        <p className="t-sub">当前：{current ? equipmentLabel(current) : '未指定器械'}</p>
         {list.length === 0 ? (
           <p className="empty">没有找到可替代的器械</p>
         ) : (
@@ -29,9 +29,8 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
             {list.map(({ item, reason, last }) => (
               <li key={item.id}>
                 <button type="button" className="option" onClick={() => onPick(item.id)}>
-                  <span className="code">{item.displayCode}</span>
                   <span className="option-main">
-                    <strong>{displayName(item)}</strong>
+                    <strong>{item.name}</strong>
                     <small>{[reason, locationText(item)].filter(Boolean).join(' · ')}</small>
                     {last && sameMove(last) && <small>{`上次 ${shortDate(last.day)}：${describeSet(last)}`}</small>}
                   </span>

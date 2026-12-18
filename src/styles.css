@@ -346,6 +346,8 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .record > span:first-child:not(.list-main) { flex: none; font-weight: 400; white-space: nowrap; }
 /* 记录行：右侧的重量 / 次数是主角，加粗墨黑；左侧标签退为次级。只作用于行内直接子元素，别把主副行里的日期也染成数值。 */
 .record > .t-sub { color: var(--ink); font-weight: 600; text-align: right; }
+.record > span.equipment-record-title:first-child { flex: 1; min-width: 0; white-space: normal; }
+.equipment-record-title .tag { max-width: 100%; margin: 2px 0 2px 6px; white-space: normal; text-align: left; line-height: 1.3; }
 /* 身体指标行：标签退成次级、只把数值加粗；六项填满时自然换行，不截断。 */
 .record-values { flex: 1; min-width: 0; text-align: right; }
 /* 每一项（标签 + 数值）整体不拆：否则「骨骼肌量」会被折成「骨骼肌 / 量 32.5」。用 inline-block 是为了让项与项之间仍能换行。 */
@@ -762,6 +764,7 @@ button.cal-cell { color: var(--ink); }
 .floorplan .floorplan-drawing text { font-family: var(--font); }
 /* 平面图里的器械编号与区域名：字重微调到 500，和竖屏示意图一样清爽（SVG 文字不走安卓伪加粗那条路）。 */
 .floorplan .floorplan-drawing [data-map-text-role="code"], .floorplan .floorplan-drawing [data-map-text-role="area"] { font-weight: 500; }
+.floorplan .floorplan-drawing [data-map-text-role="code"] { display: none; }
 .floorplan-hit .station { fill: transparent; stroke: transparent; stroke-width: 3; }
 .floorplan-hit .station.is-dim { fill: var(--bg); fill-opacity: 0.78; }
 .floorplan-hit .station.is-selected { fill: var(--map-pick); fill-opacity: 0.4; stroke: var(--map-pick); stroke-width: 6; }
@@ -769,15 +772,22 @@ button.cal-cell { color: var(--ink); }
 /* 详情卡：主按钮钉在底部（要点再长也不用滚动就能开记），所以卡片可以比原来高一点，给内容留出位置。
    卡片走贴底轨道而不是绝对定位：右下角的控件要落在它上方，轨道一排就够。 */
 .eq-card { display: flex; flex: none; flex-direction: column; max-height: 52%; margin: 0 8px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-pop); pointer-events: auto; }
-.eq-card-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); }
+.eq-card-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 8px 2px 12px; }
 .eq-card-head h3 { flex: 1; }
-.eq-card-body { padding: 8px 12px; overflow-y: auto; overscroll-behavior: contain; }
+.eq-card-body { padding: 4px 12px 10px; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .eq-card-foot { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
 .eq-card-foot .btn { width: 100%; }
 /* 器械卡顶部：全部可做动作的横向胶囊（可横滑），选中的那个走 .chip.is-active。 */
-.eq-card-body .chips { margin-bottom: 6px; }
+.eq-card-body .chips { margin-bottom: 2px; flex: none; }
+.eq-card-body > .t-sub { margin: 0; }
+.eq-guide { flex: none; }
+.eq-guide > summary { display: flex; align-items: center; justify-content: space-between; min-height: 40px; color: var(--ink-2); font-size: var(--fs-sub); cursor: pointer; list-style: none; }
+.eq-guide > summary::-webkit-details-marker, .eq-guide > summary::marker { display: none; content: ''; }
+.eq-guide > summary .icon { color: var(--ink-3); }
+.eq-guide[open] > summary .icon { transform: rotate(180deg); }
 .hints { margin: 4px 0; padding-left: 18px; list-style: disc; color: var(--ink-2); font-size: var(--fs-sub); }
-.last-line { margin: 4px 0; font-size: var(--fs-sub); font-weight: 600; }
+.last-line { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: var(--fs-sub); }
+.last-line > strong { font-weight: 600; color: var(--ink); margin-left: auto; }
 
 .icon-btn.is-quiet { position: relative; min-width: 34px; min-height: 34px; padding: 0; color: var(--ink-3); }
 /* 视觉上 34px 的小图标，热区用透明外框补到 44×44；向哪边扩要看邻居：动作行首尾分别向左 / 向右扩进空白，卡片标题行与搜索框向右扩进内边距。 */
