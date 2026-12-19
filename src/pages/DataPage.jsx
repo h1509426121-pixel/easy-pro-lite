@@ -23,6 +23,12 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
     [document.bodyStats, profile.id],
   )
 
+  const allCells = BODY_FIELDS.map(field => ({ ...field, stat: bodyStats.find(entry => Number.isFinite(entry[field.key])) }))
+  const bodyCells = allCells.slice(0, 3).some(cell => cell.stat) ? allCells.slice(0, 3) : allCells.filter(cell => cell.stat).slice(0, 3)
+  const dates = new Set(bodyCells.map(cell => cell.stat?.day).filter(Boolean))
+  const sharedDate = dates.size === 1 && bodyCells.filter(cell => cell.stat).length > 1 ? [...dates][0] : ''
+  const formatDate = day => day === today ? '今天' : listDate(day, today)
+
   return (
     <div className="page-inner stack data-page">
       <div className="data-summary-grid">
@@ -59,18 +65,18 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
           <h3 className="t-head">身体数据</h3>
           <button type="button" className="btn btn-sm data-body-record" onClick={() => onOpenBody({ day: today })}><Icon name="plus" size={14} /> 记录</button>
         </div>
-        <div className="body-grid">
-          {BODY_FIELDS.slice(0, 3).map(({ key, label }) => {
-            const stat = bodyStats.find((entry) => Number.isFinite(entry[key]))
+        {sharedDate && <p className="t-cap body-shared-date">{formatDate(sharedDate)}</p>}
+        {dates.size ? <div className="body-grid">
+          {bodyCells.map(({ key, label, stat }) => {
             return (
               <div className="body-cell" key={key}>
                 <span>{label.replace(/（.*）/, '')}</span>
                 <p className="body-value"><strong>{stat ? stat[key] : '—'}</strong>{stat && <span>{unitOf(label)}</span>}</p>
-                {stat && <span className="body-date">{stat.day === today ? '今天' : listDate(stat.day, today)}</span>}
+                {stat && !sharedDate && <span className="body-date">{formatDate(stat.day)}</span>}
               </div>
             )
           })}
-        </div>
+        </div> : <p className="t-sub body-empty">还没有身体数据</p>}
         <button type="button" className="entry-row" onClick={onOpenBodyDetail}>
           <span>全部身体指标</span>
           <Icon name="chevron" size={16} />

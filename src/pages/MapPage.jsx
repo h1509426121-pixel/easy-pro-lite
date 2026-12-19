@@ -411,6 +411,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
             <EquipmentCard
               item={selected}
               pendingMoveId={pick?.movementId || focus?.moveId || ''}
+              pendingEdit={Boolean(pick?.editId)}
               onClose={() => close('equipment')}
               onStartSet={(movementId) => onStartSet(selected.id, movementId)}
               onUseAsReplacement={onUseAsReplacement}

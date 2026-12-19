@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import { shortDate } from '../core/date.js'
-import { categoryLabel, categoryOf, displayName, hintsFor, hintsForMove, lastRecordOn, locationText, targetMusclesText } from '../core/equipment.js'
+import { categoryLabel, categoryOf, displayName, equipmentSupports, hintsFor, hintsForMove, lastRecordOn, locationText, targetMusclesText } from '../core/equipment.js'
 import { canonicalMovementId, describeSet, equipmentMoves, movementForEquipment, movementName } from '../core/movements.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
@@ -16,7 +16,7 @@ export const activeMove = (moves, picked) => (picked && moves.includes(picked) ?
  * 点胶囊只切换卡片里选中的动作，部位说明、动作要点与上次记录都跟着换，不用跳走重找。
  * 主按钮钉在卡片底部：要点再长也不用滚动就能直接开记。
  */
-export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet, onUseAsReplacement }) {
+export default function EquipmentCard({ item, pendingMoveId, pendingEdit = false, onClose, onStartSet, onUseAsReplacement }) {
   const { document, profile } = useStore()
   const storage = categoryOf(item) === '收纳'
   const moves = useMemo(() => {
@@ -34,7 +34,8 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
   const [picked, setPicked] = useState('')
   const [expandedFor, setExpandedFor] = useState('')
   // 部位、要点、上次记录都跟着选中的动作走，别让多动作器械只显示第一个动作的要点。
-  const selected = activeMove(moves, picked)
+  const preferred = moves.find(id => canonicalMovementId(id) === canonicalMovementId(pendingMoveId))
+  const selected = activeMove(moves, picked || preferred)
   const manyMoves = moves.length > 6
   const expanded = expandedFor === item.id
   // 超长列表只露出常用的四项，始终包含当前动作；明确显示总数并允许展开，避免不可发现的横滑。
@@ -45,6 +46,8 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
   const parts = [categoryLabel(hints.category), targetMusclesText(item, selected), locationText(item)].filter(Boolean)
   const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected })
   const recordMove = selected || movementForEquipment(item.id)
+  const canReplace = pendingMoveId && equipmentSupports(item.id, pendingMoveId)
+  const selectedIsSame = canonicalMovementId(recordMove) === canonicalMovementId(pendingMoveId)
   const lastOtherMove = last && canonicalMovementId(last.movementId) !== canonicalMovementId(recordMove)
 
   return (
@@ -81,8 +84,8 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
       </div>
       {!storage && (
         <footer className="eq-card-foot">
-          <button type="button" className="btn btn-primary" onClick={() => onStartSet(recordMove)}>开始记组</button>
-          {pendingMoveId && <button type="button" className="btn btn-ghost" onClick={() => onUseAsReplacement(item.id)}>设为当前替换器械</button>}
+          <button type="button" className="btn btn-primary" disabled={pendingEdit && !selectedIsSame} onClick={() => onStartSet(recordMove)}>{pendingMoveId && !selectedIsSame ? '改练此动作' : '开始记组'}</button>
+          {canReplace && <button type="button" className="btn btn-ghost" onClick={() => onUseAsReplacement(item.id)}>设为当前替换器械</button>}
         </footer>
       )}
     </section>

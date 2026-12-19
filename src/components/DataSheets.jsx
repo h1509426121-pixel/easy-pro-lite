@@ -182,7 +182,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
     .filter((stat) => Number.isFinite(stat[metric]))
     .slice()
     .reverse()
-    .map((stat) => ({ label: shortDate(stat.day), value: stat[metric] }))
+    .map((stat) => ({ day: stat.day, label: listDate(stat.day, today), value: stat[metric] }))
 
   const timed = chart ? isTimed(chart.set.movementId) : false
   const canChartWeight = chartAllowsWeight(chart?.set)
@@ -191,7 +191,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const chartMode = chart?.set.mode || ''
   const chartPoints = chartShown
     ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey }).map((point) => ({
-        label: shortDate(point.day),
+        day: point.day,
+        label: listDate(point.day, today),
         value: point.value,
         unmarked: point.unmarked,
       }))
@@ -280,7 +281,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                 {monthDays.map((entry) => (
                   <details className="day" key={entry.day} data-day={entry.day} open={openDays.has(entry.day)} onToggle={(event) => toggleDay(entry.day, event.currentTarget.open)}>
                     <summary>
-                      <div><strong>{listDate(entry.day)}</strong><div className="t-cap">{historyTitle(entry)}</div></div>
+                      <div><strong>{Number(entry.day.slice(8))}日</strong><div className="t-cap">{historyTitle(entry)}</div></div>
                       <span className="t-sub">{entry.sets.length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其它运动` : ''}</span>
                       <Icon name="chevron" size={16} />
                     </summary>

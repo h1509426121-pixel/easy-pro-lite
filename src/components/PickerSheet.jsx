@@ -12,7 +12,7 @@ import { Sheet } from './Sheet.jsx'
 export function createCandidate(query, options = []) {
   const name = String(query ?? '').trim()
   if (!name) return ''
-  const clash = options.some((option) => String(option.label ?? '').trim().toLowerCase() === name.toLowerCase())
+  const clash = options.some((option) => [option.label, ...(option.aliases || [])].some(label => String(label ?? '').trim().toLowerCase() === name.toLowerCase()))
   return clash ? '' : name
 }
 
@@ -32,7 +32,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   const candidate = onCreate ? createCandidate(query, options) : ''
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase()
-    return options.filter((option) => (!filter || option.category === filter) && (!text || `${option.label} ${option.sub || ''}`.toLowerCase().includes(text)))
+    return options.filter((option) => (!filter || option.category === filter) && (!text || [option.label, option.sub, ...(option.aliases || []), ...(option.searchTerms || [])].filter(Boolean).join(' ').toLowerCase().includes(text)))
   }, [options, query, filter])
   const groups = useMemo(() => {
     if (filters.length) return [['', visible]]
@@ -66,7 +66,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
         <ul className="list-group picker-list">
           {items.map((option) => (
             <li key={option.value}>
-              <button type="button" className="list-row" onClick={() => choose(option.value)}>
+              <button type="button" className="list-row" disabled={option.disabled} onClick={() => { if (!option.disabled) choose(option.value) }}>
                 <span className="list-main">
                   <span className="list-title">{option.label}</span>
                   {option.sub && <span className="t-sub">{option.sub}</span>}

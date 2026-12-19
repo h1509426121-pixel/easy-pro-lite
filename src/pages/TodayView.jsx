@@ -1,12 +1,12 @@
-import { planTitle } from '../core/trainingTitle.js'
-import { useEffect, useMemo, useState } from 'react'
+import { planTitle, historyTitle } from '../core/trainingTitle.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { createCustomMovement } from '../components/createMovement.js'
 import DateSheet from '../components/DateSheet.jsx'
 import Icon from '../components/Icon.jsx'
 import MotionCollapse from '../components/MotionCollapse.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
-import { movementPickerOptions } from '../components/movementPicker.js'
+import { movementPickerOptions, recentMovementItems } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
@@ -92,6 +92,14 @@ export function MoveActions({ move, substituted, canSkip = false, onReplace, onR
   )
 }
 
+/** 优先最近已经开始但还没完成的一项，否则第一项未完成；不改变列表顺序。 */
+export function nextIncompleteMove(moves) {
+  const pending = moves.filter(entry => entry.target > 0 && entry.done < entry.target)
+  const started = pending.filter(entry => entry.rows.length > 0)
+  const last = orderedSets(started.flatMap(entry => entry.rows)).at(-1)
+  return started.find(entry => entry.rows.includes(last)) || pending[0] || null
+}
+
 /** 今日训练：保留原有动作列表与记录流程，名称定位、统一管理入口。 */
 export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate }) {
   const { document, profile, device, commit, updateDevice, touch } = useStore()
@@ -100,7 +108,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const date = usePicker(openDate)
   // 调休顺延：今天临时套用周几的计划（只存本机 device，按人按天）。
   const overrideWeekday = device.dayOverrides?.[profile.id]?.[day]
-  const plan = dayPlan(document, profile.id, day, overrideWeekday)
+  const scheduled = dayPlan(document, profile.id, day, overrideWeekday)
   const subs = device.subs?.[profile.id]?.[day] ?? {}
   const [confirmId, setConfirmId] = useState('')
   // 组明细默认折叠；换人或换日期时清空，避免把 A 的展开状态带到 B 的那一天。
@@ -125,12 +133,23 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const today = localDate()
   // 这一页也能翻到别的日期（补录、看历史），文案里的「今天」只在真的是今天时才说。
   const isToday = day === today
+  // 过去与已有未来实际记录只看事实，不用当前周计划反向推断。
+  const recordView = day < today || (day > today && (todaySets.length > 0 || sports.length > 0))
+  const previewOnly = day > today && !recordView
+  const plan = recordView ? { ...scheduled, day: { isFreeDay: false, moves: [] }, moves: [] } : scheduled
   // 今日跳过只存在本机 device 里（按人按天），不写进同步文档，也不改周计划模板。
   const skippedForDay = device.skipped?.[profile.id]?.[day] ?? {}
   const activeMoves = plan.moves.filter((entry) => !skippedForDay[entry.move.id])
   const skippedMoves = plan.moves.filter((entry) => skippedForDay[entry.move.id])
   // 被跳过的动作不计入当天目标，也不再拖累进度；全部跳过时不算「已完成」。
   const { total, done, extra, allDone, percent, full } = planCompletion(activeMoves)
+  const moveNodes = useRef(new Map())
+  const incomplete = isToday ? nextIncompleteMove(activeMoves) : null
+  const ProgressCount = incomplete ? 'button' : 'span'
+  const jumpToIncomplete = () => {
+    const node = incomplete && moveNodes.current.get(incomplete.move.id)
+    if (node) node.scrollIntoView({ block: 'nearest', behavior: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
 
   const skipMove = (moveId) => {
     updateDevice({ skipped: rememberSkip(device, profile.id, day, moveId) })
@@ -191,18 +210,18 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const startFree = () => {
     picker.open({
       title: '选择自由加练动作',
-      options: freeOptions.items,
+      options: recentMovementItems(freeOptions.items, document.sets, profile.id, day),
       filters: freeOptions.filters,
       searchPlaceholder: '搜索动作，或输入新动作名称',
       onPick: (movementId) => {
-        const equipmentId = resolveEquipmentForMove(document.sets, { profileId: profile.id, move: { id: movementId } })
+        const equipmentId = resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: movementId } })
         onOpenSet({ movementId, equipmentId, day })
       },
       // 新建自定义动作：写进档案并给云同步记一笔，然后直接进记组弹层。
       onCreate: (name) => {
         const created = createCustomMovement({ document, name, commit, touch })
         if (!created) return
-        const equipmentId = resolveEquipmentForMove(document.sets, { profileId: profile.id, move: { id: created.id } })
+        const equipmentId = resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: created.id } })
         onOpenSet({ movementId: created.id, equipmentId, day })
       },
     })
@@ -232,6 +251,26 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     commit(withoutRecord(document, kind, id))
   }
 
+  if (previewOnly) return (
+    <div className="stack today-view">
+      <header className="card day-head">
+        <div className="day-line1">
+          <button type="button" className="day-date" aria-haspopup="dialog" onClick={() => date.open({ value: day, onPick: onDay })}>
+            <span>{listDate(day)} · {DAY_NAMES[scheduled.naturalWeekday]}</span><Icon name="chevronDown" size={14} />
+          </button>
+          <span className="t-sub">计划预览</span>
+        </div>
+        <h2 className="t-head">{planTitle(scheduled.day)}</h2>
+        {scheduled.moves.length > 0 && <p className="t-sub">{scheduled.moves.length} 个动作{total > 0 && ` · ${total} 组`}</p>}
+      </header>
+      {scheduled.moves.length > 0 && <section className="card moves" aria-label="计划动作">
+        {scheduled.moves.map(({ move, target }) => <div className="future-move" key={move.id}><strong>{move.name}</strong><span className="t-sub">{move.target || (target ? `${target} 组` : '')}</span></div>)}
+      </section>}
+      {scheduled.day.note && <p className="t-sub">{scheduled.day.note}</p>}
+      {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}
+    </div>
+  )
+
   return (
     <div className="stack today-view">
       <header className="card day-head">
@@ -241,23 +280,28 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             <span>{listDate(day)} · {DAY_NAMES[plan.naturalWeekday]}</span>
             <Icon name="chevronDown" size={14} />
           </button>
-          <button type="button" className="text-btn day-override" onClick={openOverride} aria-label="调休换天">换天</button>
+          {!recordView && <button type="button" className="text-btn day-override" onClick={openOverride} aria-label="调休换天">换天</button>}
         </div>
-        {overrideWeekday && <p className="t-sub override-hint">按{DAY_NAMES[overrideWeekday]}计划练</p>}
+        {!recordView && overrideWeekday && <p className="t-sub override-hint">按{DAY_NAMES[overrideWeekday]}计划练</p>}
         <div className="day-line2">
-          <h2 className="t-head">{planTitle(plan.day)}</h2>
+          <h2 className="t-head">{recordView ? todaySets.length || sports.length ? historyTitle({ sets: todaySets, sports }) : '无训练记录' : planTitle(plan.day)}</h2>
+          {recordView && todaySets.length > 0 && <span className="day-count"><strong>{todaySets.length}</strong><span className="day-count-unit"> 组</span></span>}
           {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}
           {!plan.day.isFreeDay && total > 0 && (
-            <span className={full ? 'day-count is-full' : 'day-count'}>
+            <ProgressCount className={full ? 'day-count is-full' : 'day-count'} {...(incomplete ? { type: 'button', onClick: jumpToIncomplete, 'aria-label': `定位未完成动作，已完成 ${done}/${total} 组` } : {})}>
               <strong>{done}</strong>
               <span className="day-count-unit">{extra > 0 ? ` / ${total} 组 · 多练 ${extra} 组` : ` / ${total} 组`}</span>
-            </span>
+            </ProgressCount>
           )}
         </div>
+        {recordView && (todaySets.length > 0 || sports.length > 0) && <p className="t-sub">{[freeGroups.length ? `${freeGroups.length} 个动作` : '', sports.length ? `${sports.length} 项其他运动` : ''].filter(Boolean).join(' · ')}</p>}
         {/* 计划日一个动作都没有时不画「0 / 0 组」和空进度条：没有目标，就没有进度可言。 */}
         {!plan.day.isFreeDay && total > 0 && (
-          <div className="day-progress" role="progressbar" aria-label="今日计划进度" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-            <i className={full ? 'is-full' : undefined} style={{ width: `${percent}%` }} />
+          <div className="day-progress-wrap">
+            <div className="day-progress" role="progressbar" aria-label="今日计划进度" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+              <i className={full ? 'is-full' : undefined} style={{ width: `${percent}%` }} />
+            </div>
+            {incomplete && <button type="button" className="day-progress-hit" aria-label="定位未完成动作" onClick={jumpToIncomplete} />}
           </div>
         )}
         {allDone && (
@@ -274,7 +318,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         </section>
       )}
 
-      {(plan.moves.length > 0 || freeGroups.length > 0) && (
+      {!recordView && (plan.moves.length > 0 || freeGroups.length > 0) && (
         <div className="today-manage-head">
           <span className="t-sub">训练动作</span>
           <button type="button" className="today-manage-toggle" aria-pressed={managing} onClick={() => setManaging((value) => !value)}>{managing ? '完成' : '管理'}</button>
@@ -293,7 +337,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             const lastText = last ? describeSet(last) : plannedTargetText(move.target, target)
             const expanded = openMoves.has(move.id)
             return (
-              <article className="move" key={move.id}>
+              <article className="move" key={move.id} ref={node => { if (node) moveNodes.current.set(move.id, node); else moveNodes.current.delete(move.id) }}>
                 <div className="move-line">
                   <div className="move-main">
                     <div className="move-heading">
@@ -345,30 +389,30 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         </section>
       )}
 
-      <div className="today-extra-actions" role="group" aria-label="补充训练">
-        <button type="button" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={16} />自由加练</button>
+      {!recordView && <div className="today-extra-actions" role="group" aria-label="补充训练">
+        <button type="button" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={16} />{recordView ? '补录动作' : '自由加练'}</button>
         <button type="button" onClick={() => onOpenSport({ day })} aria-label="记其他运动"><Icon name="plus" size={16} />其他运动</button>
-      </div>
+      </div>}
 
       {(freeGroups.length > 0 || sports.length > 0) && <div className="card today-extras">
-        {freeGroups.length > 0 && <section className="today-extra" aria-label="自由加练">
+        {freeGroups.length > 0 && <section className="today-extra" aria-label={recordView ? '训练记录' : '自由加练'}>
           <div className="card-head">
-            <h3 className="t-head">自由加练</h3>
-            <span className="free-total">共 {freeTotal} 组</span>
+            <h3 className="t-head">{recordView ? '训练记录' : '自由加练'}</h3>
+            {!recordView && <span className="free-total">共 {freeTotal} 组</span>}
           </div>
           {freeGroups.length > 0 && (
-            <div className="free-moves" aria-label="今日自由加练">
+            <div className="free-moves" aria-label={recordView ? '历史动作' : '今日自由加练'}>
               {freeGroups.map((rows) => {
                 // 续加就接着今天最后一组的那台器械、那个动作 id 记：组序与对齐序列才和记组弹层一致。
                 const last = rows[rows.length - 1]
                 const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
                 const movementId = last.movementId
                 const name = movementName(movementId, document.movements)
-                const equipmentId = subs[movementId] ?? last.equipmentId
+                const equipmentId = recordView ? last.equipmentId : subs[movementId] ?? last.equipmentId
                 const item = EQUIPMENT_BY_ID[equipmentId]
                 const move = { id: movementId, name }
                 const baseline = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true })
-                const substituted = subs[movementId] != null && subs[movementId] !== baseline
+                const substituted = !recordView && subs[movementId] != null && subs[movementId] !== baseline
                 return (
                   <article className="move" key={canonicalMovementId(movementId)}>
                     <div className="move-line">
@@ -377,9 +421,9 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                           <button
                             type="button"
                             className="move-title"
-                            aria-expanded={item ? undefined : openMoves.has(movementId)}
-                            aria-label={item ? `定位 ${name}` : `${name}，查看已记录组`}
-                            onClick={() => item ? onLocate(equipmentId, movementId) : toggleMove(movementId)}
+                            aria-expanded={item && !recordView ? undefined : openMoves.has(movementId)}
+                            aria-label={item && !recordView ? `定位 ${name}` : `${name}，查看已记录组`}
+                            onClick={() => item && !recordView ? onLocate(equipmentId, movementId) : toggleMove(movementId)}
                           >
                             <h3 className="move-name">{name}</h3>
                           </button>
@@ -425,6 +469,11 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             </ul>
           )}
         </section>}
+      </div>}
+
+      {recordView && <div className="today-extra-actions" role="group" aria-label="补充训练">
+        <button type="button" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={16} />{recordView ? '补录动作' : '自由加练'}</button>
+        <button type="button" onClick={() => onOpenSport({ day })} aria-label="记其他运动"><Icon name="plus" size={16} />其他运动</button>
       </div>}
 
       {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}

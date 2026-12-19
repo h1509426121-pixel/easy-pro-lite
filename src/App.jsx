@@ -10,6 +10,7 @@ import ReplaceSheet from './components/ReplaceSheet.jsx'
 import SetSheet from './components/SetSheet.jsx'
 import SportSheet from './components/SportSheet.jsx'
 import { showToast } from './components/toast.js'
+import { replacementChoice } from './core/equipment.js'
 import { trainingHaptic } from './core/trainingFeedback.js'
 import { localDate, rolloverDay } from './core/date.js'
 import { useLayerStack } from './hooks/useLayerStack.js'
@@ -202,16 +203,20 @@ export default function App() {
 
   const useAsReplacement = (equipmentId) => {
     const moveId = mapFocus?.moveId
-    if (!moveId) return
+    if (!moveId || !replacementChoice(equipmentId, moveId)?.sameMove) return
     updateDevice({ subs: rememberSubstitution(device, profile.id, mapFocus.day || localDate(), moveId, equipmentId) })
     setMapFocus(null)
     close('equipment')
     setScreen(0)
   }
 
-  const pickReplacement = (equipmentId) => {
+  const pickReplacement = (equipmentId, movementId) => {
+    if (!replaceCtx) return
+    const choice = replacementChoice(equipmentId, replaceCtx.movementId, movementId)
+    if (!choice || (!choice.sameMove && replaceCtx.editId)) return
     close('replace')
-    replaceCtx?.onPick(equipmentId)
+    if (choice.sameMove) replaceCtx.onPick(equipmentId)
+    else openSet({ movementId: choice.movementId, equipmentId, day: replaceCtx.day || day })
   }
 
   // 换器械弹窗里的「去地图自选其它器械」：关掉弹层、切到地图进入替换器械选择态。
@@ -223,18 +228,23 @@ export default function App() {
   }
 
   // 选择态下在地图确认使用这台器械：记住为当日替换，并直接进记组（用正在看的那一天）。
-  const usePickedEquipment = (equipmentId) => {
+  const usePickedEquipment = (equipmentId, movementId) => {
     const pending = mapPick
     if (!pending) return
+    const choice = replacementChoice(equipmentId, pending.movementId, movementId)
+    if (!choice || (!choice.sameMove && pending.editId)) {
+      showToast('请选择支持原动作的器械')
+      return
+    }
     // 从编辑页去地图选器械期间，记录也可能被另一台设备删除。
     // 不为已失效的编辑目标写入替换设置；返回同一记组入口显示不可用提示。
-    if (!pending.editId || trainingDocument.sets.some((set) => set.id === pending.editId && set.profileId === profile.id)) {
+    if (choice.sameMove && (!pending.editId || trainingDocument.sets.some((set) => set.id === pending.editId && set.profileId === profile.id))) {
       updateDevice({ subs: rememberSubstitution(device, profile.id, pending.day, pending.movementId, equipmentId) })
     }
     setMapPick(null)
     close('equipment')
     setScreen(0)
-    openSet(pickedSetContext(pending, equipmentId))
+    openSet(choice.sameMove ? pickedSetContext(pending, equipmentId) : startSetFromMap(pending.day, equipmentId, choice.movementId))
   }
 
   return (
@@ -252,7 +262,7 @@ export default function App() {
                 setMapPick(null)
                 setScreen(0)
               }}
-              onStartSet={(equipmentId, movementId) => (mapPick ? usePickedEquipment(equipmentId) : openSet(startSetFromMap(day, equipmentId, movementId)))}
+              onStartSet={(equipmentId, movementId) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(day, equipmentId, movementId)))}
               onUseAsReplacement={(equipmentId) => (mapPick ? usePickedEquipment(equipmentId) : useAsReplacement(equipmentId))}
             />
           </Suspense>

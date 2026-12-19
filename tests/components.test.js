@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { version as appVersion } from '../package.json'
 
 import App, { beginMapPick, pickedSetContext, startSetFromMap } from '../src/App.jsx'
@@ -43,6 +43,8 @@ vi.mock('../src/core/stats.js', async (importOriginal) => {
 })
 
 const DAY = '2026-12-14' // 周一
+// 固定本文件的系统日期，原有“今日训练”测试明确以该日为今天，而不随 CI 实际日期改变。
+beforeEach(() => vi.setSystemTime(new Date(2026, 11, 14, 12)))
 const noop = () => {}
 const layers = { open: noop, close: noop, isOpen: () => false }
 const openAll = { open: noop, close: noop, isOpen: () => true }
@@ -977,7 +979,7 @@ describe('日期弹层与月历', () => {
   })
 
   it('DateSheet：翻月用 < 上月 / 下月 > 按钮；选中铺浅黄圆角底，所有训练日统一黄点，今天深黄加粗', () => {
-    const html = render(h(DateSheet, { value: DAY, onPick: noop, onClose: noop }), marked())
+    const html = render(h(DateSheet, { value: '2026-12-13', onPick: noop, onClose: noop }), marked())
     expect(html).toContain('aria-label="上个月"')
     expect(html).toContain('aria-label="下个月"')
     expect(html).toContain('2026年12月')
@@ -1205,11 +1207,11 @@ describe('跨夜、防记串与调休', () => {
   })
 
   it('记组弹层：两行标题、合并可展开的上次参考、组合式步进器与当前器械区', () => {
-    const ctx = { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }
+    const ctx = { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: '2026-12-13' }
     const html = render(h(SetSheet, { ctx, onClose: noop, onReplace: noop }), seeded())
     // 第一行动作名 + 关闭，第二行组序 / 训练人 / 非今日日期都是同一级次级文字，不再有黄色胶囊。
     expect(html).toContain('class="set-title-sub"><span>第 1 组</span>')
-    expect(html).toContain('<span>12月14日</span>')
+    expect(html).toContain('<span>12月13日</span>')
     expect(html).not.toContain('date-badge')
     // 上次摘要与详情合成一条默认收起的可点整行，原有整轮内容仍在里面。
     expect(html).toContain('class="ref-bar"><summary>')
@@ -1222,7 +1224,8 @@ describe('跨夜、防记串与调休', () => {
     expect(html).toContain('<span class="metric-label">次数</span>')
     expect(html).not.toContain('重量（kg）')
     expect(html).toContain('class="metric-stepper"')
-    expect(html).toContain('class="set-equipment-label">当前器械</span>')
+    expect(html).not.toContain('class="set-equipment-label">当前器械</span>')
+    expect(html).toContain('class="set-equipment-name"')
     expect(html).toContain('更换 <svg')
     expect(html).toContain('<summary><span>更多选项</span><svg')
     expect(html).toContain('保存第1组')
@@ -1239,6 +1242,7 @@ describe('跨夜、防记串与调休', () => {
   })
 
   it('调休换天：入口常在，覆盖生效时显示极浅提示并按覆盖的周几取计划', () => {
+    vi.setSystemTime(new Date(2026, 11, 16, 12))
     const document = seeded()
     const profileId = document.profiles[0].id
     const props = { day: '2026-12-16', onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }
@@ -1594,7 +1598,7 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     const training = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), trainingToday(newDeviceDocument()))
     expect(training).toContain('class="set-progress"')
     expect(training).toContain('aria-expanded="false"')
-    expect(training).toContain('aria-label="倒蹬，记一组"')
+    expect(training).toContain('aria-label="平板杠铃卧推，记一组"')
 
     const sheet = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
     expect(sheet).toContain('class="ref-bar"')
@@ -1944,5 +1948,53 @@ describe('训练历史按月浏览', () => {
     const sport = render(h(MonthCalendar, { ...props, marks: { '2026-12-19': { sets: [], sports: [{}] } } }))
     expect(sport).toContain('class="cal-cell is-sports is-today"')
     expect(sport).toContain('<i class="cal-dot"></i>')
+  })
+})
+
+describe('真实日期与小而美设计', () => {
+  const props = {onDay:noop,onLocate:noop,onOpenSet:noop,onOpenReplace:noop,onOpenSport:noop}
+  const todayPart = (html) => html.split('<section class="panel" data-screen="week"')[0]
+  it('过去仅按真实记录显示，修改当前计划不会影响过去，未来仅预览', () => {
+    const doc=seeded()
+    const view=day=>todayPart(render(h(TrainingPage,{...props,day}),doc))
+    const past=view('2026-12-10')
+    expect(past).toContain('训练记录')
+    expect(past).toContain('平板杠铃卧推')
+    expect(past).toContain('补录动作')
+    expect(past).not.toContain('今日计划进度')
+    expect(past).not.toContain('调休换天')
+    const empty=view('2026-12-09')
+    expect(empty).toContain('无训练记录')
+    expect(empty).not.toContain('倒蹬')
+    const future=view('2026-12-15')
+    expect(future).toContain('计划预览')
+    expect(future).toContain('计划动作')
+    expect(future).not.toContain('记一组')
+    expect(future).not.toContain('day-progress')
+    expect(view(DAY)).toContain('定位未完成动作')
+    const changed={...doc,plans:[]}
+    expect(todayPart(render(h(TrainingPage,{...props,day:'2026-12-10'}),changed))).toBe(past)
+  })
+  it('未来已有的历史误填仍可修改，不隐藏记录', () => {
+    const doc=seeded();const profileId=doc.profiles[0].id
+    const withFuture=withSet(doc,makeSet({profileId,day:'2026-12-15',movementId:'preset:bench-press',movementName:'平板杠铃卧推',mode:'total',weight:20,reps:10}))
+    const html=todayPart(render(h(TrainingPage,{...props,day:'2026-12-15'}),withFuture))
+    expect(html).toContain('平板杠铃卧推')
+    expect(html).not.toContain('计划预览')
+  })
+  it('同日身体数据日期只写一次；没有记录时不画三个空格', () => {
+    const doc=seeded()
+    const html=render(h(DataPage,{}),doc)
+    expect(html).toContain('body-shared-date')
+    expect(html).not.toContain('class="body-date"')
+    const empty=render(h(DataPage,{}),newDeviceDocument())
+    expect(empty).toContain('还没有身体数据')
+    expect(empty).not.toContain('body-cell')
+  })
+  it('预设运动不重复显示项目名称输入框，自定义旧记录仍可修改', () => {
+    const doc=seeded();const profileId=doc.profiles[0].id
+    expect(render(h(SportSheet,{ctx:{id:doc.sports[0].id},onClose:noop}),doc)).not.toContain('项目名称')
+    const custom=makeSport({profileId,day:DAY,sportName:'拳击',duration:25})
+    expect(render(h(SportSheet,{ctx:{id:custom.id},onClose:noop}),withSport(doc,custom))).toContain('项目名称')
   })
 })

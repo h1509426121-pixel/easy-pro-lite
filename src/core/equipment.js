@@ -1,7 +1,8 @@
 // 器械检索、部位归类、动作要点、📍 目标解析与「器材被占」替代候选。
 
 import { CATEGORY_NAMES, CATEGORY_ORDER, BODY_CATEGORY_ORDER, GROUPS, MOVEMENT_HINTS, STATION_HINTS } from '../data/catalog.js'
-import { EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, canonicalMovementId, equipmentMoves } from './movements.js'
+import { EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, canonicalMovementId, equipmentMoves, movementForEquipment } from './movements.js'
+import { movementAliases } from './movementAliases.js'
 import { orderedSets } from './setReference.js'
 
 const CATEGORY_BY_CODE = {}
@@ -125,7 +126,7 @@ export function filterEquipment({ category = '', query = '', bodyFilter = false,
       ...(item.searchAliases || []),
       ...(item.primaryMuscles || []),
       categoryLabel(categoryOf(item)),
-      ...(bodyFilter ? [...equipmentMoves(item.id).map((id) => PRESET_BY_ID[id]?.name), ...equipmentBodyParts(item).map(categoryLabel)] : []),
+      ...(bodyFilter ? [...equipmentMoves(item.id).flatMap(id => [PRESET_BY_ID[id]?.name, ...movementAliases(id)]), ...equipmentBodyParts(item).map(categoryLabel)] : []),
     ]
       .filter(Boolean)
       .join(' ')
@@ -135,7 +136,7 @@ export function filterEquipment({ category = '', query = '', bodyFilter = false,
 }
 
 export const equipmentSupports = (equipmentId, movementId) =>
-  equipmentMoves(equipmentId).includes(canonicalMovementId(movementId))
+  Boolean(EQUIPMENT_BY_ID[equipmentId]) && categoryOf(EQUIPMENT_BY_ID[equipmentId]) !== '收纳' && (equipmentMoves(equipmentId).includes(canonicalMovementId(movementId)) || canonicalMovementId(movementId) === 'equipment:' + equipmentId)
 
 const pickLatest = (sets, predicate) => {
   let best = null
@@ -186,6 +187,17 @@ export function defaultEquipmentForDay(sets, { profileId, move, day, free = fals
     return first?.equipmentId || resolveEquipmentForMove(previous, { profileId, move })
   }
   return resolveEquipmentForMove(previous, { profileId, move })
+}
+
+/** 只允许已确认支持的同一动作换器械；其它器械必须选择自己的真实动作。 */
+export function replacementChoice(equipmentId, originalMovementId, selectedMovementId = '') {
+  if (!equipmentId || !EQUIPMENT_BY_ID[equipmentId] || categoryOf(EQUIPMENT_BY_ID[equipmentId]) === '收纳') return null
+  if (equipmentSupports(equipmentId, originalMovementId) && (!selectedMovementId || canonicalMovementId(selectedMovementId) === canonicalMovementId(originalMovementId))) {
+    return { equipmentId, movementId: originalMovementId, sameMove: true }
+  }
+  const movementId = selectedMovementId || movementForEquipment(equipmentId)
+  if (!equipmentSupports(equipmentId, movementId)) return null
+  return { equipmentId, movementId, sameMove: false }
 }
 
 /** 替代器械：同动作 > 同部位 > 同肌群；每项带该人上次记录。 */

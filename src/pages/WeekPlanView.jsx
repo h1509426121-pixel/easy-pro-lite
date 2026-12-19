@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import Icon from '../components/Icon.jsx'
 import { createCustomMovement } from '../components/createMovement.js'
-import { movementPickerOptions } from '../components/movementPicker.js'
+import { movementPickerOptions, markPlannedItems } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
 import { Sheet } from '../components/Sheet.jsx'
 import { showToast } from '../components/toast.js'
@@ -349,7 +349,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
   const pickMove = () =>
     picker.open({
       title: '添加动作',
-      options: addOptions.items,
+      options: markPlannedItems(addOptions.items, editing?.day.moves || []),
       filters: addOptions.filters,
       searchPlaceholder: '搜索动作，或输入新动作名称',
       onPick: addMove,

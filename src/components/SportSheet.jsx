@@ -42,6 +42,7 @@ function SportSheetForm({ ctx, open, onClose, openDate }) {
     duration: editing?.duration ?? '',
     note: editing?.note ?? '',
   }))
+  const [custom, setCustom] = useState(() => Boolean(editing?.sportName && !SPORT_PRESETS.includes(editing.sportName)))
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
   const patch = (fields) => {
@@ -80,12 +81,15 @@ function SportSheetForm({ ctx, open, onClose, openDate }) {
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
-          <ChipGroup label="运动预设" variant="sports" value={draft.sportName} onPick={(name) => patch({ sportName: name })}
-            items={SPORT_PRESETS.map((name) => ({ value: name, label: name }))} />
-          <label className="field">
+          <ChipGroup label="运动预设" variant="sports" value={custom ? '__custom__' : draft.sportName} onPick={(name) => {
+              if (name === '__custom__') { setCustom(true); if (SPORT_PRESETS.includes(draft.sportName)) patch({ sportName: '' }) }
+              else { setCustom(false); patch({ sportName: name }) }
+            }}
+            items={[...SPORT_PRESETS.map((name) => ({ value: name, label: name })), { value: '__custom__', label: '自定义' }]} />
+          {custom && <label className="field">
             <span>项目名称</span>
-            <input className="input" type="text" value={draft.sportName} onChange={(event) => patch({ sportName: event.target.value })} placeholder="点上面的预设，或自己写" />
-          </label>
+            <input className="input" type="text" value={draft.sportName} onChange={(event) => patch({ sportName: event.target.value })} placeholder="输入运动名称" />
+          </label>}
           <div className="field">
             <span>日期</span>
             {/* 统一日期弹层：点一下就选定，没有「清除」，保存时不会写出一条没有日期的记录。 */}

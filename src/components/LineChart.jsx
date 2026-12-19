@@ -21,19 +21,21 @@ export function labelBaseline(xs, ys, text) {
   const last = ys.length - 1
   const yLast = ys[last]
   const left = Math.max(PAD.left, xs[last] - textWidth(text) - 4)
-  const lineAt = (px) => {
-    const t = ((px - PAD.left) / (WIDTH - PAD.left - PAD.right)) * last
-    const i = Math.min(last - 1, Math.max(0, Math.floor(t)))
-    const f = t - i
-    return ys[i] * (1 - f) + ys[i + 1] * f
-  }
+  // 按真实 x 坐标检测文字带，兼容不等距日期及同一天的多条记录。
   const lines = []
-  for (let px = left; px <= xs[last]; px += 2) lines.push(lineAt(px))
+  const segments = []
+  for (let i = 0; i < last; i++) {
+    if (xs[i + 1] < left) continue
+    const a = xs[i] >= left || xs[i + 1] === xs[i] ? ys[i] : ys[i] + (ys[i + 1] - ys[i]) * (left - xs[i]) / (xs[i + 1] - xs[i])
+    lines.push(a, ys[i + 1])
+    segments.push([Math.min(a, ys[i + 1]), Math.max(a, ys[i + 1])])
+  }
+  if (!lines.length) lines.push(yLast)
   const top = Math.min(...lines)
   const bottom = Math.max(...lines)
   const clear = (baseline) => {
     if (baseline - LABEL_UP < 2 || baseline + LABEL_DOWN > HEIGHT - PAD.bottom) return false
-    return lines.every((line) => line <= baseline - LABEL_UP || line >= baseline + LABEL_DOWN)
+    return segments.every(([lo, hi]) => hi <= baseline - LABEL_UP || lo >= baseline + LABEL_DOWN)
   }
   return [yLast - 8, yLast + 16, Math.max(15, top - 16), bottom + 18].find(clear) ?? 15
 }
@@ -42,6 +44,26 @@ export function labelBaseline(xs, ys, text) {
 export function chartPointIndex(x, count) {
   if (count <= 0) return -1
   return Math.max(0, Math.min(count - 1, Math.round((x - PAD.left) / (WIDTH - PAD.left - PAD.right) * (count - 1))))
+}
+
+/** 真正的日历间隔（UTC 仅作为天数坐标）；无有效日期的旧调用继续按索引展示。 */
+export function chartCoordinates(points) {
+  const times = points.map(point => /^\d{4}-\d{2}-\d{2}$/.test(point.day || '') ? Date.parse(point.day + 'T00:00:00Z') : NaN)
+  const last = points.length - 1
+  const width = WIDTH - PAD.left - PAD.right
+  const span = times[last] - times[0]
+  const valid = times.every((time, i) => Number.isFinite(time) && (i === 0 || time >= times[i - 1]))
+  return points.map((_, i) => PAD.left + width * (valid && span > 0 ? (times[i] - times[0]) / span : last ? i / last : .5))
+}
+
+export function nearestChartPoint(x, xs, y, ys) {
+  if (!xs.length) return -1
+  let best = 0
+  for (let i = 1; i < xs.length; i++) {
+    const a = Math.abs(x - xs[i]), b = Math.abs(x - xs[best])
+    if (a < b || (a === b && ys && Math.abs(y - ys[i]) <= Math.abs(y - ys[best]))) best = i
+  }
+  return best
 }
 
 export default function LineChart({ points = [], unit = '', emptyText = '暂无数据', markLast = true }) {
@@ -53,10 +75,9 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const min = Math.min(...values)
   const max = Math.max(...values)
   const span = max - min || 1
-  const plotW = WIDTH - PAD.left - PAD.right
   const plotH = HEIGHT - PAD.top - PAD.bottom
   const last = points.length - 1
-  const xs = points.map((_, index) => PAD.left + (last ? (index / last) * plotW : plotW / 2))
+  const xs = chartCoordinates(points)
   const ys = points.map((point) => (max === min ? PAD.top + plotH / 2 : PAD.top + plotH - ((point.value - min) / span) * plotH))
   const path = points.map((_, index) => `${index ? 'L' : 'M'}${xs[index].toFixed(1)} ${ys[index].toFixed(1)}`).join(' ')
   const lastText = `${round(points[last].value)}${unit}`
@@ -65,10 +86,11 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const detached = Math.abs(baseline - ys[last]) > 24
   // 点太密（一百多组）时圆点会连成一片把趋势盖住：只留折线，外加空心点与最后一个点。
   const dense = points.length > 40
+  const dotVisible = (index) => points[index].unmarked || index === last || (!dense && (index === 0 || Math.min(xs[index] - xs[index - 1], xs[index + 1] - xs[index]) >= 7))
   const active = selected >= 0 && selected < points.length ? points[selected] : null
   const preview = (event) => {
     const rect = event.currentTarget.getBoundingClientRect()
-    if (rect.width > 0) setSelected(chartPointIndex((event.clientX - rect.left) * WIDTH / rect.width, points.length))
+    if (rect.width > 0) setSelected(nearestChartPoint((event.clientX - rect.left) * WIDTH / rect.width, xs, (event.clientY - rect.top) * HEIGHT / rect.height, ys))
   }
   const start = (event) => {
     if (event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) return
@@ -110,7 +132,7 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       <text className="chart-label" x={PAD.left - 5} y={PAD.top + plotH} textAnchor="end">{round(min)}</text>
       {last > 0 && <path className="chart-line" d={path} />}
       {points.map((point, index) =>
-        dense && !point.unmarked && index !== last ? null : (
+        !dotVisible(index) ? null : (
           <circle key={`${point.label}-${index}`} className={point.unmarked ? 'chart-dot is-unmarked' : 'chart-dot'} cx={xs[index]} cy={ys[index]} r="3" />
         ),
       )}

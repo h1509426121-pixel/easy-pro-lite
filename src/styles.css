@@ -1056,3 +1056,18 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .chart-scrub-line { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 3; }
 .chart-scrub-point { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
 .chart-scrub-value { fill: var(--ink); font-size: var(--fs-sub); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 只在用户主动点现有进度区时定位，不改变训练布局。 */
+.day-progress-wrap { position: relative; }
+.day-progress-hit { position: absolute; inset: -10px 0; padding: 0; border: 0; background: transparent; cursor: pointer; touch-action: manipulation; }
+.day-progress-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.future-move { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 0; }
+.future-move + .future-move { border-top: 1px solid var(--line); }
+.future-move > strong { min-width: 0; overflow-wrap: anywhere; }
+.future-move > span { text-align: right; flex-shrink: 0; max-width: 52%; overflow-wrap: anywhere; }
+.picker-list .list-row:disabled { opacity: .65; cursor: default; }
+.body-shared-date { margin-top: 6px; }
+.body-empty { padding: 10px 0; }
+.body-empty + .entry-row { border-top: 1px solid var(--line); margin-top: 10px; }
+button.day-count { border: 0; padding: 0; color: inherit; background: none; cursor: pointer; touch-action: manipulation; }
+button.day-count:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
