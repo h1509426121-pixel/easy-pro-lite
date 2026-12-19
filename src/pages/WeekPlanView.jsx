@@ -7,7 +7,7 @@ import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
 import { Sheet } from '../components/Sheet.jsx'
 import { showToast } from '../components/toast.js'
-import { DAY_NAMES, listDate, localDate, shortDate, weekDates, weekdayNumber } from '../core/date.js'
+import { DAY_NAMES, fullDate, listDate, localDate, weekDates, weekMonthLabel, weekdayNumber } from '../core/date.js'
 import { canonicalMovementId, movementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
 import { planDraftDirty, planDraftMatches, planEditorReps, planGroupTotal, startPlanDraft } from '../core/planEditor.js'
@@ -175,9 +175,6 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
   const editorId = 'planEditor'
   const editorOpen = layers ? layers.isOpen(editorId) : Boolean(editing)
   const editorMounted = layers ? (layers.isMounted?.(editorId) ?? editorOpen) : Boolean(editing)
-  const schemeName = scheme?.name || '无方案'
-  const heading = schemeName.replace(/^(.+?)\s*·\s*力量$/, (full, owner) =>
-    owner.trim() === profile.name ? '力量训练' : full)
   const rawDay = dayOfWeek(scheme, weekday)
   const moves = uniqueDayMoves(rawDay.moves)
   const day = { ...rawDay, moves }
@@ -385,48 +382,46 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
   return (
     <div className="stack" data-editing={editorOpen ? 'true' : undefined}>
       <div className="stack" inert={editorOpen}>
-          <section className="card">
-            <div className="card-head">
-              {schemes.length > 1 ? <button type="button" className="day-date" onClick={pickScheme} aria-label="当前生效方案">
-                <span className="t-head">{heading}</span>
-                <Icon name="chevronDown" size={14} />
-              </button> : <span className="t-head">{heading}</span>}
-              <span className="card-head-actions">
-                {/* AI 模板导入只留在 ···（方案管理）菜单里：卡片头再放一个文字按钮是重复入口。 */}
-                <button type="button" className="icon-btn is-quiet" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
-              </span>
+          <section className="card week-calendar" aria-label="周计划日历">
+            <div className="week-calendar-head">
+              <h2 className="t-head week-month">{weekMonthLabel(week)}</h2>
+              {schemes.length > 1 && (
+                <button type="button" className="week-scheme" onClick={pickScheme} aria-label="当前生效方案" title={scheme?.name}>
+                  <span>{scheme?.name || '无方案'}</span>
+                  <Icon name="chevronDown" size={14} />
+                </button>
+              )}
+              <button type="button" className="icon-btn week-menu" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
             </div>
-            <p className="t-sub">{shortDate(week[1])} – {shortDate(week[7])}</p>
             {nameDraft !== null && (
-              <div className="row">
+              <div className="row wrap week-calendar-edit">
                 <input className="input" value={nameDraft} aria-label="方案名称" onChange={(event) => setNameDraft(event.target.value)} />
                 <button type="button" className="btn btn-sm btn-primary" onClick={saveName}>保存名称</button>
                 <button type="button" className="text-btn" onClick={() => setNameDraft(null)}>取消</button>
               </div>
             )}
             {confirm && (
-              <div className="row wrap">
+              <div className="row wrap week-calendar-edit">
                 <span className="t-sub">删除后无法恢复</span>
                 <button type="button" className="text-btn is-danger is-confirm" onClick={remove}>确认删除</button>
                 <button type="button" className="text-btn" onClick={() => setConfirm(false)}>取消</button>
               </div>
             )}
+            <div className="week-strip" role="tablist" aria-label="本周">
+              {WEEKDAYS.map((index) => {
+                const iso = week[index]
+                const entry = dayOfWeek(scheme, index)
+                const classes = ['week-day', entry.isFreeDay ? 'is-rest' : '', index === weekday ? 'is-active' : '', iso === today ? 'is-today' : ''].filter(Boolean).join(' ')
+                return (
+                  <button key={index} type="button" role="tab" aria-label={`${fullDate(iso)} ${DAY_NAMES[index]} · ${entry.isFreeDay ? '自由日' : '训练日'}`} aria-selected={index === weekday} aria-current={iso === today ? 'date' : undefined} className={classes} onClick={() => leave({ type: 'day', index })}>
+                    <span aria-hidden="true">{DAY_NAMES[index].slice(1)}</span>
+                    <strong>{Number(iso.slice(8))}</strong>
+                    <i className="day-dot" aria-hidden="true" />
+                  </button>
+                )
+              })}
+            </div>
           </section>
-
-          <div className="week-strip" role="tablist" aria-label="本周">
-            {WEEKDAYS.map((index) => {
-              const iso = week[index]
-              const entry = dayOfWeek(scheme, index)
-              const classes = ['week-day', entry.isFreeDay ? 'is-rest' : '', index === weekday ? 'is-active' : '', iso === today ? 'is-today' : ''].filter(Boolean).join(' ')
-              return (
-                <button key={index} type="button" role="tab" aria-selected={index === weekday} className={classes} onClick={() => leave({ type: 'day', index })}>
-                  <span>{DAY_NAMES[index]}</span>
-                  <strong>{Number(iso.slice(8))}</strong>
-                  <i className="day-dot" aria-hidden="true" />
-                </button>
-              )
-            })}
-          </div>
 
         <section key={weekday} className="card week-day-content">
           <div className="card-head">

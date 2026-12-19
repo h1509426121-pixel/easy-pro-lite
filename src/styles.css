@@ -834,9 +834,16 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 /* 搜索清空按钮的触区朝输入框内补足，不侵入右邻地图工具组。 */
 .map-search-row .search-box .icon-btn.search-clear::after { inset: -5px 0 -5px -10px; }
 
-/* 周计划：7 天横向日历条 + 单日卡 */
-/* 7 天日历条：内边距收到 4px，360 宽下每格正好 44px。 */
-.week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+/* 周计划：月份与七列日历共用一张卡；仅多方案时露出切换。 */
+.week-calendar { padding: 4px; }
+.week-calendar-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px 4px 12px; }
+.week-month { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.week-menu { flex: none; color: var(--ink-3); padding: 0; }
+.week-scheme { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 45%; min-height: var(--tap); gap: 4px; padding: 0 2px; border: 0; border-radius: 8px; color: var(--ink-2); background: none; font-size: var(--fs-sub); touch-action: manipulation; }
+.week-scheme > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-scheme > .icon { flex: none; }
+.week-calendar-edit { padding: 4px 12px 8px; }
+.week-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .week-day { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 54px; padding: 6px 0; border: 0; border-radius: 12px; background: none; color: var(--ink-2); font-size: var(--fs-cap); }
 .week-day strong { font-size: var(--fs-body); color: var(--ink); }
 .week-day .day-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }

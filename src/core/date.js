@@ -27,6 +27,14 @@ export function weekDates(iso) {
   return Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((w) => [w, addDays(start, w - 1)]))
 }
 
+/** 周历已有七个日号；同月只显示月份，跨月/跨年补齐必要上下文。 */
+export function weekMonthLabel(week) {
+  const [startYear, startMonth] = week[1].split('-').map(Number)
+  const [endYear, endMonth] = week[7].split('-').map(Number)
+  if (startYear !== endYear) return `${startYear}年${startMonth}月 / ${endYear}年${endMonth}月`
+  return startMonth === endMonth ? `${startMonth}月` : `${startMonth}月 / ${endMonth}月`
+}
+
 export function shortDate(iso) {
   if (typeof iso !== 'string') return ''
   const [, m, d] = iso.split('-').map(Number)
