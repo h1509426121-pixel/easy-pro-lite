@@ -13,7 +13,7 @@ import {
   movementName,
   movementOptions,
 } from '../src/core/movements.js'
-import { alternatives, categoryOf, filterEquipment, hintsFor, lastRecordOn, resolveEquipmentForMove } from '../src/core/equipment.js'
+import { alternatives, categoryOf, equipmentBodyParts, mapBodyCategories, filterEquipment, hintsFor, lastRecordOn, resolveEquipmentForMove } from '../src/core/equipment.js'
 import { emptyDocument, makeSet, withSet } from '../src/core/schema.js'
 
 describe('动作别名归一化', () => {
@@ -109,6 +109,24 @@ describe('器械检索与替代', () => {
     expect(filterEquipment({ query: '下拉' }).length).toBeGreaterThan(3)
     expect(filterEquipment({ query: 'A01' }).map((i) => i.id)).toEqual(['eq-09'])
     expect(filterEquipment({ category: '胸', query: '不存在的器械' })).toEqual([])
+  })
+
+  it('地图只暴露真实训练部位，综合及自由重量器械按实际支持动作匹配，收纳仍可搜索', () => {
+    expect(mapBodyCategories().map((entry) => entry.key)).toEqual(['胸', '背', '肩', '腿', '臀', '腹', '臂'])
+    const all = filterEquipment({ bodyFilter: true })
+    expect(all).toHaveLength(50)
+    const combined = all.find((item) => item.name === '综合训练器')
+    const cable = all.find((item) => item.name === '独立龙门架')
+    const storage = all.find((item) => categoryOf(item) === '收纳')
+    expect(equipmentBodyParts(combined)).toEqual(['背', '肩'])
+    expect(equipmentBodyParts(cable)).toEqual(['胸', '肩', '臂'])
+    expect(equipmentBodyParts(storage)).toEqual([])
+    expect(filterEquipment({ bodyFilter: true, category: '肩' })).toContain(combined)
+    expect(filterEquipment({ bodyFilter: true, category: '臂' })).toContain(cable)
+    expect(filterEquipment({ bodyFilter: true, category: '胸' })).toContain(all.find((item) => item.id === 'eq-31'))
+    expect(filterEquipment({ bodyFilter: true, query: '绳索侧平举' })).toContain(cable)
+    expect(filterEquipment({ bodyFilter: true, query: storage.displayCode })).toContain(storage)
+    for (const entry of mapBodyCategories()) expect(filterEquipment({ bodyFilter: true, category: entry.key })).toHaveLength(entry.count)
   })
 
   it('动作要点可取到', () => {

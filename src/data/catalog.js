@@ -30,6 +30,11 @@ export const CATEGORY_NAMES = {
 
 export const CATEGORY_ORDER = ['胸', '背', '肩', '腿', '臀', '腹', '臂', '综合', '自由', '收纳']
 
+// 用户的部位筛选只有真正的训练部位。器械类型与设施仍保留原始归类和搜索，不混入筛选入口。
+export const BODY_CATEGORY_ORDER = ['胸', '背', '肩', '腿', '臀', '腹', '臂']
+export const bodyCategoryShortLabel = (label) =>
+  BODY_CATEGORY_ORDER.find((key) => key === label || CATEGORY_NAMES[key] === label) || label
+
 // 动作要点：键为动作名（与 equipment.json 的 actionName 或预设名一致），首项为部位，其余为要点。
 export const MOVEMENT_HINTS = {
   坐姿器械推胸: ['胸', '调座椅，让握把约在胸口高度。', '双脚踩稳，背贴靠垫，向前推把后慢慢还原。', '手腕保持自然，回程到舒适位置。'],

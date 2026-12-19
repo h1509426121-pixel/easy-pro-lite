@@ -2,8 +2,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import floorplanSvg from '../assets/floorplan.svg?raw'
 import EquipmentCard from '../components/EquipmentCard.jsx'
+import ChipGroup from '../components/ChipGroup.jsx'
 import Icon from '../components/Icon.jsx'
-import { equipmentLabel, equipmentCategories, filterEquipment } from '../core/equipment.js'
+import { equipmentLabel, mapBodyCategories, filterEquipment } from '../core/equipment.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, FLOORPLAN_VIEWBOX } from '../core/movements.js'
 import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presentationType, stationLines, symbolPath } from '../data/portraitMap.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -132,7 +133,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   const prevMode = useRef(mode)
   const sized = useRef(false)
 
-  const matches = useMemo(() => filterEquipment({ category, query }), [category, query])
+  const matches = useMemo(() => filterEquipment({ category, query, bodyFilter: true }), [category, query])
   const visibleIds = useMemo(() => new Set(matches.map((item) => item.id)), [matches])
   const fitScale = Math.min(size.width / content.width, size.height / content.height)
   const maxScale = Math.max(fitScale * 6, 2.5)
@@ -400,18 +401,14 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
           <button type="button" className="text-btn" onClick={onCancelPick}>取消</button>
         </div>
       )}
-      {/* 搜索框独占一行、部位筛选独占一行（可横滑）：顶部不再放两种地图的切换栏，图层切换挪到地图右下角。 */}
+      {/* 搜索框独占一行、部位筛选完整展示（窄屏自动换行）：顶部不再放两种地图的切换栏，图层切换挪到地图右下角。 */}
       <div className="map-tools">
         <div className="search-box">
           <input className="input" type="search" value={query} placeholder="搜器械" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
           {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
         </div>
-        <div className="chips">
-          <button type="button" className={category ? 'chip' : 'chip is-active'} onClick={() => setCategory('')}>全部</button>
-          {equipmentCategories().map((entry) => (
-            <button key={entry.key} type="button" className={category === entry.key ? 'chip is-active' : 'chip'} onClick={() => setCategory(category === entry.key ? '' : entry.key)}>{entry.label}</button>
-          ))}
-        </div>
+        <ChipGroup label="器械训练部位" variant="parts" value={category} onPick={(key) => setCategory(category === key ? '' : key)}
+          items={[{ value: '', label: '全部' }, ...mapBodyCategories().map(({ key, label }) => ({ value: key, label, shortLabel: key }))]} />
         {/* 结果列表只在搜索时出现：分类筛选地图自己会把不匹配的器械压暗，再挂一列名单只是把地图挤小。 */}
         {query.trim() !== '' && (
           <ul className="map-results">

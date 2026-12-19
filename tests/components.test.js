@@ -304,12 +304,15 @@ describe('地图页', () => {
     expect(html).toContain('aria-label="切换到平面图"')
   })
 
-  it('图层切换、放大与缩小在地图右下角；搜索框与部位筛选各占一行；不再有「放大看细节」', () => {
+  it('图层切换、放大与缩小在地图右下角；搜索与部位筛选共用固定工具区', () => {
     const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
     const tools = html.slice(html.indexOf('map-tools'), html.indexOf('map-stage'))
     // 顶部工具区只留搜索框与部位筛选
     expect(tools).toContain('aria-label="搜索器械"')
-    expect(tools).toContain('class="chips"')
+    expect(tools).toContain('class="chips chips--parts"')
+    expect(tools.match(/class="chip(?: is-active)?"/g)).toHaveLength(8)
+    for (const name of ['胸部', '背部', '肩部', '腿部', '臀部', '腹部', '手臂']) expect(tools).toContain(`aria-label="${name}"`)
+    for (const name of ['综合训练', '自由重量', '收纳设施']) expect(tools).not.toContain(name)
     expect(tools).not.toContain('aria-label="放大"')
     expect(tools).not.toContain('aria-label="缩小"')
     expect(tools).not.toContain('map-buttons')
@@ -347,7 +350,7 @@ describe('地图页', () => {
     const html = renderReal()
     expect(html).toContain('aria-label="切换到示意图"')
     expect(html).toContain('aria-label="搜索器械"')
-    expect(html).toContain('class="chips"')
+    expect(html).toContain('class="chips chips--parts"')
     expect(html).toContain('aria-label="放大"')
     expect(html).toContain('aria-label="缩小"')
     expect(html).not.toContain('放大看细节')
@@ -513,6 +516,14 @@ describe('数据页', () => {
     historyDaysSpy.mockClear()
     render(h(DataPage, {}), seeded())
     expect(historyDaysSpy).not.toHaveBeenCalled()
+  })
+
+  it('身体指标类型全部可见，骨骼肌缩短显示但保留完整可访问名称', () => {
+    const bodyLayers = { ...layers, isOpen: (key) => key === 'bodyDetail' }
+    const html = render(h(DataSheets, { layers: bodyLayers }), seeded())
+    expect(html).toContain('class="chips chips--metrics"')
+    expect(html.match(/class="chip(?: is-active)?"/g)).toHaveLength(6)
+    expect(html).toContain('aria-label="骨骼肌量" aria-pressed="false">骨骼肌</button>')
   })
 
   it('全部身体指标：换了训练人后回到默认的体重', () => {
@@ -734,7 +745,9 @@ describe('弹层', () => {
 
   it('其它运动：8 种预设', () => {
     const html = render(h(SportSheet, { ctx: { day: DAY }, onClose: noop }), seeded())
-    for (const name of ['羽毛球', '网球', '普拉提', '跑步', '游泳', '瑜伽', '骑行', '爬坡']) expect(html).toContain(name)
+    for (const name of ['羽毛球', '网球', '普拉提', '跑步', '游泳', '瑜伽', '骑行', '爬坡']) expect(html).toContain(`aria-label="${name}"`)
+    expect(html).toContain('class="chips chips--sports"')
+    expect(html).not.toContain('>取消</button>')
   })
 
   it('其它运动：名称必填，时长不能为负', () => {
@@ -796,16 +809,17 @@ describe('弹层', () => {
     expect(targetMusclesText(EQUIPMENT_BY_ID['eq-11'])).toContain('暂定')
   })
 
-  it('器械详情卡：多动作器械顶部横向胶囊切换，默认选中最近练过的那个', () => {
+  it('器械详情卡：多动作较多时有明确展开入口，默认选中最近练过的那个', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
     document = withSet(document, makeSet({ profileId, day: '2026-12-12', movementId: 'preset:dumbbell-curl', movementName: '哑铃弯举', equipmentId: 'eq-31', mode: 'dumbbell', weight: 12, reps: 10 }))
     const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-31'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), document)
-    // 全部动作都在内容区顶部的胶囊里，默认选中最近练过的哑铃弯举
+    // 较多动作先显示四个，明确提供全部 10 个的入口；最近练过的动作必须显示。
     const chips = [...html.matchAll(/class="chip[^"]*"[^>]*>([^<]+)</g)].map((match) => match[1])
-    expect(chips).toHaveLength(10)
-    expect(html).toContain('class="chip is-active">哑铃弯举</button>')
-    expect(html.indexOf('class="chips"')).toBeLessThan(html.indexOf('class="hints"'))
+    expect(chips).toHaveLength(4)
+    expect(html).toContain('class="chip is-active" aria-label="哑铃弯举" aria-pressed="true">哑铃弯举</button>')
+    expect(html).toContain('aria-expanded="false">全部动作（10）')
+    expect(html.indexOf('class="chips chips--actions"')).toBeLessThan(html.indexOf('class="hints"'))
     // 底部只有一个主按钮，所选动作由顶部胶囊表达，不重复写进按钮
     const foot = html.slice(html.indexOf('eq-card-foot'))
     expect(foot).toContain('class="btn btn-primary">开始记组</button>')
@@ -1456,6 +1470,9 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     const tall = render(h(PickerSheet, { title: '选择动作', options, filters: ['胸部', '腿部'], onPick: noop, onClose: noop, onCreate: noop }))
     expect(tall).toContain('sheet-tall')
     expect(tall).toContain('class="sheet-tools"')
+    expect(tall).toContain('class="chips chips--parts"')
+    expect(tall).toContain('aria-label="胸部" aria-pressed="false">胸</button>')
+
     expect(tall).toContain('class="sheet-body"')
     expect(tall.indexOf('sheet-tools')).toBeLessThan(tall.indexOf('sheet-body'))
     // 平时不放只会跳光标闪屏的「新增动作」底栏
@@ -1472,13 +1489,25 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(rule('.sheet-tools')).toContain('gap: 10px')
   })
 
-  it('胶囊收瘦到 34px，44px 点击范围用透明伪元素保住', () => {
-    expect(rule('.chip')).toContain('min-height: 34px')
-    expect(rule('.chip')).toContain('padding: 1px 14px 0')
-    expect(rule('.chip::after')).toContain('inset: -5px 0')
-    // 外层上下留 5px，否则 overflow-x 会把超出 padding 的热区裁掉
-    expect(rule('.chips')).toContain('padding: 5px 0')
-    expect(rule('.chips')).toContain('margin: -3px 0')
+  it('胶囊保留 44px 真实热区，使用可见网格或换行而非横滑渐隐', () => {
+    expect(rule('.chip')).toContain('min-height: var(--tap)')
+    expect(rule('.chip')).toContain('min-width: 44px')
+    expect(rule('.chip::before')).toContain('inset: 5px 0')
+    expect(rule('.chips')).toContain('flex-wrap: wrap')
+    expect(rule('.chips')).not.toContain('overflow-x')
+    expect(rule('.chips--parts')).toContain('grid-template-columns:')
+    expect(rule('.chips--metrics')).toContain('grid-template-columns:')
+    expect(rule('.chips--sports')).toContain('repeat(4,')
+    expect(css).not.toContain('chips-edge')
+  })
+
+  it('底部抽屉统一紧凑标题与拖动条；右侧设置抽屉仍保持原样', () => {
+    expect(rule('.sheet-grabber')).toContain('height: 18px')
+    expect(rule('.sheet-grabber::before')).toContain('width: 32px')
+    expect(rule('.sheet > .sheet-head')).toContain('min-height: 48px')
+    expect(rule('.sheet > .sheet-head > .icon-btn')).toContain('min-height: var(--tap)')
+    expect(rule('.drawer .sheet-head')).toContain('padding: calc(8px + var(--safe-top))')
+    expect(rule('.sheet-foot .btn')).toContain('min-height: 50px')
   })
 
   it('动画：入场 / 切屏 / 按压统一非线性，退场恒 180ms（严守 EXIT_MS = 190）', () => {
@@ -1494,10 +1523,9 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(css).toContain('animation: sheet-down 180ms')
     expect(css).toContain('animation: drawer-out 180ms')
     expect(css).toContain('animation: backdrop-out 180ms')
-    // 全站不再有线性过渡：唯一保留的是胶囊横滑的滚动时间线遮罩
+    // 不再需要胶囊横滑时间线遮罩，全站无需线性过渡。
     const linear = [...css.matchAll(/[^\n]*\slinear\s[^\n]*/g)].map((match) => match[0])
-    expect(linear.length).toBeGreaterThan(0)
-    expect(linear.every((line) => line.includes('animation-timeline'))).toBe(true)
+    expect(linear).toHaveLength(0)
     // 无障碍关闭动效规则保留
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
   })
@@ -1679,7 +1707,7 @@ describe('WebView 表现层轻量清理', () => {
       const line = css.split('\n').find((line) => line.startsWith(selector + ' {') && line.includes('overflow-y: auto'))
       expect(line).toBeDefined()
     }
-    expect(css).toContain('.chips::-webkit-scrollbar { display: none; }')
+    expect(css).not.toContain('.chips::-webkit-scrollbar')
   })
   it('普通界面防误选，portal 弹层、输入框、AI 文本及错误信息仍可复制编辑', () => {
     expect(css).toContain('.app, .sheet, .drawer { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }')

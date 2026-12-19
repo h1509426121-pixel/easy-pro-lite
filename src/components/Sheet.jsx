@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 
 import { EXIT_MS } from '../hooks/layerStack.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
+import Icon from './Icon.jsx'
 
 /** 拖过这么远就收；没拖够但甩得快（px/ms）也收。 */
 const CLOSE_DISTANCE = 72
@@ -201,7 +202,7 @@ export function Drawer({ open, onClose, label, children }) {
 export function UnavailableRecordSheet({ open, onClose }) {
   return (
     <Sheet open={open} onClose={onClose} label="记录不可用">
-      <header className="sheet-head"><h2 className="t-head">记录不可用</h2></header>
+      <header className="sheet-head"><h2 className="t-head">记录不可用</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button></header>
       <div className="sheet-body"><p className="t-sub" role="status">该记录已删除或不属于当前训练人，请关闭后重新选择。</p></div>
       <footer className="sheet-foot"><button type="button" className="btn btn-primary" onClick={onClose}>关闭</button></footer>
     </Sheet>

@@ -5,13 +5,14 @@ import { categoryLabel, categoryOf, displayName, hintsFor, hintsForMove, lastRec
 import { canonicalMovementId, describeSet, equipmentMoves, movementForEquipment, movementName } from '../core/movements.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
+import ChipGroup from './ChipGroup.jsx'
 
 /** 选中的动作还在这台器械的动作表里才算数；换了器械 / 换了人就回到排第一的那个（最近练过）。 */
 export const activeMove = (moves, picked) => (picked && moves.includes(picked) ? picked : moves[0] || '')
 
 /**
  * 地图上的器械详情卡：名称、位置、默认收起的动作要点、该人上次记录。
- * 多动作器械把全部动作放在内容区顶部的横向胶囊里（默认选中最近练过的那个）：
+ * 多动作器械把全部动作放在内容区顶部自适应的胶囊里（默认选中最近练过的那个）：
  * 点胶囊只切换卡片里选中的动作，部位说明、动作要点与上次记录都跟着换，不用跳走重找。
  * 主按钮钉在卡片底部：要点再长也不用滚动就能直接开记。
  */
@@ -31,8 +32,15 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
     return [...ids].sort((a, b) => (lastDay.get(canonicalMovementId(b)) || '').localeCompare(lastDay.get(canonicalMovementId(a)) || ''))
   }, [document.sets, profile.id, item.id])
   const [picked, setPicked] = useState('')
+  const [expandedFor, setExpandedFor] = useState('')
   // 部位、要点、上次记录都跟着选中的动作走，别让多动作器械只显示第一个动作的要点。
   const selected = activeMove(moves, picked)
+  const manyMoves = moves.length > 6
+  const expanded = expandedFor === item.id
+  // 超长列表只露出常用的四项，始终包含当前动作；明确显示总数并允许展开，避免不可发现的横滑。
+  const preview = moves.slice(0, 4)
+  if (selected && !preview.includes(selected)) preview[preview.length - 1] = selected
+  const visibleMoves = manyMoves && !expanded ? preview : moves
   const hints = (selected && hintsForMove(selected)) || hintsFor(item)
   const parts = [categoryLabel(hints.category), targetMusclesText(item, selected), locationText(item)].filter(Boolean)
   const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected })
@@ -47,13 +55,15 @@ export default function EquipmentCard({ item, pendingMoveId, onClose, onStartSet
       </header>
       <div className="eq-card-body">
         {moves.length > 1 && (
-          <div className="chips" role="tablist" aria-label="这台器械可做的动作">
-            {moves.map((id) => (
-              <button key={id} type="button" role="tab" aria-selected={id === selected} className={id === selected ? 'chip is-active' : 'chip'} onClick={() => setPicked(id)}>
-                {movementName(id, document.movements)}
+          <>
+            <ChipGroup label="这台器械可做的动作" variant="actions" value={selected} onPick={setPicked}
+              items={visibleMoves.map((id) => ({ value: id, label: movementName(id, document.movements) }))} />
+            {manyMoves && (
+              <button type="button" className="text-btn eq-moves-toggle" aria-expanded={expanded} onClick={() => setExpandedFor(expanded ? '' : item.id)}>
+                {expanded ? '收起动作' : `全部动作（${moves.length}）`} <Icon name="chevronDown" size={14} />
               </button>
-            ))}
-          </div>
+            )}
+          </>
         )}
         <p className="t-sub">{parts.join(' · ')}</p>
         {hints.lines.length > 0 && (

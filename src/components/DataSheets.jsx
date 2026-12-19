@@ -8,6 +8,7 @@ import { withoutRecord } from '../core/schema.js'
 import { historyDays } from '../core/stats.js'
 import { useStore } from '../state/StoreContext.jsx'
 import { BODY_FIELDS } from './BodySheet.jsx'
+import ChipGroup from './ChipGroup.jsx'
 import GrowthList, { recentGrowth, growthDimensionsText } from './GrowthList.jsx'
 import Icon from './Icon.jsx'
 import LineChart from './LineChart.jsx'
@@ -214,11 +215,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <button type="button" className="icon-btn" onClick={() => close('bodyDetail')} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
           <div className="sheet-body">
-            <div className="chips">
-              {BODY_FIELDS.map((field) => (
-                <button key={field.key} type="button" className={metric === field.key ? 'chip is-active' : 'chip'} onClick={() => setMetric(field.key)}>{field.label.replace(/（.*）/, '')}</button>
-              ))}
-            </div>
+            <ChipGroup label="身体指标类型" variant="metrics" value={metric} onPick={setMetric}
+              items={BODY_FIELDS.map(({ key, label }) => ({ value: key, label: label.replace(/（.*）/, ''), shortLabel: key === 'skeletalMuscle' ? '骨骼肌' : undefined }))} />
             {latest && (
               <p className="metric-latest">
                 <strong className="t-display">{latest[metric]}</strong><span className="unit">{unitOf(metricLabel)}</span>

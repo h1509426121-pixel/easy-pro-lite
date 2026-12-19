@@ -5,6 +5,7 @@ import { SPORT_PRESETS } from '../core/movements.js'
 import { makeSport, withoutRecord, withSport } from '../core/schema.js'
 import { usePicker } from '../hooks/usePicker.js'
 import DateSheet from './DateSheet.jsx'
+import ChipGroup from './ChipGroup.jsx'
 import Icon from './Icon.jsx'
 import { Sheet, UnavailableRecordSheet } from './Sheet.jsx'
 import { useStore } from '../state/StoreContext.jsx'
@@ -79,11 +80,8 @@ function SportSheetForm({ ctx, open, onClose, openDate }) {
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
-          <div className="chips">
-            {SPORT_PRESETS.map((name) => (
-              <button key={name} type="button" className={draft.sportName === name ? 'chip is-active' : 'chip'} onClick={() => patch({ sportName: name })}>{name}</button>
-            ))}
-          </div>
+          <ChipGroup label="运动预设" variant="sports" value={draft.sportName} onPick={(name) => patch({ sportName: name })}
+            items={SPORT_PRESETS.map((name) => ({ value: name, label: name }))} />
           <label className="field">
             <span>项目名称</span>
             <input className="input" type="text" value={draft.sportName} onChange={(event) => patch({ sportName: event.target.value })} placeholder="点上面的预设，或自己写" />
@@ -108,7 +106,6 @@ function SportSheetForm({ ctx, open, onClose, openDate }) {
         </div>
         <footer className="sheet-foot">
           {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-ghost" onClick={onClose}>取消</button>
           <button type="button" className="btn btn-lg btn-primary" onClick={save}>保存</button>
         </footer>
       </Sheet>

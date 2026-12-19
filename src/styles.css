@@ -302,19 +302,31 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 /* 分段按钮的热区上下各补 2px（头部紧凑版补 5px），保证手指按下去的范围不小于 44px。 */
 .segmented button::after { content: ''; position: absolute; inset: -2px 0; }
 .segmented button.is-active { background: var(--track-on); color: var(--ink); font-weight: 600; box-shadow: var(--shadow-seg); }
-.chips { display: flex; gap: 6px; padding: 5px 0; margin: -3px 0; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
-/* 横滑胶囊的右缘渐隐：右边还有内容时淡出最后 28px，提示可以横滑；滑到底（或本来就不溢出）时渐隐消失，不再硬切。
-   遮罩比容器宽 28px，默认把透明那段停在容器外；滚动进度从 0 到 1 时把它拉进视野，滚动时间线不生效的浏览器保持原样。 */
-@supports (animation-timeline: scroll()) {
-  .chips { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); -webkit-mask-size: calc(100% + 28px) 100%; mask-size: calc(100% + 28px) 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: chips-edge linear both; animation-timeline: scroll(self inline); }
-  @keyframes chips-edge { from { -webkit-mask-position: -28px 0; mask-position: -28px 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+/* 所有选择胶囊都可见；短标签用匀称网格，长标签自然换行。
+   按钮是真实的 44px 热区，胶囊的可视背景上下留 5px，保持原来 34px 的轻盈感。 */
+.chips { display: flex; flex-wrap: wrap; align-items: stretch; gap: 2px 6px; min-width: 0; margin: 0; }
+.chips--parts, .chips--metrics, .chips--sports, .chips--actions { display: grid; }
+.chips--parts { grid-template-columns: repeat(var(--chip-cols, 4), minmax(0, 1fr)); column-gap: 2px; }
+.chips--metrics { grid-template-columns: repeat(var(--chip-cols, 3), minmax(0, 1fr)); column-gap: 4px; }
+.chips--sports { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.chips--actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 384px) {
+  .chips--parts { grid-template-columns: repeat(var(--chip-wide-cols, 8), minmax(0, 1fr)); column-gap: 0; }
+  .chips--parts .chip::before { inset-inline: 1px; }
 }
-.chips::-webkit-scrollbar { display: none; }
-/* 胶囊视觉收瘦到 34px；1px 顶部补偿抵消安卓系统字体（MiSans / HarmonyOS / Noto Sans CJK）汉字天然偏上。
-   44px 的点击范围用透明伪元素保住（外层 .chips 上下各留 5px padding，否则 overflow-x 会把热区裁掉）。 */
-.chip { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: 34px; padding: 1px 14px 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: var(--fs-sub); font-weight: 400; line-height: 1; }
-.chip::after { content: ''; position: absolute; inset: -5px 0; }
-.chip.is-active { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+@media (min-width: 352px) {
+  .chips--metrics { grid-template-columns: repeat(var(--chip-wide-cols, 6), minmax(0, 1fr)); }
+}
+@media (max-width: 310px) {
+  .chips--sports { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chips--parts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.chip { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: var(--tap); max-width: 100%; padding: 5px 10px; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sub); font-weight: 400; line-height: 1.25; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.chip::before { content: ''; position: absolute; z-index: -1; inset: 5px 0; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); transition: background-color 155ms var(--ease-out), border-color 155ms var(--ease-out); }
+.chips--parts .chip, .chips--metrics .chip { padding-inline: 1px; }
+.chips--sports .chip { padding-inline: 4px; }
+.chip.is-active { color: var(--surface); }
+.chip.is-active::before { background: var(--ink); border-color: var(--ink); }
 
 .pill { display: inline-flex; flex: none; align-items: center; justify-content: center; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-cap); font-weight: 400; line-height: 1; }
 /* 已完成 / 进步这类「好消息」用成功绿，不再是黄色警告感。 */
@@ -572,12 +584,13 @@ button.cal-cell { color: var(--ink); }
 .sheet.is-entering { animation: sheet-up 320ms var(--ease-out) both; }
 .sheet.is-dragging { animation: none; }
 .sheet.is-leaving { animation: sheet-down 180ms var(--ease) both; }
-/* 顶部小横条：按住往下拖跟手收起。热区 22px 高、整行可按，视觉上只有一根 4px 的小短线。 */
-.sheet-grabber { display: flex; flex: none; justify-content: center; height: 22px; padding-top: 8px; touch-action: none; cursor: grab; }
-.sheet-grabber::before { content: ''; width: 36px; height: 4px; border-radius: 999px; background: var(--ink-3); opacity: 0.35; }
+/* 顶部小横条：按住往下拖跟手收起。热区 18px 高、整行可按，视觉上只有一根 4px 的小短线。 */
+.sheet-grabber { display: flex; flex: none; justify-content: center; height: 18px; padding-top: 6px; touch-action: none; cursor: grab; }
+.sheet-grabber::before { content: ''; width: 32px; height: 4px; border-radius: 999px; background: var(--ink-3); opacity: 0.35; }
 .sheet-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 10px var(--pad); border-bottom: 1px solid var(--line); }
 /* 标题栏整条都能起手下拉收起（单手更好够）：touch-action: none 只管标题栏，正文照常上下滚。 */
-.sheet > .sheet-head { touch-action: none; }
+.sheet > .sheet-head { min-height: 48px; padding: 2px 12px 2px var(--pad); touch-action: none; }
+.sheet > .sheet-head > .icon-btn { flex: none; min-width: var(--tap); min-height: var(--tap); }
 .sheet-body { flex: 1; min-height: 0; padding: 12px var(--pad); overflow-y: auto; overscroll-behavior: contain; }
 /* 带搜索 / 部位筛选的选择器：高度锁死成三段，切换筛选时弹窗、胶囊条与底部按钮都不随列表条数上下跳。
    软键盘弹起时 --kb 会把高度压回去，底栏不会被挤出屏幕。 */
@@ -587,7 +600,7 @@ button.cal-cell { color: var(--ink); }
 .sheet-tall .sheet-body { padding: 2px var(--pad) 12px; }
 .sheet-tall .picker-list { margin-top: 0; }
 .sheet-foot { display: flex; flex: none; gap: 8px; padding: 10px var(--pad) calc(10px + var(--safe-bottom)); border-top: 1px solid var(--line); }
-.sheet-foot .btn { flex: 1; }
+.sheet-foot .btn { flex: 1; min-width: 0; min-height: 50px; border-radius: 14px; font-weight: 600; }
 .sheet-foot .picker-create { margin-top: 0; }
 .drawer { display: flex; flex-direction: column; width: min(100%, 420px); height: 100%; background: var(--bg); transform: translate3d(0, 0, 0); will-change: transform; backface-visibility: hidden; }
 .drawer.is-entering { animation: drawer-in 320ms var(--ease-out) both; }
@@ -621,11 +634,9 @@ button.cal-cell { color: var(--ink); }
 .diff-row { display: flex; gap: 6px; margin-top: 6px; }
 
 /* 记组弹层：标题两行 + 合并的上次参考折叠栏 + 组合式步进器。 */
-.set-sheet-head { align-items: center; padding: 10px var(--pad) 8px; border-bottom: 0; }
-.set-sheet-head > .icon-btn { flex: none; margin-right: -10px; }
 .set-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.set-title-main { overflow: hidden; font-size: 20px; font-weight: 600; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.set-title-sub { display: flex; align-items: center; gap: 5px; color: var(--ink-3); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
+.set-title-main { font-size: var(--fs-head); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.set-title-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--ink-3); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
 .ref-bar { border-radius: var(--radius-btn); background: var(--surface-3); color: var(--ink-2); }
 .ref-bar > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 12px; font-size: var(--fs-sub); cursor: pointer; list-style: none; }
 .ref-bar > summary::-webkit-details-marker, .ref-bar > summary::marker { display: none; content: ''; }
@@ -653,8 +664,6 @@ button.cal-cell { color: var(--ink); }
 .set-equipment-change { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 44px; padding: 0 0 0 8px; color: var(--ink-2); }
 .set-body .more-options { margin-top: 4px; }
 .set-body .more-options > summary { justify-content: space-between; }
-.set-foot { padding-top: 8px; }
-.set-foot .btn { flex: 1; }
 .set-save { min-height: 50px; border-radius: 12px; font-size: var(--fs-body); font-weight: 600; }
 
 /* ---------- 通用选择器：触发器 + 弹层 ---------- */
@@ -770,8 +779,10 @@ button.cal-cell { color: var(--ink); }
 .eq-card-body { padding: 4px 12px 10px; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .eq-card-foot { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
 .eq-card-foot .btn { width: 100%; }
-/* 器械卡顶部：全部可做动作的横向胶囊（可横滑），选中的那个走 .chip.is-active。 */
+/* 多动作器械的完整名称自然排成两列；特别长的列表有明确的展开入口。 */
 .eq-card-body .chips { margin-bottom: 2px; flex: none; }
+.eq-moves-toggle { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; flex: none; min-height: var(--tap); }
+.eq-moves-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .eq-card-body > .t-sub { margin: 0; }
 .eq-guide { flex: none; }
 .eq-guide > summary { display: flex; align-items: center; justify-content: space-between; min-height: 40px; color: var(--ink-2); font-size: var(--fs-sub); cursor: pointer; list-style: none; }

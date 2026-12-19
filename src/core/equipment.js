@@ -1,6 +1,6 @@
 // 器械检索、部位归类、动作要点、📍 目标解析与「器材被占」替代候选。
 
-import { CATEGORY_NAMES, CATEGORY_ORDER, GROUPS, MOVEMENT_HINTS, STATION_HINTS } from '../data/catalog.js'
+import { CATEGORY_NAMES, CATEGORY_ORDER, BODY_CATEGORY_ORDER, GROUPS, MOVEMENT_HINTS, STATION_HINTS } from '../data/catalog.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, canonicalMovementId, equipmentMoves } from './movements.js'
 import { orderedSets } from './setReference.js'
 
@@ -18,6 +18,19 @@ export const equipmentCategories = () =>
     label: categoryLabel(key),
     count: EQUIPMENT.filter((item) => categoryOf(item) === key).length,
   }))
+
+/** 地图部位按器械本身及其已确认支持的动作归类；设施不参与训练筛选。 */
+export function equipmentBodyParts(item) {
+  const base = categoryOf(item)
+  if (base === '收纳') return []
+  const names = [item.actionName, ...equipmentMoves(item.id).map((id) => PRESET_BY_ID[id]?.name)]
+  const parts = new Set([base, ...names.map((name) => MOVEMENT_HINTS[name]?.[0])])
+  return BODY_CATEGORY_ORDER.filter((key) => parts.has(key))
+}
+
+export const mapBodyCategories = () =>
+  BODY_CATEGORY_ORDER.map((key) => ({ key, label: categoryLabel(key), count: EQUIPMENT.filter((item) => equipmentBodyParts(item).includes(key)).length }))
+    .filter((entry) => entry.count > 0)
 
 export function displayName(item) {
   return item.name.replace(/（(?:[①②③④⑤⑥⑦⑧⑨⑩]?柱侧|室内侧|靠墙侧|楼梯侧)）$/u, '')
@@ -97,10 +110,10 @@ export function hintsForMove(movementId) {
   return hint ? { category: hint[0], lines: hint.slice(1) } : null
 }
 
-export function filterEquipment({ category = '', query = '' } = {}) {
+export function filterEquipment({ category = '', query = '', bodyFilter = false } = {}) {
   const text = query.trim().toLowerCase()
   return EQUIPMENT.filter((item) => {
-    if (category && categoryOf(item) !== category) return false
+    if (category && (bodyFilter ? !equipmentBodyParts(item).includes(category) : categoryOf(item) !== category)) return false
     if (!text) return true
     const haystack = [
       item.name,
@@ -111,6 +124,7 @@ export function filterEquipment({ category = '', query = '' } = {}) {
       ...(item.searchAliases || []),
       ...(item.primaryMuscles || []),
       categoryLabel(categoryOf(item)),
+      ...(bodyFilter ? [...equipmentMoves(item.id).map((id) => PRESET_BY_ID[id]?.name), ...equipmentBodyParts(item).map(categoryLabel)] : []),
     ]
       .filter(Boolean)
       .join(' ')

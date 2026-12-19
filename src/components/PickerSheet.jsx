@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 
+import { bodyCategoryShortLabel } from '../data/catalog.js'
+import ChipGroup from './ChipGroup.jsx'
 import Icon from './Icon.jsx'
 import { Sheet } from './Sheet.jsx'
 
@@ -106,12 +108,8 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
               </label>
             )}
             {filters.length > 0 && (
-              <div className="chips">
-                <button type="button" className={filter ? 'chip' : 'chip is-active'} onClick={() => setFilter('')}>全部</button>
-                {filters.map((entry) => (
-                  <button key={entry} type="button" className={filter === entry ? 'chip is-active' : 'chip'} onClick={() => setFilter(filter === entry ? '' : entry)}>{entry}</button>
-                ))}
-              </div>
+              <ChipGroup label="动作训练部位" variant="parts" value={filter} onPick={(entry) => setFilter(filter === entry ? '' : entry)}
+                items={[{ value: '', label: '全部' }, ...filters.map((entry) => ({ value: entry, label: entry, shortLabel: bodyCategoryShortLabel(entry) }))]} />
             )}
           </div>
           <div className="sheet-body">{list}</div>
