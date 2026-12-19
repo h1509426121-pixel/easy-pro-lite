@@ -299,36 +299,36 @@ describe('地图页', () => {
     expect(html).toContain('楼梯口')
     expect(html).toContain('data-eq="eq-29"')
     expect(html.match(/data-eq="/g)).toHaveLength(47)
-    // 顶部不再有「示意图 / 平面图」切换栏，切图层只剩地图右下角那一个按钮
+    // 顶部不再有「示意图 / 平面图」切换栏，切图层只留一个独立工具按钮
     expect(html).not.toContain('class="segmented"')
     expect(html).toContain('aria-label="切换到平面图"')
   })
 
-  it('图层切换、放大与缩小在地图右下角；搜索与部位筛选共用固定工具区', () => {
+  it('地图工具与搜索并列在视口外，不遮挡任何器械，部位顺序按上半身、腹部、下半身', () => {
     const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
     const tools = html.slice(html.indexOf('map-tools'), html.indexOf('map-stage'))
-    // 顶部工具区只留搜索框与部位筛选
+    const stage = html.slice(html.indexOf('map-stage'))
+    expect(tools).toContain('class="map-search-row"')
     expect(tools).toContain('aria-label="搜索器械"')
     expect(tools).toContain('class="chips chips--parts"')
     expect(tools.match(/class="chip(?: is-active)?"/g)).toHaveLength(8)
-    for (const name of ['胸部', '背部', '肩部', '腿部', '臀部', '腹部', '手臂']) expect(tools).toContain(`aria-label="${name}"`)
+    const order = ['全部', '胸部', '背部', '肩部', '手臂', '腹部', '臀部', '腿部']
+    expect([...tools.matchAll(/class="chip(?: is-active)?" aria-label="([^"]+)"/g)].map(match => match[1])).toEqual(order)
     for (const name of ['综合训练', '自由重量', '收纳设施']) expect(tools).not.toContain(name)
-    expect(tools).not.toContain('aria-label="放大"')
-    expect(tools).not.toContain('aria-label="缩小"')
-    expect(tools).not.toContain('map-buttons')
-    // 三个按钮都浮在地图上
-    const stage = html.slice(html.indexOf('map-stage'))
-    expect(stage).toContain('aria-label="切换到平面图"')
-    expect(stage).toContain('aria-label="放大"')
-    expect(stage).toContain('aria-label="缩小"')
-    // 缩小到底就是全览，第三个「复位」白占 44px
-    expect(stage).not.toContain('aria-label="复位"')
-    // 重复的放大入口删掉了
+    for (const label of ['切换到平面图', '放大', '缩小']) {
+      expect(tools).toContain(`aria-label="${label}"`)
+      expect(stage).not.toContain(`aria-label="${label}"`)
+      expect(html.match(new RegExp(`aria-label="${label}"`, 'g'))).toHaveLength(1)
+    }
+    expect(tools).toContain('class="map-buttons map-controls" role="group"')
+    expect(stage).not.toContain('map-buttons')
+    expect(html).not.toContain('aria-label="复位"')
     expect(html).not.toContain('放大看细节')
-    // 贴底轨道靠右对齐：按钮落在地图右下角，详情卡打开时落在卡片上方
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
-    expect(css).toContain('.map-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end;')
-    expect(css).toContain('.map-controls { align-self: flex-end;')
+    expect(css).toContain('.map-search-row { display: flex; align-items: center;')
+    expect(css).toContain('.map-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }')
+    expect(css).toContain('.map-controls .icon-btn { flex: none; width: var(--tap); min-width: var(--tap); min-height: var(--tap);')
+    expect(css).not.toContain('.map-buttons .icon-btn::after')
     expect(css).not.toContain('.map-hint')
     expect(css).not.toContain('.map-filters')
   })

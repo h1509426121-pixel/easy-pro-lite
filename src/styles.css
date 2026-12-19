@@ -748,8 +748,8 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .map-pick-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 4px var(--pad); background: var(--accent-soft); border-bottom: 1px solid var(--line); }
 .map-pick-bar .t-sub { color: var(--ink); font-weight: 400; }
 .map-tools { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 4px var(--pad) 8px; }
-/* 搜索框独占一行：整行都是输入区，清空按钮仍压在框内右侧。 */
-.map-tools .search-box { flex: none; }
+.map-search-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.map-search-row .search-box { flex: 1 1 0; min-width: 0; }
 .search-box { position: relative; flex: 1; min-width: 0; }
 .search-box .input { padding-right: 38px; }
 /* 浏览器自带的蓝色 × 会和我们的清空按钮并排出现两个，统一只留自己的。 */
@@ -765,16 +765,13 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
    只有手指拖动 / 双指捏合期间才临时开 will-change，保证 60fps 跟手。 */
 .map-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .map-content.is-gesturing { will-change: transform; }
-/* 浮在地图上的控件与详情卡共用一条贴底轨道：外层不拦手势（点空白照样拖地图），卡片打开时控件整组落在卡片上方，
-   仍是可见区的右下角。 */
-.map-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; pointer-events: none; }
-.map-controls { align-self: flex-end; flex: none; margin: 0 12px 12px; pointer-events: auto; }
-.map-buttons { display: flex; flex: none; gap: 8px; }
-/* 按钮自身必须 relative：透明热区以它为定位基准；间距 8px 正好让相邻的 44px 热区不重叠。 */
-.map-buttons .icon-btn { position: relative; width: 36px; min-width: 36px; min-height: 36px; padding: 0; background: var(--surface-2); border-radius: 10px; }
-/* 浮在地图上要和器械块拉开：白底 + 细边 + 浮层阴影，不用和器械块同色的暖灰。 */
-.map-controls .icon-btn { background: var(--surface); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-pop); }
-.map-controls .icon-btn:disabled { background: var(--disabled-bg); border-color: transparent; color: var(--disabled-ink); box-shadow: none; }
+/* 只让主动展开的器械详情卡浮在画布上；空白区域不拦地图手势。 */
+.map-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+/* 与搜索框并列的工具组，真实 44px 热区，不用侵入相邻控件的透明扩展区。 */
+.map-buttons { display: flex; flex: none; gap: 0; }
+.map-controls { border-radius: var(--radius-btn); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.map-controls .icon-btn { flex: none; width: var(--tap); min-width: var(--tap); min-height: var(--tap); padding: 0; background: transparent; color: var(--ink); border-radius: 10px; }
+.map-controls .icon-btn:disabled { color: var(--disabled-ink); }
 
 .portrait-map { display: block; }
 .map-floor { fill: var(--surface); stroke: var(--line); }
@@ -826,8 +823,8 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 /* 视觉上 34px 的小图标，热区用透明外框补到 44×44；向哪边扩要看邻居：动作行首尾分别向左 / 向右扩进空白，卡片标题行与搜索框向右扩进内边距。 */
 .icon-btn.is-quiet::after { content: ''; position: absolute; inset: -5px 0; }
 .card-head .icon-btn.is-quiet::after, .search-box .icon-btn.is-quiet::after, .list-actions .icon-btn.is-quiet::after { inset: -5px -10px -5px 0; }
-/* 地图缩放按钮：36px 的方块，四周补 4px 凑够 44×44。 */
-.map-buttons .icon-btn::after { content: ''; position: absolute; inset: -4px; }
+/* 搜索清空按钮的触区朝输入框内补足，不侵入右邻地图工具组。 */
+.map-search-row .search-box .icon-btn.search-clear::after { inset: -5px 0 -5px -10px; }
 
 /* 周计划：7 天横向日历条 + 单日卡 */
 /* 7 天日历条：内边距收到 4px，360 宽下每格正好 44px。 */

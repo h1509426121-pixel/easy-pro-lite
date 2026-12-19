@@ -112,7 +112,7 @@ describe('器械检索与替代', () => {
   })
 
   it('地图只暴露真实训练部位，综合及自由重量器械按实际支持动作匹配，收纳仍可搜索', () => {
-    expect(mapBodyCategories().map((entry) => entry.key)).toEqual(['胸', '背', '肩', '腿', '臀', '腹', '臂'])
+    expect(mapBodyCategories().map((entry) => entry.key)).toEqual(['胸', '背', '肩', '臂', '腹', '臀', '腿'])
     const all = filterEquipment({ bodyFilter: true })
     expect(all).toHaveLength(50)
     const combined = all.find((item) => item.name === '综合训练器')

@@ -11,7 +11,7 @@ const rects = [
 
 describe('共用凹槽浮片：尺寸、跟手、跨界吸附', () => {
   it('较宽的全部项与短部位完整同一行；长动作和九项不硬挤', () => {
-    const parts = ['全部', '胸', '背', '肩', '腿', '臀', '腹', '臂'].map(label => ({ label }))
+    const parts = ['全部', '胸', '背', '肩', '臂', '腹', '臀', '腿'].map(label => ({ label }))
     expect(singlePartRow(parts)).toBe(true)
     expect(singlePartRow([...parts, { label: '其它' }])).toBe(false)
     expect(singlePartRow([{ label: '自定义动作' }])).toBe(false)
