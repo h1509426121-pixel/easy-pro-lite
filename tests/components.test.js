@@ -266,7 +266,7 @@ describe('训练页', () => {
       plans: base.plans.map((plan) => (plan.entryType === 'planScheme' ? { ...plan, days: { ...plan.days, [weekday]: { title: '空计划日', isFreeDay: false, note: '', moves: [] } } } : plan)),
     }
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
-    expect(html).toContain('空计划日')
+    expect(html).toContain('待安排')
     expect(html).not.toContain('0 / 0 组')
     expect(html).not.toContain('day-progress')
   })
@@ -1251,7 +1251,7 @@ describe('跨夜、防记串与调休', () => {
     // 套用周二的计划：提示行出现，计划卡换成周二的内容，日期行仍写日历上的周三
     const shifted = render(h(TrainingPage, props), document, device({ [profileId]: { '2026-12-16': 2 } }))
     expect(shifted).toContain('按周二计划练')
-    expect(shifted).toContain('上肢A：胸部＋背部')
+    expect(shifted).toContain('胸背训练')
     expect(shifted).toContain('12月16日 · 周三')
   })
 })

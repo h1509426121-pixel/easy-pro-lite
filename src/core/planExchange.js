@@ -1,3 +1,4 @@
+import { planTitle, shortName } from '../core/trainingTitle.js'
 // AI 计划模板导出与粘贴导入的纯逻辑：不动数据库结构，只复用 schema-1 的 plans（planScheme）与 movements（custom:*）。
 import { DAY_NAMES } from './date.js'
 import { movementOptions } from './movements.js'
@@ -65,11 +66,11 @@ export function normalizeTarget(target) {
   return { target: next, targetSets: sets }
 }
 
-const moveOf = (move) => ({ name: move.name, target: move.target || '' })
+const moveOf = (move) => ({ name: move.name, target: move.target || (targetSets(move) ? `${targetSets(move)} 组` : '') })
 
 const daySample = (scheme, weekday) => {
   const day = dayOfWeek(scheme, weekday)
-  return { title: day.title, isFreeDay: Boolean(day.isFreeDay), moves: (day.moves || []).slice(0, 6).map(moveOf) }
+  return { title: planTitle(day), ...(shortName(day.manualTitle) ? { manualTitle: shortName(day.manualTitle) } : {}), isFreeDay: Boolean(day.isFreeDay), moves: (day.moves || []).slice(0, 6).map(moveOf) }
 }
 
 const weekSample = (scheme) => {
@@ -110,7 +111,7 @@ const normalizeDay = (raw, weekday, options, newMoves, counter) => {
       return { id: '', name, target, targetSets: sets, isNew: true }
     })
     .filter(Boolean)
-  return { title, isFreeDay, moves }
+  return { title, isFreeDay, moves, ...(shortName(raw?.manualTitle) ? { manualTitle: shortName(raw.manualTitle) } : {}) }
 }
 
 /**
@@ -158,6 +159,7 @@ export function buildImport({ document, profileId, parsed, name = '' }) {
   for (const [key, day] of Object.entries(parsed.days)) {
     days[key] = {
       title: day.title,
+      ...(day.manualTitle ? { manualTitle: day.manualTitle } : {}),
       isFreeDay: day.isFreeDay,
       moves: day.isFreeDay ? [] : uniqueDayMoves(day.moves.map((move) => ({ id: move.id || idByName.get(move.name) || '', name: move.name, target: move.target, targetSets: move.targetSets }))),
     }

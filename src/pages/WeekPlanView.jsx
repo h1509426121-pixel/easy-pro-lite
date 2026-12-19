@@ -1,3 +1,4 @@
+import { planTitle, shortName } from '../core/trainingTitle.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import Icon from '../components/Icon.jsx'
@@ -58,7 +59,7 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
         <button type="button" className="icon-btn" aria-label="后一天" disabled={editing.weekday >= 7 || Boolean(pending)} onClick={() => leave({ type: 'editDay', index: editing.weekday + 1 })}><Icon name="chevron" size={20} /></button>
       </div>
       {!editing.day.isFreeDay && <div className="editor-summary editor-summary-compact">
-        <strong className="t-head">{editing.day.title}</strong>
+        <strong className="t-head">{planTitle(editing.day)}</strong>
         <span className="day-meta">{editing.day.moves.length} 个动作 · {draftTotal} 组</span>
       </div>}
       <div className="sheet-body week-editor-body" ref={editorBody} inert={Boolean(pending)} key={editing.weekday}>
@@ -122,8 +123,8 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
           <summary>更多设置<Icon name="chevronDown" size={16} /></summary>
           <div className="editor-fields">
             <label className="field">
-              <span>标题</span>
-              <input className="input" value={editing.day.title} onChange={(event) => patchDay({ title: event.target.value })} />
+              <span>标题（最多5字）</span>
+              <input className="input" placeholder="留空自动命名" value={editing.day.manualTitle ?? ''} onChange={(event) => patchDay({ manualTitle: event.target.value })} />
             </label>
             <label className="field">
               <span>说明</span>
@@ -174,6 +175,9 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
   const editorId = 'planEditor'
   const editorOpen = layers ? layers.isOpen(editorId) : Boolean(editing)
   const editorMounted = layers ? (layers.isMounted?.(editorId) ?? editorOpen) : Boolean(editing)
+  const schemeName = scheme?.name || '无方案'
+  const heading = schemeName.replace(/^(.+?)\s*·\s*力量$/, (full, owner) =>
+    owner.trim() === profile.name ? '力量训练' : full)
   const rawDay = dayOfWeek(scheme, weekday)
   const moves = uniqueDayMoves(rawDay.moves)
   const day = { ...rawDay, moves }
@@ -256,7 +260,14 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
       showToast('这一天的计划已在其他设备更新，请退出后重新编辑')
       return null
     }
-    const next = saveSchemeDay(document, editing.schemeId, editing.weekday, editing.day)
+    const day = { ...editing.day }
+    if (typeof day.manualTitle === 'string' && day.manualTitle.trim() && !shortName(day.manualTitle)) {
+      showToast('标题最多5个字，留空可自动命名')
+      return null
+    }
+    if (shortName(day.manualTitle)) day.manualTitle = shortName(day.manualTitle)
+    else delete day.manualTitle
+    const next = saveSchemeDay(document, editing.schemeId, editing.weekday, day)
     return commit(next, { expectedDocument: document }) ? next : null
   }
 
@@ -377,9 +388,9 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
           <section className="card">
             <div className="card-head">
               {schemes.length > 1 ? <button type="button" className="day-date" onClick={pickScheme} aria-label="当前生效方案">
-                <span className="t-head">{scheme?.name || '无方案'}</span>
+                <span className="t-head">{heading}</span>
                 <Icon name="chevronDown" size={14} />
-              </button> : <span className="t-head">{scheme?.name || '无方案'}</span>}
+              </button> : <span className="t-head">{heading}</span>}
               <span className="card-head-actions">
                 {/* AI 模板导入只留在 ···（方案管理）菜单里：卡片头再放一个文字按钮是重复入口。 */}
                 <button type="button" className="icon-btn is-quiet" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
@@ -420,7 +431,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
         <section key={weekday} className="card week-day-content">
           <div className="card-head">
             <div>
-              <h3 className="t-head">{DAY_NAMES[weekday]} · {day.isFreeDay ? '自由日' : day.title}</h3>
+              <h3 className="t-head">{planTitle(day)}</h3>
               {!day.isFreeDay && <p className="day-meta">{moves.length} 个动作 · {groupTotal} 组</p>}
             </div>
             <button type="button" className="icon-btn is-quiet" disabled={!scheme} onClick={() => editDate(weekday)} aria-label={`编辑 ${DAY_NAMES[weekday]}`}>

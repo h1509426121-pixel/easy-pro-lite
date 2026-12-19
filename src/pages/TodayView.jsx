@@ -1,3 +1,4 @@
+import { planTitle } from '../core/trainingTitle.js'
 import { useEffect, useMemo, useState } from 'react'
 
 import { createCustomMovement } from '../components/createMovement.js'
@@ -173,7 +174,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const openOverride = () => {
     const options = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
       value: weekday,
-      label: `按${DAY_NAMES[weekday]}练（${dayOfWeek(plan.scheme, weekday).title}）`,
+      label: `按${DAY_NAMES[weekday]}练（${planTitle(dayOfWeek(plan.scheme, weekday))}）`,
       badge: weekday === plan.naturalWeekday ? '今天' : '',
     }))
     if (overrideWeekday) options.push({ value: 'reset', label: '恢复今日原计划' })
@@ -244,7 +245,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         </div>
         {overrideWeekday && <p className="t-sub override-hint">按{DAY_NAMES[overrideWeekday]}计划练</p>}
         <div className="day-line2">
-          <h2 className="t-head">{plan.day.isFreeDay ? '自由日' : plan.day.title}</h2>
+          <h2 className="t-head">{planTitle(plan.day)}</h2>
           {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}
           {!plan.day.isFreeDay && total > 0 && (
             <span className={full ? 'day-count is-full' : 'day-count'}>

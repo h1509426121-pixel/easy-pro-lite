@@ -1,3 +1,4 @@
+import { planTitle } from '../core/trainingTitle.js'
 import { useMemo, useState } from 'react'
 
 import { DAY_NAMES } from '../core/date.js'
@@ -130,7 +131,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
               {Object.entries(parsed.days).map(([key, day]) => (
                 <li key={key}>
                   <span>{DAY_NAMES[key]}</span>
-                  <span className="t-sub">{day.isFreeDay ? '休息' : `${day.title} · ${day.moves.length} 个动作`}</span>
+                  <span className="t-sub">{day.isFreeDay ? '自由日' : `${planTitle(day)} · ${day.moves.length} 个动作`}</span>
                 </li>
               ))}
             </ul>

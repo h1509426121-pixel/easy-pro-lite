@@ -1,3 +1,4 @@
+import { historyTitle } from '../core/trainingTitle.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { listDate, localDate, shortDate } from '../core/date.js'
@@ -279,7 +280,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                 {monthDays.map((entry) => (
                   <details className="day" key={entry.day} data-day={entry.day} open={openDays.has(entry.day)} onToggle={(event) => toggleDay(entry.day, event.currentTarget.open)}>
                     <summary>
-                      <strong>{listDate(entry.day)}</strong>
+                      <div><strong>{listDate(entry.day)}</strong><div className="t-cap">{historyTitle(entry)}</div></div>
                       <span className="t-sub">{entry.sets.length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其它运动` : ''}</span>
                       <Icon name="chevron" size={16} />
                     </summary>
