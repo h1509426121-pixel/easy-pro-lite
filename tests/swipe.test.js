@@ -38,15 +38,16 @@ const target = { closest: () => null }
 
 const mount = (index) => {
   const onIndex = vi.fn()
+  const onProgress = vi.fn()
   let api = null
   function Harness() {
-    api = useSwipeTrack({ count: 4, index, onIndex, locked: false })
+    api = useSwipeTrack({ count: 4, index, onIndex, onProgress, locked: false })
     return null
   }
   renderToStaticMarkup(h(Harness))
   const node = fakeNode()
   api.ref.current = node
-  return { ...api, node, onIndex }
+  return { ...api, node, onIndex, onProgress }
 }
 
 const gesture = (api, from, to, end = 'up') => {
@@ -211,3 +212,16 @@ describe('横向轨道手势', () => {
     expect(api.node.style.transform).toBe('')
   })
 })
+
+ it('导航指示线与轨道同帧跟手，取消回到原页，成功后归到目标页', () => {
+    const api = mount(0)
+    const base = { pointerId: 1, pointerType: 'touch', button: 0, target, currentTarget: api.ref.current }
+    api.handlers.onPointerDown({ ...base, clientX: 300, clientY: 400 })
+    api.handlers.onPointerMove({ ...base, clientX: 105, clientY: 400 })
+    flushFrames()
+    expect(api.onProgress).toHaveBeenLastCalledWith(.5, true)
+    api.handlers.onPointerCancel({ ...base })
+    expect(api.onProgress).toHaveBeenLastCalledWith(0, false)
+    gesture(api, 300, 80)
+    expect(api.onProgress).toHaveBeenLastCalledWith(1, false)
+  })

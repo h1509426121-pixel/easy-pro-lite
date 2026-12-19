@@ -13,6 +13,7 @@ const FLING_SPEED = 0.5
 const SPRING_MS = 280
 
 /** 松手时收不收：拖过阈值，或者没拖够但甩得快。 */
+export const sheetShade = (dy, height) => Math.max(0, 1 - dy / Math.max(1, height * 0.65))
 export const shouldDismiss = (dy, ms) => dy >= CLOSE_DISTANCE || (dy >= FLING_MIN && dy / Math.max(1, ms) >= FLING_SPEED)
 
 /**
@@ -100,7 +101,10 @@ export function Sheet({ open, onClose, beforeDismiss, label, className, children
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
   // 退场结束（不受控时父层未必卸载）把跟手位移归零，别把弹层停在松手的位置。
   useEffect(() => {
-    if (!leaving) node.current?.style.setProperty('--drag', '0px')
+    if (!leaving) {
+      node.current?.style.setProperty('--drag', '0px')
+      node.current?.parentElement?.style.removeProperty('--drag-opacity')
+    }
   }, [leaving])
 
   const grab = (event) => {
@@ -112,6 +116,7 @@ export function Sheet({ open, onClose, beforeDismiss, label, className, children
     drag.current = { id: event.pointerId, y: event.clientY, t: performance.now(), dy: 0, moved: false }
     event.currentTarget.setPointerCapture?.(event.pointerId)
     element.style.transition = ''
+    element.parentElement?.classList.add('has-gesture', 'is-following')
     setDragging(true)
     setEntering(false)
   }
@@ -126,7 +131,10 @@ export function Sheet({ open, onClose, beforeDismiss, label, className, children
     frame.current = requestAnimationFrame(() => {
       frame.current = 0
       const current = drag.current
-      if (current) node.current?.style.setProperty('--drag', `${current.dy}px`)
+      if (current && node.current) {
+        node.current.style.setProperty('--drag', `${current.dy}px`)
+        node.current.parentElement?.style.setProperty('--drag-opacity', `${sheetShade(current.dy, node.current.offsetHeight) * 100}%`)
+      }
     })
   }
 
@@ -140,14 +148,17 @@ export function Sheet({ open, onClose, beforeDismiss, label, className, children
     setDragging(false)
     if (!element) return
     if (state.moved) suppressGestureClick(event)
+    element.parentElement?.classList.remove('is-following')
     // 收：位移留在 --drag 上，退场动画从松手的位置接着往下滑。
     if (!cancelled && shouldDismiss(state.dy, performance.now() - state.t)) {
       element.style.setProperty('--drag', `${state.dy}px`)
+      element.parentElement?.style.setProperty('--drag-opacity', `${sheetShade(state.dy, element.offsetHeight) * 100}%`)
       if (dismiss()) return
       // 未保存草稿拒绝收起时，跟手回弹到原位，让确认操作可达。
     }
     element.style.transition = `transform ${SPRING_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`
     element.style.setProperty('--drag', '0px')
+    element.parentElement?.style.setProperty('--drag-opacity', '100%')
     setTimeout(() => {
       if (node.current === element) element.style.transition = ''
     }, SPRING_MS + 40)

@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+import { suppressGestureClick } from '../core/gestureClick.js'
 import { listDate, localDate } from '../core/date.js'
 import Icon from './Icon.jsx'
 
@@ -18,6 +20,13 @@ export function shiftMonth(month, delta) {
   const [year, m] = month.split('-').map(Number)
   const date = new Date(year, m - 1 + delta, 1)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
+/** 横滑换月：位移或短距离快甩才翻月，严格遵守前后边界。 */
+export function monthSwipeTarget(month, dx, ms, minMonth = '', maxMonth = '') {
+  if (Math.abs(dx) < 48 && !(Math.abs(dx) >= 24 && Math.abs(dx) / Math.max(1, ms) >= 0.5)) return month
+  const next = shiftMonth(month, dx < 0 ? 1 : -1)
+  return (minMonth && next < minMonth) || (maxMonth && next > maxMonth) ? month : next
 }
 
 const monthLabel = (month) => {
@@ -42,11 +51,48 @@ export function MonthNavigation({ month, onMonth, minMonth = '', maxMonth = '', 
  * 月历网格：周一起始的 7 列；所有有训练记录的日子统一一颗活力黄圆点。
  * value 传入时为选中态；今天与训练圆点彼此独立。onlyMarked 为真时只有打过卡的日子可点。
  */
-export default function MonthCalendar({ month, onMonth, value = '', onPick, marks = {}, today = localDate(), maxMonth = '', onlyMarked = false, label = '打卡月历', showNavigation = true }) {
+export default function MonthCalendar({ month, onMonth, value = '', onPick, marks = {}, today = localDate(), minMonth = '', maxMonth = '', onlyMarked = false, label = '打卡月历', showNavigation = true }) {
+  const swipe = useRef(null)
+  const start = (event) => {
+    if (!onMonth || event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) return
+    swipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, start: performance.now(), moving: false }
+  }
+  const move = (event) => {
+    const g = swipe.current
+    if (!g || g.id !== event.pointerId) return
+    const dx = event.clientX - g.x, dy = event.clientY - g.y
+    if (!g.moving) {
+      if (Math.abs(dy) >= 8 && Math.abs(dy) >= Math.abs(dx)) { swipe.current = null; return }
+      if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy)) return
+      g.moving = true
+      try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* 系统已取消 */ }
+    }
+    event.stopPropagation()
+    const node = event.currentTarget
+    const next = shiftMonth(month, dx < 0 ? 1 : -1)
+    const atEdge = (minMonth && next < minMonth) || (maxMonth && next > maxMonth)
+    node.dataset.swiping = 'true'
+    node.style.setProperty('--cal-drag', `${Math.max(-80, Math.min(80, dx * (atEdge ? .15 : .55)))}px`)
+  }
+  const finish = (event, cancelled = false) => {
+    const g = swipe.current
+    if (!g || g.id !== event.pointerId) return
+    swipe.current = null
+    if (!g.moving) return
+    suppressGestureClick(event)
+    event.stopPropagation()
+    const node = event.currentTarget
+    delete node.dataset.swiping
+    node.style.removeProperty('--cal-drag')
+    if (!cancelled) {
+      const next = monthSwipeTarget(month, event.clientX - g.x, performance.now() - g.start, minMonth, maxMonth)
+      if (next !== month) onMonth?.(next)
+    }
+  }
   return (
     <div className="cal" role="group" aria-label={label}>
-      {showNavigation && <MonthNavigation month={month} onMonth={onMonth} maxMonth={maxMonth} />}
-      <div className="cal-grid">
+      {showNavigation && <MonthNavigation month={month} onMonth={onMonth} minMonth={minMonth} maxMonth={maxMonth} />}
+      <div className="cal-grid" onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => { if (event.target === event.currentTarget) finish(event, true) }} onPointerLeave={event => { if (!swipe.current?.moving) finish(event, true) }}>
         {WEEKDAYS.map((name) => <span key={name} className="cal-weekday">{name}</span>)}
         {monthCells(month).map((day, index) => {
           if (!day) return <span key={`blank-${index}`} className="cal-cell" />

@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+
 // 原生 SVG 折线图：points 为 [{ label, value, unmarked }]，空心点表示未标器械的历史记录。
 
 const WIDTH = 320
@@ -36,7 +38,16 @@ export function labelBaseline(xs, ys, text) {
   return [yLast - 8, yLast + 16, Math.max(15, top - 16), bottom + 18].find(clear) ?? 15
 }
 
+/** 绘图区的横向位置映射到真实数据项，不产生虚构的插值记录。 */
+export function chartPointIndex(x, count) {
+  if (count <= 0) return -1
+  return Math.max(0, Math.min(count - 1, Math.round((x - PAD.left) / (WIDTH - PAD.left - PAD.right) * (count - 1))))
+}
+
 export default function LineChart({ points = [], unit = '', emptyText = '暂无数据', markLast = true }) {
+  const [selected, setSelected] = useState(-1)
+  const gesture = useRef(null)
+  useEffect(() => { setSelected(-1); gesture.current = null }, [points, unit])
   if (!points.length) return <p className="empty chart-empty">{emptyText}</p>
   const values = points.map((point) => point.value)
   const min = Math.min(...values)
@@ -54,9 +65,45 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const detached = Math.abs(baseline - ys[last]) > 24
   // 点太密（一百多组）时圆点会连成一片把趋势盖住：只留折线，外加空心点与最后一个点。
   const dense = points.length > 40
+  const active = selected >= 0 && selected < points.length ? points[selected] : null
+  const preview = (event) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (rect.width > 0) setSelected(chartPointIndex((event.clientX - rect.left) * WIDTH / rect.width, points.length))
+  }
+  const start = (event) => {
+    if (event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) return
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moving: false }
+  }
+  const move = (event) => {
+    const g = gesture.current
+    if (!g || event.pointerId !== g.id) return
+    if (!g.moving) {
+      const dx = Math.abs(event.clientX - g.x), dy = Math.abs(event.clientY - g.y)
+      if (dy >= 8 && dy >= dx) { gesture.current = null; return }
+      if (dx < 6 || dx <= dy) return
+      g.moving = true
+      try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* 系统已取消 */ }
+    }
+    event.stopPropagation()
+    preview(event)
+  }
+  const finish = (event, cancelled = false) => {
+    const g = gesture.current
+    if (!g || g.id !== event.pointerId) return
+    gesture.current = null
+    if (cancelled) return
+    if (g.moving || Math.hypot(event.clientX - g.x, event.clientY - g.y) < 8) preview(event)
+  }
+  const key = (event) => {
+    if (event.key === 'Escape') { setSelected(-1); return }
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    setSelected(i => event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.max(0, Math.min(last, (i < 0 ? last : i) + (event.key === 'ArrowLeft' ? -1 : 1))))
+  }
 
   return (
-    <svg className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="趋势折线图">
+    <svg className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" tabIndex={0} aria-label={active ? `趋势折线图，${active.label}：${round(active.value)}${unit}` : '趋势折线图，可滑动或使用左右方向键查看数据'}
+      onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)} onPointerLeave={event => { if (!gesture.current?.moving) finish(event, true) }} onKeyDown={key}>
       <line className="chart-axis" x1={PAD.left} x2={WIDTH - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} />
       <line className="chart-axis" x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={PAD.top + plotH} />
       <text className="chart-label" x={PAD.left - 5} y={PAD.top + 4} textAnchor="end">{round(max)}</text>
@@ -69,9 +116,9 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       )}
       <text className="chart-label" x={PAD.left} y={HEIGHT - 6}>{points[0].label}</text>
       {last > 0 && <text className="chart-label" x={WIDTH - PAD.right} y={HEIGHT - 6} textAnchor="end">{points[last].label}</text>}
-      {last === 0 && <text className="chart-value" x={xs[0]} y={ys[0] - 8} textAnchor="middle">{lastText}</text>}
+      {last === 0 && !active && <text className="chart-value" x={xs[0]} y={ys[0] - 8} textAnchor="middle">{lastText}</text>}
       {/* 多点时标出最新值：只看坐标轴的最大 / 最小值读不出「现在是多少」。位置避开折线，不压线。 */}
-      {last > 0 && markLast && (
+      {last > 0 && markLast && !active && (
         <>
           {detached && <line className="chart-leader" x1={xs[last]} x2={xs[last]} y1={ys[last]} y2={baseline < ys[last] ? baseline + 4 : baseline - 12} />}
           <text className="chart-value" x={WIDTH - PAD.right} y={baseline} textAnchor="end">
@@ -79,6 +126,11 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
           </text>
         </>
       )}
+      {active && <g pointerEvents="none" aria-hidden="true">
+        <line className="chart-scrub-line" x1={xs[selected]} x2={xs[selected]} y1={PAD.top} y2={PAD.top + plotH} />
+        <circle className="chart-scrub-point" cx={xs[selected]} cy={ys[selected]} r="5" />
+        <text className="chart-scrub-value" x={WIDTH / 2} y="15" textAnchor="middle">{active.label} · {round(active.value)}{unit}</text>
+      </g>}
     </svg>
   )
 }

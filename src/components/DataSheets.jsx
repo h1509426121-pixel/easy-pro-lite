@@ -273,7 +273,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
               <HistoryMonthPicker year={year} month={month} minMonth={minMonth} maxMonth={maxMonth} recordedMonths={recordedMonths} onPick={setMonth} />
             ) : (
               <>
-                <MonthCalendar month={month} onPick={jumpTo} marks={marks} today={today} onlyMarked showNavigation={false} />
+                <MonthCalendar month={month} onMonth={setMonth} minMonth={minMonth} maxMonth={maxMonth} onPick={jumpTo} marks={marks} today={today} onlyMarked showNavigation={false} />
                 <div className="history-record-heading"><span>训练记录</span><span>{monthDays.length}天</span></div>
                 {monthDays.length === 0 && <p className="empty" role="status">本月还没有训练记录</p>}
                 {monthDays.map((entry) => (

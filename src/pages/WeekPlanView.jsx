@@ -12,6 +12,7 @@ import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, scheme
 import { planDraftDirty, planDraftMatches, planEditorReps, planGroupTotal, startPlanDraft } from '../core/planEditor.js'
 import { displayPlanNote, templateList } from '../data/planTemplates.js'
 import { usePicker } from '../hooks/usePicker.js'
+import { useStepHold } from '../hooks/useStepHold.js'
 import { removeScheme, switchScheme, uniqueSchemeName } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 
@@ -42,6 +43,8 @@ function parseTarget(move) {
 /** 紧凑的单日计划抽屉：保留原标题和低频编辑功能，仅重排界面。 */
 export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, editorBody, closeEditor, beforeDismiss, leave, patchDay, patchMove, dropMove, pickMove, cancelPending, discardPending, confirmSaveAndContinue, saveDay }) {
   const draftTotal = planGroupTotal(editing.day)
+  const stepControl = useStepHold(editorOpen && !pending, `${editing.schemeId}:${editing.weekday}`)
+  const adjust = (index, delta) => patchMove(index, move => withTargetSets(move, Math.max(1, Math.min(99, (targetSets(move) ?? 0) + delta))))
   return (
     <Sheet open={editorOpen} onClose={closeEditor} beforeDismiss={beforeDismiss} label="编辑计划" className="sheet-tall week-editor-sheet">
       {/* 抽屉固定标题、前后日期切换、紧凑摘要；正文独立滚动。 */}
@@ -80,7 +83,7 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
                     </div>
                     {/* 中：减号 / 数字 / 加号合成一个等宽控件，各行左右边缘一致。 */}
                     <div className="sets-stepper">
-                      <button type="button" className="step-btn" aria-label={`减少 ${move.name} 组数`} disabled={sets <= 1} onClick={() => patchMove(index, withTargetSets(move, sets - 1))}><Icon name="minus" size={18} /></button>
+                      <button type="button" className="step-btn" aria-label={`减少 ${move.name} 组数`} disabled={sets <= 1} {...stepControl(() => adjust(index, -1))}><Icon name="minus" size={18} /></button>
                       <input
                         className="input sets-input"
                         type="number"
@@ -92,7 +95,7 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
                         placeholder="组数"
                         onChange={(event) => patchMove(index, withTargetSets(move, Number.parseInt(event.target.value, 10) || 0))}
                       />
-                      <button type="button" className="step-btn" aria-label={`增加 ${move.name} 组数`} disabled={sets >= 99} onClick={() => patchMove(index, withTargetSets(move, sets + 1))}><Icon name="plus" size={18} /></button>
+                      <button type="button" className="step-btn" aria-label={`增加 ${move.name} 组数`} disabled={sets >= 99} {...stepControl(() => adjust(index, 1))}><Icon name="plus" size={18} /></button>
                     </div>
                     {/* 右：删除固定在每行最右。 */}
                     <button type="button" className="icon-btn plan-drop" onClick={() => dropMove(index)} aria-label={`删除 ${move.name}`}><Icon name="close" size={16} /></button>
@@ -307,7 +310,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
 
   const patchDay = (fields) => setEditing((current) => ({ ...current, day: { ...current.day, ...fields } }))
   const patchMove = (index, fields) =>
-    setEditing((current) => ({ ...current, day: { ...current.day, moves: current.day.moves.map((move, i) => (i === index ? { ...move, ...fields } : move)) } }))
+    setEditing((current) => ({ ...current, day: { ...current.day, moves: current.day.moves.map((move, i) => (i === index ? { ...move, ...(typeof fields === 'function' ? fields(move) : fields) } : move)) } }))
   const dropMove = (index) => setEditing((current) => ({ ...current, day: { ...current.day, moves: current.day.moves.filter((_, i) => i !== index) } }))
   // 新建的动作此刻还不在 moveOptions 里（档案刚写入，下一帧才有），所以名字可以由调用方直接带上。
   // 组数沿用现有默认逻辑；推荐次数只在编辑行里展示，不写进计划数据，也不替用户编造目标文本。

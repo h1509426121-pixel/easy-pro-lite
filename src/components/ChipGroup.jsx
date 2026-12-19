@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef } from 'react'
 
 import { suppressGestureClick } from '../core/gestureClick.js'
-import { chipCenter, chipPlacement, chipRow, nearestChip, singlePartRow } from './chipRail.js'
+import { chipCenter, chipPlacement, chipPlacement2D, chipRow, nearestChip, nearestChip2D, singlePartRow } from './chipRail.js'
 
 const buttonsOf = (node) => Array.from(node?.querySelectorAll('button.chip') || [])
 const boxesOf = (node) => buttonsOf(node).map((button, index) => ({
   index, x: button.offsetLeft, y: button.offsetTop, width: button.offsetWidth, height: button.offsetHeight,
 }))
 
-/** 全部选项都是可键盘操作的真实按钮。浮片独立合成、拖动锁定横轴；松手才提交选择。 */
+/** 全部选项都是可键盘操作的真实按钮。多行全区域二维跟手；单行保留纵向滚动；松手才提交选择。 */
 export default function ChipGroup({ label, items, value, onPick, variant = 'wrap' }) {
   const track = useRef(null)
   const thumb = useRef(null)
@@ -83,17 +83,21 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
     const activeIndex = latest.current.items.findIndex((item) => item.value === latest.current.value)
     const row = chipRow(rects, startIndex)
     if (!row.length) return
-    const grabbed = startIndex === activeIndex
+    const grabbed = startIndex === activeIndex && activeIndex >= 0
+    const multiline = rects.some((rect) => Math.abs(rect.y - rects[0].y) >= 3)
     gesture.current = {
-      id: event.pointerId, sx: event.clientX, sy: event.clientY, left: bounds.left, row, rects,
-      offset: grabbed ? chipCenter(rects[activeIndex]) - x : 0, moving: false, preview: -1, x,
+      values: latest.current.items.map(item => item.value), id: event.pointerId, sx: event.clientX, sy: event.clientY, left: bounds.left, top: bounds.top, row, rects, multiline,
+      offset: grabbed ? chipCenter(rects[activeIndex]) - x : 0,
+      offsetY: grabbed ? rects[activeIndex].y + rects[activeIndex].height / 2 - y : 0,
+      moving: false, preview: -1, x, y,
     }
     if (grabbed) node.dataset.pressed = 'true'
   }
 
-  const follow = (state, x, settling = false) => {
+  const follow = (state, x, y, settling = false) => {
     const center = x + state.offset
-    const index = nearestChip(state.row, center, state.preview, settling ? 0 : 3)
+    const vertical = y + state.offsetY
+    const index = state.multiline ? nearestChip2D(state.rects, center, vertical, state.preview, settling ? 0 : 3) : nearestChip(state.row, center, state.preview, settling ? 0 : 3)
     if (index < 0) return -1
     if (!settling && index !== state.preview) {
       clearPreview()
@@ -101,7 +105,9 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
       if (button) button.dataset.preview = 'true'
     }
     state.preview = index
-    paint(chipPlacement(state.rects[index], state.row, settling ? undefined : center))
+    paint(state.multiline
+      ? chipPlacement2D(state.rects[index], state.rects, settling ? undefined : center, settling ? undefined : vertical)
+      : chipPlacement(state.rects[index], state.row, settling ? undefined : center))
     return index
   }
 
@@ -113,14 +119,14 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
     const dy = event.clientY - state.sy
     if (!state.moving) {
       // 纵向手势不被筛选栏抢走，也不误触切换。
-      if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+      if (!state.multiline && Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
         gesture.current = null
         delete node.dataset.pressed
         ignoreClick.current = true
         suppressGestureClick(event)
         return
       }
-      if (Math.abs(dx) < 6 || Math.abs(dx) <= Math.abs(dy)) return
+      if (state.multiline ? Math.hypot(dx, dy) < 6 : Math.abs(dx) < 6 || Math.abs(dx) <= Math.abs(dy)) return
       state.moving = true
       node.dataset.dragging = 'true'
       delete node.dataset.pressed
@@ -129,9 +135,10 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
     if (event.cancelable) event.preventDefault()
     event.stopPropagation()
     state.x = event.clientX - state.left
+    state.y = event.clientY - state.top
     if (!frame.current) frame.current = requestAnimationFrame(() => {
       frame.current = 0
-      if (gesture.current === state) follow(state, state.x)
+      if (gesture.current === state) follow(state, state.x, state.y)
     })
   }
 
@@ -152,12 +159,12 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
     delete node.dataset.dragging
     clearPreview()
     event.stopPropagation()
-    if (cancelled) {
+    if (cancelled || state.values.length !== latest.current.items.length || state.values.some((value, i) => value !== latest.current.items[i].value)) {
       sync()
       return
     }
     // 相邻项吸附到最近中心；滑回原选项不触发它的「再次点按清除」逻辑。
-    const index = follow(state, event.clientX - state.left, true)
+    const index = follow(state, event.clientX - state.left, event.clientY - state.top, true)
     const item = latest.current.items[index]
     if (item && item.value !== latest.current.value) latest.current.onPick(item.value)
     else sync()

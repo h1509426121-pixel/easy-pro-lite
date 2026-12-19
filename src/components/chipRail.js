@@ -27,3 +27,25 @@ export function chipPlacement(rect, row = [rect], center = undefined) {
 
 /** 部位只用一两个字时保持单行，长标签及超过八项仍可自动换行。 */
 export const singlePartRow = (items) => items.length <= 8 && items.every((item) => [...(item.shortLabel || item.label)].length <= 2)
+
+const centerY = (rect) => rect.y + rect.height / 2
+
+/** 二维最近邻：跨行和斜滑同样适用，拖动预览带微小抗抖区。 */
+export function nearestChip2D(rects, x, y, current = -1, hysteresis = 0) {
+  if (!rects.length) return -1
+  const distance = (rect) => Math.hypot(chipCenter(rect) - x, centerY(rect) - y)
+  const nearest = rects.reduce((best, rect) => distance(rect) < distance(best) ? rect : best)
+  const previous = rects.find((rect) => rect.index === current)
+  return previous && distance(previous) <= distance(nearest) + hysteresis ? previous.index : nearest.index
+}
+
+export function chipPlacement2D(rect, rects, x, y) {
+  if (!rect) return null
+  const placement = chipPlacement(rect)
+  if (x === undefined || y === undefined) return placement
+  const left = Math.min(...rects.map(r => r.x)) + 2
+  const right = Math.max(...rects.map(r => r.x + r.width)) - 2
+  const top = Math.min(...rects.map(r => r.y)) + 5
+  const bottom = Math.max(...rects.map(r => r.y + r.height)) - 5
+  return { ...placement, x: Math.max(left, Math.min(right - placement.width, x - placement.width / 2)), y: Math.max(top, Math.min(bottom - placement.height, y - placement.height / 2)) }
+}

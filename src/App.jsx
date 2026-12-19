@@ -78,7 +78,14 @@ export default function App() {
     }
     setScreen(next)
   }
-  const swipe = useSwipeTrack({ count: 4, index: screen, onIndex: goScreen, locked: anyOpen })
+  const trainingNav = useRef(null)
+  const updateNavProgress = (progress, following) => {
+    const node = trainingNav.current
+    if (!node) return
+    node.dataset.following = String(following)
+    node.style.setProperty('--tab-progress', String(Math.max(0, Math.min(1, progress))))
+  }
+  const swipe = useSwipeTrack({ count: 4, index: screen, onIndex: goScreen, locked: anyOpen, onProgress: updateNavProgress })
 
   // 网页首帧挂载完就告诉原生：带小人的系统开屏可以退场了（原生另有 1.5s 超时兜底，弱网也不会卡死）。
   useEffect(() => {
@@ -232,7 +239,7 @@ export default function App() {
 
   return (
     <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')}>
-      <TrainingTabs active={screen} onScreen={goScreen} />
+      <TrainingTabs active={screen} onScreen={goScreen} navRef={trainingNav} />
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <TrainingPage feedback={screen === 0 ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
         <section className="panel" data-screen="map" inert={screen !== 2} aria-hidden={screen !== 2}>

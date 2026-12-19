@@ -318,6 +318,8 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .chips::before { content: ''; position: absolute; z-index: -1; inset: 2px 0; border-radius: var(--choice-radius); background: var(--choice-groove); box-shadow: var(--choice-groove-shadow); pointer-events: none; }
 .chips[data-multiline="true"], .chips--sports, .chips--actions { --choice-radius: 13px; }
 .chips[data-multiline="false"] { --choice-radius: 999px; }
+/* 多行选择器独占自身二维拖动；单行及容器外保持原生纵向滚动。 */
+.chips[data-multiline="true"], .chips[data-multiline="true"] .chip { touch-action: none; }
 .chips--parts, .chips--metrics, .chips--sports, .chips--actions, .chips--segmented { display: grid; }
 .chips--parts { grid-template-columns: repeat(var(--chip-cols, 8), minmax(0, 1fr)); }
 .chips--metrics { grid-template-columns: repeat(var(--chip-cols, 3), minmax(0, 1fr)); }
@@ -343,7 +345,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .chips--segmented .chip { font-size: var(--fs-body); }
 .chip:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -4px; border-radius: var(--choice-radius); }
 .choice-thumb { position: absolute; z-index: 0; top: 0; left: 0; width: 0; height: 0; opacity: 0; pointer-events: none; border-radius: min(999px, 20px); background: var(--choice-ceramic); box-shadow: var(--choice-shadow); }
-.chips[data-slider-ready="true"] .choice-thumb { transition: transform 220ms var(--ease-out), width 220ms var(--ease-out), height 220ms var(--ease-out), opacity 120ms var(--ease-out); }
+.chips[data-slider-ready="true"] .choice-thumb { transition: transform 250ms cubic-bezier(.2, .85, .3, 1.08), width 220ms var(--ease-out), height 220ms var(--ease-out), opacity 120ms var(--ease-out); }
 .chips[data-dragging="true"] .choice-thumb { transition: none; will-change: transform, width; }
 .chips[data-dragging="true"] .chip { color: var(--ink-2); font-weight: 400; opacity: 1; }
 .chips[data-dragging="true"] .chip[data-preview="true"] { color: var(--ink); font-weight: 600; }
@@ -599,7 +601,11 @@ button.cal-cell { color: var(--ink); }
    遮罩只过渡 background-color：父容器一旦做 opacity 动画，里面的白色卡片会跟着变半透明、透出底下的页面。 */
 .sheet-backdrop, .drawer-backdrop { position: fixed; inset: 0; z-index: 30; display: flex; --backdrop: rgba(31, 27, 24, 0.4); background-color: var(--backdrop); animation: backdrop-in 320ms var(--ease-out) both; }
 .sheet-backdrop.is-leaving, .drawer-backdrop.is-leaving { animation: backdrop-out 180ms var(--ease) both; }
-.sheet-backdrop { align-items: flex-end; justify-content: center; }
+.sheet-backdrop { align-items: flex-end; justify-content: center; --backdrop-current: color-mix(in srgb, var(--backdrop) var(--drag-opacity, 100%), transparent); }
+.sheet-backdrop.has-gesture:not(.is-leaving) { animation: none; background-color: var(--backdrop-current); transition: background-color 280ms var(--ease-out); }
+.sheet-backdrop.has-gesture.is-following:not(.is-leaving) { transition: none; }
+.sheet-backdrop.is-leaving { animation-name: sheet-backdrop-out; }
+@keyframes sheet-backdrop-out { from { background-color: var(--backdrop-current, var(--backdrop)); } to { background-color: transparent; } }
 .drawer-backdrop { justify-content: flex-end; }
 /* 窄屏抽屉铺满整屏：遮罩完全被盖住，强暗色和全屏抽屉叠在一起会在首帧闪一层黑，全宽时干脆不压暗。 */
 @media (max-width: 420px) { .drawer-backdrop { --backdrop: transparent; } }
@@ -903,7 +909,9 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 /* 训练二级导航：单根指示线从首项中心移动到末项中心；字体与原导航尺寸一致。 */
 .text-tabs[data-active] button:first-child::before { opacity: 1; transition: transform 300ms var(--ease-out); }
 .text-tabs[data-active] button:last-child::before { opacity: 0; }
-.text-tabs[data-active="1"] button:first-child::before { transform: translateX(calc(-50% + 3.5em + 24px)); }
+.text-tabs[data-active="1"] button:first-child::before { --tab-default: 1; }
+.text-tabs[data-active] button:first-child::before { transform: translateX(calc(-50% + (3.5em + 24px) * var(--tab-progress, var(--tab-default, 0)))); }
+.text-tabs[data-following="true"] button:first-child::before { transition: none; }
 
 /* 局部入场使用轻微透明度变化，内容立刻在位、可操作；折叠时仍立即卸载。 */
 @keyframes micro-reveal { from { opacity: .72; } to { opacity: 1; } }
@@ -1030,3 +1038,14 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .body-extra-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .day-plan-note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }
 .map-reset { color: var(--ink-2); min-height: var(--tap); }
+
+/* 日历局部跟手，仍允许正文纵向滚动。 */
+.cal { overflow: hidden; }
+.cal-grid { touch-action: pan-y; transform: translate3d(var(--cal-drag, 0px), 0, 0); transition: transform 240ms var(--ease-out); }
+.cal-grid[data-swiping="true"] { transition: none; }
+
+/* 图表水平查看，纵向让给列表；无额外按钮、无虚构数据点。 */
+.chart { touch-action: pan-y; }
+.chart-scrub-line { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-scrub-point { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.chart-scrub-value { fill: var(--ink); font-size: var(--fs-sub); font-weight: 600; font-variant-numeric: tabular-nums; }
