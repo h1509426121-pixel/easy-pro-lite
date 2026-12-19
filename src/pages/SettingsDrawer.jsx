@@ -216,7 +216,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                   const isDefault = device.defaultProfileId === entry.id
                   return (
                     <li key={entry.id}>
-                      <div className="list-row">
+                      <div className="list-row list-row--passive">
                         <div className="list-main">
                           {renameId === entry.id ? (
                             <input className="input" value={nameDraft} aria-label={`${entry.name} 的新名字`} onChange={(event) => setNameDraft(event.target.value)} />

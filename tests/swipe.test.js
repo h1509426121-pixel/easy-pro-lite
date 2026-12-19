@@ -168,6 +168,20 @@ describe('横向轨道手势', () => {
     now.mockRestore()
   })
 
+  it('滑动没有补发 click 时，下一次真实点按与键盘激活不被误吞', () => {
+    const api = mount(0)
+    gesture(api, 300, 100)
+    const key = { detail: 0, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+    api.handlers.onClickCapture(key)
+    expect(key.preventDefault).not.toHaveBeenCalled()
+    // 新点击起手恰好落在控件内，仍然要解除上一轮横滑的标记。
+    const next = { ...target, closest: (selector) => selector.includes('.chips') ? {} : null }
+    api.handlers.onPointerDown({ pointerId: 2, pointerType: 'touch', isPrimary: true, button: 0, target: next, clientX: 100, clientY: 400 })
+    const tap = { detail: 1, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+    api.handlers.onClickCapture(tap)
+    expect(tap.preventDefault).not.toHaveBeenCalled()
+  })
+
   it('翻页时先把目标页写进 --screen，再清空跟手 transform（松手没有反向回抽的一帧）', () => {
     const api = mount(0)
     const written = []

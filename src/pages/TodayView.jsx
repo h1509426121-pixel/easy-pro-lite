@@ -9,6 +9,7 @@ import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
+import { canHoldHeader } from '../core/interaction.js'
 import { buildPlanPrompt } from '../core/planExchange.js'
 import { defaultEquipmentForDay, equipmentLabel, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
@@ -234,7 +235,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const startHold = (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
     cancelHold()
-    holdStart.current = { x: event.clientX, y: event.clientY }
+    if (event.isPrimary === false || !canHoldHeader(event.target)) return
+    holdStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
     holdTimer.current = setTimeout(() => {
       holdTimer.current = 0
       openQuickMenu()
@@ -242,7 +244,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   }
   const moveHold = (event) => {
     const start = holdStart.current
-    if (!start || !holdTimer.current) return
+    if (!start || !holdTimer.current || event.pointerId !== start.id) return
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) cancelHold()
   }
   useEffect(() => cancelHold, [])
@@ -301,7 +303,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         onPointerUp={cancelHold}
         onPointerCancel={cancelHold}
         onPointerLeave={cancelHold}
-        onContextMenu={(event) => event.preventDefault()}
+        onContextMenu={(event) => { if (canHoldHeader(event.target)) event.preventDefault() }}
       >
         <div className="day-line1">
           {/* 点日期直出日期弹层：选完即切日期，不再先展开一行原生日期框。日期行永远写日历上的星期几。 */}

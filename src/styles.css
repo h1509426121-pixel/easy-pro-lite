@@ -201,10 +201,10 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 
 /* 苹果式轻压反馈：去掉 0ms 硬闪的遮罩与图层抖动的微缩动画，按钮只做柔和透明度渐变，列表行只做背景色渐变。 */
 .btn, .icon-btn, .chip, .segmented button, .text-tabs button, .tab, .step-btn, .day-date, .text-btn, .picker-btn, .cal-cell, .switch-pill, .add-set, .move-title, .move-detail { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out); }
-.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .text-tabs button:active, .tab:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .cal-cell:active, .switch-pill:active, .add-set:active, .move-title:active, .move-detail:active { opacity: 0.65; }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .text-tabs button:active, .tab:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .cal-cell:active, .switch-pill:active, .add-set:active, .move-title:active, .move-detail:active { opacity: 0.65; transition-duration: 70ms; }
 /* 长列表行只留底色反馈；仅用于整行可操作的入口，内嵌控制器的排版行不参与。 */
 .record, .list-row:not(.list-row--passive), .option, .week-day, .entry-row, .profile-card, .more summary, .day summary { transition: background-color 160ms var(--ease-out); }
-.record:active, .list-row:not(.list-row--passive):active, .option:active, .week-day:active, .entry-row:active, .profile-card:active, .more summary:active, .day summary:active { background-color: var(--surface-3); }
+.record:active, .list-row:not(.list-row--passive):active, .option:active, .week-day:active, .entry-row:active, .profile-card:active, .more summary:active, .day summary:active { background-color: var(--surface-3); transition-duration: 70ms; }
 
 
 
@@ -467,7 +467,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .move-actions > button { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; touch-action: manipulation; }
 .move-actions > button + button::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 12px; background: var(--line); transform: translateY(-50%); pointer-events: none; }
 .move-actions > button, .today-manage-toggle, .ref-bar > summary { transition: opacity 140ms var(--ease-out); }
-.move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active { opacity: 0.65; }
+.move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active { opacity: 0.65; transition-duration: 70ms; }
 /* 36px 黄色视觉块置于真实 48px 热区内；不靠重叠热区扩大点击范围。 */
 .add-set { position: relative; display: inline-grid; flex: none; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--accent-ink); }
 .add-set::before { content: ''; position: absolute; inset: 6px; border-radius: var(--radius-btn); background: var(--accent); }
@@ -580,6 +580,8 @@ button.cal-cell { color: var(--ink); }
 .cal-legend-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 
 .chart { display: block; width: 100%; height: auto; margin-top: 8px; }
+/* 有无数据都保留相同的图区，切换指标不挤动上下内容。 */
+.chart-empty { display: grid; place-items: center; width: 100%; aspect-ratio: 320 / 180; margin-top: 8px; }
 .chart-axis { stroke: var(--line); stroke-width: 1; }
 .chart-line { fill: none; stroke: var(--chart-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .chart-dot { fill: var(--chart-ink); }
@@ -600,6 +602,12 @@ button.cal-cell { color: var(--ink); }
 .drawer-backdrop { justify-content: flex-end; }
 /* 窄屏抽屉铺满整屏：遮罩完全被盖住，强暗色和全屏抽屉叠在一起会在首帧闪一层黑，全宽时干脆不压暗。 */
 @media (max-width: 420px) { .drawer-backdrop { --backdrop: transparent; } }
+/* Portal 都是 body 的直属子节点。保持一个有效遮罩：底层面板不叠加压暗，
+   多层间交接瞬时完成，单层首次进入/最终退出仍沿用原来的柔和过渡。 */
+body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving):has(~ :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving)),
+body > :is(.sheet-backdrop, .drawer-backdrop).is-leaving:has(~ :is(.sheet-backdrop, .drawer-backdrop)) { --backdrop: transparent; }
+body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) { animation: none; }
+body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-backdrop, .drawer-backdrop).is-leaving { --backdrop: transparent; animation: none; }
 /* 顶部留 52px：弹层顶边落在页头大标题下方，不再把半透明的大标题拦腰压住。 */
 .sheet { display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: calc(100vh - 52px - var(--safe-top) - var(--kb, 0px)); max-height: calc(100dvh - 52px - var(--safe-top) - var(--kb, 0px)); background: var(--surface); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; box-shadow: var(--shadow-float); transform: translate3d(0, calc(-1 * var(--kb, 0px) + var(--drag, 0px)), 0); will-change: transform; backface-visibility: hidden; }
 .sheet.is-entering { animation: sheet-up 320ms var(--ease-out) both; }
@@ -894,7 +902,7 @@ button.cal-cell { color: var(--ink); }
 /* 训练明细与管理栏交给独立折叠容器。 */
 .week-day-content > .card-head > div, .week-day-content > .plan-rows, .week-day-content > .t-sub { animation: micro-reveal 140ms var(--ease-out) both; }
 .ref-bar[open] > .ref-panel, .set-body .more-options[open] > :not(summary) { animation: micro-reveal 150ms var(--ease-out) both; }
-.chart { animation: name-reveal 160ms var(--ease-out) both; }
+/* 图表指标切换直接更新 SVG，不重播淡入。 */
 
 /* 地图只动器械色彩与详情卡本身，画布 transform / 定位 / 缩放不变。 */
 .portrait-map .station rect { transition: fill 150ms var(--ease-out), stroke 150ms var(--ease-out); }
@@ -947,7 +955,7 @@ button.cal-cell { color: var(--ink); }
 .data-growth-card .card-head { margin-bottom: 12px; }
 .data-growth-all { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: flex-end; gap: 3px; min-height: 28px; min-width: 44px; padding: 0; background: none; border: 0; color: var(--ink-3); font-size: var(--fs-sub); font-weight: 400; }
 .data-growth-all::after { content: ''; position: absolute; inset: -8px 0; }
-.data-growth-all:active { opacity: .65; }
+.data-growth-all:active { opacity: .65; transition-duration: 70ms; }
 .data-growth-card .data-growth-list, .growth-sheet-body .data-growth-list { border-top: 0; margin-top: 0; }
 .data-growth-list li { border-bottom: 1px solid var(--line); }
 .data-growth-list li:last-child { border-bottom: 0; }
@@ -993,5 +1001,5 @@ button.cal-cell { color: var(--ink); }
 .history-month-option { position: relative; min-height: calc(var(--tap) + 4px); padding: 6px 4px; border: 0; border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink); font-size: var(--fs-body); font-variant-numeric: tabular-nums; touch-action: manipulation; }
 .history-month-option.is-selected { background: var(--cal-selected-bg); color: var(--accent-text); font-weight: 600; }
 .history-month-option:disabled { color: var(--disabled-ink); background: var(--disabled-bg); cursor: default; }
-.history-month-option:active:not(:disabled) { opacity: .65; }
+.history-month-option:active:not(:disabled) { opacity: .65; transition-duration: 70ms; }
 .history-month-dot { position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }

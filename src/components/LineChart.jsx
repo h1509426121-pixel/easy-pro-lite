@@ -37,7 +37,7 @@ export function labelBaseline(xs, ys, text) {
 }
 
 export default function LineChart({ points = [], unit = '', emptyText = '暂无数据', markLast = true }) {
-  if (!points.length) return <p className="empty">{emptyText}</p>
+  if (!points.length) return <p className="empty chart-empty">{emptyText}</p>
   const values = points.map((point) => point.value)
   const min = Math.min(...values)
   const max = Math.max(...values)

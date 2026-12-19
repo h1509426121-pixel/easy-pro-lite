@@ -20,7 +20,7 @@ const blocked = (target) =>
 export function useSwipeTrack({ count, index, onIndex, locked }) {
   const ref = useRef(null)
   const drag = useRef(null)
-  // 初值不能是 0：performance.now() 在页面刚加载的头 400ms 内还不到 400，会把这一段的所有点击都当成「横滑后补发的 click」吞掉。
+  // 只拦截上一轮横滑补发的 click；新的主指针按下立即解除，键盘激活也不拦。
   const suppressClick = useRef(Number.NEGATIVE_INFINITY)
   const frame = useRef(0)
   const pending = useRef('')
@@ -40,6 +40,10 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
   }, [])
 
   const onPointerDown = useCallback((event) => {
+    // 新的一次真实按压（即使落在控件或边缘）已经不是上一轮横滑的补发 click。
+    if (event.isPrimary !== false && (event.pointerType !== 'mouse' || event.button === 0)) {
+      suppressClick.current = Number.NEGATIVE_INFINITY
+    }
     if (!ref.current || latest.current.locked) return
     // 第二根手指落下（捏合缩放）时立刻放弃切页，把手势让给地图。
     if (event.pointerType === 'touch' && event.isPrimary === false) {
@@ -128,7 +132,7 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
   }, [])
 
   const onClickCapture = useCallback((event) => {
-    if (performance.now() - suppressClick.current < 400) {
+    if (event.detail !== 0 && performance.now() - suppressClick.current < 400) {
       event.preventDefault()
       event.stopPropagation()
       suppressClick.current = Number.NEGATIVE_INFINITY

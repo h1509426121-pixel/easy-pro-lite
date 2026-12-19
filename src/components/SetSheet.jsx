@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { stepHoldMoved } from '../core/interaction.js'
+
 import { listDate, localDate, shortDate } from '../core/date.js'
 import { equipmentLabel, resolveEquipmentForMove } from '../core/equipment.js'
 import {
@@ -209,39 +211,49 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     })
   }
 
-  // 长按连发：按住 0.45 秒后每 0.09 秒走一步；抬手、滑走、被系统打断都立刻停。
+  // 长按连发：起手锁定指针，滑走、捕获丢失、系统打断时立刻停。
   const hold = useRef(null)
   const holdEnd = useRef(0)
-  const stopHold = () => {
-    const repeated = Boolean(hold.current?.repeated)
-    clearTimeout(hold.current?.delay)
-    clearInterval(hold.current?.repeat)
+  const stopHold = (cancelTap = false, pointerId = undefined) => {
+    const state = hold.current
+    if (!state || (pointerId !== undefined && state.id !== pointerId)) return
+    clearTimeout(state.delay)
+    clearInterval(state.repeat)
     hold.current = null
-    // 连发过的这次按压，松手时浏览器还会补发一次 click：记下时刻，紧跟着的那次 click 跳过。
-    if (repeated) holdEnd.current = performance.now()
+    // 连发或者滑走取消后的补发 click 都不计数。下一次真实起手立即清除此标记。
+    if (state.repeated || cancelTap) holdEnd.current = performance.now()
   }
-  const startHold = (tick) => {
+  const startHold = (event, tick) => {
+    if (event.isPrimary === false) { stopHold(true); return }
+    if (event.pointerType === 'mouse' && event.button !== 0) return
     stopHold()
     holdEnd.current = 0
-    const timers = { delay: null, repeat: null, repeated: false }
-    timers.delay = setTimeout(() => {
-      timers.repeated = true
+    const state = { id: event.pointerId, x: event.clientX, y: event.clientY, delay: null, repeat: null, repeated: false }
+    state.delay = setTimeout(() => {
+      if (hold.current !== state) return
+      state.repeated = true
       tick()
-      timers.repeat = setInterval(tick, 90)
+      state.repeat = setInterval(tick, 90)
     }, 450)
-    hold.current = timers
+    hold.current = state
   }
-  useEffect(() => stopHold, [])
+  useEffect(() => () => stopHold(), [])
+  useEffect(() => { if (open === false) stopHold(true) }, [open])
   const holdProps = (tick) => ({
-    onPointerDown: (event) => event.button === 0 && startHold(tick),
-    onPointerUp: stopHold,
-    onPointerLeave: stopHold,
-    onPointerCancel: stopHold,
+    onPointerDown: (event) => startHold(event, tick),
+    onPointerMove: (event) => {
+      const state = hold.current
+      if (state?.id === event.pointerId && stepHoldMoved(state, event, event.currentTarget.getBoundingClientRect())) stopHold(true, event.pointerId)
+    },
+    onPointerUp: (event) => stopHold(false, event.pointerId),
+    onPointerLeave: (event) => stopHold(true, event.pointerId),
+    onPointerCancel: (event) => stopHold(true, event.pointerId),
+    onLostPointerCapture: (event) => stopHold(true, event.pointerId),
     onContextMenu: (event) => event.preventDefault(),
   })
-  // 轻点照常走一步；长按连发之后紧跟着的那次 click 不再重复计数。
-  const tapStep = (tick) => () => {
-    if (skipClickAfterHold(holdEnd.current, performance.now())) {
+  // 键盘操作独立；轻点走一步，连发或滑走后补发的 click 不再重复计数。
+  const tapStep = (tick) => (event) => {
+    if (event.detail !== 0 && skipClickAfterHold(holdEnd.current, performance.now())) {
       holdEnd.current = 0
       return
     }

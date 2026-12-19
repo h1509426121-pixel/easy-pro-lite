@@ -4,8 +4,13 @@ const SELECTOR = '.sheet-backdrop, .drawer-backdrop'
 export function parseChromeColor(value) {
   const text = String(value || '').trim()
   if (text === 'transparent') return [0, 0, 0, 0]
-  const hex = /^#([0-9a-f]{6})$/i.exec(text)
-  if (hex) return [0, 2, 4].map(i => parseInt(hex[1].slice(i, i + 2), 16)).concat(1)
+  // Vite 压缩后自定义属性可能是 #fff 或带透明度的 #1f1b1866，而不是原始 rgba()。
+  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(text)
+  if (hex) {
+    const digits = hex[1].length <= 4 ? [...hex[1]].map(digit => digit.repeat(2)).join('') : hex[1]
+    const rgb = [0, 2, 4].map(i => parseInt(digits.slice(i, i + 2), 16))
+    return rgb.concat(digits.length === 8 ? parseInt(digits.slice(6, 8), 16) / 255 : 1)
+  }
   const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(text)
   if (!rgb) return null
   return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : Math.max(0, Math.min(1, Number(rgb[4])))]

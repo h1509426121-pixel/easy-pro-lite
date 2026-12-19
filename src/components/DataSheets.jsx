@@ -224,7 +224,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
               </p>
             )}
             {/* 最新值已经在上方用大数字写着，图上不再重复标一遍。 */}
-            <LineChart key={metric} points={bodyPoints} emptyText={`还没有${metricLabel}记录`} markLast={false} />
+            <LineChart points={bodyPoints} emptyText={`还没有${metricLabel}记录`} markLast={false} />
             {bodyStats.length > 0 && (
               <ul className="record-list">
                 {bodyStats.map((stat) => (
@@ -342,7 +342,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
               <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
                 items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: '次数' }]} />
             )}
-            <LineChart key={chartKey} points={chartPoints} unit={chartKey === 'weight' ? weightUnit(chartMode) : timed ? ' 秒' : ' 次'} emptyText="没有可画的记录" />
+            <LineChart points={chartPoints} unit={chartKey === 'weight' ? weightUnit(chartMode) : timed ? ' 秒' : ' 次'} emptyText="没有可画的记录" />
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
             {chartPoints.some((point) => point.unmarked) && <p className="t-sub">空心点是未标器械的历史记录，只作参考，不参与进步对比。</p>}
             {otherModeCount > 0 && <p className="t-sub">只画了计重方式为「{modeLabel(chartMode)}」的记录，另有 {otherModeCount} 组没画。</p>}

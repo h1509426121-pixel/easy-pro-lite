@@ -1446,6 +1446,9 @@ describe('强迫症级 UI 精修', () => {
     expect(css).toContain('.list-row:not(.list-row--passive):active')
     expect(css).toContain('.list-row:not(.list-row--passive), .option')
     expect(css).not.toMatch(/\.list-row:active/)
+    const settings = readFileSync(join(SRC_DIR, 'pages/SettingsDrawer.jsx'), 'utf8')
+    expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(2)
+    expect(css).toContain('transition-duration: 70ms')
   })
 
   it('地图：停稳后容器是真实缩放尺寸且不带 CSS scale()，手势中才叠相对 scale', () => {
@@ -1738,7 +1741,7 @@ describe('WebView 表现层轻量清理', () => {
   })
   it('管理栏与历史参考折叠栏沿用轻压反馈，禁用态与减少动态效果仍保留', () => {
     expect(css).toContain('.move-actions > button, .today-manage-toggle, .ref-bar > summary { transition: opacity 140ms var(--ease-out); }')
-    expect(css).toContain('.move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active { opacity: 0.65; }')
+    expect(css).toContain('.move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active { opacity: 0.65; transition-duration: 70ms; }')
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
     expect(css).toContain('animation: none !important; transition: none !important;')
   })
@@ -1899,9 +1902,9 @@ describe('低风险微交互：局部视觉反馈', () => {
     const micro = css.slice(css.indexOf('/* 微交互：'), css.indexOf('/* 系统开了「减少动态效果」'))
     expect(micro).not.toMatch(/transition:[^;{}]*\b(?:height|width|all)\s+\d/)
   })
-  it('局部展开不增加等待、保留原有状态与原生折叠，趋势图只在指标变化时重挂载', () => {
+  it('局部展开不增加等待、保留原有状态与原生折叠，趋势图切换指标保持固定图区且不重播淡入', () => {
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
-    for (const selector of ['.motion-collapse[data-open="true"]', '.motion-collapse-inner', '.ref-bar[open] > .ref-panel', '.set-body .more-options[open]', '.chart { animation: name-reveal', '.eq-card { animation: equipment-reveal']) expect(css).toContain(selector)
+    for (const selector of ['.motion-collapse[data-open="true"]', '.motion-collapse-inner', '.ref-bar[open] > .ref-panel', '.set-body .more-options[open]', '.eq-card { animation: equipment-reveal']) expect(css).toContain(selector)
     const week = readFileSync(join(SRC_DIR, 'pages/WeekPlanView.jsx'), 'utf8')
     const sheets = readFileSync(join(SRC_DIR, 'components/DataSheets.jsx'), 'utf8')
     const collapse = readFileSync(join(SRC_DIR, 'components/MotionCollapse.jsx'), 'utf8')
@@ -1909,8 +1912,10 @@ describe('低风险微交互：局部视觉反馈', () => {
     expect(collapse).toContain('(open || retained) && children')
     expect(collapse).toContain('clearTimeout(timer)')
     expect(week).toContain('<section key={weekday} className="card week-day-content">')
-    expect(sheets).toContain('<LineChart key={metric} points={bodyPoints}')
-    expect(sheets).toContain('<LineChart key={chartKey} points={chartPoints}')
+    expect(sheets).toContain('<LineChart points={bodyPoints}')
+    expect(sheets).toContain('<LineChart points={chartPoints}')
+    expect(css).not.toMatch(/\.chart \{[^}]*animation:/)
+    expect(css).toContain('.chart-empty { display: grid; place-items: center; width: 100%; aspect-ratio: 320 / 180;')
   })
 })
 
