@@ -190,9 +190,9 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                 <h3 className="t-sub group-title">通用</h3>
                 <ul className="list-group">
                   {row('数据与同步', syncLabel, 'sync', syncTone)}
-                  {/* 外观直接内嵌紧凑分段控制器：只有三个选项，不值得为它多跳一层二级页。 */}
+                  {/* 外观整行仅排版；只有内部浮片是交互控件，按压或滑动不高亮父行。 */}
                   <li>
-                    <div className="list-row">
+                    <div className="list-row list-row--passive">
                       <span className="list-main"><span className="list-title">外观</span></span>
                       <ChipGroup label="外观" variant="compact" value={device.theme} onPick={(value) => updateDevice({ theme: value })}
                         items={THEMES.map(([value, label]) => ({ value, label }))} />

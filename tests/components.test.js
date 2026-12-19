@@ -1433,11 +1433,19 @@ describe('强迫症级 UI 精修', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
     expect(html).toContain('aria-label="外观"')
     expect(html).toContain('class="chips chips--compact"')
+    expect(html).toContain('class="list-row list-row--passive"')
     for (const label of ['跟随系统', '浅色', '深色']) expect(html).toContain(label)
     // 三段都在主视图里：点一下即切换，不进二级页
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
     const source = readFileSync(join(SRC_DIR, 'pages/SettingsDrawer.jsx'), 'utf8')
     expect(source).not.toMatch(/appearance/)
+  })
+
+  it('外观的父行不触发底色渐变，普通列表入口仍保留按压反馈', () => {
+    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
+    expect(css).toContain('.list-row:not(.list-row--passive):active')
+    expect(css).toContain('.list-row:not(.list-row--passive), .option')
+    expect(css).not.toMatch(/\.list-row:active/)
   })
 
   it('地图：停稳后容器是真实缩放尺寸且不带 CSS scale()，手势中才叠相对 scale', () => {

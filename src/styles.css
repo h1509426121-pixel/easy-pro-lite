@@ -202,9 +202,9 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 /* 苹果式轻压反馈：去掉 0ms 硬闪的遮罩与图层抖动的微缩动画，按钮只做柔和透明度渐变，列表行只做背景色渐变。 */
 .btn, .icon-btn, .chip, .segmented button, .text-tabs button, .tab, .step-btn, .day-date, .text-btn, .picker-btn, .cal-cell, .switch-pill, .add-set, .move-title, .move-detail { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out); }
 .btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .text-tabs button:active, .tab:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .cal-cell:active, .switch-pill:active, .add-set:active, .move-title:active, .move-detail:active { opacity: 0.65; }
-/* 长列表行只留底色反馈：按下缩 2% 会让整行重绘，列表里滑动时跟着卡一下。 */
-.record, .list-row, .option, .week-day, .entry-row, .profile-card, .more summary, .day summary { transition: background-color 160ms var(--ease-out); }
-.record:active, .list-row:active, .option:active, .week-day:active, .entry-row:active, .profile-card:active, .more summary:active, .day summary:active { background-color: var(--surface-3); }
+/* 长列表行只留底色反馈；仅用于整行可操作的入口，内嵌控制器的排版行不参与。 */
+.record, .list-row:not(.list-row--passive), .option, .week-day, .entry-row, .profile-card, .more summary, .day summary { transition: background-color 160ms var(--ease-out); }
+.record:active, .list-row:not(.list-row--passive):active, .option:active, .week-day:active, .entry-row:active, .profile-card:active, .more summary:active, .day summary:active { background-color: var(--surface-3); }
 
 
 
