@@ -223,7 +223,32 @@
       "category": "machine",
       "nameStatus": "沿用此前识别",
       "modelStatus": "待核",
-      "locationStatus": "示意位置，未实测",
+      "locationStatus": "已确认在推肩机右侧；示意坐标，未实测",
+      "bounds": {
+        "x": 495,
+        "y": 300,
+        "width": 105,
+        "height": 110
+      },
+      "parentId": null,
+      "photoPaths": []
+    },
+    {
+      "id": "eq-44",
+      "displayCode": "A11",
+      "legacyCodes": [],
+      "name": "坐姿下胸飞鸟机",
+      "actionName": "坐姿器械下胸飞鸟",
+      "primaryMuscles": [
+        "胸大肌"
+      ],
+      "muscleNote": "胸大肌（偏下部）、三角肌前束（辅助）",
+      "floor": 2,
+      "zone": "A",
+      "category": "machine",
+      "nameStatus": "根据铭牌确认",
+      "modelStatus": "FORWARD FWHM014（铭牌确认）",
+      "locationStatus": "原 A08 位置（俯卧腿弯举与坐姿推胸之间）；示意坐标，未实测",
       "bounds": {
         "x": 257.5,
         "y": 450,
@@ -231,7 +256,15 @@
         "height": 115
       },
       "parentId": null,
-      "photoPaths": []
+      "photoPaths": [],
+      "searchAliases": [
+        "下胸夹胸",
+        "FORWARD",
+        "FWHM014",
+        "Lower Chest Flight",
+        "Lower Chest Fly"
+      ],
+      "weightModeStatus": "挂片结构待核；默认重量（可手动修改计重方式）"
     },
     {
       "id": "eq-43",

@@ -294,11 +294,11 @@ describe('训练页', () => {
 })
 
 describe('地图页', () => {
-  it('竖屏示意是默认地图：画出 46 台器械（3 张训练凳按需出现），图层切换指向平面图', () => {
+  it('竖屏示意是默认地图：画出 47 台器械（3 张训练凳按需出现），图层切换指向平面图', () => {
     const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
     expect(html).toContain('楼梯口')
     expect(html).toContain('data-eq="eq-29"')
-    expect(html.match(/data-eq="/g)).toHaveLength(46)
+    expect(html.match(/data-eq="/g)).toHaveLength(47)
     // 顶部不再有「示意图 / 平面图」切换栏，切图层只剩地图右下角那一个按钮
     expect(html).not.toContain('class="segmented"')
     expect(html).toContain('aria-label="切换到平面图"')
@@ -337,10 +337,10 @@ describe('地图页', () => {
     return renderToStaticMarkup(h(StoreProvider, { storage }, h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop })))
   }
 
-  it('真实平面图模式内联平面图并叠加 49 个定位框', () => {
+  it('真实平面图模式内联平面图并叠加 50 个定位框', () => {
     const html = renderReal()
     expect(html).toContain('floorplan-drawing')
-    expect(html.match(/data-eq="/g)).toHaveLength(49)
+    expect(html.match(/data-eq="/g)).toHaveLength(50)
   })
 
   it('平面图是辅助图层：同一套搜索、筛选、缩放与显示容器，按钮换成切回示意图', () => {

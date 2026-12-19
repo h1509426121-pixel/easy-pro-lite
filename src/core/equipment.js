@@ -108,6 +108,7 @@ export function filterEquipment({ category = '', query = '' } = {}) {
       item.actionName,
       item.displayCode,
       ...(item.legacyCodes || []),
+      ...(item.searchAliases || []),
       ...(item.primaryMuscles || []),
       categoryLabel(categoryOf(item)),
     ]

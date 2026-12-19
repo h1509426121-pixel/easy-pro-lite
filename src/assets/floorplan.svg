@@ -181,15 +181,20 @@
 <text data-map-text-role="code" x="430.0" y="347.0" font-size="22" text-anchor="middle" style="fill:var(--map-ink, #1b343c)">A06</text>
 <text data-map-text-role="name" x="430.0" y="371.0" font-size="14" text-anchor="middle" style="fill:var(--map-ink, #1b343c)">推肩机</text>
 </g>
+<g id="eq-42" class="equipment" data-code="A08" data-legacy="42" tabindex="0" role="button" aria-label="胸托划船机"><title>胸托划船机</title>
+<rect x="495.0" y="300.0" width="105.0" height="110.0" rx="4" fill="var(--map-green-fill, #e3f2ec)" stroke="var(--map-entry-line, #377a64)" stroke-width="2"/>
+<text data-map-text-role="code" x="547.5" y="347.0" font-size="22" text-anchor="middle" style="fill:var(--map-ink, #1b343c)">A08</text>
+<text data-map-text-role="name" x="547.5" y="371.0" font-size="14" text-anchor="middle" style="fill:var(--map-ink, #1b343c)">胸托划船机</text>
+</g>
 <g id="eq-41" class="equipment" data-code="A07" data-legacy="41" tabindex="0" role="button" aria-label="俯卧腿弯举机"><title>俯卧腿弯举机</title>
 <rect x="55.0" y="450.0" width="110.0" height="115.0" rx="4" fill="var(--map-green-fill, #e3f2ec)" stroke="var(--map-entry-line, #377a64)" stroke-width="2"/>
 <text data-map-text-role="code" x="110.0" y="499.5" font-size="22" text-anchor="middle" style="fill:var(--map-ink, #1b343c)">A07</text>
 <text data-map-text-role="name" x="110.0" y="523.5" font-size="14" text-anchor="middle" style="fill:var(--map-ink, #1b343c)">俯卧腿弯举</text>
 </g>
-<g id="eq-42" class="equipment" data-code="A08" data-legacy="42" tabindex="0" role="button" aria-label="胸托划船机"><title>胸托划船机</title>
+<g id="eq-44" class="equipment" data-code="A11" data-legacy="" tabindex="0" role="button" aria-label="坐姿下胸飞鸟机"><title>坐姿下胸飞鸟机</title>
 <rect x="257.5" y="450.0" width="105.0" height="115.0" rx="4" fill="var(--map-green-fill, #e3f2ec)" stroke="var(--map-entry-line, #377a64)" stroke-width="2"/>
-<text data-map-text-role="code" x="310.0" y="499.5" font-size="22" text-anchor="middle" style="fill:var(--map-ink, #1b343c)">A08</text>
-<text data-map-text-role="name" x="310.0" y="523.5" font-size="14" text-anchor="middle" style="fill:var(--map-ink, #1b343c)">胸托划船机</text>
+<text data-map-text-role="code" x="310.0" y="499.5" font-size="22" text-anchor="middle" style="fill:var(--map-ink, #1b343c)">A11</text>
+<text data-map-text-role="name" x="310.0" y="523.5" font-size="12" text-anchor="middle" style="fill:var(--map-ink, #1b343c)">下胸飞鸟机</text>
 </g>
 <g id="eq-43" class="equipment" data-code="A09" data-legacy="43" tabindex="0" role="button" aria-label="坐姿推胸机"><title>坐姿推胸机</title>
 <rect x="377.5" y="450.0" width="105.0" height="115.0" rx="4" fill="var(--map-green-fill, #e3f2ec)" stroke="var(--map-entry-line, #377a64)" stroke-width="2"/>

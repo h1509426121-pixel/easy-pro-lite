@@ -133,6 +133,10 @@
       "mode": "total"
     },
     {
+      "id": "preset:lower-chest-fly",
+      "name": "坐姿器械下胸飞鸟"
+    },
+    {
       "id": "preset:machine-reverse-fly",
       "name": "反向飞鸟",
       "mode": "total"

@@ -1,6 +1,6 @@
 // 全部内置力量训练动作的推荐训练数据（第一版基准值）。
 // 原则：推荐值只是训练参考，不是强制目标；正式训练记录的是实际重量与次数，与这里完全分开。
-// 范围：41 个预设动作（preset:*）＋ 12 个只有器械自身动作的独立器械动作（equipment:eq-XX）＝ 53 个。
+// 范围：42 个预设动作（preset:*）＋ 12 个只有器械自身动作的独立器械动作（equipment:eq-XX）＝ 54 个。
 // 规则：
 //   - 次数范围用 repMin / repMax；普通次数 unit 为 'reps'，计时动作 unit 为 'seconds'。
 //   - 每侧计数不另建体系，直接读 presets.json 现有的 perSide 字段（见 recommendationText）。
@@ -16,6 +16,7 @@ export const MOVEMENT_RECOMMENDATIONS = {
   'preset:dumbbell-bench-press': { repMin: 8, repMax: 12, unit: 'reps' },
   'preset:dumbbell-incline-press': { repMin: 8, repMax: 12, unit: 'reps' },
   'preset:pec-deck-fly': { repMin: 10, repMax: 15, unit: 'reps' },
+  'preset:lower-chest-fly': { repMin: 10, repMax: 15, unit: 'reps' },
   'preset:cable-fly': { repMin: 10, repMax: 15, unit: 'reps' },
   'preset:assisted-dip': { repMin: 8, repMax: 12, unit: 'reps' },
   'preset:smith-bench-press': { repMin: 6, repMax: 10, unit: 'reps' },

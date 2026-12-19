@@ -29,11 +29,11 @@ const read = (file) => readFileSync(join(SRC_DIR, file), 'utf8')
 const equipmentOnly = equipmentOnlyMovements()
 const ALL_IDS = [...PRESETS.map((preset) => preset.id), ...equipmentOnly.map((item) => item.id)]
 
-describe('推荐数据覆盖全部 53 个内置力量训练动作', () => {
-  it('41 个预设动作与 12 个独立器械动作都在表里，且不多不少', () => {
-    expect(PRESETS).toHaveLength(41)
+describe('推荐数据覆盖全部 54 个内置力量训练动作', () => {
+  it('42 个预设动作与 12 个独立器械动作都在表里，且不多不少', () => {
+    expect(PRESETS).toHaveLength(42)
     expect(equipmentOnly).toHaveLength(12)
-    expect(ALL_IDS).toHaveLength(53)
+    expect(ALL_IDS).toHaveLength(54)
     expect(Object.keys(MOVEMENT_RECOMMENDATIONS).sort()).toEqual([...ALL_IDS].sort())
   })
 
@@ -50,7 +50,7 @@ describe('推荐数据覆盖全部 53 个内置力量训练动作', () => {
 
   it('有推荐值的动作数量与两个 null 动作对得上', () => {
     const withValue = ALL_IDS.filter((id) => MOVEMENT_RECOMMENDATIONS[id] !== null)
-    expect(withValue).toHaveLength(51)
+    expect(withValue).toHaveLength(52)
     const none = ALL_IDS.filter((id) => MOVEMENT_RECOMMENDATIONS[id] === null)
     expect(none.sort()).toEqual(['equipment:eq-18', 'preset:core-training'])
   })
@@ -118,7 +118,7 @@ describe('推荐数据的读取与展示', () => {
 
   it('动作选择器里的全部内置动作都能读到推荐或明确的「暂无」', () => {
     const options = movementOptions([])
-    expect(options).toHaveLength(53)
+    expect(options).toHaveLength(54)
     for (const option of options) {
       const text = recommendationText(option.id)
       expect(typeof text, option.id).toBe('string')

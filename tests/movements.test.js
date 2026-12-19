@@ -77,7 +77,7 @@ describe('从器械进入记组', () => {
 
   it('动作选择器含预设、器械自身动作与自定义动作', () => {
     const options = movementOptions([{ id: 'custom:x', name: '单臂器械划船' }])
-    expect(options).toHaveLength(41 + equipmentOnlyMovements().length + 1)
+    expect(options).toHaveLength(42 + equipmentOnlyMovements().length + 1)
     expect(options.some((o) => o.id === 'equipment:eq-16')).toBe(true)
     expect(options.some((o) => o.id === 'equipment:eq-r01')).toBe(false)  })
 })
@@ -101,7 +101,7 @@ describe('器械检索与替代', () => {
     const counts = new Map()
     for (const item of filterEquipment()) counts.set(categoryOf(item), (counts.get(categoryOf(item)) || 0) + 1)
     expect(counts.get('待核')).toBeUndefined()
-    expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(49)
+    expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(50)
   })
 
   it('筛选与搜索', () => {
