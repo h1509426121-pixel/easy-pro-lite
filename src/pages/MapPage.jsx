@@ -4,6 +4,7 @@ import EquipmentCard from '../components/EquipmentCard.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import Icon from '../components/Icon.jsx'
 import { categoryOf, equipmentLabel, mapBodyCategories, filterEquipment } from '../core/equipment.js'
+import { suppressGestureClick } from '../core/gestureClick.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID } from '../core/movements.js'
 import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presentationType, stationLines, symbolPath } from '../data/portraitMap.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -238,6 +239,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     open('equipment')
     // 详情卡要等渲染完才有高度，下一帧再按实际高度居中。
     setTimeout(() => centerAboveCard(id, zoom), 60)
+    return true
   }
 
   useEffect(() => {
@@ -304,13 +306,14 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   }
 
   const onPointerDown = (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
     const point = local(event)
     // 上一轮若丢了抬起事件，先清掉陈旧指针，否则会被误判成双指或误触发点选。
     if (pointers.current.size > 1) pointers.current.clear()
     pointers.current.set(event.pointerId, point)
     gesture.current = null
     // 记下屏幕坐标：轨道跟手滑动时画布会跟着手指走，用本地坐标判断会把拖动误认成点选。
-    if (pointers.current.size === 1) tap.current = { ...point, clientX: event.clientX, clientY: event.clientY }
+    tap.current = pointers.current.size === 1 ? { ...point, clientX: event.clientX, clientY: event.clientY } : null
     // 只有地图已放大或进入双指缩放时才由地图接管指针；未放大的单指留给轨道横滑。
     if (pointers.current.size > 1 || transformRef.current.scale > fitScale * 1.02) event.currentTarget.setPointerCapture(event.pointerId)
   }
@@ -318,6 +321,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   const onPointerMove = (event) => {
     const previous = pointers.current.get(event.pointerId)
     if (!previous) return
+    if (tap.current && Math.hypot(event.clientX - tap.current.clientX, event.clientY - tap.current.clientY) >= 8) tap.current = null
     const point = local(event)
     pointers.current.set(event.pointerId, point)
     if (pointers.current.size === 1) {
@@ -335,6 +339,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   }
 
   const onPointerUp = (event) => {
+    if (!pointers.current.has(event.pointerId)) return
     const start = tap.current
     const isTap = event.type === 'pointerup' && pointers.current.size === 1 && start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 8
     pointers.current.delete(event.pointerId)
@@ -342,10 +347,13 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     tap.current = null
     // 手指全抬起来了：把手势期间只写在 DOM 上的视图同步回 state（没拖动过就不触发重渲染）。
     if (pointers.current.size === 0) flush()
-    if (!isTap) return
+    if (!isTap) {
+      suppressGestureClick(event)
+      return
+    }
     const hit = window.document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-eq]')
     // 收纳设施没有 data-eq，不打开详情；训练器械保持原来的点选流程。
-    if (hit) select(hit.dataset.eq)
+    if (hit && select(hit.dataset.eq)) suppressGestureClick(event)
   }
 
   const selected = isOpen('equipment') ? EQUIPMENT_BY_ID[selectedId] : null

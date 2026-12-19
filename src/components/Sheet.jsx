@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { EXIT_MS } from '../hooks/layerStack.js'
+import { suppressGestureClick } from '../core/gestureClick.js'
 import { useKeyboardInset } from '../hooks/useKeyboardInset.js'
 import Icon from './Icon.jsx'
 
@@ -106,7 +107,7 @@ export function Sheet({ open, onClose, label, className, children }) {
     if (!canGrabFrom(event.target)) return
     const element = node.current
     if (!element) return
-    drag.current = { id: event.pointerId, y: event.clientY, t: performance.now(), dy: 0 }
+    drag.current = { id: event.pointerId, y: event.clientY, t: performance.now(), dy: 0, moved: false }
     event.currentTarget.setPointerCapture?.(event.pointerId)
     element.style.transition = ''
     setDragging(true)
@@ -118,6 +119,7 @@ export function Sheet({ open, onClose, label, className, children }) {
     const state = drag.current
     if (!state || event.pointerId !== state.id) return
     state.dy = Math.max(0, event.clientY - state.y)
+    if (Math.abs(event.clientY - state.y) >= 8) state.moved = true
     if (frame.current) return
     frame.current = requestAnimationFrame(() => {
       frame.current = 0
@@ -135,6 +137,7 @@ export function Sheet({ open, onClose, label, className, children }) {
     const element = node.current
     setDragging(false)
     if (!element) return
+    if (state.moved) suppressGestureClick(event)
     // 收：位移留在 --drag 上，退场动画从松手的位置接着往下滑。
     if (!cancelled && shouldDismiss(state.dy, performance.now() - state.t)) {
       element.style.setProperty('--drag', `${state.dy}px`)
@@ -156,6 +159,7 @@ export function Sheet({ open, onClose, label, className, children }) {
         className={classes}
         style={{ '--kb': `${inset}px` }}
         role="dialog"
+        inert={leaving}
         aria-modal="true"
         aria-label={label}
         onAnimationEnd={(event) => event.target === event.currentTarget && setEntering(false)}
@@ -186,6 +190,7 @@ export function Drawer({ open, onClose, label, children }) {
       <aside
         className={className}
         role="dialog"
+        inert={leaving}
         aria-modal="true"
         aria-label={label}
         onAnimationEnd={(event) => event.target === event.currentTarget && setEntering(false)}

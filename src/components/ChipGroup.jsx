@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 
+import { suppressGestureClick } from '../core/gestureClick.js'
 import { chipCenter, chipPlacement, chipRow, nearestChip, singlePartRow } from './chipRail.js'
 
 const buttonsOf = (node) => Array.from(node?.querySelectorAll('button.chip') || [])
@@ -116,6 +117,7 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
         gesture.current = null
         delete node.dataset.pressed
         ignoreClick.current = true
+        suppressGestureClick(event)
         return
       }
       if (Math.abs(dx) < 6 || Math.abs(dx) <= Math.abs(dy)) return
@@ -146,6 +148,7 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
       return
     }
     ignoreClick.current = true
+    suppressGestureClick(event)
     delete node.dataset.dragging
     clearPreview()
     event.stopPropagation()

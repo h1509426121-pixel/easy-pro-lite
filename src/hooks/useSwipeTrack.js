@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { suppressGestureClick } from '../core/gestureClick.js'
 
 const EDGE = 24
 const LOCK = 8
@@ -98,7 +99,10 @@ export function useSwipeTrack({ count, index, onIndex, locked }) {
     const speed = Math.abs(dx) / Math.max(1, performance.now() - state.t)
     const horizontal = state.axis === 'x'
     // 轨道跟手移动，抬手时手指仍停在起手那个按钮上，浏览器会补发 click；横滑后一律吞掉，别把按钮点开。
-    if (horizontal) suppressClick.current = performance.now()
+    if (horizontal) {
+      suppressClick.current = performance.now()
+      suppressGestureClick(event)
+    }
     const turn = horizontal && (Math.abs(dx) >= (node.clientWidth / count) * TURN_RATIO || (Math.abs(dx) >= FLING_MIN && speed >= FLING_SPEED))
     const next = turn ? latest.current.index + (dx < 0 ? 1 : -1) : -1
     const page = next >= 0 && next < count ? next : -1

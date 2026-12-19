@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { stepHoldMoved } from '../core/interaction.js'
+import { suppressGestureClick } from '../core/gestureClick.js'
 
 import { listDate, localDate, shortDate } from '../core/date.js'
 import { equipmentLabel, resolveEquipmentForMove } from '../core/equipment.js'
@@ -214,17 +215,20 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   // 长按连发：起手锁定指针，滑走、捕获丢失、系统打断时立刻停。
   const hold = useRef(null)
   const holdEnd = useRef(0)
-  const stopHold = (cancelTap = false, pointerId = undefined) => {
+  const stopHold = (cancelTap = false, pointerId = undefined, event = null) => {
     const state = hold.current
     if (!state || (pointerId !== undefined && state.id !== pointerId)) return
     clearTimeout(state.delay)
     clearInterval(state.repeat)
     hold.current = null
     // 连发或者滑走取消后的补发 click 都不计数。下一次真实起手立即清除此标记。
-    if (state.repeated || cancelTap) holdEnd.current = performance.now()
+    if (state.repeated || cancelTap) {
+      holdEnd.current = performance.now()
+      if (event) suppressGestureClick(event)
+    }
   }
   const startHold = (event, tick) => {
-    if (event.isPrimary === false) { stopHold(true); return }
+    if (event.isPrimary === false) { stopHold(true, undefined, event); return }
     if (event.pointerType === 'mouse' && event.button !== 0) return
     stopHold()
     holdEnd.current = 0
@@ -243,12 +247,12 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     onPointerDown: (event) => startHold(event, tick),
     onPointerMove: (event) => {
       const state = hold.current
-      if (state?.id === event.pointerId && stepHoldMoved(state, event, event.currentTarget.getBoundingClientRect())) stopHold(true, event.pointerId)
+      if (state?.id === event.pointerId && stepHoldMoved(state, event, event.currentTarget.getBoundingClientRect())) stopHold(true, event.pointerId, event)
     },
-    onPointerUp: (event) => stopHold(false, event.pointerId),
-    onPointerLeave: (event) => stopHold(true, event.pointerId),
-    onPointerCancel: (event) => stopHold(true, event.pointerId),
-    onLostPointerCapture: (event) => stopHold(true, event.pointerId),
+    onPointerUp: (event) => stopHold(false, event.pointerId, event),
+    onPointerLeave: (event) => stopHold(true, event.pointerId, event),
+    onPointerCancel: (event) => stopHold(true, event.pointerId, event),
+    onLostPointerCapture: (event) => stopHold(true, event.pointerId, event),
     onContextMenu: (event) => event.preventDefault(),
   })
   // 键盘操作独立；轻点走一步，连发或滑走后补发的 click 不再重复计数。
