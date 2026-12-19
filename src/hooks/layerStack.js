@@ -18,6 +18,8 @@ export function createLayerStack(history, shell = null) {
   let pending = 0
   let queued = false
   const listeners = new Set()
+  const backGuards = new Map()
+  const canGoBack = () => backGuards.get(stack.at(-1))?.() !== false
   const push = () => history.pushState({ easyProLayer: stack[stack.length - 1] || '' }, '')
   // 栈每次变化都同步通知原生：有弹层才拦返回键，栈空了就放行（否则会卡死在壳里退不出去）。
   const emit = () => {
@@ -32,6 +34,10 @@ export function createLayerStack(history, shell = null) {
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+    registerBackGuard(id, guard) {
+      backGuards.set(id, guard)
+      return () => { if (backGuards.get(id) === guard) backGuards.delete(id) }
     },
     open(id) {
       if (stack.includes(id)) return
@@ -59,8 +65,11 @@ export function createLayerStack(history, shell = null) {
       if (pending > 0) {
         pending -= 1
       } else {
-        stack = stack.slice(0, -1)
-        emit()
+        // 浏览器已退出守卫记录：尚未保存时保留当前编辑层，并补回那一条记录。
+        if (stack.length && canGoBack()) {
+          stack = stack.slice(0, -1)
+          emit()
+        }
         if (stack.length) push()
       }
       if (queued && pending === 0) {
@@ -74,6 +83,8 @@ export function createLayerStack(history, shell = null) {
         shell?.setCanCloseLayer?.(false)
         return false
       }
+      // 拒绝关闭也是消费本次返回键，不能让原生退回桌面。
+      if (!canGoBack()) return true
       stack = stack.slice(0, -1)
       emit()
       return true

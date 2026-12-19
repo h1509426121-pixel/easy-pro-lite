@@ -200,3 +200,61 @@ describe('弹层栈与系统返回键（安卓壳直连）', () => {
     expect(stack.back()).toBe(false)
   })
 })
+
+describe('计划编辑层返回拦截', () => {
+  it('浏览器：未保存时保留抽屉和唯一守卫记录，取消/重复返回也不泄露记录', async () => {
+    const { history, stack } = setup()
+    let attempts = 0
+    const off = stack.registerBackGuard('planEditor', () => { attempts++; return false })
+    stack.open('planEditor')
+    stack.open('picker')
+    history.userBack()
+    expect(stack.stack).toEqual(['planEditor'])
+    expect(attempts).toBe(0)
+    for (let i = 0; i < 5; i++) {
+      history.userBack()
+      expect(stack.stack).toEqual(['planEditor'])
+      expect(history.length).toBe(2)
+    }
+    expect(attempts).toBe(5)
+    off()
+    history.userBack()
+    expect(stack.stack).toEqual([])
+    expect(history.length).toBe(1)
+  })
+
+  it('安卓：选择器和导入先关闭，草稿层拒绝关闭时返回 true 防止退桌面；明确放弃后才关闭', () => {
+    const { stack, touched, calls } = setupShell()
+    let attempts = 0
+    const off = stack.registerBackGuard('planEditor', () => { attempts++; return false })
+    stack.open('planEditor')
+    stack.open('picker')
+    expect(stack.back()).toBe(true)
+    expect(stack.stack).toEqual(['planEditor'])
+    stack.open('planImport')
+    expect(stack.back()).toBe(true)
+    expect(stack.stack).toEqual(['planEditor'])
+    expect(attempts).toBe(0)
+    expect(stack.back()).toBe(true)
+    expect(stack.back()).toBe(true)
+    expect(attempts).toBe(2)
+    expect(stack.stack).toEqual(['planEditor'])
+    expect(calls.at(-1)).toBe(true)
+    // Explicit close is for confirmed save/discard/import success, not user return.
+    stack.close('planEditor')
+    expect(stack.stack).toEqual([])
+    expect(calls.at(-1)).toBe(false)
+    expect(stack.back()).toBe(false)
+    expect(touched).toEqual([])
+    off()
+  })
+
+  it('无修改的编辑抽屉可直接返回，关闭后恢复主界面', () => {
+    const { stack } = setupShell()
+    stack.registerBackGuard('planEditor', () => true)
+    stack.open('planEditor')
+    expect(stack.back()).toBe(true)
+    expect(stack.stack).toEqual([])
+    expect(stack.back()).toBe(false)
+  })
+})

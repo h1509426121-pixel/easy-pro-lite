@@ -25,7 +25,7 @@ export default function TrainingPage({ screen, ...props }) {
       </section>
       <section className="panel" data-screen="week" inert={visible(1)} aria-hidden={visible(1)}>
         <div className="page-inner stack">
-          <WeekPlanView openPicker={props.openPicker} openPlanImport={props.openPlanImport} />
+          <WeekPlanView layers={props.layers} openPicker={props.openPicker} openPlanImport={props.openPlanImport} />
         </div>
       </section>
     </>

@@ -130,9 +130,9 @@ describe('推荐数据的读取与展示', () => {
 describe('周计划编辑页接入', () => {
   const source = read('pages/WeekPlanView.jsx')
 
-  it('编辑行读取推荐数据，且不再有「目标说明」输入框', () => {
-    expect(source).toContain("from '../data/movementRecommendations.js'")
-    expect(source).toContain('recommendationText(move.id)')
+  it('编辑行读取真实目标或推荐次数，且不再有「目标说明」输入框', () => {
+    expect(source).toContain("from '../core/planEditor.js'")
+    expect(source).toContain('planEditorReps(move)')
     expect(source).not.toContain('目标说明')
   })
 
@@ -167,22 +167,23 @@ describe('周计划编辑页接入', () => {
     expect(css).toContain('.plan-moves li { padding: 10px 0; border-bottom: 1px solid var(--line); }')
   })
 
-  it('编辑页版式：顶部标题 + 日期、摘要卡、列表卡、导入导出在列表下方、取消与保存计划吸底', () => {
-    expect(source).toContain('编辑计划')
+  it('单日编辑为标准抽屉：日期切换、紧凑摘要、独立滚动、更多设置与固定保存栏', () => {
+    expect(source).toContain('label="编辑计划" className="sheet-tall week-editor-sheet"')
+    expect(source).toContain('aria-label="前一天"')
+    expect(source).toContain('aria-label="后一天"')
     expect(source).toContain('{listDate(week[editing.weekday])} · {DAY_NAMES[editing.weekday]}')
-    expect(source).toContain('className="card editor-summary"')
+    expect(source).toContain('className="editor-summary editor-summary-compact"')
+    expect(source).not.toContain('className="card editor-summary"')
     expect(source).toContain('个动作')
-    expect(source).toContain('总组数')
     expect(source).toContain('className="text-btn plan-add"')
     expect(source).toContain('导入 / 导出')
     expect(source).toContain('保存计划')
-    // 标题 / 自由日 / 说明仍在列表卡下方、导入导出上方，不另起卡片
+    expect(source).toContain('设为自由日')
     const fields = source.slice(source.indexOf('className="editor-fields"'), source.indexOf('className="text-btn editor-exchange"'))
     expect(fields).toContain('标题')
-    expect(fields).toContain('设为自由日')
     expect(fields).toContain('说明')
+    expect(source).toContain('className="sheet-foot editor-actions"')
     const css = read('styles.css')
-    expect(css).toContain('.editor-actions { position: sticky; bottom: 0;')
     expect(css).toContain('.editor-actions .btn-primary { flex: 2; }')
   })
 

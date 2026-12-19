@@ -30,7 +30,7 @@ const portal = (content) => (typeof document === 'undefined' ? content : createP
  * 退场：传了 open（受控）就跟着 open 走——关掉的那一帧先播动画，父层留够 EXIT_MS 再卸载；
  * 没传 open（不受控）就自己播完退场动画再 onClose。
  */
-function useLeaving(open, onClose) {
+function useLeaving(open, onClose, beforeDismiss) {
   const controlled = open !== undefined
   const [leaving, setLeaving] = useState(false)
   const wasOpen = useRef(controlled ? open : true)
@@ -47,11 +47,12 @@ function useLeaving(open, onClose) {
   useEffect(() => () => clearTimeout(timer.current), [])
 
   const dismiss = useCallback(() => {
-    if (closing.current) return
+    if (closing.current) return false
+    if (beforeDismiss?.() === false) return false
     closing.current = true
     if (controlled) {
       onClose?.()
-      return
+      return true
     }
     setLeaving(true)
     timer.current = setTimeout(() => {
@@ -59,7 +60,8 @@ function useLeaving(open, onClose) {
       setLeaving(false)
       onClose?.()
     }, EXIT_MS)
-  }, [controlled, onClose])
+    return true
+  }, [controlled, onClose, beforeDismiss])
 
   return [leaving, dismiss]
 }
@@ -84,9 +86,9 @@ function useBackdrop(dismiss) {
  * 统一底部弹层：挂到 body、点遮罩关闭、顶部小横条下拉跟手收起、关闭先播退场动画。
  * open 不传就是「一直开着」，关闭时自己播完动画再 onClose。
  */
-export function Sheet({ open, onClose, label, className, children }) {
+export function Sheet({ open, onClose, beforeDismiss, label, className, children }) {
   const inset = useKeyboardInset()
-  const [leaving, dismiss] = useLeaving(open, onClose)
+  const [leaving, dismiss] = useLeaving(open, onClose, beforeDismiss)
   // 进场动画只播一次：拖动或退场之后不再重新触发，否则会从屏幕外再滑进来一次。
   const [entering, setEntering] = useState(true)
   const [dragging, setDragging] = useState(false)
@@ -141,8 +143,8 @@ export function Sheet({ open, onClose, label, className, children }) {
     // 收：位移留在 --drag 上，退场动画从松手的位置接着往下滑。
     if (!cancelled && shouldDismiss(state.dy, performance.now() - state.t)) {
       element.style.setProperty('--drag', `${state.dy}px`)
-      dismiss()
-      return
+      if (dismiss()) return
+      // 未保存草稿拒绝收起时，跟手回弹到原位，让确认操作可达。
     }
     element.style.transition = `transform ${SPRING_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`
     element.style.setProperty('--drag', '0px')

@@ -839,22 +839,33 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .week-day.is-today strong { color: var(--accent-text); }
 .day-meta { font-size: var(--fs-sub); color: var(--ink-2); }
 /* 编辑页顶部：大标题 + 日期在左，关闭在右；整块与页面同底色，不另起卡片。 */
-.editor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.editor-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-/* 摘要卡：训练名称与动作数量在左，总组数在右，两侧各自贴卡片内边距。 */
-.editor-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.editor-summary-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.editor-summary-total { display: flex; flex: none; flex-direction: column; align-items: flex-end; }
-/* 标题 / 自由日 / 说明直接排在列表卡下方：只收掉各自的顶部外边距，间距由这一栏统一给。 */
-.editor-fields { display: flex; flex-direction: column; gap: 10px; }
+.week-editor-nav { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--pad); flex: none; }
+.week-editor-nav .icon-btn { flex: none; min-width: var(--tap); min-height: var(--tap); }
+.week-editor-nav .icon-btn:disabled { opacity: .3; }
+.editor-summary-compact { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 var(--pad) 10px; border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
+.editor-summary-compact > strong { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.editor-summary-compact > .day-meta { white-space: nowrap; }
+.week-editor-sheet .week-editor-body { padding: 8px var(--pad) 12px; }
+.editor-moves { margin-bottom: 10px; }
+.week-editor-sheet .plan-moves li { padding: 6px 0; }
+/* Keep 44px targets even when the row and surrounding whitespace are compressed. */
+.week-editor-sheet .plan-cols, .week-editor-sheet .plan-move { grid-template-columns: minmax(0, 1fr) 136px 36px; gap: 6px; }
+.week-editor-sheet .plan-drop { width: 36px; min-width: 36px; }
+.week-editor-sheet .plan-drop::after { inset: 0 -4px; }
+.editor-free-day { min-height: var(--tap); margin: 0; }
+.editor-more { border-top: 1px solid var(--line); }
+.editor-more > summary { display: flex; justify-content: space-between; align-items: center; min-height: var(--tap); list-style: none; color: var(--ink-2); }
+.editor-more > summary::-webkit-details-marker { display: none; }
+.editor-more[open] > summary .icon { transform: rotate(180deg); }
+.editor-fields { display: flex; flex-direction: column; gap: 10px; padding-bottom: 4px; }
 .editor-fields .field, .editor-fields .check { margin-top: 0; }
-/* 导入 / 导出：灰色小字，贴左对齐，不拉伸成整行按钮。 */
 .editor-exchange { align-self: flex-start; padding: 0; color: var(--ink-2); }
-/* 编辑页的保存栏直接落在页面栈里、吸在面板底部：动作再多也不用滚到底才能保存。
-   底色用页面暖白并向两侧铺满，滚过去的输入框文字不会从下面透出来；取消窄、保存计划宽。 */
-.editor-actions { position: sticky; bottom: 0; z-index: 1; margin: 0 -16px; padding: 10px 16px; background: var(--bg); }
 .editor-actions .btn { flex: 1; }
 .editor-actions .btn-primary { flex: 2; }
+.editor-confirm { flex-direction: column; gap: 6px; }
+.editor-confirm-actions { display: flex; gap: 6px; }
+.editor-confirm-actions .btn { padding-inline: 4px; font-size: var(--fs-sub); }
+.editor-confirm-actions .is-danger { color: var(--danger); }
 
 /* 数据页：3 列核心身体指标 + 入口行 + 进步数值 */
 .body-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
@@ -928,8 +939,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .settings-head[data-nav] .settings-title { display: inline-block; animation: name-reveal 220ms var(--ease-out) both; }
 /* 新增项目只做短入场；删除和保存仍立即生效。 */
 .today-view .today-extra, .today-view .today-extra .record-list > li, .free-moves > .move,
-[data-editing="true"] > .editor-head, [data-editing="true"] > .editor-summary,
-[data-editing="true"] .plan-moves > li { animation: name-reveal 150ms var(--ease-out) both; }
+.week-editor-sheet .plan-moves > li { animation: name-reveal 150ms var(--ease-out) both; }
 @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
   .ref-bar, .more-options { interpolate-size: allow-keywords; }
   .ref-bar::details-content, .more-options::details-content { block-size: 0; overflow: clip; transition: block-size 190ms var(--ease-out), content-visibility 190ms allow-discrete; }

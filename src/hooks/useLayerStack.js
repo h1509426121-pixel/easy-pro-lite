@@ -86,9 +86,10 @@ export function useLayerStack() {
     controller.close(id)
     setOpenIds(controller.stack)
   }, [])
+  const registerBackGuard = useCallback((id, guard) => stack().registerBackGuard(id, guard), [])
   const isOpen = useCallback((id) => openIds.includes(id), [openIds])
   /** 渲染用的开关：关掉后还会多留一小会儿（退场动画），逻辑判断仍然只看 isOpen。 */
   const isMounted = useCallback((id) => openIds.includes(id) || leaving.includes(id), [openIds, leaving])
 
-  return { open, close, isOpen, isMounted, anyOpen: openIds.length > 0 }
+  return { open, close, isOpen, isMounted, registerBackGuard, anyOpen: openIds.length > 0 }
 }
