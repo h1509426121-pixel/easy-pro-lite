@@ -281,6 +281,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const item = EQUIPMENT_BY_ID[draft.equipmentId]
   // 只有相对上次真的变了才给差值胶囊；持平时不显示任何噪音。
   const changed = diff ? [diff.weight, diff.reps].filter((value) => value !== null && value !== 0) : []
+  const referenceExpandable = ref.rows.length > 1 || Boolean(fallback) || changed.length > 0
   // 差值胶囊的单位与方向跟着计重方式走：计时是秒、每侧要写清是哪一侧；
   // 助力模式下重量越少越好，助力加重是退步，不能标成绿色进步。
   const weightUnit = draft.mode === 'plates' ? ' kg/侧' : draft.mode === 'dumbbell' ? ' kg/只' : ' kg'
@@ -375,7 +376,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         </header>
         <div className="sheet-body set-body" onFocusCapture={keepVisible}>
           {/* 上次第 N 组与摘要合成一条可点整行的折叠栏：默认收起，原有整轮 / 差值 / 跨器械参考全部保留。 */}
-          {(ref.aligned || fallback) && <details className="ref-bar">
+          {(ref.aligned || fallback) && (referenceExpandable ? <details className="ref-bar">
             <summary>
               <span>{ref.aligned ? `上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组` : '上次没有同条件记录'}</span>
               <span className="ref-bar-right">
@@ -402,7 +403,10 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
                 </p>
               )}
             </div>
-          </details>}
+          </details> : <div className="ref-bar ref-static">
+            <span>{`上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组`}</span>
+            <span className="ref-bar-right"><strong>{describeSet(ref.aligned)}</strong></span>
+          </div>)}
           {weighted && (
             <MetricRow
               label={weightLabel}

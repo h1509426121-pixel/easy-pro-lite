@@ -114,7 +114,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   const dirty = useRef(false)
   const sized = useRef(false)
 
-  const matches = useMemo(() => filterEquipment({ category, query, bodyFilter: true }), [category, query])
+  const matches = useMemo(() => filterEquipment({ category, query, bodyFilter: true, trainingOnly: Boolean(query.trim()) }), [category, query])
   const visibleIds = useMemo(() => new Set(matches.map((item) => item.id)), [matches])
   const fitScale = Math.min(size.width / content.width, size.height / content.height)
   const maxScale = Math.max(fitScale * 6, 2.5)
@@ -384,7 +384,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
             {matches.length === 0 && <li className="t-sub">没有匹配的器械</li>}
             {matches.map((item) => (
               <li key={item.id}>
-                {categoryOf(item) === '收纳' ? <span className="record map-facility-result">{equipmentLabel(item)}</span> : <button type="button" className="record" onClick={() => { select(item.id, true); setQuery('') }}><span>{equipmentLabel(item)}</span></button>}
+                <button type="button" className="record" onClick={() => { select(item.id, true); setQuery('') }}><span>{equipmentLabel(item)}</span></button>
               </li>
             ))}
           </ul>

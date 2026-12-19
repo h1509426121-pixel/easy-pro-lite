@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { listDate, localDate, shortDate } from '../core/date.js'
 import { equipmentLabel } from '../core/equipment.js'
 import { movementSeries } from '../core/growth.js'
-import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, isTimed, modeLabel, movementName } from '../core/movements.js'
+import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, isTimed, isWeightedMode, modeLabel, movementName } from '../core/movements.js'
 import { withoutRecord } from '../core/schema.js'
 import { historyDays } from '../core/stats.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -42,6 +42,7 @@ export const weightUnit = (mode) => (mode === 'plates' ? ' kg/侧' : mode === 'd
 export const metricFor = (state, profileId) => (state.profileId === profileId ? state.value : 'weight')
 
 export const chartDefaultMetric = (entry) => entry?.type === 'reps' || entry?.type === 'duration' ? 'reps' : 'weight'
+export const chartAllowsWeight = (set) => Boolean(set && !isTimed(set.movementId) && isWeightedMode(set.mode))
 
 /** 月历范围覆盖全部已有记录（包括误填的未来记录，仍可进入修改），正常情况下止于本月。 */
 export function historyMonthRange(days, today) {
@@ -183,7 +184,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
     .map((stat) => ({ label: shortDate(stat.day), value: stat[metric] }))
 
   const timed = chart ? isTimed(chart.set.movementId) : false
-  const chartKey = timed ? 'reps' : weightMetric
+  const canChartWeight = chartAllowsWeight(chart?.set)
+  const chartKey = canChartWeight ? weightMetric : 'reps'
   // 只画打开这条记录的计重方式：同一动作换了计重方式就是另一条曲线（杠铃 60 kg 与哑铃 20 kg/只混画会像暴跌）。
   const chartMode = chart?.set.mode || ''
   const chartPoints = chartShown
@@ -338,7 +340,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <button type="button" className="icon-btn" onClick={onCloseChart} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
           <div className="sheet-body">
-            {!timed && (
+            {canChartWeight && (
               <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
                 items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: '次数' }]} />
             )}

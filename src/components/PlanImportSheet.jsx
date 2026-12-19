@@ -112,12 +112,12 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
       </header>
       <div className="sheet-body">
         <button type="button" className="btn btn-ghost block" onClick={copy}>{mode === 'week' ? '复制给 AI 的周计划模板' : '复制给 AI 的单日模板'}</button>
-        <button type="button" className="btn btn-ghost block" onClick={paste}>粘贴导入</button>
+        <button type="button" className="btn btn-ghost block" onClick={paste}>粘贴并预览</button>
         <textarea
           className="input plan-paste"
           rows={5}
           value={text}
-          placeholder="把 AI 回复整段粘贴到这里（含 ```json 代码块也行），再点「识别预览」"
+          placeholder="粘贴 AI 回复，再点识别预览"
           aria-label="AI 计划文本"
           onChange={(event) => changeText(event.target.value)}
         />

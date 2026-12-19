@@ -32,8 +32,6 @@ const STATUS_TEXT = {
   current: '已是最新版本',
   applying: '正在启用新版…',
   error: '检查失败，请重试',
-  legacy: '自动更新已开启 · 手动更新需升级安装包',
-  web: '网页版使用在线版本',
 }
 
 export default function UpdateCard({ shell = typeof window !== 'undefined' ? window.EasyProShell : null, canApply = () => true }) {
@@ -46,6 +44,9 @@ export default function UpdateCard({ shell = typeof window !== 'undefined' ? win
     const timer = setInterval(poll, 400)
     return () => clearInterval(timer)
   }, [shell])
+
+  // 旧壳和网页没有可用的手动更新入口，不显示占位卡片。
+  if (!supportsUpdate(shell)) return null
 
   const busy = ['checking', 'downloading', 'applying'].includes(status.state)
   const ready = status.state === 'ready'
@@ -70,7 +71,7 @@ export default function UpdateCard({ shell = typeof window !== 'undefined' ? win
           <span>软件更新</span>
           <span className={status.state === 'current' ? 't-sub update-status is-current' : 't-sub update-status'} role="status">{ready && status.version ? `v${status.version} 已准备好` : STATUS_TEXT[status.state]}</span>
         </div>
-        {supportsUpdate(shell) && <button type="button" className={ready ? 'btn btn-sm btn-primary update-action' : 'btn btn-sm btn-ghost update-action'} disabled={busy} onClick={apply}>{label}</button>}
+        <button type="button" className={ready ? 'btn btn-sm btn-primary update-action' : 'btn btn-sm btn-ghost update-action'} disabled={busy} onClick={apply}>{label}</button>
       </div>
       {busy && <div className="update-progress" role="progressbar" aria-label={STATUS_TEXT[status.state]}><i /></div>}
       {message && <p className="t-sub" role="alert">{message}</p>}

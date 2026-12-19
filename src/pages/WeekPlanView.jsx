@@ -8,8 +8,8 @@ import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate, shortDate, weekDates, weekdayNumber } from '../core/date.js'
 import { canonicalMovementId, movementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
-import { recommendationText } from '../data/movementRecommendations.js'
-import { templateList } from '../data/planTemplates.js'
+import { NO_RECOMMENDATION_TEXT, recommendationText } from '../data/movementRecommendations.js'
+import { displayPlanNote, templateList } from '../data/planTemplates.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { removeScheme, switchScheme, uniqueSchemeName } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -31,9 +31,11 @@ export function withTargetSets(move, count) {
 function parseTarget(move) {
   const [main, ...rest] = String(move.target ?? '').split('（')
   const note = rest.join('（').replace(/）$/, '').trim()
-  const [sets, reps] = main.split('×').map((part) => part.trim())
-  const count = sets || (Number.isInteger(move.targetSets) ? `${move.targetSets} 组` : '')
-  return { meta: [count, reps].filter(Boolean).join(' × '), note }
+  const text = main.trim()
+  const count = targetSets(move)
+  if (!count) return { meta: text, note }
+  const reps = text.replace(/^\d+\s*组\s*(?:×\s*)?/, '').trim()
+  return { meta: [`${count} 组`, reps].filter(Boolean).join(' × '), note }
 }
 
 /** 每周计划：轻量方案头 + 7 天日历条 + 单日计划卡；点铅笔进入该日编辑（编辑时锁定横向切页）。 */
@@ -68,6 +70,7 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
   const rawDay = dayOfWeek(scheme, weekday)
   const moves = uniqueDayMoves(rawDay.moves)
   const day = { ...rawDay, moves }
+  const visibleNote = displayPlanNote(day.note)
   const groupTotal = day.isFreeDay ? 0 : moves.reduce((sum, move) => sum + (targetSets(move) || 0), 0)
   // 编辑页顶部的「总组数」跟草稿走：加减组数时立刻更新，不等保存。
   const draftTotal = editing?.day.isFreeDay ? 0 : (editing?.day.moves || []).reduce((sum, move) => sum + (targetSets(move) || 0), 0)
@@ -91,7 +94,7 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
     if (!node) return
     node.style.height = 'auto'
     node.style.height = `${node.scrollHeight}px`
-  }, [editing?.day.note])
+  }, [editing?.day.note, editing?.day.isFreeDay])
 
   const run = (action) => {
     setPending(null)
@@ -267,16 +270,16 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
             </div>
           )}
           {/* 摘要卡：训练名称与动作数量在左，总组数在右；组数跟草稿走，加减时立刻更新。 */}
-          <section className="card editor-summary">
+          {!editing.day.isFreeDay && <section className="card editor-summary">
             <div className="editor-summary-main">
-              <strong className="t-head">{editing.day.isFreeDay ? '自由日' : editing.day.title}</strong>
-              <p className="day-meta">{editing.day.isFreeDay ? 0 : editing.day.moves.length} 个动作</p>
+              <strong className="t-head">{editing.day.title}</strong>
+              <p className="day-meta">{editing.day.moves.length} 个动作</p>
             </div>
             <div className="editor-summary-total">
               <strong className="t-display">{draftTotal}</strong>
               <span className="t-cap">总组数</span>
             </div>
-          </section>
+          </section>}
 
           {!editing.day.isFreeDay && (
             <section className="card">
@@ -288,13 +291,14 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
               <ul className="plan-moves">
                 {editing.day.moves.map((move, index) => {
                   const sets = targetSets(move) ?? 0
+                  const recommended = recommendationText(move.id)
                   return (
                     <li key={`${move.id}-${index}`}>
                       <div className="plan-move">
                         {/* 左：名称在上、推荐次数在下，同一左边缘；推荐值只是参考，不写进计划数据，也不改已有目标。 */}
                         <div className="plan-move-info">
                           <strong className="plan-edit-name">{move.name}</strong>
-                          <span className="plan-recommend">{recommendationText(move.id)}</span>
+                          {recommended !== NO_RECOMMENDATION_TEXT && <span className="plan-recommend">{recommended}</span>}
                         </div>
                         {/* 中：减号 / 数字 / 加号合成一个等宽控件，各行左右边缘一致。 */}
                         <div className="sets-stepper">
@@ -325,10 +329,10 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
 
           {/* 标题 / 自由日 / 说明：留在列表卡下方、导入导出上方，不另起卡片。 */}
           <div className="editor-fields">
-            <label className="field">
+            {!editing.day.isFreeDay && <label className="field">
               <span>标题</span>
               <input className="input" value={editing.day.title} onChange={(event) => patchDay({ title: event.target.value })} />
-            </label>
+            </label>}
             <label className="check">
               <input type="checkbox" checked={Boolean(editing.day.isFreeDay)} onChange={(event) => patchDay({ isFreeDay: event.target.checked })} />
               设为自由日
@@ -337,7 +341,7 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
               <label className="field">
                 <span>说明</span>
                 {/* 多行自适应：说明常有一两句话，单行输入框会把后半句横向截掉。 */}
-                <textarea ref={noteRef} className="input" rows={2} value={editing.day.note || ''} placeholder="可不填" onChange={(event) => patchDay({ note: event.target.value })} />
+                <textarea ref={noteRef} className="input" rows={2} value={displayPlanNote(editing.day.note)} placeholder="可不填" onChange={(event) => patchDay({ note: event.target.value })} />
               </label>
             )}
           </div>
@@ -357,13 +361,13 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
           <div className="card-head">
             <div>
               <h3 className="t-head">{DAY_NAMES[weekday]} · {day.isFreeDay ? '自由日' : day.title}</h3>
-              <p className="day-meta">{day.isFreeDay ? (week[weekday] === today ? '今天休息，想练就自由加练' : '这天休息，想练就自由加练') : `${moves.length} 个动作 · ${groupTotal} 组`}</p>
+              {!day.isFreeDay && <p className="day-meta">{moves.length} 个动作 · {groupTotal} 组</p>}
             </div>
             <button type="button" className="icon-btn is-quiet" onClick={() => setEditing({ weekday, day: structuredClone(day) })} aria-label={`编辑 ${DAY_NAMES[weekday]}`}>
               <Icon name="edit" size={18} />
             </button>
           </div>
-          {day.note?.trim() && <p className="t-sub day-plan-note">{day.note}</p>}
+          {visibleNote.trim() && <p className="t-sub day-plan-note">{visibleNote}</p>}
           {!day.isFreeDay && moves.length === 0 && <p className="t-sub">还没有动作</p>}
           {!day.isFreeDay && moves.length > 0 && (
             <ul className="plan-rows">

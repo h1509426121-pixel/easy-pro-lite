@@ -2,11 +2,26 @@
 // 日键为 1–7（周一至周日），结构沿用旧版：{ title, category, note, moves, isFreeDay }。
 // 模板按旧版 templates 原文录入，未套用旧版运行时对目标组数的改写。
 
+// 已保存的旧模板备注可能与编辑后的动作和组数冲突。仅识别已知原文（忽略空白），
+// 不按关键词删用户的自定义内容，也不改动云端/历史计划数据。
+const legacyNoteKey = (note) => String(note ?? '').replace(/\s+/g, '')
+const LEGACY_PLAN_NOTES = new Set([
+  '周一下肢共同轮换前 3 项，随后独立练提踵与平板支撑（共 9 正式组）。',
+  '推拉协同（卧推可按目标稳步进阶），组间轮换高位下拉与胸托划船，最后补 1 组器械夹胸（共 9 组）。',
+  '今天不排固定任务，歇着、散步或随便动动都行；要记录用下面的入口。',
+  '同周一间隔 72 小时再次刺激下肢后链与臀部，收尾提踵与鸟狗式稳固核心与腰部（共 9 组）。',
+  '周二胸背隔 72 小时迎第二次卧推，轮换绳索划船与侧平举，收尾补后束与锤式弯举（共 9 组）。',
+  '今天不排项目，歇着、加练或随便动动都行；要记录用下面三个入口。',
+  '将提踵换为坐姿髋外展',
+].map(legacyNoteKey))
+
+export const displayPlanNote = (note) => LEGACY_PLAN_NOTES.has(legacyNoteKey(note)) ? '' : String(note ?? '')
+
 const HE_DAYS = {
   1: {
     title: '下肢A：臀腿＋核心',
     category: '腿',
-    note: '周一下肢共同轮换前 3 项，随后独立练提踵与平板支撑（共 9 正式组）。',
+    note: '',
     moves: [
       { id: 'preset:leg-press', name: '倒蹬', target: '2 组 × 10–12 次', group: 'shared' },
       { id: 'preset:seated-leg-curl', name: '坐姿腿弯举', target: '2 组 × 10–15 次', group: 'shared' },
@@ -19,7 +34,7 @@ const HE_DAYS = {
   2: {
     title: '上肢A：胸部＋背部',
     category: '胸',
-    note: '推拉协同（卧推可按目标稳步进阶），组间轮换高位下拉与胸托划船，最后补 1 组器械夹胸（共 9 组）。',
+    note: '',
     moves: [
       { id: 'preset:bench-press', name: '平板杠铃卧推', target: '3 组 × 8–12 次（保留约 3 次余力）', group: 'shared' },
       { id: 'preset:lat-pulldown', name: '高位下拉', target: '3 组 × 10–12 次', group: 'shared' },
@@ -31,14 +46,14 @@ const HE_DAYS = {
   3: {
     title: '自由日',
     category: '休息',
-    note: '今天不排固定任务，歇着、散步或随便动动都行；要记录用下面的入口。',
+    note: '',
     moves: [],
     isFreeDay: true,
   },
   4: {
     title: '下肢B：臀腿后链＋核心',
     category: '腿',
-    note: '同周一间隔 72 小时再次刺激下肢后链与臀部，收尾提踵与鸟狗式稳固核心与腰部（共 9 组）。',
+    note: '',
     moves: [
       { id: 'preset:leg-press', name: '倒蹬', target: '2 组 × 10–12 次', group: 'shared' },
       { id: 'preset:seated-leg-curl', name: '坐姿腿弯举', target: '2 组 × 10–15 次', group: 'shared' },
@@ -51,7 +66,7 @@ const HE_DAYS = {
   5: {
     title: '上肢B：胸背＋肩部＋手臂',
     category: '胸',
-    note: '周二胸背隔 72 小时迎第二次卧推，轮换绳索划船与侧平举，收尾补后束与锤式弯举（共 9 组）。',
+    note: '',
     moves: [
       { id: 'preset:bench-press', name: '平板杠铃卧推', target: '3 组 × 8–12 次', group: 'shared' },
       { id: 'preset:seated-cable-row', name: '坐姿绳索划船', target: '2 组 × 10–12 次', group: 'shared' },
@@ -64,14 +79,14 @@ const HE_DAYS = {
   6: {
     title: '自由日',
     category: '休息',
-    note: '今天不排项目，歇着、加练或随便动动都行；要记录用下面三个入口。',
+    note: '',
     moves: [],
     isFreeDay: true,
   },
   7: {
     title: '自由日',
     category: '休息',
-    note: '今天不排项目，歇着、加练或随便动动都行；要记录用下面三个入口。',
+    note: '',
     moves: [],
     isFreeDay: true,
   },
@@ -212,7 +227,6 @@ const YU = (() => {
       ? { id: 'preset:hip-abduction', name: '坐姿髋外展', target: '1 组 × 12–15 次', group: 'solo' }
       : move,
   )
-  day.note = '将提踵换为坐姿髋外展'
   return days
 })()
 

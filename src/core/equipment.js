@@ -110,9 +110,10 @@ export function hintsForMove(movementId) {
   return hint ? { category: hint[0], lines: hint.slice(1) } : null
 }
 
-export function filterEquipment({ category = '', query = '', bodyFilter = false } = {}) {
+export function filterEquipment({ category = '', query = '', bodyFilter = false, trainingOnly = false } = {}) {
   const text = query.trim().toLowerCase()
   return EQUIPMENT.filter((item) => {
+    if (trainingOnly && categoryOf(item) === '收纳') return false
     if (category && (bodyFilter ? !equipmentBodyParts(item).includes(category) : categoryOf(item) !== category)) return false
     if (!text) return true
     const haystack = [

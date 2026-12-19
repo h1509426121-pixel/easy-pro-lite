@@ -668,7 +668,8 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .set-title-main { font-size: var(--fs-head); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .set-title-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--ink-3); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
 .ref-bar { border-radius: var(--radius-btn); background: var(--surface-3); color: var(--ink-2); }
-.ref-bar > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 12px; font-size: var(--fs-sub); cursor: pointer; list-style: none; }
+.ref-bar > summary, .ref-static { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 12px; font-size: var(--fs-sub); list-style: none; }
+.ref-bar > summary { cursor: pointer; }
 .ref-bar > summary::-webkit-details-marker, .ref-bar > summary::marker { display: none; content: ''; }
 .ref-bar-right { display: inline-flex; flex: none; align-items: center; gap: 6px; }
 .ref-bar-right strong { color: var(--ink); font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1019,4 +1020,3 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .body-extra-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .day-plan-note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }
 .map-reset { color: var(--ink-2); min-height: var(--tap); }
-.map-facility-result { color: var(--ink-2); pointer-events: none; }

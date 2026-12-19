@@ -6,7 +6,7 @@ import ChipGroup from '../components/ChipGroup.jsx'
 import PickerSheet from '../components/PickerSheet.jsx'
 import UpdateCard from '../components/UpdateCard.jsx'
 import { Drawer } from '../components/Sheet.jsx'
-import { syncErrorText } from '../components/syncText.js'
+import { syncErrorText, syncSummary } from '../components/syncText.js'
 import { localDate } from '../core/date.js'
 import { countProfileRecords, exportBackup, parseBackup, summarize, withProfile, withoutProfile } from '../core/schema.js'
 import { addProfile } from '../state/session.js'
@@ -67,7 +67,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
           : cloud.roomKey
             ? '自动同步已开启'
             : '本机模式，仅保存在本机'
-  const syncLabel = sync.status === 'off' || !cloud.roomKey ? '本机模式' : sync.status === 'syncing' ? '同步中' : sync.status === 'error' ? '同步失败' : '已同步'
+  const syncLabel = syncSummary(sync.status, cloud.roomKey)
   // 状态摘要按状态着色：失败一眼可见，同步中是品牌色，已同步是成功绿。
   const syncTone = sync.status === 'error' ? 'is-error' : sync.status === 'syncing' ? 'is-syncing' : sync.status === 'ok' ? 'is-ok' : ''
 
@@ -182,7 +182,6 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                 <span className="avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
                 <span className="list-main">
                   <span className="list-title">{profile.name}</span>
-                  {/* 组数在下面的「备份与恢复」行里已经写了，这里不再重复一遍。 */}
                   <span className="t-sub">{`当前训练人${document.profiles.length > 1 ? ` · 共 ${document.profiles.length} 人` : ''}`}</span>
                 </span>
                 <Icon name="chevron" size={16} />
@@ -199,7 +198,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                         items={THEMES.map(([value, label]) => ({ value, label }))} />
                     </div>
                   </li>
-                  {row('备份与恢复', `${countProfileRecords(document, profile.id).sets} 组`, 'backup')}
+                  {row('备份与恢复', '', 'backup')}
                 </ul>
               </section>
               <section className="group">

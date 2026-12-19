@@ -270,7 +270,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       {plan.day.isFreeDay && (
         <section className="card rest-card">
           <MascotIllustration mood="rest" size={112} />
-          <p className="t-sub">{isToday ? '今天休息，想练随时加练。' : '这天休息，想练随时加练。'}</p>
         </section>
       )}
 
