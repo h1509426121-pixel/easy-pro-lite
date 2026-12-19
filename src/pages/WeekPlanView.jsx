@@ -95,6 +95,8 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
 
   const run = (action) => {
     setPending(null)
+    if (action.type === 'close') { setEditing(null); return }
+    if (action.type === 'exchange') { openExchange({ mode: 'day', weekday: editing.weekday }); return }
     if (action.type === 'day') {
       setEditing(null)
       setWeekday(action.index)
@@ -203,10 +205,10 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
         <>
           <section className="card">
             <div className="card-head">
-              <button type="button" className="day-date" onClick={pickScheme} aria-label="当前生效方案">
+              {schemes.length > 1 ? <button type="button" className="day-date" onClick={pickScheme} aria-label="当前生效方案">
                 <span className="t-head">{scheme?.name || '无方案'}</span>
                 <Icon name="chevronDown" size={14} />
-              </button>
+              </button> : <span className="t-head">{scheme?.name || '无方案'}</span>}
               <span className="card-head-actions">
                 {/* AI 模板导入只留在 ···（方案管理）菜单里：卡片头再放一个文字按钮是重复入口。 */}
                 <button type="button" className="icon-btn is-quiet" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
@@ -254,13 +256,13 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
               <h3 className="t-title">编辑计划</h3>
               <p className="t-sub">{listDate(week[editing.weekday])} · {DAY_NAMES[editing.weekday]}</p>
             </div>
-            <button type="button" className="icon-btn" onClick={() => setEditing(null)} aria-label="关闭编辑"><Icon name="close" size={18} /></button>
+            <button type="button" className="icon-btn" onClick={() => leave({ type: 'close' })} aria-label="关闭编辑"><Icon name="close" size={18} /></button>
           </div>
           {/* 提示放在最上面：用户刚点的是日历条，视线就在这儿，放底部会被长表单挤出屏幕。 */}
           {pending && (
             <div className="row wrap">
               <span className="t-sub">当前修改未保存</span>
-              <button type="button" className="text-btn is-danger is-confirm" onClick={() => run(pending)}>放弃修改</button>
+              <button type="button" className="text-btn is-danger is-confirm" onClick={() => run(pending)}>{pending.type === 'exchange' ? '继续导入' : '放弃修改'}</button>
               <button type="button" className="text-btn" onClick={() => setPending(null)}>继续编辑</button>
             </div>
           )}
@@ -340,14 +342,13 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
             )}
           </div>
 
-          {/* 不习惯长按今日卡片的人：在单日编辑页也能导入 / 导出这一天。 */}
+          {/* 单日 AI 模板只在周计划编辑里使用，替换每周对应的计划。 */}
           {!editing.day.isFreeDay && (
-            <button type="button" className="text-btn editor-exchange" onClick={() => openExchange({ mode: 'day', weekday: editing.weekday })} aria-label="导入/导出这一天">导入 / 导出</button>
+            <button type="button" className="text-btn editor-exchange" onClick={() => leave({ type: 'exchange' })} aria-label="导入/导出这一天">导入 / 导出</button>
           )}
 
           {/* 保存栏吸在面板底部：动作一多，滚到卡片底才看得到保存就太远了。 */}
           <div className="row editor-actions">
-            <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>取消</button>
             <button type="button" className="btn btn-primary" onClick={saveDay}>保存计划</button>
           </div>
         </>
@@ -362,6 +363,7 @@ export default function WeekPlanView({ openPicker, openPlanImport }) {
               <Icon name="edit" size={18} />
             </button>
           </div>
+          {day.note?.trim() && <p className="t-sub day-plan-note">{day.note}</p>}
           {!day.isFreeDay && moves.length === 0 && <p className="t-sub">还没有动作</p>}
           {!day.isFreeDay && moves.length > 0 && (
             <ul className="plan-rows">

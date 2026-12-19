@@ -44,6 +44,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 混合更新壳：入口永远写 config.xml 里的线上地址（GitHub Pages），但首帧由原生从本机秒开。
@@ -51,7 +52,7 @@ import java.util.Map;
  * 1. 本地优先：同源、同路径前缀的 GET 请求由 shouldInterceptRequest 直接从本机返回——
  *    先看已激活的热更目录 filesDir/ota/active/，没有再用 APK 内置的 assets/www/，完全不等待网络。
  * 2. 后台热更：启动 / 回到前台时在后台线程拉线上 manifest-ota.json，连得上就把新版本整包下载到 staging，
- *    逐个校验 SHA-256 全部通过才原子切换到 active；中途任何失败都删掉 staging，当前版本不受影响。
+ *    逐个校验 SHA-256 全部通过才移入 pending；下次启动或明确手动启用才切换到 active。
  * 3. 兜底自愈：跑的是热更包却迟迟等不到网页喊 markReady，就把这一版拉黑、回退到 APK 内置前端并重载。
  *
  * 没有 Service Worker：网页版推新后，热更包下完再打开就是新版；连不上 GitHub 也照常能用。
@@ -68,6 +69,9 @@ public class MainActivity extends CordovaActivity {
     private static final String OTA_DIR = "ota";
     private static final String ACTIVE_DIR = "active";
     private static final String STAGING_DIR = "staging";
+    private static final String PENDING_DIR = "pending";
+    // 自动和手动共用同一把进程锁；Activity 重建期间也不能两次下载/切换撞在一起。
+    private static final AtomicBoolean OTA_BUSY = new AtomicBoolean(false);
     private static final String BLACKLIST_FILE = "blacklist.txt";
     private static final String MANIFEST = "manifest-ota.json";
     private static final String ASSET_ROOT = "www/";
@@ -107,7 +111,9 @@ public class MainActivity extends CordovaActivity {
     private volatile long currentBuiltAt = 0L;
     private String apkVersion = "";
     private long apkBuiltAt = 0L;
-    private long lastOtaCheck = 0L;
+    private volatile long lastOtaCheck = 0L;
+    private volatile String otaStatus = "idle";
+    private int otaLoadGeneration = 0;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -371,25 +377,63 @@ public class MainActivity extends CordovaActivity {
         currentBuiltAt = apkBuiltAt;
 
         File active = activeDir();
+        recoverDirectory(active);
         JSONObject ota = readFileManifest(new File(active, MANIFEST));
-        if (ota == null) return;
-        String version = ota.optString("version", "");
-        long builtAt = ota.optLong("builtAt", 0L);
-        // 拉黑过的版本直接清掉；重装新版 APK 后也不能被旧热更包盖住：只认比 APK 内置那份更新的包。
-        if (version.isEmpty() || isBlacklisted(version) || builtAt <= apkBuiltAt || !isComplete(active, ota)) {
-            deleteTree(active);
-            return;
+        if (ota != null) {
+            String version = ota.optString("version", "");
+            long builtAt = ota.optLong("builtAt", 0L);
+            // 重装新版 APK 后不能被旧热更包盖住；不完整或已拉黑的包也不加载。
+            if (version.isEmpty() || isBlacklisted(version) || builtAt <= apkBuiltAt || !isComplete(active, ota)) {
+                deleteTree(active);
+            } else {
+                useActive(ota);
+            }
         }
-        otaRoot = active;
+        // 新壳把下载好的包留在 pending，直到冷启动或用户确认立即更新。
+        // 因此后台下载绝不会更换当前 WebView 正在读取的 active 目录。
+        if (OTA_BUSY.compareAndSet(false, true)) {
+            try {
+                recoverDirectory(pendingDir());
+                if (pendingManifest() != null && promotePending()) otaStatus = "current";
+            } finally {
+                OTA_BUSY.set(false);
+            }
+        }
+    }
+
+    private File pendingDir() {
+        return new File(otaDir(), PENDING_DIR);
+    }
+
+    private void useActive(JSONObject manifest) {
+        otaRoot = activeDir();
         servingOta = true;
-        currentVersion = version;
-        currentBuiltAt = builtAt;
+        currentVersion = manifest.optString("version", "");
+        currentBuiltAt = manifest.optLong("builtAt", 0L);
+    }
+
+    private JSONObject pendingManifest() {
+        File pending = pendingDir();
+        JSONObject manifest = readFileManifest(new File(pending, MANIFEST));
+        if (manifest == null) return null;
+        String version = manifest.optString("version", "");
+        return !version.isEmpty() && !version.equals(currentVersion)
+                && manifest.optLong("builtAt", 0L) > currentBuiltAt && !isBlacklisted(version)
+                && isComplete(pending, manifest) ? manifest : null;
+    }
+
+    /** 只有启动阶段 / 明确手动启用才进入此处，调用方必须持有 OTA_BUSY。 */
+    private boolean promotePending() {
+        JSONObject manifest = pendingManifest();
+        if (manifest == null || !replaceDirectory(pendingDir(), activeDir())) return false;
+        useActive(manifest);
+        return true;
     }
 
     /** 热更包是否完整：清单里列的文件一个都不能少、不能是空文件。 */
     private static boolean isComplete(File root, JSONObject manifest) {
         JSONObject files = manifest.optJSONObject("files");
-        if (files == null || files.length() == 0) return false;
+        if (files == null || files.length() == 0 || !files.has("index.html")) return false;
         Iterator<String> names = files.keys();
         while (names.hasNext()) {
             String name = names.next();
@@ -503,16 +547,30 @@ public class MainActivity extends CordovaActivity {
     // ---------- 后台静默热更新 ----------
 
     private void maybeCheckOta() {
-        long now = System.currentTimeMillis();
-        if (now - lastOtaCheck < OTA_CHECK_INTERVAL_MS) return;
-        lastOtaCheck = now;
-        new Thread(this::checkOta, "easy-pro-ota").start();
+        startOta(false);
     }
 
-    /** 连不上直接静默结束：绝不弹窗，也绝不阻塞首屏。 */
+    /** 手动检查跳过 60 秒节流；后台下载与手动检查不会并发。 */
+    private boolean startOta(boolean manual) {
+        long now = System.currentTimeMillis();
+        if (!manual && now - lastOtaCheck < OTA_CHECK_INTERVAL_MS) return false;
+        if (!OTA_BUSY.compareAndSet(false, true)) return false;
+        lastOtaCheck = now;
+        otaStatus = "checking";
+        try {
+            new Thread(this::checkOta, "easy-pro-ota").start();
+            return true;
+        } catch (Exception error) {
+            otaStatus = "error";
+            OTA_BUSY.set(false);
+            return false;
+        }
+    }
+
+    /** 连不上只更新状态，不弹窗、不阻塞首屏；下载完整、逐个校验以后才留作待启用包。 */
     private void checkOta() {
         File staging = null;
-        boolean activated = false;
+        String result = "error";
         try {
             byte[] raw = fetch(baseUrl + MANIFEST + "?_t=" + System.currentTimeMillis());
             if (raw == null) return;
@@ -520,9 +578,19 @@ public class MainActivity extends CordovaActivity {
             String version = remote.optString("version", "");
             long builtAt = remote.optLong("builtAt", 0L);
             JSONObject files = remote.optJSONObject("files");
-            if (version.isEmpty() || files == null || files.length() == 0) return;
-            if (version.equals(currentVersion) || builtAt < currentBuiltAt || isBlacklisted(version)) return;
+            if (!version.matches("[0-9a-f]{16}") || files == null || !files.has("index.html")) return;
+            if (version.equals(currentVersion) || builtAt <= currentBuiltAt) {
+                result = "current";
+                return;
+            }
+            if (isBlacklisted(version)) return;
+            JSONObject pending = pendingManifest();
+            if (pending != null && (version.equals(pending.optString("version", "")) || builtAt <= pending.optLong("builtAt", 0L))) {
+                result = "ready";
+                return;
+            }
 
+            otaStatus = "downloading";
             staging = new File(new File(otaDir(), STAGING_DIR), version);
             deleteTree(staging);
             if (!staging.mkdirs()) return;
@@ -530,7 +598,7 @@ public class MainActivity extends CordovaActivity {
             while (names.hasNext()) {
                 String name = names.next();
                 String want = files.optString(name, "");
-                if (!isSafeRelative(name) || want.isEmpty()) return;
+                if (!isSafeRelative(name) || !want.matches("[0-9a-f]{64}")) return;
                 byte[] body = fetch(baseUrl + name);
                 if (body == null || body.length == 0 || !want.equals(sha256(body))) return;
                 File target = new File(staging, name);
@@ -538,33 +606,88 @@ public class MainActivity extends CordovaActivity {
                 if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return;
                 writeBytes(target, body);
             }
-            // 清单自身也落进包里：下次启动才知道这一版有哪些文件、什么时候构建的。
             writeBytes(new File(staging, MANIFEST), raw);
-            activated = activate(staging);
-            if (!activated) return;
-            // 记下已装好的版本：这次运行仍跑旧的那份，再下次打开才是新版；比较基准同步推进，避免重复下载。
-            currentVersion = version;
-            currentBuiltAt = builtAt;
+            // 保留当前活动包。手动失败或下次检查失败也不删已下载、仍可使用的待更新包。
+            if (replaceDirectory(staging, pendingDir())) result = "ready";
         } catch (Exception ignored) {
-            // 静默失败：当前运行的版本不受丝毫影响
+            // 当前运行版本不受影响。
         } finally {
-            // 中途任何文件失败都直接删掉 staging，绝不留下半成品
-            if (!activated) deleteTree(staging);
+            try {
+                deleteTree(staging);
+                if (pendingManifest() != null) result = "ready";
+                otaStatus = result;
+            } finally {
+                OTA_BUSY.set(false);
+            }
         }
     }
 
-    /** 原子切换：旧包先挪到备份位，新包顶上去，顶不上去就原样回滚；切换完成再清理 staging。 */
-    private boolean activate(File staging) {
-        File active = activeDir();
-        File backup = new File(otaDir(), ACTIVE_DIR + ".bak");
+    /** 断电/进程退出时若刚挪走旧目录，下次启动先把完整的旧目录还原。 */
+    private void recoverDirectory(File target) {
+        File backup = new File(target.getParentFile(), target.getName() + ".bak");
+        if (!target.exists() && backup.exists()) backup.renameTo(target);
+    }
+
+    /** 同目录原子替换；顶不上去就原样回滚。调用方已串行化所有 OTA 操作。 */
+    private boolean replaceDirectory(File source, File target) {
+        File backup = new File(target.getParentFile(), target.getName() + ".bak");
+        recoverDirectory(target);
+        if (!target.exists() && backup.exists()) return false;
         deleteTree(backup);
-        if (active.exists() && !active.renameTo(backup)) return false;
-        if (!staging.renameTo(active)) {
-            if (backup.exists()) backup.renameTo(active);
+        if (target.exists() && !target.renameTo(backup)) return false;
+        if (!source.renameTo(target)) {
+            if (backup.exists()) backup.renameTo(target);
             return false;
         }
         deleteTree(backup);
-        deleteTree(new File(otaDir(), STAGING_DIR));
+        return true;
+    }
+
+    private String updateStatusJson() {
+        String status = otaStatus;
+        JSONObject pending = null;
+        if (OTA_BUSY.get()) {
+            if (!"checking".equals(status) && !"downloading".equals(status) && !"applying".equals(status)) status = "checking";
+        } else {
+            pending = pendingManifest();
+            if (pending != null) status = "ready";
+            else if ("ready".equals(status) || "checking".equals(status) || "downloading".equals(status)) status = "idle";
+        }
+        try {
+            JSONObject json = new JSONObject();
+            json.put("state", status);
+            if (pending != null) json.put("version", pending.optString("appVersion", ""));
+            return json.toString();
+        } catch (Exception ignored) {
+            return "{\"state\":\"error\"}";
+        }
+    }
+
+    /** 只由关于页用户明确点「立即更新」触发；本机训练数据、云同步空间和域名完全不变。 */
+    private boolean applyPendingNow() {
+        if (!OTA_BUSY.compareAndSet(false, true)) return false;
+        if (pendingManifest() == null) {
+            OTA_BUSY.set(false);
+            return false;
+        }
+        otaStatus = "applying";
+        runOnUiThread(() -> {
+            try {
+                View web = appView == null ? null : appView.getView();
+                if (isFinishing() || isDestroyed() || !(web instanceof WebView) || !promotePending()) {
+                    otaStatus = "error";
+                    return;
+                }
+                pageReady = false;
+                ((WebView) web).loadUrl(launchUrl);
+                scheduleOtaFallback();
+                otaStatus = "current";
+            } catch (Exception ignored) {
+                otaStatus = "error";
+            } finally {
+                OTA_BUSY.set(false);
+            }
+        });
         return true;
     }
 
@@ -600,14 +723,16 @@ public class MainActivity extends CordovaActivity {
         if (!servingOta) return;
         // 现在跑的是哪一版要先定住：后台线程可能已经把比较基准推进到刚下好的新版，拉黑错了就白回退。
         final String servedVersion = currentVersion;
+        final int generation = ++otaLoadGeneration;
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (pageReady) return;
+            if (pageReady || generation != otaLoadGeneration || !servedVersion.equals(currentVersion)) return;
             blacklist(servedVersion);
             deleteTree(activeDir());
             otaRoot = null;
             servingOta = false;
             currentVersion = apkVersion;
             currentBuiltAt = apkBuiltAt;
+            otaStatus = "error";
             View web = appView == null ? null : appView.getView();
             if (web instanceof WebView) ((WebView) web).loadUrl(launchUrl);
         }, OTA_READY_TIMEOUT_MS);
@@ -697,6 +822,21 @@ public class MainActivity extends CordovaActivity {
     }
 
     private final class ShellBridge {
+        @JavascriptInterface
+        public String getUpdateStatus() {
+            return updateStatusJson();
+        }
+
+        @JavascriptInterface
+        public boolean checkForUpdates() {
+            return startOta(true);
+        }
+
+        @JavascriptInterface
+        public boolean applyUpdate() {
+            return applyPendingNow();
+        }
+
         @JavascriptInterface
         public void setTheme(String theme) {
             applyChrome("dark".equals(theme));

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { createCustomMovement } from '../components/createMovement.js'
 import DateSheet from '../components/DateSheet.jsx'
@@ -9,8 +9,6 @@ import { movementPickerOptions } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
-import { canHoldHeader } from '../core/interaction.js'
-import { buildPlanPrompt } from '../core/planExchange.js'
 import { defaultEquipmentForDay, equipmentLabel, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
 import { dayOfWeek, dayPlan, planCompletion } from '../core/plans.js'
@@ -94,7 +92,7 @@ export function MoveActions({ move, substituted, canSkip = false, onReplace, onR
 }
 
 /** 今日训练：保留原有动作列表与记录流程，名称定位、统一管理入口。 */
-export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate, openPlanImport }) {
+export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate }) {
   const { document, profile, device, commit, updateDevice, touch } = useStore()
   const currentFeedback = feedback?.profileId === profile.id && feedback?.day === day ? feedback : null
   const picker = usePicker(openPicker)
@@ -188,67 +186,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     })
   }
 
-  // 长按概览卡的快捷入口：AI 模板导出 / 粘贴替换今日计划 / 调休换天收在一个菜单里。
-  // 导入弹层由 App 统一挂载（走弹层栈）；导入成功后清掉当天可能生效的调休覆盖，否则界面还被覆盖着的周几计划遮住。
-  const openDayImport = () =>
-    openPlanImport?.({
-      mode: 'day',
-      weekday: plan.naturalWeekday,
-      scheme: plan.scheme,
-      onImported: () => updateDevice({ dayOverrides: clearDayOverride(device, profile.id, day) }),
-    })
-
-  const copyTodayPrompt = async () => {
-    const prompt = buildPlanPrompt({ document, mode: 'day', weekday: plan.naturalWeekday, scheme: plan.scheme })
-    try {
-      await navigator.clipboard.writeText(prompt)
-      showToast('已复制模板，去 AI 里粘贴吧')
-    } catch {
-      // 复制被拦：打开导入弹层，模板在文本框里可以手动全选复制
-      openDayImport()
-    }
-  }
-
-  const openQuickMenu = () => {
-    picker.open({
-      title: '今日快捷操作',
-      options: [
-        { value: 'copy', label: '复制今天 AI 模板' },
-        { value: 'import', label: '粘贴替换今日计划', sub: '只改今天，不动其他天与历史记录' },
-        { value: 'override', label: '今天临时按周几练', sub: '调休换天' },
-      ],
-      onPick: (action) => {
-        if (action === 'copy') copyTodayPrompt()
-        else if (action === 'import') openDayImport()
-        else openOverride()
-      },
-    })
-  }
-
-  // 长按手势：按住 450ms 触发；手指移动超过 8px 或松手立刻取消，绝不与左右横滑翻页抢。
-  const holdTimer = useRef(0)
-  const holdStart = useRef(null)
-  const cancelHold = () => {
-    clearTimeout(holdTimer.current)
-    holdTimer.current = 0
-  }
-  const startHold = (event) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return
-    cancelHold()
-    if (event.isPrimary === false || !canHoldHeader(event.target)) return
-    holdStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
-    holdTimer.current = setTimeout(() => {
-      holdTimer.current = 0
-      openQuickMenu()
-    }, 450)
-  }
-  const moveHold = (event) => {
-    const start = holdStart.current
-    if (!start || !holdTimer.current || event.pointerId !== start.id) return
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) cancelHold()
-  }
-  useEffect(() => cancelHold, [])
-
   // 自由加练：点触发栏 → 选动作（可搜索、可按部位筛）→ 直接进记组弹层。
   const startFree = () => {
     picker.open({
@@ -296,23 +233,14 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
 
   return (
     <div className="stack today-view">
-      <header
-        className="card day-head"
-        onPointerDown={startHold}
-        onPointerMove={moveHold}
-        onPointerUp={cancelHold}
-        onPointerCancel={cancelHold}
-        onPointerLeave={cancelHold}
-        onContextMenu={(event) => { if (canHoldHeader(event.target)) event.preventDefault() }}
-      >
+      <header className="card day-head">
         <div className="day-line1">
           {/* 点日期直出日期弹层：选完即切日期，不再先展开一行原生日期框。日期行永远写日历上的星期几。 */}
           <button type="button" className="day-date" aria-haspopup="dialog" onClick={() => date.open({ value: day, onPick: onDay })}>
             <span>{listDate(day)} · {DAY_NAMES[plan.naturalWeekday]}</span>
             <Icon name="chevronDown" size={14} />
           </button>
-          {/* 调休换天与 AI 模板原本要长按才出现，统一收进右上角可见的更多菜单。 */}
-          <button type="button" className="icon-btn is-quiet" onClick={openQuickMenu} aria-label="今日更多操作"><Icon name="more" size={18} /></button>
+          <button type="button" className="text-btn day-override" onClick={openOverride} aria-label="调休换天">换天</button>
         </div>
         {overrideWeekday && <p className="t-sub override-hint">按{DAY_NAMES[overrideWeekday]}计划练</p>}
         <div className="day-line2">
@@ -331,14 +259,13 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             <i className={full ? 'is-full' : undefined} style={{ width: `${percent}%` }} />
           </div>
         )}
+        {allDone && (
+          <div className={currentFeedback?.dayComplete ? 'day-complete is-fresh' : 'day-complete'}>
+            <MascotIllustration mood="completed" size={24} />
+            <span>{isToday ? '今日计划已完成' : '计划已完成'}</span>
+          </div>
+        )}
       </header>
-
-      {allDone && (
-        <div className={currentFeedback?.dayComplete ? 'done-strip is-fresh' : 'done-strip'}>
-          <MascotIllustration mood="completed" size={56} />
-          <p className="t-sub">{isToday ? '今日计划已完成' : '计划已完成'}</p>
-        </div>
-      )}
 
       {plan.day.isFreeDay && (
         <section className="card rest-card">

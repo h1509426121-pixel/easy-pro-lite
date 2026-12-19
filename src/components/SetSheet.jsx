@@ -371,11 +371,11 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         </header>
         <div className="sheet-body set-body" onFocusCapture={keepVisible}>
           {/* 上次第 N 组与摘要合成一条可点整行的折叠栏：默认收起，原有整轮 / 差值 / 跨器械参考全部保留。 */}
-          <details className="ref-bar">
+          {(ref.aligned || fallback) && <details className="ref-bar">
             <summary>
               <span>{ref.aligned ? `上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组` : '上次没有同条件记录'}</span>
               <span className="ref-bar-right">
-                <strong>{ref.aligned ? describeSet(ref.aligned) : '—'}</strong>
+                <strong>{describeSet(ref.aligned || fallback)}</strong>
                 <Icon name="chevronDown" size={16} />
               </span>
             </summary>
@@ -390,15 +390,15 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
                   沿用 {shortDate(fallback.day)} {fallback.equipmentId ? '其它器械' : '未标器械'}：{describeSet(fallback)}
                 </button>
               )}
+              {fallback && draft.weight !== '' && <p className="ref-line">其它器械参考：{shortDate(fallback.day)} · {describeSet(fallback)}</p>}
               {changed.length > 0 && (
                 <p className="diff-row">
                   {diff.weight !== null && diff.weight !== 0 && <span className={weightIsProgress ? 'pill is-up' : 'pill'}>{signed(diff.weight, weightUnit)}</span>}
                   {diff.reps !== null && diff.reps !== 0 && <span className={diff.reps > 0 ? 'pill is-up' : 'pill'}>{signed(diff.reps, repsUnit)}</span>}
                 </p>
               )}
-              {!ref.aligned && !fallback && <p className="ref-line">暂无可参照的历史记录</p>}
             </div>
-          </details>
+          </details>}
           {weighted && (
             <MetricRow
               label={weightLabel}

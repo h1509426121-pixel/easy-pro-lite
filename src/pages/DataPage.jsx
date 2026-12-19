@@ -42,7 +42,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
       <section className="card data-growth-card">
         <div className="card-head">
           <h3 className="t-head">近期进步</h3>
-          {growth.length > 0 && <button type="button" className="data-growth-all" onClick={onOpenGrowth} aria-haspopup="dialog">全部 <Icon name="chevron" size={14} /></button>}
+          {growth.length > GROWTH_PREVIEW && <button type="button" className="data-growth-all" onClick={onOpenGrowth} aria-haspopup="dialog">全部 <Icon name="chevron" size={14} /></button>}
         </div>
         {growth.length === 0 ? (
           <div className="empty-state">

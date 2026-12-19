@@ -32,7 +32,7 @@ import TrainingPage from '../src/pages/TrainingPage.jsx'
 import { MoveActions, MoveMeta, plannedTargetText, SetProgress } from '../src/pages/TodayView.jsx'
 import WeekPlanView, { withTargetSets } from '../src/pages/WeekPlanView.jsx'
 import { StoreProvider, useStore } from '../src/state/StoreContext.jsx'
-import { dayPlan } from '../src/core/plans.js'
+import { addScheme, dayPlan } from '../src/core/plans.js'
 import { canonicalMovementId } from '../src/core/movements.js'
 
 // 数据弹层关着时不该扫训练历史：historyDays 套一层计数，其余测试照常走真实实现。
@@ -139,7 +139,7 @@ describe('全局壳', () => {
 describe('训练页', () => {
   it('今日列出周计划动作、目标与完成组数', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
-    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '目标 10–12 次', '0/3', '<strong>0</strong><span class="day-count-unit"> / 12 组</span>', '今日更多操作', '选择自由加练动作']) {
+    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '目标 10–12 次', '0/3', '<strong>0</strong><span class="day-count-unit"> / 12 组</span>', '调休换天', '选择自由加练动作']) {
       expect(html).toContain(text)
     }
     // 两个辅助操作并排、无空卡片和重复说明；真实记录仍使用原有列表。
@@ -167,7 +167,7 @@ describe('训练页', () => {
     expect(html).not.toContain('move-more')
     expect(html).toContain('class="today-manage-toggle" aria-pressed="false">管理')
     expect(html).not.toContain('class="move-actions"')
-    expect(html).toContain('aria-label="今日更多操作"')
+    expect(html).toContain('aria-label="调休换天"')
   })
 
   it('管理栏按动作实际能力展示，计划可跳过，备选和恢复默认按需出现', () => {
@@ -215,10 +215,17 @@ describe('训练页', () => {
 
   it('每周可管理多套方案并逐日编辑', () => {
     const html = render(h(WeekPlanView), trainingToday(seeded()))
-    for (const text of ['当前生效方案', '方案管理', '周一', '周日', '编辑', '3 组 × 10–12 次']) {
+    for (const text of ['方案管理', '周一', '周日', '编辑', '3 组 × 10–12 次']) {
       expect(html).toContain(text)
     }
     expect(html).not.toContain('<select')
+    expect(html).not.toContain('aria-label="当前生效方案"')
+    const base = trainingToday(seeded())
+    const { document: multiple } = addScheme(base, base.profiles[0].id, 'balanced', '第二方案')
+    expect(render(h(WeekPlanView), multiple)).toContain('aria-label="当前生效方案"')
+    const weekday = weekdayNumber(localDate())
+    const withNote = { ...base, plans: base.plans.map(plan => plan.entryType === 'planScheme' ? { ...plan, days: { ...plan.days, [weekday]: { ...plan.days[weekday], note: '测试计划说明' } } } : plan) }
+    expect(render(h(WeekPlanView), withNote)).toContain('测试计划说明')
   })
 
   it('超额完成时组数封顶并说明多练了几组，不出现「13 / 12 组」', () => {
@@ -233,6 +240,7 @@ describe('训练页', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
     expect(html).toContain('<strong>12</strong><span class="day-count-unit"> / 12 组 · 多练 1 组</span>')
     expect(html).not.toContain('13 / 12 组')
+    expect(html.slice(html.indexOf('class="card day-head"'), html.indexOf('</header>', html.indexOf('class="card day-head"')))).toContain('计划已完成')
   })
 
   it('今日动作行：中途换器械后，列表组序和记组弹层一样从头数', () => {
@@ -294,66 +302,34 @@ describe('训练页', () => {
 })
 
 describe('地图页', () => {
-  it('竖屏示意是默认地图：画出 47 台器械（3 张训练凳按需出现），图层切换指向平面图', () => {
+  it('示意地图去掉常驻多余工具，设施仅显示位置', () => {
     const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
     expect(html).toContain('楼梯口')
     expect(html).toContain('data-eq="eq-29"')
-    expect(html.match(/data-eq="/g)).toHaveLength(47)
-    // 顶部不再有「示意图 / 平面图」切换栏，切图层只留一个独立工具按钮
-    expect(html).not.toContain('class="segmented"')
-    expect(html).toContain('aria-label="切换到平面图"')
+    expect(html).not.toContain('data-eq="eq-r01"')
+    expect(html).toContain('data-facility="eq-r01"')
+    expect(html.match(/data-eq="/g)).toHaveLength(46)
+    for (const label of ['切换到平面图', '放大', '缩小', '复位']) expect(html).not.toContain(`aria-label="${label}"`)
   })
 
-  it('地图工具与搜索并列在视口外，不遮挡任何器械，部位顺序按上半身、腹部、下半身', () => {
+  it('地图部位顺序按上半身、腹部、下半身，搜索与筛选保留', () => {
     const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
     const tools = html.slice(html.indexOf('map-tools'), html.indexOf('map-stage'))
-    const stage = html.slice(html.indexOf('map-stage'))
-    expect(tools).toContain('class="map-search-row"')
     expect(tools).toContain('aria-label="搜索器械"')
     expect(tools).toContain('class="chips chips--parts"')
-    expect(tools.match(/class="chip(?: is-active)?"/g)).toHaveLength(8)
     const order = ['全部', '胸部', '背部', '肩部', '手臂', '腹部', '臀部', '腿部']
     expect([...tools.matchAll(/class="chip(?: is-active)?" aria-label="([^"]+)"/g)].map(match => match[1])).toEqual(order)
     for (const name of ['综合训练', '自由重量', '收纳设施']) expect(tools).not.toContain(name)
-    for (const label of ['切换到平面图', '放大', '缩小']) {
-      expect(tools).toContain(`aria-label="${label}"`)
-      expect(stage).not.toContain(`aria-label="${label}"`)
-      expect(html.match(new RegExp(`aria-label="${label}"`, 'g'))).toHaveLength(1)
-    }
-    expect(tools).toContain('class="map-buttons map-controls" role="group"')
-    expect(stage).not.toContain('map-buttons')
-    expect(html).not.toContain('aria-label="复位"')
-    expect(html).not.toContain('放大看细节')
-    const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
-    expect(css).toContain('.map-search-row { display: flex; align-items: center;')
-    expect(css).toContain('.map-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }')
-    expect(css).toContain('.map-controls .icon-btn { flex: none; width: var(--tap); min-width: var(--tap); min-height: var(--tap);')
-    expect(css).not.toContain('.map-buttons .icon-btn::after')
-    expect(css).not.toContain('.map-hint')
-    expect(css).not.toContain('.map-filters')
   })
 
-  const renderReal = () => {
+  it('旧设备即使保存了平面图偏好也使用唯一示意地图', () => {
     const storage = memoryStorage()
     saveDocument(storage, seeded())
     storage.setItem('easy-pro-device-v1', JSON.stringify({ mapMode: 'real' }))
-    return renderToStaticMarkup(h(StoreProvider, { storage }, h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop })))
-  }
-
-  it('真实平面图模式内联平面图并叠加 50 个定位框', () => {
-    const html = renderReal()
-    expect(html).toContain('floorplan-drawing')
-    expect(html.match(/data-eq="/g)).toHaveLength(50)
-  })
-
-  it('平面图是辅助图层：同一套搜索、筛选、缩放与显示容器，按钮换成切回示意图', () => {
-    const html = renderReal()
-    expect(html).toContain('aria-label="切换到示意图"')
-    expect(html).toContain('aria-label="搜索器械"')
-    expect(html).toContain('class="chips chips--parts"')
-    expect(html).toContain('aria-label="放大"')
-    expect(html).toContain('aria-label="缩小"')
-    expect(html).not.toContain('放大看细节')
+    const html = renderToStaticMarkup(h(StoreProvider, { storage }, h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop })))
+    expect(html).toContain('portrait-map')
+    expect(html).not.toContain('floorplan-drawing')
+    expect(html).not.toContain('切换到示意图')
   })
 
   it('定位放大：平面图落在可读比例，示意图沿用 260 单位窗口', () => {
@@ -575,6 +551,7 @@ describe('数据页', () => {
     }
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
     expect(html).toContain('class="data-growth-all" aria-haspopup="dialog">全部')
+    expect(render(h(DataPage, {}), seeded())).not.toContain('data-growth-all')
     expect(html).not.toContain('展开全部')
     expect(html).not.toContain('同次数重量提升')
     expect(html.match(/class="record"/g)).toHaveLength(5)
@@ -758,9 +735,16 @@ describe('弹层', () => {
     expect(sportError('羽毛球', 0)).toBe('')
   })
 
-  it('身体指标：6 个手动字段', () => {
+  it('身体指标：常用三项优先，额外数据有值时自动展开', () => {
     const html = render(h(BodySheet, { ctx: { day: DAY }, onClose: noop }), seeded())
-    for (const label of ['体重（kg）', '体脂率（%）', '骨骼肌量（kg）', '胸围（cm）', '腰围（cm）', '臀围（cm）']) expect(html).toContain(label)
+    for (const label of ['体重（kg）', '体脂率（%）', '骨骼肌量（kg）']) expect(html).toContain(label)
+    expect(html).toContain('更多身体指标')
+    for (const label of ['胸围（cm）', '腰围（cm）', '臀围（cm）']) expect(html).not.toContain(label)
+    const base = seeded()
+    const existing = withBodyStat(base, makeBodyStat({ profileId: base.profiles[0].id, day: DAY, waist: 82 }))
+    const edit = render(h(BodySheet, { ctx: { day: DAY }, onClose: noop }), existing)
+    for (const label of ['胸围（cm）', '腰围（cm）', '臀围（cm）']) expect(edit).toContain(label)
+    expect(edit).toContain('value="82"')
     expect(html).not.toContain('可不填')
     expect(html).not.toContain('按需填写')
     expect(html).toMatch(/<button[^>]*class="btn btn-lg btn-primary"[^>]*disabled=""[^>]*>保存<\/button>/)
@@ -1122,7 +1106,7 @@ describe('顺手度与自由加练', () => {
 
     // 全新动作的第 1 组：重量留空，次数给 12
     const fresh = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), newDeviceDocument())
-    expect(fresh).toContain('上次没有同条件记录')
+    expect(fresh).not.toContain('class="ref-bar"')
     expect(fresh).toContain('value="12"')
 
     // 今天已经记过两组、没有历史：第 3 组沿用今天上一组
@@ -1134,7 +1118,7 @@ describe('顺手度与自由加练', () => {
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), document)
     expect(html).toContain('平板杠铃卧推')
     expect(html).toContain('第 3 组')
-    expect(html).toContain('上次没有同条件记录')
+    expect(html).not.toContain('class="ref-bar"')
     expect(html).toContain('value="42.5"')
     expect(html).toContain('value="11"')
   })
@@ -1261,7 +1245,7 @@ describe('跨夜、防记串与调休', () => {
     const device = (dayOverrides) => ({ theme: 'light', defaultProfileId: profileId, lastProfileId: profileId, mapMode: 'portrait', subs: {}, skipped: {}, dayOverrides })
     // 12-16 是周三：默认自由日，没有提示行
     const base = render(h(TrainingPage, props), document, device({}))
-    expect(base).toContain('aria-label="今日更多操作"')
+    expect(base).toContain('aria-label="调休换天"')
     expect(base).toContain('12月16日 · 周三')
     expect(base).not.toContain('override-hint')
     // 套用周二的计划：提示行出现，计划卡换成周二的内容，日期行仍写日历上的周三

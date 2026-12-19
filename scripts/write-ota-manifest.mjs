@@ -34,15 +34,15 @@ export function aggregateVersion(files) {
 }
 
 /** 读 dist 下每个文件的 SHA-256，组成清单对象；builtAt 由调用方给（构建时刻，壳用它挡旧包）。 */
-export function buildManifest(dir, builtAt = Date.now()) {
+export function buildManifest(dir, builtAt = Date.now(), appVersion = '') {
   const files = {}
   for (const relative of listBuildFiles(dir)) files[relative] = sha256(readFileSync(join(dir, relative)))
-  return { schema: 1, version: aggregateVersion(files), builtAt, files }
+  return { schema: 1, version: aggregateVersion(files), builtAt, ...(appVersion ? { appVersion } : {}), files }
 }
 
 /** 写出 dist/manifest-ota.json，返回清单对象。 */
-export function writeOtaManifest(dir, builtAt = Date.now()) {
-  const manifest = buildManifest(dir, builtAt)
+export function writeOtaManifest(dir, builtAt = Date.now(), appVersion = '') {
+  const manifest = buildManifest(dir, builtAt, appVersion)
   writeFileSync(join(dir, MANIFEST_NAME), `${JSON.stringify(manifest, null, 2)}\n`)
   return manifest
 }

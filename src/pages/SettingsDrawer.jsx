@@ -4,6 +4,7 @@ import { version } from '../../package.json'
 import Icon from '../components/Icon.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import PickerSheet from '../components/PickerSheet.jsx'
+import UpdateCard from '../components/UpdateCard.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText } from '../components/syncText.js'
 import { localDate } from '../core/date.js'
@@ -265,12 +266,16 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                 <li>
                   <p className={`sync-line sync-${sync.status}`}><span className="sync-dot" aria-hidden="true" />{statusText}</p>
                 </li>
-                <li>
-                  <button type="button" className="list-row" onClick={cloud.roomKey ? syncNow : enableDefaultCloud}>
-                    <span className="list-main"><span className="list-title">{cloud.roomKey ? '立即同步' : '开启自动同步'}</span></span>
-                    <span className="list-side"><Icon name="sync" size={18} /></span>
-                  </button>
-                </li>
+                {cloud.roomKey && sync.status === 'ok' ? (
+                  <li className="sync-quiet-action"><button type="button" className="text-btn" onClick={syncNow}>立即同步</button></li>
+                ) : (
+                  <li>
+                    <button type="button" className="list-row" disabled={sync.status === 'syncing'} onClick={cloud.roomKey ? syncNow : enableDefaultCloud}>
+                      <span className="list-main"><span className="list-title">{!cloud.roomKey ? '开启自动同步' : sync.status === 'error' ? '重新同步' : sync.status === 'syncing' ? '正在同步…' : '立即同步'}</span></span>
+                      <span className="list-side"><Icon name="sync" size={18} /></span>
+                    </button>
+                  </li>
+                )}
               </ul>
               <details className="more">
                 <summary><Icon name="chevron" size={16} /> 高级设置</summary>
@@ -336,8 +341,10 @@ export default function SettingsDrawer({ open, onClose, layers }) {
             <section className="group">
               <div className="card about">
                 <img className="about-icon" src="./icons/app-icon.png" alt="" />
-                <p className="t-sub">{`Easy Pro v${version}`}</p>
+                <strong className="t-head">Easy Pro</strong>
+                <p className="t-sub">{`v${version}`}</p>
               </div>
+              <UpdateCard canApply={() => sync.status !== 'syncing' && !window.document.querySelector('[data-editing="true"]')} />
             </section>
           )}
         </div>

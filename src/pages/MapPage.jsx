@@ -1,16 +1,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import floorplanSvg from '../assets/floorplan.svg?raw'
 import EquipmentCard from '../components/EquipmentCard.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import Icon from '../components/Icon.jsx'
-import { equipmentLabel, mapBodyCategories, filterEquipment } from '../core/equipment.js'
-import { EQUIPMENT, EQUIPMENT_BY_ID, FLOORPLAN_VIEWBOX } from '../core/movements.js'
+import { categoryOf, equipmentLabel, mapBodyCategories, filterEquipment } from '../core/equipment.js'
+import { EQUIPMENT, EQUIPMENT_BY_ID } from '../core/movements.js'
 import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presentationType, stationLines, symbolPath } from '../data/portraitMap.js'
 import { useStore } from '../state/StoreContext.jsx'
 import useProfileScoped from '../hooks/useProfileScoped.js'
 
-const REAL_SIZE = { width: FLOORPLAN_VIEWBOX[2], height: FLOORPLAN_VIEWBOX[3] }
 const DEFAULT_SIZE = { width: 390, height: 592 }
 const stationClass = (id, visibleIds, selectedId) => ['station', visibleIds.has(id) ? '' : 'is-dim', id === selectedId ? 'is-selected' : ''].filter(Boolean).join(' ')
 
@@ -70,7 +68,7 @@ const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered
         const block = lines.length * size * 1.15
         const symbol = symbolPath(type, b)
         return (
-          <g key={item.id} data-eq={item.id} className={stationClass(item.id, visibleIds, selectedId)}>
+          <g key={item.id} data-eq={categoryOf(item) === '收纳' ? undefined : item.id} data-facility={categoryOf(item) === '收纳' ? item.id : undefined} className={stationClass(item.id, visibleIds, selectedId)}>
             <rect x={b.x} y={b.y} width={b.width} height={b.height} rx="3" />
             {symbol ? (
               <path d={symbol} />
@@ -86,26 +84,11 @@ const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered
   )
 })
 
-/** 真实平面图：内联 floorplan.svg，再叠加 equipment.json 的定位框。 */
-const FloorPlan = memo(function FloorPlan({ visibleIds, selectedId }) {
-  return (
-    <div className="floorplan" style={{ width: '100%', height: '100%' }}>
-      <div className="floorplan-art" dangerouslySetInnerHTML={{ __html: floorplanSvg }} />
-      <svg className="floorplan-hit" width={REAL_SIZE.width} height={REAL_SIZE.height} viewBox={`0 0 ${REAL_SIZE.width} ${REAL_SIZE.height}`}>
-        {EQUIPMENT.filter((item) => item.bounds).map((item) => (
-          <rect key={item.id} data-eq={item.id} className={stationClass(item.id, visibleIds, selectedId)} x={item.bounds.x} y={item.bounds.y} width={item.bounds.width} height={item.bounds.height} rx="4" />
-        ))}
-      </svg>
-    </div>
-  )
-})
-
 /** 「地图」页：视口自管单指平移 + 双指缩放（touch-action: none），不与页面滚动冲突。 */
 export default function MapPage({ focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement }) {
-  const { device, profile, updateDevice } = useStore()
+  const { profile } = useStore()
   const { open, close, isOpen } = layers
-  const mode = device.mapMode === 'real' ? 'real' : 'portrait'
-  const content = mode === 'real' ? REAL_SIZE : PORTRAIT_FLOOR
+  const content = PORTRAIT_FLOOR
   // 筛选、搜索词、选中的器械跟训练人走，地图的物理视角在同一健身房共用。
   const [query, setQuery] = useProfileScoped(profile.id, '')
   const [category, setCategory] = useProfileScoped(profile.id, '')
@@ -128,16 +111,13 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   const settledScaleRef = useRef(transform.scale)
   const frame = useRef(0)
   const dirty = useRef(false)
-  // 每种模式各自记住上次的缩放与位置：切到示意图再切回平面图，还在原处。
-  const views = useRef({})
-  const prevMode = useRef(mode)
   const sized = useRef(false)
 
   const matches = useMemo(() => filterEquipment({ category, query, bodyFilter: true }), [category, query])
   const visibleIds = useMemo(() => new Set(matches.map((item) => item.id)), [matches])
   const fitScale = Math.min(size.width / content.width, size.height / content.height)
   const maxScale = Math.max(fitScale * 6, 2.5)
-  const zoomScale = readableScale(mode, size, fitScale, maxScale)
+  const zoomScale = readableScale('portrait', size, fitScale, maxScale)
   const zoomed = transform.scale > fitScale * 1.02
   // 手势期间实时缩放已经领先 state：阈值对不上时才补一次 setTransform，让 data-zoomed 跟着变。
   const zoomedRef = useRef(zoomed)
@@ -233,7 +213,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   const settle = (view) => settleView(view, sizeRef.current, content, fitScale, maxScale)
 
   const centerOn = (id, zoom = false, visibleHeight) => {
-    const b = mode === 'real' ? EQUIPMENT_BY_ID[id]?.bounds : portraitBounds(id)
+    const b = portraitBounds(id)
     const node = viewportRef.current
     if (!b || !node) return
     const width = node.clientWidth
@@ -253,19 +233,11 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   }
 
   const select = (id, zoom = false) => {
+    if (!EQUIPMENT_BY_ID[id] || categoryOf(EQUIPMENT_BY_ID[id]) === '收纳') return
     setSelectedId(id)
     open('equipment')
     // 详情卡要等渲染完才有高度，下一帧再按实际高度居中。
     setTimeout(() => centerAboveCard(id, zoom), 60)
-  }
-
-  // 缩放按钮围绕「详情卡上方」的可见区中心缩放，器械不会被卡片挤走。
-  const zoomAroundVisible = (factor) => {
-    const node = viewportRef.current
-    const card = node?.parentElement?.querySelector('.eq-card')
-    const cardHeight = card ? card.getBoundingClientRect().height : 0
-    const visible = Math.max(size.height * 0.4, size.height - cardHeight - 12)
-    apply(factor, 0, 0, size.width / 2, visible / 2)
   }
 
   useEffect(() => {
@@ -283,13 +255,6 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   }, [])
 
   useEffect(() => {
-    // 切换模式：各自记住上次的缩放与位置，切回来还在原处；第一次进这个模式才用全览。
-    if (prevMode.current !== mode) {
-      views.current[prevMode.current] = transformRef.current
-      prevMode.current = mode
-      commit(settle(views.current[mode] ?? { scale: fitScale, x: 0, y: 0 }))
-      return
-    }
     if (!ready) return
     if (!sized.current) {
       sized.current = true
@@ -298,23 +263,16 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     }
     // 视口尺寸变了（搜索结果弹出、软键盘、旋转）：只把视图收回合法范围，绝不重置缩放——重置等于把用户刚放大的视图丢掉。
     commit(settle(transformRef.current))
-  }, [mode, clamp, commit, fitScale, maxScale, ready, size])
+  }, [clamp, commit, fitScale, maxScale, ready, size])
 
   // 📍 跳转：选中、居中、展开详情卡；每次跳转只处理一次。
   useEffect(() => {
-    if (!focus?.equipmentId || !ready || handled.current === focus.nonce) return
+    if (!focus?.equipmentId || !ready || handled.current === focus.nonce || !EQUIPMENT_BY_ID[focus.equipmentId] || categoryOf(EQUIPMENT_BY_ID[focus.equipmentId]) === '收纳') return
     handled.current = focus.nonce
     setSelectedId(focus.equipmentId)
     open('equipment')
     setTimeout(() => centerAboveCard(focus.equipmentId, true), 60)
-  }, [focus, ready, mode])
-
-  // 切换示意图 / 平面图后视图换了坐标系，把选中的器械重新放回可见区；平面图全览字太小，顺带放大到可读比例。
-  useEffect(() => {
-    if (!ready || !selectedId) return undefined
-    const timer = setTimeout(() => centerAboveCard(selectedId, mode === 'real' && transformRef.current.scale <= fitScale * 1.02), 120)
-    return () => clearTimeout(timer)
-  }, [mode, ready])
+  }, [focus, ready])
 
   useEffect(() => {
     if (isOpen('equipment')) return
@@ -323,7 +281,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     commit(settle(transformRef.current))
   }, [isOpen])
 
-  // 换人仍关闭旧档案器械详情，保留两种地图的合法缩放和位置。
+  // 换人仍关闭旧档案器械详情，保留地图的合法缩放和位置。
   useEffect(() => {
     close('equipment')
   }, [profile.id])
@@ -386,8 +344,8 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     if (pointers.current.size === 0) flush()
     if (!isTap) return
     const hit = window.document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-eq]')
-    // 平面图全览下点中器械：顺手放大到可读比例，不然详情卡说的那台器械只是图中间的一个小点。
-    if (hit) select(hit.dataset.eq, mode === 'real' && !zoomed)
+    // 收纳设施没有 data-eq，不打开详情；训练器械保持原来的点选流程。
+    if (hit) select(hit.dataset.eq)
   }
 
   const selected = isOpen('equipment') ? EQUIPMENT_BY_ID[selectedId] : null
@@ -408,11 +366,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
             <input className="input" type="search" value={query} placeholder="搜器械" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
             {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
           </div>
-          <div className="map-buttons map-controls" role="group" aria-label="地图工具">
-            <button type="button" className="icon-btn" aria-label={mode === 'real' ? '切换到示意图' : '切换到平面图'} onClick={() => updateDevice({ mapMode: mode === 'real' ? 'portrait' : 'real' })}><Icon name="layers" /></button>
-            <button type="button" className="icon-btn" aria-label="放大" disabled={transform.scale >= maxScale * 0.99} onClick={() => zoomAroundVisible(1.5)}><Icon name="plus" /></button>
-            <button type="button" className="icon-btn" aria-label="缩小" disabled={transform.scale <= fitScale * 1.01} onClick={() => zoomAroundVisible(1 / 1.5)}><Icon name="minus" /></button>
-          </div>
+          {zoomed && <div className="map-buttons"><button type="button" className="text-btn map-reset" aria-label="恢复地图全览" onClick={() => { close('equipment'); commit(settle({ scale: fitScale, x: 0, y: 0 })) }}>全览</button></div>}
         </div>
         <ChipGroup label="器械训练部位" variant="parts" value={category} onPick={(key) => setCategory(category === key ? '' : key)}
           items={[{ value: '', label: '全部' }, ...mapBodyCategories().map(({ key, label }) => ({ value: key, label, shortLabel: key }))]} />
@@ -422,9 +376,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
             {matches.length === 0 && <li className="t-sub">没有匹配的器械</li>}
             {matches.map((item) => (
               <li key={item.id}>
-                <button type="button" className="record" onClick={() => { select(item.id, true); setQuery('') }}>
-                  <span>{equipmentLabel(item)}</span>
-                </button>
+                {categoryOf(item) === '收纳' ? <span className="record map-facility-result">{equipmentLabel(item)}</span> : <button type="button" className="record" onClick={() => { select(item.id, true); setQuery('') }}><span>{equipmentLabel(item)}</span></button>}
               </li>
             ))}
           </ul>
@@ -442,7 +394,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
           onLostPointerCapture={onPointerUp}
         >
           <div ref={contentRef} className="map-content" style={settledStyle(content, transform)}>
-            {mode === 'real' ? <FloorPlan visibleIds={visibleIds} selectedId={selectedId} /> : <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />}
+            <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />
           </div>
         </div>
         {/* 仅在主动点选器械时显示详情卡；地图工具不再覆盖画布。 */}

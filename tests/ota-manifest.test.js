@@ -58,6 +58,14 @@ describe('热更新清单 manifest-ota.json', () => {
     expect(aggregateVersion({ b: '2', a: '1' })).toBe(aggregateVersion({ a: '1', b: '2' }))
   })
 
+  it('发布清单携带可读应用版本，内容指纹仍由实际文件决定', () => {
+    const dir = fixture({ 'index.html': 'demo' })
+    const manifest = writeOtaManifest(dir, 42, '1.0.31')
+    expect(manifest.appVersion).toBe('1.0.31')
+    expect(manifest.version).toBe(buildManifest(dir).version)
+    expect(JSON.parse(readFileSync(join(dir, MANIFEST_NAME), 'utf8')).appVersion).toBe('1.0.31')
+  })
+
   it('写出的清单能原样读回，且不会再把自己算进下一版', () => {
     const dir = fixture({ 'index.html': '<!doctype html>', 'assets/app.js': 'x' })
     const written = writeOtaManifest(dir, 42)

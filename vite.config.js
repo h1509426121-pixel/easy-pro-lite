@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -12,7 +13,8 @@ const otaManifest = () => ({
   name: 'easy-pro-ota-manifest',
   apply: 'build',
   closeBundle() {
-    const manifest = writeOtaManifest(DIST)
+    const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+    const manifest = writeOtaManifest(DIST, Date.now(), version)
     console.log(`manifest-ota.json：${Object.keys(manifest.files).length} 个文件，version ${manifest.version}`)
   },
 })

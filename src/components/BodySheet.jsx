@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 
 import { listDate } from '../core/date.js'
 import { makeBodyStat, withoutRecord, withBodyStat } from '../core/schema.js'
@@ -22,6 +22,8 @@ const toNumber = (text) => {
   return text != null && String(text).trim() !== '' && Number.isFinite(value) ? value : null
 }
 
+const hasExtra = (values) => BODY_FIELDS.slice(3).some(({ key }) => toNumber(values[key]) !== null)
+
 const valuesOf = (stat) => Object.fromEntries(BODY_FIELDS.map(({ key }) => [key, stat?.[key] ?? '']))
 
 /** 保存前的校验：全空与负数都不放行（全空会写出一条「未填数值」的垃圾记录）。 */
@@ -43,6 +45,7 @@ export default function BodySheet({ ctx, open, onClose, openDate }) {
   const startDay = ctx.id ? document.bodyStats.find((stat) => stat.id === ctx.id)?.day ?? ctx.day : ctx.day
   const [day, setDay] = useState(startDay)
   const [values, setValues] = useState(() => valuesOf(document.bodyStats.find((stat) => stat.profileId === profile.id && stat.day === startDay)))
+  const [expanded, setExpanded] = useState(() => hasExtra(values))
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
 
@@ -51,7 +54,9 @@ export default function BodySheet({ ctx, open, onClose, openDate }) {
 
   const changeDay = (next) => {
     setDay(next)
-    setValues(valuesOf(document.bodyStats.find((stat) => stat.profileId === profile.id && stat.day === next)))
+    const nextValues = valuesOf(document.bodyStats.find((stat) => stat.profileId === profile.id && stat.day === next))
+    setValues(nextValues)
+    setExpanded(hasExtra(nextValues))
     setError('')
     setConfirm(false)
   }
@@ -95,7 +100,9 @@ export default function BodySheet({ ctx, open, onClose, openDate }) {
             </button>
           </div>
           {BODY_FIELDS.map(({ key, label }, index) => (
-            <label className={index === 3 ? 'body-form-row body-form-divider' : 'body-form-row'} key={key}>
+            <Fragment key={key}>
+              {index === 3 && <button type="button" className="text-btn body-extra-toggle" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>更多身体指标<Icon name="chevronDown" size={16} /></button>}
+              {(index < 3 || expanded) && <label className="body-form-row">
               <span>{label.replace(/（.*）/, '')}</span>
               <input
                 className="input"
@@ -109,7 +116,8 @@ export default function BodySheet({ ctx, open, onClose, openDate }) {
                 placeholder="—"
               />
               <span className="body-form-unit">{label.match(/（(.+)）/)?.[1]}</span>
-            </label>
+            </label>}
+            </Fragment>
           ))}
           {error && <p className="error">{error}</p>}
         </div>

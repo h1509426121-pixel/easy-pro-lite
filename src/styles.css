@@ -506,8 +506,9 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .today-view .today-extra > .card-head > .t-head { font-size: var(--fs-body); font-weight: 400; }
 
 .rest-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px var(--pad); text-align: center; }
-.done-strip { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
-.done-strip.is-fresh { animation: training-feedback-in 300ms var(--ease) 190ms both; }
+.day-complete { display: flex; align-items: center; gap: 6px; color: var(--accent-text); font-size: var(--fs-sub); }
+.day-complete.is-fresh { animation: training-feedback-in 300ms var(--ease) 190ms both; }
+.day-override { flex: none; color: var(--ink-2); }
 
 /* 周计划：结构化动作行，左名称右等宽副字，行间一条细线。 */
 .plan-rows { display: flex; flex-direction: column; margin-top: 6px; }
@@ -1000,3 +1001,22 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .history-month-option:disabled { color: var(--disabled-ink); background: var(--disabled-bg); cursor: default; }
 .history-month-option:active:not(:disabled) { opacity: .65; transition-duration: 70ms; }
 .history-month-dot { position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
+
+/* 关于页保留品牌卡片；版本反馈和手动更新是一张独立、紧凑的卡。 */
+.update-card { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.update-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.update-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.update-status { overflow-wrap: anywhere; }
+.update-status.is-current { color: var(--ok); }
+.update-action { flex: none; min-height: 44px; }
+.update-progress { height: 4px; overflow: hidden; background: var(--line); border-radius: 4px; }
+.update-progress i { display: block; width: 36%; height: 100%; background: var(--accent); border-radius: 4px; animation: update-check 1.4s ease-in-out infinite; }
+@keyframes update-check { from { transform: translateX(-100%); } to { transform: translateX(280%); } }
+@media (prefers-reduced-motion: reduce) { .update-progress i { animation: none; } }
+.sync-quiet-action { display: flex; justify-content: flex-end; padding: 0 var(--pad) 6px; }
+.sync-quiet-action .text-btn { color: var(--ink-2); min-height: 44px; }
+.body-extra-toggle { display: flex; justify-content: space-between; width: 100%; min-height: var(--tap); padding-inline: 0; color: var(--ink-2); }
+.body-extra-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.day-plan-note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }
+.map-reset { color: var(--ink-2); min-height: var(--tap); }
+.map-facility-result { color: var(--ink-2); pointer-events: none; }

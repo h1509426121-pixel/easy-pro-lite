@@ -37,6 +37,16 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
       setParsed(null)
       return
     }
+    if (mode === 'day' && (result.mode !== 'day' || result.weekday !== weekday)) {
+      setError(`请导入每周${DAY_NAMES[weekday].slice(1)}的单日计划`)
+      setParsed(null)
+      return
+    }
+    if (mode === 'week' && result.mode !== 'week') {
+      setError('请导入整周计划')
+      setParsed(null)
+      return
+    }
     setError('')
     setParsed(result)
     setPreviewText(value)
@@ -86,10 +96,10 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
     if (!commit(next)) return
     // 新建的自定义动作没有时间戳：逐个记一笔，云同步才知道要推给另一台设备。
     result.created.forEach((movement) => touch('movement', movement.id))
-    showToast(parsed.mode === 'week' ? '已导入并设为本周计划' : '已替换这一天的计划')
+    showToast(parsed.mode === 'week' ? '已导入并设为本周计划' : `已替换每${DAY_NAMES[parsed.weekday]}的计划`)
     setParsed(null)
     setText('')
-    // 调用方收尾：周计划页退出编辑态，今日页清掉当天的调休覆盖。
+    // 调用方收尾：周计划页退出编辑态。
     onImported?.(parsed)
     onClose()
   }
@@ -101,7 +111,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
       <div className="sheet-body">
-        <button type="button" className="btn btn-ghost block" onClick={copy}>{mode === 'week' ? '复制给 AI 的周计划模板' : '复制给 AI 的当天模板'}</button>
+        <button type="button" className="btn btn-ghost block" onClick={copy}>{mode === 'week' ? '复制给 AI 的周计划模板' : '复制给 AI 的单日模板'}</button>
         <button type="button" className="btn btn-ghost block" onClick={paste}>粘贴导入</button>
         <textarea
           className="input plan-paste"
@@ -127,7 +137,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
             <p className="t-sub">匹配到已有动作 {parsed.matchedCount} 个</p>
             {parsed.newMoves.length > 0 && <p className="t-sub">将自动新增自定义动作：{parsed.newMoves.map((move) => move.name).join('、')}</p>}
             <button type="button" className="btn btn-lg btn-primary block" onClick={confirm}>
-              {parsed.mode === 'week' ? '确认导入并设为本周计划' : '确认替换这一天的计划'}
+              {parsed.mode === 'week' ? '确认导入并设为本周计划' : `确认替换每${DAY_NAMES[parsed.weekday]}的计划`}
             </button>
           </div>
         )}
