@@ -508,8 +508,8 @@ describe('数据页', () => {
     const chartOnly = { open: noop, close: noop, isOpen: (id) => id === 'chart' }
     const chart = { type: 'reps', set: { id: 's1', movementId: 'preset:bench-press', mode: 'total', day: '2026-12-10' } }
     const html = render(h(DataSheets, { layers: chartOnly, chart, onCloseChart: noop }), seeded())
-    expect(html).toContain('class="is-active">次数</button>')
-    expect(html).not.toContain('class="is-active">重量</button>')
+    expect(html).toContain('aria-label="次数" aria-pressed="true"')
+    expect(html).toContain('aria-label="重量" aria-pressed="false"')
   })
 
   it('数据首页：不再提前扫描训练历史，仅点击历史入口后计算', () => {
@@ -1432,7 +1432,7 @@ describe('强迫症级 UI 精修', () => {
   it('设置：外观直接内嵌分段控制器，二级页已删除', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
     expect(html).toContain('aria-label="外观"')
-    expect(html).toContain('class="segmented is-compact"')
+    expect(html).toContain('class="chips chips--compact"')
     for (const label of ['跟随系统', '浅色', '深色']) expect(html).toContain(label)
     // 三段都在主视图里：点一下即切换，不进二级页
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1)
@@ -1489,10 +1489,13 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(rule('.sheet-tools')).toContain('gap: 10px')
   })
 
-  it('胶囊保留 44px 真实热区，使用可见网格或换行而非横滑渐隐', () => {
+  it('共用滑轨保留 44px 纵向热区，短标签完整单行，长标签不截断', () => {
     expect(rule('.chip')).toContain('min-height: var(--tap)')
-    expect(rule('.chip')).toContain('min-width: 44px')
-    expect(rule('.chip::before')).toContain('inset: 5px 0')
+    expect(rule('.chip')).toContain('min-width: 0')
+    expect(rule('.chip::before')).toContain('inset: 5px 2px')
+    expect(rule('.chips::before')).toContain('var(--choice-groove)')
+    expect(rule('.choice-thumb')).toContain('var(--choice-ceramic)')
+    expect(rule('.chips[data-dragging="true"] .choice-thumb')).toContain('transition: none')
     expect(rule('.chips')).toContain('flex-wrap: wrap')
     expect(rule('.chips')).not.toContain('overflow-x')
     expect(rule('.chips--parts')).toContain('grid-template-columns:')

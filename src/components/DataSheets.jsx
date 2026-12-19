@@ -339,10 +339,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
           </header>
           <div className="sheet-body">
             {!timed && (
-              <div className="segmented">
-                <button type="button" className={chartKey === 'weight' ? 'is-active' : ''} onClick={() => setWeightMetric('weight')}>重量</button>
-                <button type="button" className={chartKey === 'reps' ? 'is-active' : ''} onClick={() => setWeightMetric('reps')}>次数</button>
-              </div>
+              <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
+                items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: '次数' }]} />
             )}
             <LineChart key={chartKey} points={chartPoints} unit={chartKey === 'weight' ? weightUnit(chartMode) : timed ? ' 秒' : ' 次'} emptyText="没有可画的记录" />
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}

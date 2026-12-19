@@ -401,7 +401,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
           <button type="button" className="text-btn" onClick={onCancelPick}>取消</button>
         </div>
       )}
-      {/* 搜索框独占一行、部位筛选完整展示（窄屏自动换行）：顶部不再放两种地图的切换栏，图层切换挪到地图右下角。 */}
+      {/* 搜索框独占一行、部位筛选以单行短标签完整展示：顶部不再放两种地图的切换栏，图层切换挪到地图右下角。 */}
       <div className="map-tools">
         <div className="search-box">
           <input className="input" type="search" value={query} placeholder="搜器械" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />

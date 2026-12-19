@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { version } from '../../package.json'
 import Icon from '../components/Icon.jsx'
+import ChipGroup from '../components/ChipGroup.jsx'
 import PickerSheet from '../components/PickerSheet.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText } from '../components/syncText.js'
@@ -193,11 +194,8 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                   <li>
                     <div className="list-row">
                       <span className="list-main"><span className="list-title">外观</span></span>
-                      <div className="segmented is-compact" role="group" aria-label="外观">
-                        {THEMES.map(([value, label]) => (
-                          <button key={value} type="button" className={device.theme === value ? 'is-active' : ''} aria-pressed={device.theme === value} onClick={() => updateDevice({ theme: value })}>{label}</button>
-                        ))}
-                      </div>
+                      <ChipGroup label="外观" variant="compact" value={device.theme} onPick={(value) => updateDevice({ theme: value })}
+                        items={THEMES.map(([value, label]) => ({ value, label }))} />
                     </div>
                   </li>
                   {row('备份与恢复', `${countProfileRecords(document, profile.id).sets} 组`, 'backup')}
