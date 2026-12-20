@@ -73,7 +73,8 @@ describe('损坏兜底', () => {
 describe('设备设置', () => {
   it('缺省值与读写', () => {
     const storage = memoryStorage()
-    expect(loadDevice(storage)).toMatchObject({ theme: 'system', mapMode: 'portrait', subs: {} })
+    expect(loadDevice(storage)).toMatchObject({ theme: 'system', subs: {} })
+    expect(loadDevice(storage)).not.toHaveProperty('mapMode')
     saveDevice(storage, { ...loadDevice(storage), theme: 'dark', defaultProfileId: 'p1' })
     expect(loadDevice(storage)).toMatchObject({ theme: 'dark', defaultProfileId: 'p1' })
     expect(storage.getItem(DEVICE_KEY)).toBeTruthy()

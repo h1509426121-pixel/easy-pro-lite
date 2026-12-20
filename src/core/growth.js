@@ -18,7 +18,7 @@ export function growthEligible(set, { timed = false } = {}) {
       Number.isInteger(set.reps) &&
       set.reps > 0 &&
       set.reps <= 999 &&
-      (timed || UNWEIGHTED.includes(set.mode) || (WEIGHTED.includes(set.mode) && Number.isFinite(set.weight) && set.weight >= 0)),
+      (timed || (UNWEIGHTED.includes(set.mode) && (set.weight == null || set.weight === 0)) || (WEIGHTED.includes(set.mode) && Number.isFinite(set.weight) && set.weight >= 0)),
   )
 }
 

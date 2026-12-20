@@ -15,6 +15,8 @@ describe('同条件进步判定', () => {
     expect(growthEligible(set('f', '2026-12-01', 40, null))).toBe(false)
     expect(growthEligible(set('g', '2026-12-01', 40, 12, { setType: 'warmup' }))).toBe(false)
     expect(growthEligible(set('h', '2026-12-01', 40, 12, { mode: 'bar' }))).toBe(false)
+    expect(growthEligible(set('empty-bar', '2026-12-01', null, 12, { mode: 'bar' }))).toBe(true)
+    expect(growthEligible(set('bodyweight', '2026-12-01', null, 12, { mode: 'body' }))).toBe(true)
     expect(growthEligible(set('i', '2026-12-01', null, 45, { mode: 'body', movementId: 'preset:plank' }), { timed: true })).toBe(true)
   })
 
