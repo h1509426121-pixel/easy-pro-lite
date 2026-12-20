@@ -37,7 +37,7 @@ export function movementPickerOptions(options) {
     const id = canonicalMovementId(option.id)
     const equipment = EQUIPMENT.filter(item => equipmentMoves(item.id).includes(id) || id === 'equipment:' + item.id)
     const searchTerms = [...new Set([...movementKeywords(id), ...equipment.flatMap(item => [item.name, item.actionName, ...(item.searchAliases || [])]).filter(Boolean)])]
-    return { value: option.id, label: option.name, category: partLabel(option), ...(aliases.length ? { aliases } : {}), ...(searchTerms.length ? { searchTerms } : {}) }
+    return { value: option.id, label: option.name, movementChoice: true, category: partLabel(option), ...(aliases.length ? { aliases } : {}), ...(searchTerms.length ? { searchTerms } : {}) }
   })
   const filters = BODY_CATEGORY_ORDER.map((part) => CATEGORY_NAMES[part]).filter((label) => label && items.some((item) => item.category === label))
   return { items, filters }

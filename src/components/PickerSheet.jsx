@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 
+import { movementFamilies } from '../core/movementPresentation.js'
 import { bodyCategoryShortLabel } from '../data/catalog.js'
 import ChipGroup from './ChipGroup.jsx'
 import Icon from './Icon.jsx'
@@ -26,14 +27,20 @@ export function createCandidate(query, options = []) {
 export default function PickerSheet({ title, options = [], value, onPick, onClose, open, filters = [], searchPlaceholder = '搜索', search, onCreate }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
+  const [openedFamilies, setOpenedFamilies] = useState({})
+  const [showAdditional, setShowAdditional] = useState(false)
+  const movementList = options.some(option => option.movementChoice)
   const searchRef = useRef(null)
   // 能新建时搜索框必须一直在：它就是新动作名字的输入框。
   const showSearch = onCreate ? true : (search ?? options.length > 8)
   const candidate = onCreate ? createCandidate(query, options) : ''
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase()
-    return options.filter((option) => (!filter || option.category === filter) && (!text || [option.label, option.sub, ...(option.aliases || []), ...(option.searchTerms || [])].filter(Boolean).join(' ').toLowerCase().includes(text)))
-  }, [options, query, filter])
+    const matches = options.filter((option) => (!filter || option.category === filter) && (!text || [option.label, option.sub, ...(option.aliases || []), ...(option.searchTerms || [])].filter(Boolean).join(' ').toLowerCase().includes(text)))
+    if (!text || !movementList) return matches
+    const exact = option => [option.label, ...(option.aliases || [])].some(label => String(label || '').trim().toLowerCase() === text)
+    return matches.sort((a, b) => Number(exact(b)) - Number(exact(a)))
+  }, [options, query, filter, movementList])
   const groups = useMemo(() => {
     if (filters.length) return [['', visible]]
     const map = new Map()
@@ -57,28 +64,47 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   // 带搜索或部位筛选的选择器固定成三段（顶部工具区 / 中间滚动区 / 底部操作栏）：
   // 切任何部位，弹窗、胶囊条与「新增动作」都纹丝不动，不会随列表条数上下跳。
   const tall = showSearch || filters.length > 0
+  const row = option => (
+    <button type="button" className="list-row" disabled={option.disabled} onClick={() => { if (!option.disabled) choose(option.value) }}>
+      <span className="list-main">
+        <span className="list-title">{option.label}</span>
+        {option.sub && <span className="t-sub">{option.sub}</span>}
+      </span>
+      {option.badge && <span className="tag">{option.badge}</span>}
+      {option.value === value && <Icon name="check" size={18} className="is-picked" />}
+    </button>
+  )
   const list = visible.length === 0 ? (
     <p className="empty">没有匹配的选项</p>
   ) : (
-    groups.map(([category, items]) => (
-      <div key={category || 'all'}>
+    groups.map(([category, items]) => {
+      const grouped = movementList && !query.trim()
+      const families = grouped ? movementFamilies(items, { preferred: value }) : items.map(primary => ({ key: primary.value, primary, variants: [] }))
+      const additional = families.filter(family => family.additional)
+      const main = families.filter(family => !family.additional)
+      const renderFamily = family => {
+        const expanded = Boolean(openedFamilies[family.key])
+        if (!family.variants.length) return <li key={family.key}>{row(family.primary)}</li>
+        return <li key={family.key}>
+          <div className="movement-family-row">
+            {row(family.primary)}
+            {family.variants.length > 0 && <button type="button" className="text-btn movement-family-toggle" aria-expanded={expanded}
+              aria-label={family.primary.label + '的动作变式'} onClick={() => setOpenedFamilies(prev => ({ ...prev, [family.key]: !expanded }))}>
+              变式 <Icon name="chevronDown" size={14} />
+            </button>}
+          </div>
+          {expanded && family.variants.length > 0 && <ul className="movement-variants">{family.variants.map(option => <li key={option.value}>{row(option)}</li>)}</ul>}
+        </li>
+      }
+      return <div key={category || 'all'}>
         {category && <p className="t-cap picker-group">{category}</p>}
-        <ul className="list-group picker-list">
-          {items.map((option) => (
-            <li key={option.value}>
-              <button type="button" className="list-row" disabled={option.disabled} onClick={() => { if (!option.disabled) choose(option.value) }}>
-                <span className="list-main">
-                  <span className="list-title">{option.label}</span>
-                  {option.sub && <span className="t-sub">{option.sub}</span>}
-                </span>
-                {option.badge && <span className="tag">{option.badge}</span>}
-                {option.value === value && <Icon name="check" size={18} className="is-picked" />}
-              </button>
-            </li>
-          ))}
-        </ul>
+        {main.length > 0 && additional.length > 0 && <button type="button" className="text-btn movement-family-toggle picker-other" aria-expanded={showAdditional} onClick={() => setShowAdditional(!showAdditional)}>
+          {showAdditional ? '收起其他动作' : '其他动作'} <Icon name="chevronDown" size={14} />
+        </button>}
+        {(showAdditional || main.length === 0) && additional.length > 0 && <ul className="list-group picker-list">{additional.map(renderFamily)}</ul>}
+        <ul className="list-group picker-list">{main.map(renderFamily)}</ul>
       </div>
-    ))
+    })
   )
   // 只在搜不到、输入了新动作名时出现「新增并选择」，平时不放只会跳光标闪屏的占位按钮。
   const createButton = onCreate && candidate ? (
@@ -112,11 +138,11 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
                 items={[{ value: '', label: '全部' }, ...filters.map((entry) => ({ value: entry, label: entry, shortLabel: bodyCategoryShortLabel(entry) }))]} />
             )}
           </div>
-          <div className="sheet-body">{list}</div>
+          <div className={movementList ? "sheet-body movement-picker-body" : "sheet-body"}>{list}</div>
           {createButton && <div className="sheet-foot">{createButton}</div>}
         </>
       ) : (
-        <div className="sheet-body">{list}</div>
+        <div className={movementList ? "sheet-body movement-picker-body" : "sheet-body"}>{list}</div>
       )}
     </Sheet>
   )

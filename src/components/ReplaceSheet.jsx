@@ -1,4 +1,6 @@
+import { movementFamilies, physicalEquipmentChoices } from '../core/movementPresentation.js'
 import { movementGroup } from '../core/trainingTitle.js'
+import { useState } from 'react'
 import { shortDate } from '../core/date.js'
 import Icon from './Icon.jsx'
 import { substitutes, alternatives, equipmentLabel, locationText, replacementChoice } from '../core/equipment.js'
@@ -10,7 +12,10 @@ import { useStore } from '../state/StoreContext.jsx'
 export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap }) {
   const { document, profile } = useStore()
   const current = EQUIPMENT_BY_ID[ctx.equipmentId]
-  const list = alternatives(document.sets, { profileId: profile.id, movementId: ctx.movementId, equipmentId: ctx.equipmentId, mode: ctx.mode })
+  const [expanded, setExpanded] = useState({})
+  const candidates = alternatives(document.sets, { profileId: profile.id, movementId: ctx.movementId, equipmentId: ctx.equipmentId, mode: ctx.mode })
+  const physical = new Set(physicalEquipmentChoices(candidates.map(entry => entry.item)).map(item => item.id))
+  const list = candidates.filter(entry => physical.has(entry.item.id))
   const movement = canonicalMovementId(ctx.movementId)
   const group = movementGroup({ id: movement, name: movementName(movement, document.movements) })
   const alternateRows = list.filter(entry => entry.rank !== 0).flatMap(({ item, reason }) => {
@@ -25,6 +30,12 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
       return [{ item, reason, id, name }]
     })
   })
+  const alternateFamilies = movementFamilies(alternateRows.map(row => ({
+    ...row, value: row.item.id + ':' + row.id, movementId: row.id,
+  })), { scopedKey: row => row.item.id })
+  const alternateButton = ({ item, reason, id, name }) => <button type="button" className="option" onClick={() => onPick(item.id, id)}>
+    <span className="option-main"><strong>{name}</strong><small>{[item.name, reason, locationText(item)].filter(Boolean).join(' · ')}</small></span>
+  </button>
   // 「上次」只认同一动作、同一计重方式的记录：候选器械上别的动作的成绩摆在这里会误导人。
   const sameMove = (set) => canonicalMovementId(set.movementId) === movement && (!ctx.mode || set.mode === ctx.mode)
 
@@ -34,7 +45,7 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
         <h2 className="t-head">换器械</h2>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
-      <div className="sheet-body">
+      <div className="sheet-body movement-replace-body">
         <p className="t-sub">当前：{current ? equipmentLabel(current) : '未指定器械'}</p>
         {list.filter(entry => entry.rank === 0).length === 0 && <p className="empty">没有找到可替代的同动作器械</p>}
         {list.some(entry => entry.rank === 0) && <>
@@ -56,11 +67,16 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
         {!ctx.editId && alternateRows.length > 0 && <>
           <p className="t-cap picker-group">替代动作 · 独立记录</p>
           <ul className="option-list">
-            {alternateRows.map(({ item, reason, id, name }) =>
-              <li key={item.id + ':' + id}><button type="button" className="option" onClick={() => onPick(item.id, id)}>
-                <span className="option-main"><strong>{name}</strong><small>{[item.name, reason, locationText(item)].filter(Boolean).join(' · ')}</small></span>
-              </button></li>
-            )}
+            {alternateFamilies.map(family => <li key={family.key}>
+              <div className="movement-family-row">
+                {alternateButton(family.primary)}
+                {family.variants.length > 0 && <button type="button" className="text-btn movement-family-toggle" aria-expanded={Boolean(expanded[family.key])}
+                  aria-label={family.primary.name + '的动作变式'} onClick={() => setExpanded(prev => ({ ...prev, [family.key]: !prev[family.key] }))}>
+                  变式 <Icon name="chevronDown" size={14} />
+                </button>}
+              </div>
+              {expanded[family.key] && <ul className="movement-variants">{family.variants.map(row => <li key={row.value}>{alternateButton(row)}</li>)}</ul>}
+            </li>)}
           </ul>
         </>}
         {/* 候选里没有合适的（或者一台都没匹配上）：去地图自己挑。 */}

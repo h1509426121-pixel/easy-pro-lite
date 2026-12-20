@@ -1071,3 +1071,16 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .body-empty + .entry-row { border-top: 1px solid var(--line); margin-top: 10px; }
 button.day-count { border: 0; padding: 0; color: inherit; background: none; cursor: pointer; touch-action: manipulation; }
 button.day-count:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+
+/* 动作目录：行内变式入口与直接选择按钮分离，不嵌套按钮；正文使用浏览器原生滚动。 */
+.movement-family-row { display: flex; align-items: center; min-width: 0; gap: 4px; }
+.movement-family-row > .list-row, .movement-family-row > .option { flex: 1; min-width: 0; width: auto; }
+.movement-family-toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; padding: 0 8px; }
+.movement-family-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.movement-variants { display: flex; flex-direction: column; gap: 4px; padding-left: 12px; border-left: 2px solid var(--line); margin: 0 0 6px 12px; }
+.picker-other { margin-left: 4px; }
+.eq-moves-controls { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 0 12px; gap: 6px; }
+.eq-moves-controls .eq-moves-more { margin-left: auto; }
+.eq-card-body, .movement-picker-body, .movement-replace-body { touch-action: pan-y; }
+.eq-card[data-expanded="true"] { max-height: 72%; }
+@media (max-height: 700px) { .eq-card[data-long="true"] { max-height: 72%; } }

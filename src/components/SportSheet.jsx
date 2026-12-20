@@ -81,7 +81,7 @@ function SportSheetForm({ ctx, open, onClose, openDate }) {
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
-          <ChipGroup label="运动预设" variant="sports" value={custom ? '__custom__' : draft.sportName} onPick={(name) => {
+          <ChipGroup scrollFirst="auto" label="运动预设" variant="sports" value={custom ? '__custom__' : draft.sportName} onPick={(name) => {
               if (name === '__custom__') { setCustom(true); if (SPORT_PRESETS.includes(draft.sportName)) patch({ sportName: '' }) }
               else { setCustom(false); patch({ sportName: name }) }
             }}

@@ -219,7 +219,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <button type="button" className="icon-btn" onClick={() => close('bodyDetail')} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
           <div className="sheet-body">
-            <ChipGroup label="身体指标类型" variant="metrics" value={metric} onPick={setMetric}
+            <ChipGroup scrollFirst="auto" label="身体指标类型" variant="metrics" value={metric} onPick={setMetric}
               items={BODY_FIELDS.map(({ key, label }) => ({ value: key, label: label.replace(/（.*）/, ''), shortLabel: key === 'skeletalMuscle' ? '骨骼肌' : undefined }))} />
             {latest && (
               <p className="metric-latest">

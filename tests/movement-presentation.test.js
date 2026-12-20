@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MOVEMENT_FAMILIES, ADDITIONAL_MOVEMENTS, equipmentStations, exactMovementForEquipment, movementFamilies, physicalEquipmentChoices } from '../src/core/movementPresentation.js'
+import { EQUIPMENT, PRESET_BY_ID, equipmentMoves, movementOptions, movementName, canonicalMovementId, defaultMode, isTimed, isDistance, isPerSide } from '../src/core/movements.js'
+import { movementPickerOptions, markPlannedItems, recentMovementItems } from '../src/components/movementPicker.js'
+import PickerSheet, { createCandidate } from '../src/components/PickerSheet.jsx'
+
+const item = id => ({ value: id, label: movementName(id) })
+const flatten = groups => groups.flatMap(group => group.entries.map(entry => entry.value))
+const ids = slugs => slugs.map(slug => 'preset:' + slug)
+const noop = () => {}
+
+describe('统一动作展示层（不改变记录身份）', () => {
+  it('分类定义仅引用有效预设、无重复成员且不改原始动作身份', () => {
+    const members = MOVEMENT_FAMILIES.flat()
+    expect(new Set(members).size).toBe(members.length)
+    for (const id of [...members, ...ADDITIONAL_MOVEMENTS]) {
+      expect(PRESET_BY_ID[id]).toBeDefined()
+      expect(canonicalMovementId(id)).toBe(id)
+    }
+  })
+  it('50 台器械的每一个原始选择都可到达，未支持的动作不会被加入', () => {
+    for (const equipment of EQUIPMENT) {
+      const moves = equipmentMoves(equipment.id)
+      const groups = movementFamilies(moves.map(item))
+      expect(flatten(groups).sort()).toEqual([...moves].sort())
+      expect(groups.every(group => group.entries.includes(group.primary) && group.variants.length === group.entries.length - 1)).toBe(true)
+    }
+    expect(EQUIPMENT).toHaveLength(50)
+  })
+  it('多功能器械默认只合并相关变式，区分上斜、平板、侧肩和后肩等动作', () => {
+    for (const [equipmentId, common, other] of [['eq-03d', 12, 8], ['eq-20', 10, 6], ['eq-31', 12, 0], ['eq-33c', 5, 0], ['eq-30a', 7, 0], ['eq-30b', 7, 0]]) {
+      const groups = movementFamilies(equipmentMoves(equipmentId).map(item))
+      expect(groups.filter(g => !g.additional)).toHaveLength(common)
+      expect(groups.filter(g => g.additional)).toHaveLength(other)
+    }
+  })
+  it('搜索/计划/最近使用的具体变式保留真实 ID 而非默认动作', () => {
+    const inputs = ids(['hanging-leg-raise','hanging-knee-raise','hanging-straight','hang']).map(item)
+    const selected = movementFamilies(inputs, { preferred: 'preset:hanging-straight' })
+    expect(selected[0].primary.value).toBe('preset:hanging-straight')
+    expect(flatten(selected).sort()).toEqual(inputs.map(i => i.value).sort())
+    expect(movementFamilies(inputs, { searching: true })).toHaveLength(4)
+    const recent = recentMovementItems(inputs, [
+      { id:'1', profileId:'yu', day:'2026-12-18', movementId:'preset:hanging-knee-raise' },
+      { id:'2', profileId:'he', day:'2026-12-18', movementId:'preset:hang' },
+    ], 'he', '2026-12-20')
+    expect(movementFamilies(recent)[0].primary.value).toBe('preset:hang')
+    expect(movementFamilies(recent)[0].additional).toBe(false)
+    const planned = markPlannedItems(inputs, [{ id:'preset:hanging-leg-raise' }])
+    expect(planned.filter(i => i.disabled).map(i => i.value)).toEqual(['preset:hanging-leg-raise'])
+    expect(movementFamilies(planned)[0].variants.every(i => !i.disabled)).toBe(true)
+  })
+  it('额外动作在未展开时可固定已选项，展开后可保留它的原位置', () => {
+    const rows = ids(['hang','pull-up']).map(item)
+    expect(movementFamilies(rows, { preferred:'preset:hang' })[0].additional).toBe(false)
+    expect(movementFamilies(rows, { preferred:'preset:hang', revealPreferred:false })[0].additional).toBe(true)
+  })
+  it('具体动作的计重、计时、单侧、距离仍各自保留', () => {
+    expect(defaultMode('preset:hanging-straight')).toBe('body')
+    expect(isTimed('preset:hang')).toBe(true)
+    expect(isTimed('preset:hanging-leg-raise')).toBe(false)
+    expect(isDistance('preset:suitcase-carry')).toBe(true)
+    expect(isPerSide('preset:one-cable-row')).toBe(true)
+  })
+  it('综合训练器的四个训练站覆盖全部实际动作，精确搜索直接选中真实动作', () => {
+    const children = equipmentStations('eq-03')
+    expect(children).toHaveLength(4)
+    expect([...new Set(children.flatMap(c => equipmentMoves(c.id)))].sort()).toEqual(equipmentMoves('eq-03').sort())
+    expect(exactMovementForEquipment('eq-03d','悬垂直腿举腿')).toBe('preset:hanging-straight')
+    expect(exactMovementForEquipment('eq-20','悬垂举腿')).toBe('')
+    expect(exactMovementForEquipment('eq-03d','绳索')).toBe('')
+    const all = [EQUIPMENT.find(e => e.id === 'eq-03'), ...children]
+    expect(physicalEquipmentChoices(all)).toEqual(children)
+    expect(physicalEquipmentChoices(all,'综合训练器')).toEqual(all)
+  })
+  it('替换候选在同一物理器械内分组，绝不跨器械吞掉候选', () => {
+    const rows = ['eq-03d','eq-20'].flatMap(equipmentId => ids(['cable-fly','low-fly']).map(id => ({ value: equipmentId + ':' + id, equipmentId, movementId:id })))
+    expect(movementFamilies(rows, { scopedKey: row => row.equipmentId })).toHaveLength(2)
+    expect(flatten(movementFamilies(rows,{scopedKey:row=>row.equipmentId})).sort()).toEqual(rows.map(r=>r.value).sort())
+  })
+  it('自由加练和周计划的全量搜索、同名判断、所有自定义动作都保留', () => {
+    const { items, filters } = movementPickerOptions(movementOptions([{ id:'custom:example', name:'个人动作' }]))
+    expect(flatten(movementFamilies(items)).sort()).toEqual(items.map(i=>i.value).sort())
+    expect(createCandidate('悬垂直腿举腿', items)).toBe('')
+    expect(createCandidate('个人动作', items)).toBe('')
+    const html = renderToStaticMarkup(createElement(PickerSheet, { title:'添加动作', options:items, filters, onPick:noop, onClose:noop }))
+    expect(html).toContain('飞鸟夹胸的动作变式')
+    expect(html).toContain('其他动作')
+    expect(html).not.toContain('<span class="list-title">悬垂直腿举腿</span>')
+    expect(html).toContain('<span class="list-title">个人动作</span>')
+  })
+})

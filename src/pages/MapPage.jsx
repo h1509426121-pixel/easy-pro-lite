@@ -5,6 +5,7 @@ import ChipGroup from '../components/ChipGroup.jsx'
 import Icon from '../components/Icon.jsx'
 import { categoryOf, equipmentLabel, mapBodyCategories, filterEquipment } from '../core/equipment.js'
 import { suppressGestureClick } from '../core/gestureClick.js'
+import { exactMovementForEquipment, physicalEquipmentChoices } from '../core/movementPresentation.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID } from '../core/movements.js'
 import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presentationType, stationLines, symbolPath } from '../data/portraitMap.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -94,6 +95,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   const [query, setQuery] = useProfileScoped(profile.id, '')
   const [category, setCategory] = useProfileScoped(profile.id, '')
   const [selectedId, setSelectedId] = useProfileScoped(profile.id, '')
+  const [searchMove, setSearchMove] = useProfileScoped(profile.id, '')
   const [ready, setReady] = useState(false)
   const [size, setSize] = useState(DEFAULT_SIZE)
   // 首帧先按默认视口算全览：量到真实尺寸前不会闪一下 1:1 的图。
@@ -233,9 +235,10 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     centerOn(id, zoom, Math.max(node.clientHeight * 0.4, node.clientHeight - cardHeight - 12))
   }
 
-  const select = (id, zoom = false) => {
+  const select = (id, zoom = false, preferred = '') => {
     if (!EQUIPMENT_BY_ID[id] || categoryOf(EQUIPMENT_BY_ID[id]) === '收纳') return
     setSelectedId(id)
+    setSearchMove(preferred)
     open('equipment')
     // 详情卡要等渲染完才有高度，下一帧再按实际高度居中。
     setTimeout(() => centerAboveCard(id, zoom), 60)
@@ -271,6 +274,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   useEffect(() => {
     if (!focus?.equipmentId || !ready || handled.current === focus.nonce || !EQUIPMENT_BY_ID[focus.equipmentId] || categoryOf(EQUIPMENT_BY_ID[focus.equipmentId]) === '收纳') return
     handled.current = focus.nonce
+    setSearchMove('')
     setSelectedId(focus.equipmentId)
     open('equipment')
     setTimeout(() => centerAboveCard(focus.equipmentId, true), 60)
@@ -382,9 +386,9 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
         {query.trim() !== '' && (
           <ul className="map-results">
             {matches.length === 0 && <li className="t-sub">没有匹配的器械</li>}
-            {matches.map((item) => (
+            {physicalEquipmentChoices(matches, query).map((item) => (
               <li key={item.id}>
-                <button type="button" className="record" onClick={() => { select(item.id, true); setQuery('') }}><span>{equipmentLabel(item)}</span></button>
+                <button type="button" className="record" onClick={() => { select(item.id, true, exactMovementForEquipment(item.id, query)); setQuery('') }}><span>{equipmentLabel(item)}</span></button>
               </li>
             ))}
           </ul>
@@ -408,10 +412,12 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
         {/* 仅在主动点选器械时显示详情卡；地图工具不再覆盖画布。 */}
         <div className="map-overlay">
           {selected && (
-            <EquipmentCard key={selected.id}
+            <EquipmentCard key={profile.id + ':' + selected.id}
               item={selected}
               pendingMoveId={pick?.movementId || focus?.moveId || ''}
+              preferredMoveId={pick?.editId ? '' : searchMove}
               pendingEdit={Boolean(pick?.editId)}
+              onSelectStation={id => select(id, false, searchMove)}
               onClose={() => close('equipment')}
               onStartSet={(movementId) => onStartSet(selected.id, movementId)}
               onUseAsReplacement={onUseAsReplacement}

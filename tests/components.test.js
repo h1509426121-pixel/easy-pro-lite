@@ -800,11 +800,12 @@ describe('弹层', () => {
     const profileId = document.profiles[0].id
     document = withSet(document, makeSet({ profileId, day: '2026-12-12', movementId: 'preset:dumbbell-curl', movementName: '哑铃弯举', equipmentId: 'eq-31', mode: 'dumbbell', weight: 12, reps: 10 }))
     const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-31'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), document)
-    // 较多动作先显示四个，明确提供全部 16 个的入口；最近练过的动作必须显示。
+    // 较多动作先显示六个动作组，保留变式与更多入口；最近练过的动作必须显示。
     const chips = [...html.matchAll(/class="chip[^"]*"[^>]*>([^<]+)</g)].map((match) => match[1])
-    expect(chips).toHaveLength(4)
-    expect(html).toContain('class="chip is-active" aria-label="哑铃弯举" aria-pressed="true">哑铃弯举</button>')
-    expect(html).toContain('aria-expanded="false">全部动作（16）')
+    expect(chips).toHaveLength(6)
+    expect(html).toMatch(/class="chip is-active" aria-label="哑铃弯举" aria-pressed="true"[^>]*>哑铃弯举<\/button>/)
+    expect(html).toContain('aria-expanded="false">更多动作')
+    expect(html).toContain('aria-expanded="false">动作变式')
     expect(html.indexOf('class="chips chips--actions"')).toBeLessThan(html.indexOf('class="hints"'))
     // 底部只有一个主按钮，所选动作由顶部胶囊表达，不重复写进按钮
     const foot = html.slice(html.indexOf('eq-card-foot'))
