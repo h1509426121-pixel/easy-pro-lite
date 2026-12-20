@@ -2,7 +2,7 @@
 // 当前生效方案用方案自身的 active 标记表示，不改动 profiles，保持导入原样。
 
 import { FREE_DAY, TEMPLATES, cloneTemplateDays } from '../data/planTemplates.js'
-import { addDays, localDate, DAY_NAMES, isoNow, weekdayNumber } from './date.js'
+import { DAY_NAMES, isoNow, weekdayNumber } from './date.js'
 import { canonicalMovementId } from './movements.js'
 import { makeScheme } from './schema.js'
 import { orderedSets } from './setReference.js'
@@ -11,13 +11,10 @@ export const isScheme = (entry) => Boolean(entry && entry.entryType === 'planSch
 
 export const schemesOf = (document, profileId) => document.plans.filter((entry) => isScheme(entry) && entry.profileId === profileId)
 
-export function activeScheme(document, profileId, date = localDate()) {
+export function activeScheme(document, profileId) {
   const schemes = schemesOf(document, profileId)
-  const active = schemes.find((scheme) => scheme.active) || schemes[0] || null
-  if (active?.weekStart && date >= addDays(active.weekStart, 7)) {
-    return schemes.find(s => s.id === active.previousSchemeId) || active
-  }
-  return active
+  // weekStart 只控制何时开始，方案之后持续生效，直到用户主动切换。
+  return schemes.find((scheme) => scheme.active) || schemes[0] || null
 }
 
 export function addScheme(document, profileId, templateKey, name = '') {
@@ -111,7 +108,7 @@ export function ownerForMovement(moves, movementId) {
 export function dayPlan(document, profileId, dayIso, overrideWeekday) {
   const natural = weekdayNumber(dayIso)
   const weekday = Number.isInteger(overrideWeekday) && overrideWeekday >= 1 && overrideWeekday <= 7 ? overrideWeekday : natural
-  let scheme = activeScheme(document, profileId, dayIso)
+  let scheme = activeScheme(document, profileId)
   if (scheme?.weekStart && dayIso < scheme.weekStart) {
     scheme = schemesOf(document, profileId).find(s => s.id === scheme.previousSchemeId) || scheme
   }

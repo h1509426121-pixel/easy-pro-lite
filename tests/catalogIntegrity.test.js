@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EQUIPMENT, PRESETS, PRESET_BY_ID, equipmentMoves, movementOptions, canonicalMovementId, defaultMode, bindLegacyMovements, describeSet } from '../src/core/movements.js'
 import { alternatives, patterns, filterEquipment, hintsForMove, resolveEquipmentForMove } from '../src/core/equipment.js'
-import { dayPlan } from '../src/core/plans.js'
+import { activeScheme, activateScheme, dayPlan } from '../src/core/plans.js'
 import { movementPickerOptions } from '../src/components/movementPicker.js'
 import { movementAliases } from '../src/core/movementAliases.js'
 
@@ -51,9 +51,20 @@ describe('目录与旧记录', () => {
     expect(ids).not.toContain('eq-11')
     expect(describeSet({movementId:'preset:farmers-walk',mode:'dumbbell',weight:10,reps:30})).toContain('30 米')
   })
-  it('限周计划不改变前后两周的训练任务',()=>{
-    const base={entryType:'planScheme',profileId:'a',id:'old',days:{}}
-    const doc={sets:[],plans:[base,{...base,id:'new',active:true,previousSchemeId:'old',weekStart:'2026-12-21'}]}
-    expect(['20','21','27','28'].map(d=>dayPlan(doc,'a','2026-12-'+d).scheme.id)).toEqual(['old','new','new','old'])
+  it('指定开始日期的计划之后持续生效，旧方案保留，可主动切换',()=>{
+    const people=['a','b']
+    const dates=['2026-12-20','2026-12-21','2026-12-27','2026-12-28','2027-01-04','2027-12-31']
+    const doc={sets:[],plans:people.flatMap(profileId=>{
+      const base={entryType:'planScheme',profileId,id:'old-'+profileId,active:false,days:{}}
+      return [base,{...base,id:'new-'+profileId,active:true,previousSchemeId:base.id,weekStart:'2026-12-21'}]
+    })}
+    for(const person of people){
+      expect(dates.map(date=>dayPlan(doc,person,date).scheme.id)).toEqual(['old-'+person,...dates.slice(1).map(()=> 'new-'+person)])
+      expect(activeScheme(doc,person,'2026-12-28').id).toBe('new-'+person)
+    }
+    const switched=activateScheme(doc,'old-a')
+    expect(dayPlan(switched,'a','2027-01-04').scheme.id).toBe('old-a')
+    expect(dayPlan(switched,'b','2027-01-04').scheme.id).toBe('new-b')
+    expect(doc.plans).toHaveLength(4)
   })
 })
