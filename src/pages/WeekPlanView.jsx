@@ -350,6 +350,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
   const pickMove = () =>
     picker.open({
       title: '添加动作',
+      movementList: true,
       options: markPlannedItems(addOptions.items, editing?.day.moves || []),
       filters: addOptions.filters,
       searchPlaceholder: '搜索动作，或输入新动作名称',

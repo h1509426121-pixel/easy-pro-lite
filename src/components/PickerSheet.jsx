@@ -24,12 +24,11 @@ export function createCandidate(query, options = []) {
  * 传入 onCreate 时支持新建：搜索框里打了没有同名项的名字，就出现一键「新增并选择 “xxx”」。
  * 先关弹层再回调，保证弹层栈不会把后开的弹层一起关掉。
  */
-export default function PickerSheet({ title, options = [], value, onPick, onClose, open, filters = [], searchPlaceholder = '搜索', search, onCreate }) {
+export default function PickerSheet({ title, options = [], value, onPick, onClose, open, filters = [], searchPlaceholder = '搜索', search, onCreate, movementList = false }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
   const [openedFamilies, setOpenedFamilies] = useState({})
   const [showAdditional, setShowAdditional] = useState(false)
-  const movementList = options.some(option => option.movementChoice)
   const searchRef = useRef(null)
   // 能新建时搜索框必须一直在：它就是新动作名字的输入框。
   const showSearch = onCreate ? true : (search ?? options.length > 8)

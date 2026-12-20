@@ -210,6 +210,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const startFree = () => {
     picker.open({
       title: '选择自由加练动作',
+      movementList: true,
       options: recentMovementItems(freeOptions.items, document.sets, profile.id, day),
       filters: freeOptions.filters,
       searchPlaceholder: '搜索动作，或输入新动作名称',

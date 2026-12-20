@@ -85,7 +85,7 @@ describe('统一动作展示层（不改变记录身份）', () => {
     expect(flatten(movementFamilies(items)).sort()).toEqual(items.map(i=>i.value).sort())
     expect(createCandidate('悬垂直腿举腿', items)).toBe('')
     expect(createCandidate('个人动作', items)).toBe('')
-    const html = renderToStaticMarkup(createElement(PickerSheet, { title:'添加动作', options:items, filters, onPick:noop, onClose:noop }))
+    const html = renderToStaticMarkup(createElement(PickerSheet, { title:'添加动作', movementList:true, options:items, filters, onPick:noop, onClose:noop }))
     expect(html).toContain('飞鸟夹胸的动作变式')
     expect(html).toContain('其他动作')
     expect(html).not.toContain('<span class="list-title">悬垂直腿举腿</span>')
