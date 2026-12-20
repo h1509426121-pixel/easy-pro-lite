@@ -378,7 +378,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
       <div className="map-tools">
         <div className="map-search-row">
           <div className="search-box">
-            <input className="input" type="search" value={query} placeholder="搜器械" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
+            <input className="input" type="search" value={query} placeholder="搜器械或动作" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
             {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
           </div>
           {zoomed && <div className="map-buttons"><button type="button" className="text-btn map-reset" aria-label="恢复地图全览" onClick={() => { close('equipment'); commit(settle({ scale: fitScale, x: 0, y: 0 })) }}>全览</button></div>}

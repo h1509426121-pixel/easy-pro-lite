@@ -84,7 +84,7 @@ const MOVE_MUSCLES = {
   'preset:smith-romanian-deadlift': '腘绳肌、臀大肌',
 }
 
-/** 仅用于详情展示，保留原有不确定性说明；中背部改为更具体的肌群名称。 */
+/** 仅用于详情展示，中背部改为更具体的肌群名称。 */
 export function targetMusclesText(item, movementId = '') {
   if (equipmentMoves(item.id).length > 1) {
     return PRESET_BY_ID[canonicalMovementId(movementId)]?.muscles || MOVE_MUSCLES[canonicalMovementId(movementId)] || item.muscleNote || ''

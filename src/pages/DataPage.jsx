@@ -41,7 +41,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
           <p className="t-sub">累计训练</p>
           <p className="data-summary-value"><strong className="t-display">{total.days}</strong><span className="unit">天</span></p>
           <p className="t-sub data-summary-meta">{total.sets} 组{total.weeks > 0 && ` · ${total.weeks} 周`}</p>
-          {total.sports > 0 && <p className="t-cap data-summary-sports">其它运动 {total.sports} 项</p>}
+          {total.sports > 0 && <p className="t-cap data-summary-sports">其他运动 {total.sports} 项</p>}
         </section>
       </div>
 
@@ -78,7 +78,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
           })}
         </div> : <p className="t-sub body-empty">还没有身体数据</p>}
         <button type="button" className="entry-row" onClick={onOpenBodyDetail}>
-          <span>全部身体指标</span>
+          <span>全部身体数据</span>
           <Icon name="chevron" size={16} />
         </button>
       </section>

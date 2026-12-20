@@ -17,7 +17,7 @@ const THEMES = [
   ['light', '浅色'],
   ['dark', '深色'],
 ]
-const VIEWS = { profiles: '训练人管理', sync: '数据与同步', backup: '备份与恢复', about: '关于 Easy Pro' }
+const VIEWS = { profiles: '训练人管理', sync: '数据与同步', backup: '备份与恢复', about: '关于 Easy Pro Lite' }
 
 const exportFile = (document) => {
   const url = URL.createObjectURL(new Blob([exportBackup(document)], { type: 'application/json' }))
@@ -203,7 +203,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
               </section>
               <section className="group">
                 <h3 className="t-sub group-title">其他</h3>
-                <ul className="list-group">{row('关于 Easy Pro', `v${version}`, 'about')}</ul>
+                <ul className="list-group">{row('关于 Easy Pro Lite', `v${version}`, 'about')}</ul>
               </section>
             </>
           )}
@@ -246,15 +246,15 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                         </div>
                       </div>
                       {confirmId === entry.id && (
-                        <p className="hint list-hint">将清除 {counts.sets} 组、{counts.sports} 条其它运动、{counts.bodyStats} 条身体指标和 {counts.plans} 套周计划，删除后无法恢复。</p>
+                        <p className="hint list-hint">将清除 {counts.sets} 组、{counts.sports} 条其他运动、{counts.bodyStats} 条身体数据和 {counts.plans} 套周计划，删除后无法恢复。</p>
                       )}
                     </li>
                   )
                 })}
               </ul>
               <div className="row">
-                <input className="input" value={newName} placeholder="新档案名字" aria-label="新档案名字" onChange={(event) => setNewName(event.target.value)} />
-                <button type="button" className="btn btn-ghost" disabled={!newName.trim()} onClick={add}>新增档案</button>
+                <input className="input" value={newName} placeholder="训练人姓名" aria-label="训练人姓名" onChange={(event) => setNewName(event.target.value)} />
+                <button type="button" className="btn btn-ghost" disabled={!newName.trim()} onClick={add}>添加训练人</button>
               </div>
             </section>
           )}
@@ -289,7 +289,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                   </label>
                   <label className="field">
                     <span>自定义同步口令</span>
-                    <input className="input" type="password" value={cloudForm.passphrase} placeholder="两台手机填同一个即可隔离" onChange={(event) => patchCloud({ passphrase: event.target.value })} />
+                    <input className="input" type="password" value={cloudForm.passphrase} placeholder="同一同步空间请使用相同口令" onChange={(event) => patchCloud({ passphrase: event.target.value })} />
                   </label>
                   {cloudError && <p className="error">{cloudError}</p>}
                   <div className="row wrap">
@@ -323,7 +323,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
               {preview && (
                 <div className="preview">
                   <p>
-                    将导入 {preview.summary.profiles.length} 个档案（{preview.summary.profiles.map((entry) => `${entry.name} ${entry.sets} 组`).join('、') || '无'}）、
+                    将导入 {preview.summary.profiles.length} 位训练人（{preview.summary.profiles.map((entry) => `${entry.name} ${entry.sets} 组`).join('、') || '无'}）、
                     共 {preview.summary.sets} 组、{preview.summary.movements} 个自定义动作。导入会替换本机全部数据。
                   </p>
                   <div className="row wrap">
@@ -340,7 +340,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
             <section className="group">
               <div className="card about">
                 <img className="about-icon" src="./icons/app-icon.png" alt="" />
-                <strong className="t-head">Easy Pro</strong>
+                <strong className="t-head">Easy Pro Lite</strong>
                 <p className="t-sub">{`v${version}`}</p>
               </div>
               <UpdateCard canApply={() => sync.status !== 'syncing' && !window.document.querySelector('[data-editing="true"]')} />

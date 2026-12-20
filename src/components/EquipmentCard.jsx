@@ -108,7 +108,7 @@ export default function EquipmentCard({ item, pendingMoveId, preferredMoveId, pe
           </button>
         )}
       </div>
-      <div className="eq-info-row">
+      <div className="eq-info-row" data-guide-only={!exactLast && moves.length <= 1}>
         {exactLast ? (
           <p className="last-line"><span className="t-sub">{`上次 · ${shortDate(last.day)}`}</span><strong>{describeSet(last)}</strong></p>
         ) : moves.length > 1 ? <p className="t-sub eq-no-record">暂无该动作记录</p> : <span />}

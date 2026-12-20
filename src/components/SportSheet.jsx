@@ -22,7 +22,7 @@ export const sportError = (sportName, duration) => {
   return ''
 }
 
-/** 记其它运动：8 种预设或自定义名称、时长（分钟）、备注。 */
+/** 记其他运动：8 种预设或自定义名称、时长（分钟）、备注。 */
 export default function SportSheet(props) {
   const { document, profile } = useStore()
   const { ctx, open, onClose } = props
@@ -75,9 +75,9 @@ function SportSheetForm({ ctx, open, onClose, openDate }) {
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} label="记其它运动">
+      <Sheet open={open} onClose={onClose} label="记其他运动">
         <header className="sheet-head">
-          <h2 className="t-head">{editing ? '修改其它运动' : '记其它运动'}</h2>
+          <h2 className="t-head">{editing ? '修改其他运动' : '记其他运动'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>

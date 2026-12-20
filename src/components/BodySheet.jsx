@@ -36,7 +36,7 @@ export const bodyError = (values) => {
 }
 
 /**
- * 身体指标（纯手动）：一天一条，按日期覆盖。
+ * 身体数据（纯手动）：一天一条，按日期覆盖。
  * 改日期 = 切换到那一天的记录（载入该日已有数值），保存只写这一天，绝不动到原来那天的数据。
  */
 export default function BodySheet({ ctx, open, onClose, openDate }) {
@@ -85,9 +85,9 @@ export default function BodySheet({ ctx, open, onClose, openDate }) {
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} label="身体指标">
+      <Sheet open={open} onClose={onClose} label="身体数据">
         <header className="sheet-head">
-          <h2 className="t-head">{current ? '修改身体指标' : '记录身体指标'}</h2>
+          <h2 className="t-head">{current ? '修改身体数据' : '记录身体数据'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body body-form" onFocusCapture={(event) => event.target.scrollIntoView?.({ block: 'center' })}>
@@ -101,7 +101,7 @@ export default function BodySheet({ ctx, open, onClose, openDate }) {
           </div>
           {BODY_FIELDS.map(({ key, label }, index) => (
             <Fragment key={key}>
-              {index === 3 && <button type="button" className="text-btn body-extra-toggle" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>更多身体指标<Icon name="chevronDown" size={16} /></button>}
+              {index === 3 && <button type="button" className="text-btn body-extra-toggle" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>更多身体数据<Icon name="chevronDown" size={16} /></button>}
               {(index < 3 || expanded) && <label className="body-form-row">
               <span>{label.replace(/（.*）/, '')}</span>
               <input

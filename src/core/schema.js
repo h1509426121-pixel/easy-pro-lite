@@ -46,11 +46,20 @@ export function validateDocument(value) {
   return ''
 }
 
-export const defaultTemplateKeyForName = (name) => {
-  const text = String(name ?? '').trim()
-  if (text.includes('何')) return 'he'
-  if (text.includes('玉')) return 'yu'
-  return 'balanced'
+export const defaultTemplateKeyForName = () => 'balanced'
+
+// 仅迁移这次有明确前后关系的旧计划。保留原始日期、内容与历史引用。
+function cleanPlanNames(plans) {
+  const pairs = new Map([['何 · 肩胸强化', '何 · 力量'], ['玉 · 臀腿强化', '玉 · 均衡']])
+  const retired = new Set()
+  const renamed = new Set()
+  for (const plan of plans) {
+    if (plan?.entryType !== 'planScheme' || plan.weekStart !== '2026-12-21' || (!pairs.has(plan.name) && plan.name !== '全身训练')) continue
+    const old = plans.find(p => p?.entryType === 'planScheme' && p.profileId === plan.profileId && p.id === plan.previousSchemeId)
+    if (old && (old.name === pairs.get(plan.name) || (plan.name === '全身训练' && [...pairs.values()].includes(old.name))) && !old.active) retired.add(old)
+    if (old && pairs.has(plan.name)) renamed.add(plan)
+  }
+  return plans.map(p => retired.has(p) ? { ...p, archived: true } : renamed.has(p) ? { ...p, name: '全身训练' } : p)
 }
 
 // ---------- 记录工厂 ----------
@@ -157,11 +166,12 @@ export function parseBackup(text) {
  * 2) 同一档案下名称、来源与 days 完全一致的重复副本只留最新一条，其余删除并写墓碑，避免云同步反复拉回。
  */
 export function normalizeSchemes(document) {
+  document = { ...document, plans: cleanPlanNames(document.plans) }
   const stamp = isoNow()
   const tombstones = { ...(document._tombstones ?? {}) }
   const byProfile = new Map()
   for (const plan of document.plans) {
-    if (!isObject(plan) || plan.entryType !== 'planScheme' || typeof plan.profileId !== 'string') continue
+    if (!isObject(plan) || plan.archived || plan.entryType !== 'planScheme' || typeof plan.profileId !== 'string') continue
     if (!byProfile.has(plan.profileId)) byProfile.set(plan.profileId, [])
     byProfile.get(plan.profileId).push(plan)
   }
@@ -185,7 +195,7 @@ export function normalizeSchemes(document) {
       }
     }
     const actives = kept.filter((scheme) => scheme.active)
-    activeId.set(profileId, (actives.length ? [...actives].sort(newer)[0] : kept[0])?.id)
+    activeId.set(profileId, (actives.length ? [...actives].sort(newer)[0] : [...kept].sort(newer)[0])?.id)
   }
   const plans = document.plans
     .filter((plan) => !removed.has(plan?.id))
@@ -193,7 +203,7 @@ export function normalizeSchemes(document) {
   return { ...document, plans, _tombstones: tombstones }
 }
 
-/** 每个档案保证有且只有一套当前方案；没有方案时按姓名建默认模板（确定性 ID，多设备不会各建一份）。 */
+/** 每个档案保证有且只有一套当前方案；没有方案时建通用模板（确定性 ID，多设备不会各建一份）。 */
 function ensureSchemes(document) {
   for (const profile of document.profiles) {
     if (!isObject(profile) || typeof profile.id !== 'string') continue

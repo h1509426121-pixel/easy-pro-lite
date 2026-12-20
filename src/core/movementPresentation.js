@@ -31,7 +31,7 @@ export function enabledArchiveIds(document, profileId) {
   const add = id => { if (isArchivedMovement(id)) enabled.add(canonicalMovementId(id)) }
   for (const set of document?.sets || []) if (set.profileId === profileId) add(set.movementId)
   for (const scheme of document?.plans || []) {
-    if (scheme.profileId !== profileId) continue
+    if (scheme.profileId !== profileId || scheme.archived || scheme.active === false) continue
     for (const day of Object.values(scheme.days || {})) for (const move of day?.moves || []) add(move.id)
     for (const move of scheme.moves || []) add(move.id)
   }

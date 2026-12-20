@@ -9,12 +9,12 @@ import { orderedSets } from './setReference.js'
 
 export const isScheme = (entry) => Boolean(entry && entry.entryType === 'planScheme')
 
-export const schemesOf = (document, profileId) => document.plans.filter((entry) => isScheme(entry) && entry.profileId === profileId)
+export const schemesOf = (document, profileId) => document.plans.filter((entry) => isScheme(entry) && !entry.archived && entry.profileId === profileId)
 
 export function activeScheme(document, profileId) {
   const schemes = schemesOf(document, profileId)
   // weekStart 只控制何时开始，方案之后持续生效，直到用户主动切换。
-  return schemes.find((scheme) => scheme.active) || schemes[0] || null
+  return schemes.find((scheme) => scheme.active) || [...schemes].sort((a,b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0] || null
 }
 
 export function addScheme(document, profileId, templateKey, name = '') {
@@ -30,7 +30,7 @@ export function addScheme(document, profileId, templateKey, name = '') {
 }
 
 export function activateScheme(document, schemeId) {
-  const target = document.plans.find((entry) => isScheme(entry) && entry.id === schemeId)
+  const target = document.plans.find((entry) => isScheme(entry) && !entry.archived && entry.id === schemeId)
   if (!target) return document
   const plans = document.plans.map((entry) =>
     isScheme(entry) && entry.profileId === target.profileId ? { ...entry, active: entry.id === schemeId, ...(entry.id === schemeId && entry.weekStart ? {weekStart: null, previousSchemeId: null} : {}) } : entry,
@@ -47,17 +47,17 @@ export function renameScheme(document, schemeId, name) {
 
 export function saveSchemeDay(document, schemeId, weekday, day) {
   const plans = document.plans.map((entry) =>
-    isScheme(entry) && entry.id === schemeId ? { ...entry, days: { ...entry.days, [weekday]: day }, updatedAt: isoNow() } : entry,
+    isScheme(entry) && !entry.archived && entry.id === schemeId ? { ...entry, days: { ...entry.days, [weekday]: day }, updatedAt: isoNow() } : entry,
   )
   return { ...document, plans }
 }
 
 export function deleteScheme(document, schemeId) {
-  const target = document.plans.find((entry) => isScheme(entry) && entry.id === schemeId)
+  const target = document.plans.find((entry) => isScheme(entry) && !entry.archived && entry.id === schemeId)
   if (!target) return document
   let plans = document.plans.filter((entry) => entry.id !== schemeId)
   if (target.active) {
-    const rest = plans.filter((entry) => isScheme(entry) && entry.profileId === target.profileId)
+    const rest = plans.filter((entry) => isScheme(entry) && !entry.archived && entry.profileId === target.profileId)
     if (rest.length) plans = plans.map((entry) => (entry.id === rest[0].id ? { ...entry, active: true } : entry))
   }
   const tombstones = { ...(document._tombstones ?? {}), [schemeId]: { kind: 'scheme', deleted: true, updatedAt: isoNow() } }
@@ -66,7 +66,8 @@ export function deleteScheme(document, schemeId) {
 
 export function dayOfWeek(scheme, weekday) {
   const day = scheme?.days?.[weekday]
-  return day ? day : { ...FREE_DAY, moves: [] }
+  if (!day) return { ...FREE_DAY, moves: [] }
+  return { ...day, moves: (day.moves || []).map(move => move.id === 'equipment:eq-12' && move.name === '提踵' ? { ...move, name: '器械提踵' } : move) }
 }
 
 /** 目标组数：优先 targetSets，其次从「N 组…」文本解析。 */
@@ -110,7 +111,7 @@ export function dayPlan(document, profileId, dayIso, overrideWeekday) {
   const weekday = Number.isInteger(overrideWeekday) && overrideWeekday >= 1 && overrideWeekday <= 7 ? overrideWeekday : natural
   let scheme = activeScheme(document, profileId)
   if (scheme?.weekStart && dayIso < scheme.weekStart) {
-    scheme = schemesOf(document, profileId).find(s => s.id === scheme.previousSchemeId) || scheme
+    scheme = document.plans.find(s => isScheme(s) && s.profileId === profileId && s.id === scheme.previousSchemeId) || scheme
   }
   const day = scheme ? dayOfWeek(scheme, weekday) : { ...FREE_DAY, moves: [] }
   // 自由日只停用固定任务，不删除模板动作或实际训练记录。

@@ -61,7 +61,7 @@ const render = (ui, document, device) => {
   return renderToStaticMarkup(h(StoreProvider, { storage }, ui))
 }
 
-/** 一个带历史的档案：12-08 卧推 40×12；12-10 卧推 42.5×12 与 45×10；一次羽毛球；一条身体指标。 */
+/** 一个带历史的档案：12-08 卧推 40×12；12-10 卧推 42.5×12 与 45×10；一次羽毛球；一条身体数据。 */
 const seeded = () => {
   let document = newDeviceDocument()
   const profileId = document.profiles[0].id
@@ -141,7 +141,7 @@ describe('全局壳', () => {
 describe('训练页', () => {
   it('今日列出周计划动作、目标与完成组数', () => {
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), seeded())
-    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '核心训练', '目标 10–12 次', '0/3', '<strong>0</strong><span class="day-count-unit"> / 12 组</span>', '调休换天', '选择自由加练动作']) {
+    for (const text of ['倒蹬', '坐姿腿弯举', '器械臀桥', '卷腹', '目标 10–12 次', '0/3', '<strong>0</strong><span class="day-count-unit"> / 12 组</span>', '调休换天', '选择自由加练动作']) {
       expect(html).toContain(text)
     }
     // 两个辅助操作并排、无空卡片和重复说明；真实记录仍使用原有列表。
@@ -234,7 +234,7 @@ describe('训练页', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
     // 计划日 4 个动作 × 3 组 = 12 组，全部做完，倒蹬又多做了 1 组。
-    for (const [movementId, count] of [['preset:leg-press', 4], ['preset:seated-leg-curl', 3], ['equipment:eq-16', 3], ['preset:core-training', 3]]) {
+    for (const [movementId, count] of [['preset:leg-press', 4], ['preset:seated-leg-curl', 3], ['equipment:eq-16', 3], ['preset:crunch', 3]]) {
       for (let index = 0; index < count; index += 1) {
         document = withSet(document, makeSet({ profileId, day: DAY, movementId, movementName: movementId, equipmentId: '', mode: 'body', weight: null, reps: 10 }))
       }
@@ -365,29 +365,29 @@ describe('地图页', () => {
 })
 
 describe('数据页', () => {
-  it('展示坚持度、近期进步、身体指标与训练历史', () => {
+  it('展示坚持度、近期进步、身体数据与训练历史', () => {
     const html = render(h(DataPage, { layers, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
     expect(html).toContain('本周训练')
-    // 双卡只突出天数，组数、周数与原有其它运动计数保留为辅助文字。
+    // 双卡只突出天数，组数、周数与原有其他运动计数保留为辅助文字。
     expect(html).toContain('class="data-summary-grid"')
     expect(html.match(/class="card data-summary-card"/g)).toHaveLength(2)
     expect(html).toContain('class="t-sub data-summary-meta">3 组 · 1 周</p>')
-    expect(html).toContain('class="t-cap data-summary-sports">其它运动 1 项</p>')
+    expect(html).toContain('class="t-cap data-summary-sports">其他运动 1 项</p>')
     expect(html).toContain('class="card data-history-card"')
     expect(html).not.toContain('>12 天</small>')
     expect(html).toContain('<span class="delta"><span class="delta-num">+2.5</span><span class="delta-unit">kg</span></span>')
     expect(html).toContain('>70</strong>')
-    expect(html).toContain('全部身体指标')
+    expect(html).toContain('全部身体数据')
     expect(html).toContain('训练历史')
     // 三个弹层由 DataSheets 在轨道外渲染，首屏本身不再带任何 fixed 弹层
     expect(html).not.toContain('sheet-backdrop')
   })
 
-  it('累计训练：没有其它运动时省略该项，也没有多余分隔符', () => {
+  it('累计训练：没有其他运动时省略该项，也没有多余分隔符', () => {
     const document = { ...seeded(), sports: [] }
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
     expect(html).toContain('class="t-sub data-summary-meta">3 组 · 1 周</p>')
-    expect(html).not.toContain('其它运动')
+    expect(html).not.toContain('其他运动')
   })
 
   it('近期进步：数字与单位分两栏对齐；身体数据缺失只写「—」不带单位', () => {
@@ -419,7 +419,7 @@ describe('数据页', () => {
     expect(html).not.toContain('mascot')
   })
 
-  it('身体指标记录行：标签退为次级，只把数值加粗', () => {
+  it('身体数据记录行：标签退为次级，只把数值加粗', () => {
     const openAll = { open: noop, close: noop, isOpen: () => true }
     const html = render(h(DataSheets, { layers: openAll, chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
     expect(html).toContain('体重 <strong>70</strong>')
@@ -429,12 +429,12 @@ describe('数据页', () => {
   it('数据弹层渲染在轨道之外', () => {
     const openAll = { open: noop, close: noop, isOpen: () => true }
     const html = render(h(DataSheets, { layers: openAll, chart: { set: { id: 's1', movementId: 'preset:bench-press', day: '2026-12-10' } }, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
-    expect(html).toContain('全部身体指标')
+    expect(html).toContain('全部身体数据')
     expect(html).toContain('训练历史')
     expect(html).not.toContain('class="track"')
   })
 
-  it('训练历史与身体指标的日期用中文写法：今年不带年份，跨年补上', () => {
+  it('训练历史与身体数据的日期用中文写法：今年不带年份，跨年补上', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
     document = withBodyStat(document, makeBodyStat({ profileId, day: '2025-11-20', weight: 69 }))
@@ -496,7 +496,7 @@ describe('数据页', () => {
     expect(historyDaysSpy).not.toHaveBeenCalled()
   })
 
-  it('身体指标类型全部可见，骨骼肌缩短显示但保留完整可访问名称', () => {
+  it('身体数据类型全部可见，骨骼肌缩短显示但保留完整可访问名称', () => {
     const bodyLayers = { ...layers, isOpen: (key) => key === 'bodyDetail' }
     const html = render(h(DataSheets, { layers: bodyLayers }), seeded())
     expect(html).toContain('class="chips chips--metrics"')
@@ -504,12 +504,12 @@ describe('数据页', () => {
     expect(html).toContain('aria-label="骨骼肌量" aria-pressed="false">骨骼肌</button>')
   })
 
-  it('全部身体指标：换了训练人后回到默认的体重', () => {
+  it('全部身体数据：换了训练人后回到默认的体重', () => {
     expect(metricFor({ profileId: 'p1', value: 'bodyFat' }, 'p1')).toBe('bodyFat')
     expect(metricFor({ profileId: 'p1', value: 'bodyFat' }, 'p2')).toBe('weight')
   })
 
-  it('训练历史月历：周一起始，有力量训练的日子点黄点，只有其它运动的日子点灰环', () => {
+  it('训练历史月历：周一起始，有力量训练的日子点黄点，只有其他运动的日子点灰环', () => {
     // 2026-12-01 是周二：前面补 1 个空格；12 月有 31 天
     const cells = monthCells('2026-12')
     expect(cells[0]).toBe('')
@@ -615,7 +615,7 @@ describe('弹层', () => {
     // 卧推只在 eq-29 上练过；现在在 eq-28 上记，没有可对齐的记录
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-28', day: DAY }, onClose: noop, onReplace: noop }), seeded())
     expect(html).toContain('上次没有同条件记录')
-    expect(html).toContain('沿用 12月10日 其它器械：45 kg × 10 次')
+    expect(html).toContain('沿用 12月10日 其他器械：45 kg × 10 次')
     expect(html).not.toContain('未标器械旧记录参考')
   })
 
@@ -722,14 +722,14 @@ describe('弹层', () => {
     expect(html).not.toContain('20 kg/侧 × 10 次')
   })
 
-  it('其它运动：8 种预设', () => {
+  it('其他运动：8 种预设', () => {
     const html = render(h(SportSheet, { ctx: { day: DAY }, onClose: noop }), seeded())
     for (const name of ['羽毛球', '网球', '普拉提', '跑步', '游泳', '瑜伽', '骑行', '爬坡']) expect(html).toContain(`aria-label="${name}"`)
     expect(html).toContain('class="chips chips--sports"')
     expect(html).not.toContain('>取消</button>')
   })
 
-  it('其它运动：名称必填，时长不能为负', () => {
+  it('其他运动：名称必填，时长不能为负', () => {
     expect(sportError('', 30)).toBe('请填写运动名称')
     expect(sportError('   ', null)).toBe('请填写运动名称')
     expect(sportError('羽毛球', -45)).toBe('时长不能小于 0')
@@ -737,10 +737,10 @@ describe('弹层', () => {
     expect(sportError('羽毛球', 0)).toBe('')
   })
 
-  it('身体指标：常用三项优先，额外数据有值时自动展开', () => {
+  it('身体数据：常用三项优先，额外数据有值时自动展开', () => {
     const html = render(h(BodySheet, { ctx: { day: DAY }, onClose: noop }), seeded())
     for (const label of ['体重（kg）', '体脂率（%）', '骨骼肌量（kg）']) expect(html).toContain(label)
-    expect(html).toContain('更多身体指标')
+    expect(html).toContain('更多身体数据')
     for (const label of ['胸围（cm）', '腰围（cm）', '臀围（cm）']) expect(html).not.toContain(label)
     const base = seeded()
     const existing = withBodyStat(base, makeBodyStat({ profileId: base.profiles[0].id, day: DAY, waist: 82 }))
@@ -753,9 +753,9 @@ describe('弹层', () => {
     expect(bodyError({ weight: null, bodyFat: ' ' })).toBe('请至少填写一项')
   })
 
-  it('身体指标：按日期载入那天已有的数值；全空与负数都不放行', () => {
+  it('身体数据：按日期载入那天已有的数值；全空与负数都不放行', () => {
     const html = render(h(BodySheet, { ctx: { day: '2026-12-10' }, onClose: noop }), seeded())
-    expect(html).toContain('修改身体指标')
+    expect(html).toContain('修改身体数据')
     expect(html).toContain('value="70"')
     const empty = { weight: '', bodyFat: '', skeletalMuscle: '', chest: '', waist: '', hips: '' }
     expect(bodyError(empty)).toBe('请至少填写一项')
@@ -792,7 +792,7 @@ describe('弹层', () => {
     const shared = EQUIPMENT_BY_ID['eq-21']
     expect(targetMusclesText(shared, 'preset:hip-adduction')).toBe('髋内收肌群')
     expect(targetMusclesText(shared, 'preset:hip-abduction')).toBe('臀中肌、臀小肌')
-    expect(targetMusclesText(EQUIPMENT_BY_ID['eq-11'])).toContain('暂定')
+    expect(targetMusclesText(EQUIPMENT_BY_ID['eq-11'])).toBe('三角肌、肱三头肌')
   })
 
   it('器械详情卡：多动作较多时有明确展开入口，默认选中最近练过的那个', () => {
@@ -948,7 +948,7 @@ const marked = () => {
 }
 
 describe('日期弹层与月历', () => {
-  it('源码里 0 处原生日期框：今日 / 记组 / 其它运动 / 身体指标都换成日期弹层触发器', () => {
+  it('源码里 0 处原生日期框：今日 / 记组 / 其他运动 / 身体数据都换成日期弹层触发器', () => {
     const files = sourceFiles(SRC_DIR)
     expect(files.length).toBeGreaterThan(10)
     expect(files.filter((file) => readFileSync(file, 'utf8').includes('type="date"'))).toEqual([])
@@ -987,7 +987,7 @@ describe('日期弹层与月历', () => {
     expect(html).toContain('class="cal-cell is-selected"')
     expect(html).toContain('aria-pressed="true"')
     expect(html).toContain('is-today')
-    // 打卡标记：力量与其它运动都渲染同一颗黄点，只是 a11y 文案不同；选中态也不改点色。
+    // 打卡标记：力量与其他运动都渲染同一颗黄点，只是 a11y 文案不同；选中态也不改点色。
     expect(html).toContain('class="cal-cell is-sets"')
     expect(html).toContain('class="cal-cell is-sports"')
     expect(html.match(/<i class="cal-dot"><\/i>/g)).toHaveLength(3)
@@ -1146,7 +1146,7 @@ describe('临场变动与个人习惯', () => {
     const device = (skipped) => ({ theme: 'light', defaultProfileId: profileId, lastProfileId: profileId, mapMode: 'portrait', subs: {}, skipped })
     const skip = (...ids) => ({ [profileId]: { [DAY]: Object.fromEntries(ids.map((id) => [id, true])) } })
 
-    // 周一计划：倒蹬 / 坐姿腿弯举 / 器械臀桥 / 核心训练，各 3 组
+    // 周一计划：倒蹬 / 坐姿腿弯举 / 器械臀桥 / 卷腹，各 3 组
     expect(render(h(TrainingPage, props), document, device({}))).toContain('<strong>0</strong><span class="day-count-unit"> / 12 组</span>')
 
     const one = render(h(TrainingPage, props), document, device(skip('preset:leg-press')))
@@ -1158,7 +1158,7 @@ describe('临场变动与个人习惯', () => {
     expect(one).toContain('<strong>0</strong><span class="day-count-unit"> / 9 组</span>')
 
     // 全部跳过：没有进度条，也不误判为已完成
-    const all = render(h(TrainingPage, props), document, device(skip('preset:leg-press', 'preset:seated-leg-curl', 'equipment:eq-16', 'preset:core-training')))
+    const all = render(h(TrainingPage, props), document, device(skip('preset:leg-press', 'preset:seated-leg-curl', 'equipment:eq-16', 'preset:crunch')))
     expect(all).not.toContain('day-progress')
     expect(all).not.toContain('计划已完成')
 
@@ -1166,7 +1166,7 @@ describe('临场变动与个人习惯', () => {
     // （每次 seeded() 都是新档案，id 随机：这一份要用它自己的 profileId）
     let done = seeded()
     const doneProfileId = done.profiles[0].id
-    for (let i = 0; i < 3; i += 1) done = withSet(done, makeSet({ profileId: doneProfileId, day: DAY, movementId: 'preset:core-training', movementName: '核心训练', equipmentId: '', mode: 'total', weight: 20, reps: 12 }))
+    for (let i = 0; i < 3; i += 1) done = withSet(done, makeSet({ profileId: doneProfileId, day: DAY, movementId: 'preset:crunch', movementName: '卷腹', equipmentId: '', mode: 'total', weight: 20, reps: 12 }))
     const doneDevice = { theme: 'light', defaultProfileId: doneProfileId, lastProfileId: doneProfileId, mapMode: 'portrait', subs: {}, skipped: { [doneProfileId]: { [DAY]: { 'preset:leg-press': true, 'preset:seated-leg-curl': true, 'equipment:eq-16': true } } } }
     expect(render(h(TrainingPage, props), done, doneDevice)).toContain('计划已完成')
   })
@@ -1190,9 +1190,9 @@ describe('临场变动与个人习惯', () => {
     expect(planEquipmentSubs({ document: withHistory, device: { subs: {} }, profileId, set: { day: DAY, movementId: 'preset:leg-press', equipmentId: '' } })).toBeNull()
   })
 
-  it('换器械弹窗：候选为空也有「去地图自选其它器械」兜底入口', () => {
+  it('换器械弹窗：候选为空也有「去地图自选其他器械」兜底入口', () => {
     const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop, onPickFromMap: noop }), seeded())
-    expect(html).toContain('去地图自选其它器械')
+    expect(html).toContain('去地图自选其他器械')
   })
 })
 
@@ -1659,7 +1659,7 @@ describe('低风险使用逻辑回归', () => {
   it('超额组不能抵消缺组，总体进度、数值和完成提示一致', () => {
     let doc = seeded()
     const profileId = doc.profiles[0].id
-    for (const [movementId, count] of [['preset:leg-press', 5], ['preset:seated-leg-curl', 3], ['equipment:eq-16', 3], ['preset:core-training', 1]]) {
+    for (const [movementId, count] of [['preset:leg-press', 5], ['preset:seated-leg-curl', 3], ['equipment:eq-16', 3], ['preset:crunch', 1]]) {
       for (let i = 0; i < count; i++) doc = withSet(doc, makeSet({ profileId, day: DAY, movementId, movementName: movementId, mode: 'body', reps: 10 }))
     }
     const html = render(h(TrainingPage, props), doc)
@@ -1680,7 +1680,7 @@ describe('低风险使用逻辑回归', () => {
     expect(html).toContain('共 1 组')
     expect(doc.plans[0].days[1].moves.length).toBeGreaterThan(0)
   })
-  it('身体指标的最新值按各自日期显示，体脂率超过百分之百不允许新保存', () => {
+  it('身体数据的最新值按各自日期显示，体脂率超过百分之百不允许新保存', () => {
     let doc = seeded()
     const profileId = doc.profiles[0].id
     doc = withBodyStat(doc, makeBodyStat({ profileId, day: '2026-12-11', weight: 72 }))
@@ -1757,7 +1757,7 @@ describe('编辑目标与备选动作的局部保护', () => {
     const html = render(h(SportSheet, { ctx: { id: record.id }, onClose: noop }), deleted)
     expect(html).toContain('记录不可用')
     expect(html).not.toContain('项目名称')
-    expect(render(h(SportSheet, { ctx: { id: record.id }, onClose: noop }), doc)).toContain('修改其它运动')
+    expect(render(h(SportSheet, { ctx: { id: record.id }, onClose: noop }), doc)).toContain('修改其他运动')
     const other = { ...doc, sports: [{ ...record, profileId: 'other' }] }
     expect(render(h(SportSheet, { ctx: { id: record.id }, onClose: noop }), other)).toContain('记录不可用')
     const otherSet = { ...doc, sets: [{ ...doc.sets[0], profileId: 'other' }] }
@@ -1939,7 +1939,7 @@ describe('训练历史按月浏览', () => {
     expect(nav).toContain('aria-label="下个月" disabled=""')
     expect(nav).toContain('aria-label="2026年10月，选择年月"')
   })
-  it('今天的日期状态与圆点分别独立，训练与其它运动都用同一标记', () => {
+  it('今天的日期状态与圆点分别独立，训练与其他运动都用同一标记', () => {
     const props = { month: '2026-12', today: '2026-12-19', onPick: noop, onlyMarked: true, showNavigation: false }
     const untrained = render(h(MonthCalendar, props))
     expect(untrained).toContain('class="cal-cell is-today" aria-current="date"><span class="cal-num">19</span></span>')

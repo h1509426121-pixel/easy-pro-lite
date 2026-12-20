@@ -822,6 +822,12 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .eq-detail-top .t-sub { flex: 1; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .eq-detail-link { display: inline-flex; flex: none; align-items: center; gap: 2px; min-height: var(--tap); white-space: nowrap; font-size: var(--fs-sub); font-weight: 600; color: var(--accent-text); }
 .eq-info-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 8px; min-height: 36px; }
+.eq-card[data-mode="default"] .eq-card-body:has(> .eq-info-row[data-guide-only="true"]) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center;
+}
+.eq-info-row[data-guide-only="true"] { min-height: 0; display: contents; }
+.eq-info-row[data-guide-only="true"] > span { display: none; }
+.eq-card-body:has(.eq-info-row[data-guide-only="true"] .eq-guide[open]) .eq-detail-top { grid-column: 1/-1; }
 .eq-info-row .last-line { justify-content: flex-start; gap: 3px 6px; }
 .eq-info-row .last-line strong { margin-left: 0; }
 .eq-no-record { margin: 0; }

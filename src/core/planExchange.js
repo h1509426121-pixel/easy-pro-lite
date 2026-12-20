@@ -71,7 +71,7 @@ const moveOf = (move) => ({ name: move.name, target: move.target || (targetSets(
 
 const daySample = (scheme, weekday) => {
   const day = dayOfWeek(scheme, weekday)
-  return { title: planTitle(day), ...(shortName(day.manualTitle) ? { manualTitle: shortName(day.manualTitle) } : {}), isFreeDay: Boolean(day.isFreeDay), moves: (day.moves || []).slice(0, 6).map(moveOf) }
+  return { title: planTitle(day), ...(shortName(day.manualTitle) ? { manualTitle: shortName(day.manualTitle) } : {}), isFreeDay: Boolean(day.isFreeDay), moves: (day.moves || []).map(moveOf) }
 }
 
 const weekSample = (scheme) => {

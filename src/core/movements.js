@@ -82,15 +82,15 @@ export const canonicalMovementId = (movementId) => (typeof movementId === 'strin
 
 export function movementName(movementId, customMovements = []) {
   if (typeof movementId !== 'string' || !movementId) return ''
-  if (movementId.startsWith('preset:')) return PRESET_BY_ID[movementId]?.name || movementId.slice(7)
+  if (movementId.startsWith('preset:')) return PRESET_BY_ID[movementId]?.name || '未命名动作'
   if (movementId.startsWith('equipment:')) {
     const item = EQUIPMENT_BY_ID[movementId.slice(10)]
-    return item?.actionName || item?.name || movementId
+    return item?.actionName || item?.name || '未命名动作'
   }
   if (movementId.startsWith('custom:')) {
     return customMovements.find((m) => m.id === movementId)?.name || PRESET_BY_ID[canonicalMovementId(movementId)]?.name || '自定义动作'
   }
-  return movementId
+  return '未命名动作'
 }
 
 export const isDistance = id => Boolean(PRESET_BY_ID[canonicalMovementId(id)]?.distance)
@@ -100,8 +100,10 @@ export const isPerSide = (movementId) => Boolean(PRESET_BY_ID[canonicalMovementI
 /** 预设自带计重方式 > 器械标注 > 总重量。 */
 export function defaultMode(movementId, equipmentId = '') {
   const preset = PRESET_BY_ID[canonicalMovementId(movementId)]
-  if (preset?.mode) return preset.mode
   const item = EQUIPMENT_BY_ID[equipmentId]
+  const override = item?.movementModes?.[canonicalMovementId(movementId)]
+  if (override) return override
+  if (preset?.mode) return preset.mode
   if (item?.weightMode) return item.weightMode
   return 'total'
 }

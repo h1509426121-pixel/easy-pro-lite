@@ -72,6 +72,6 @@ export function historyTitle(entry) {
     weights.set(group, (weights.get(group) || 0) + 1)
   }
   if (entry.sports.length && weights.size) return '综合训练'
-  const names = new Set(entry.sports.map(s => Object.hasOwn(sports, s.sportName) ? sports[s.sportName] : '其它运动'))
+  const names = new Set(entry.sports.map(s => Object.hasOwn(sports, s.sportName) ? sports[s.sportName] : '其他运动'))
   return names.size > 1 ? '综合训练' : [...names][0] || summarize(weights)
 }

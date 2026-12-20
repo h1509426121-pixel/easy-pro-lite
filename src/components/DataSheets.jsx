@@ -20,7 +20,7 @@ import { Sheet } from './Sheet.jsx'
 const bodyParts = (stat) =>
   BODY_FIELDS.filter(({ key }) => Number.isFinite(stat[key])).map(({ key, label }) => [label.replace(/（.*）/, ''), stat[key]])
 
-/** 一行身体指标：标签退成次级，只把数值加粗；六项填满时自然换行，不截断。 */
+/** 一行身体数据：标签退成次级，只把数值加粗；六项填满时自然换行，不截断。 */
 function BodyValues({ stat }) {
   const parts = bodyParts(stat)
   if (!parts.length) return '未填数值'
@@ -78,7 +78,7 @@ export function HistoryMonthPicker({ year, month, minMonth, maxMonth, recordedMo
 }
 
 /**
- * 数据页弹层：全部进步、全部身体指标、训练历史、趋势图。
+ * 数据页弹层：全部进步、全部身体数据、训练历史、趋势图。
  * 由 App 在轨道之外渲染：`.track` 带 transform，position: fixed 的弹层落在里面会被甩到视口外。
  */
 export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, onOpenSet, onOpenSport, onOpenBody }) {
@@ -213,13 +213,13 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   return (
     <>
       {bodyShown && (
-        <Sheet open={isOpen('bodyDetail')} onClose={() => close('bodyDetail')} label="全部身体指标">
+        <Sheet open={isOpen('bodyDetail')} onClose={() => close('bodyDetail')} label="全部身体数据">
           <header className="sheet-head">
-            <h2 className="t-head">全部身体指标</h2>
+            <h2 className="t-head">全部身体数据</h2>
             <button type="button" className="icon-btn" onClick={() => close('bodyDetail')} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
           <div className="sheet-body">
-            <ChipGroup scrollFirst="auto" label="身体指标类型" variant="metrics" value={metric} onPick={setMetric}
+            <ChipGroup scrollFirst="auto" label="身体数据类型" variant="metrics" value={metric} onPick={setMetric}
               items={BODY_FIELDS.map(({ key, label }) => ({ value: key, label: label.replace(/（.*）/, ''), shortLabel: key === 'skeletalMuscle' ? '骨骼肌' : undefined }))} />
             {latest && (
               <p className="metric-latest">
@@ -237,7 +237,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                       <span>{listDate(stat.day)}</span>
                       <span className="t-sub record-values"><BodyValues stat={stat} /></span>
                     </button>
-                    <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体指标`}>{confirmId === stat.id ? '确认' : <Icon name="close" size={18} />}</button>
+                    <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体数据`}>{confirmId === stat.id ? '确认' : <Icon name="close" size={18} />}</button>
                   </li>
                 ))}
               </ul>
@@ -282,7 +282,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                   <details className="day" key={entry.day} data-day={entry.day} open={openDays.has(entry.day)} onToggle={(event) => toggleDay(entry.day, event.currentTarget.open)}>
                     <summary>
                       <div><strong>{Number(entry.day.slice(8))}日</strong><div className="t-cap">{historyTitle(entry)}</div></div>
-                      <span className="t-sub">{entry.sets.length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其它运动` : ''}</span>
+                      <span className="t-sub">{entry.sets.length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其他运动` : ''}</span>
                       <Icon name="chevron" size={16} />
                     </summary>
                     {openDays.has(entry.day) && (

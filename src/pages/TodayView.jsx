@@ -1,3 +1,4 @@
+import { displayPlanNote } from '../data/planTemplates.js'
 import { enabledArchiveIds } from '../core/movementPresentation.js'
 import { planTitle, historyTitle } from '../core/trainingTitle.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -21,7 +22,7 @@ import { usePicker } from '../hooks/usePicker.js'
 import { clearDayOverride, clearSkip, rememberDayOverride, rememberSkip, rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 
-/** 只精简与进度条组数一致的普通次数/时长目标；其它说明一律原样展示，不写回计划。 */
+/** 只精简与进度条组数一致的普通次数/时长目标；其他说明一律原样展示，不写回计划。 */
 export function plannedTargetText(target, groups) {
   const raw = String(target ?? '')
   if (!groups) return raw || '自由加练'
@@ -269,7 +270,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       {scheduled.moves.length > 0 && <section className="card moves" aria-label="计划动作">
         {scheduled.moves.map(({ move, target }) => <div className="future-move" key={move.id}><strong>{move.name}</strong><span className="t-sub">{move.target || (target ? `${target} 组` : '')}</span></div>)}
       </section>}
-      {scheduled.day.note && <p className="t-sub">{scheduled.day.note}</p>}
+      {displayPlanNote(scheduled.day.note) && <p className="t-sub">{displayPlanNote(scheduled.day.note)}</p>}
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}
     </div>
   )

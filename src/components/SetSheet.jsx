@@ -111,8 +111,8 @@ export const prefillFor = (ref, timed) => {
 /** 上次整轮的轻量简写：30×12；重量 / 次数缺失时按文字呈现。 */
 export const shortSet = (set) => {
   const weight = set.mode === 'bar' ? '空杆' : set.mode === 'body' ? '自重' : Number.isFinite(set.weight) ? set.weight : '重量未填'
-  const reps = Number.isInteger(set.reps) ? set.reps : isTimed(set.movementId) ? '时长未填' : '次数未填'
-  return `${weight}×${reps}${isDistance(set.movementId) ? '米' : ''}`
+  const reps = Number.isInteger(set.reps) ? set.reps : isDistance(set.movementId) ? '距离未填' : isTimed(set.movementId) ? '时长未填' : '次数未填'
+  return `${weight}×${reps}${isDistance(set.movementId) && Number.isInteger(set.reps) ? '米' : ''}`
 }
 
 /** 保存成功的提示文案：修改只说「已更新第 N 组」；新记一组在有提升时带上正向差值。 */
@@ -208,6 +208,11 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     setDraft((current) => {
       const next = { ...current, ...fields }
       if (editing) return next
+      if ('equipmentId' in fields && next.equipmentId !== current.equipmentId) {
+        const ctx = { profileId: profile.id, movementId, equipmentId: next.equipmentId, day: next.day }
+        next.mode = preferredMode(document.sets, ctx) || defaultMode(movementId, next.equipmentId)
+        next.perSide = !timed && !distance && preferredPerSide(document.sets, { ...ctx, mode: next.mode }, isPerSide(movementId))
+      }
       return { ...next, ...prefillFor(reference(next), timed || distance) }
     })
   }
@@ -341,10 +346,10 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
                   className="btn btn-sm btn-ghost fill-btn"
                   onClick={() => patch({ weight: Number.isFinite(fallback.weight) ? fallback.weight : '', reps: Number.isInteger(fallback.reps) ? fallback.reps : '' })}
                 >
-                  沿用 {shortDate(fallback.day)} {fallback.equipmentId ? '其它器械' : '未标器械'}：{describeSet(fallback)}
+                  沿用 {shortDate(fallback.day)} {fallback.equipmentId ? '其他器械' : '未标器械'}：{describeSet(fallback)}
                 </button>
               )}
-              {fallback && draft.weight !== '' && <p className="ref-line">其它器械参考：{shortDate(fallback.day)} · {describeSet(fallback)}</p>}
+              {fallback && draft.weight !== '' && <p className="ref-line">其他器械参考：{shortDate(fallback.day)} · {describeSet(fallback)}</p>}
               {changed.length > 0 && (
                 <p className="diff-row">
                   {diff.weight !== null && diff.weight !== 0 && <span className={weightIsProgress ? 'pill is-up' : 'pill'}>{signed(diff.weight, weightUnit)}</span>}

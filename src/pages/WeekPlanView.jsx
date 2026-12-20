@@ -339,7 +339,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
     picker.open({
       title: '切换方案',
       value: scheme?.id || '',
-      options: schemes.map((entry) => ({ value: entry.id, label: entry.name, badge: entry.id === scheme?.id ? '生效中' : '' })),
+      options: schemes.map((entry) => ({ value: entry.id, label: entry.name, badge: entry.id === scheme?.id && scheme.weekStart > today ? '即将启用' : '' })),
       onPick: switchTo,
     })
   const pickTemplate = () =>

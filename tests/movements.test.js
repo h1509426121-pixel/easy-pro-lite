@@ -66,7 +66,7 @@ describe('从器械进入记组', () => {
     expect(defaultMode('preset:dumbbell-curl', 'eq-31')).toBe('dumbbell')
     expect(defaultMode('preset:smith-squat', 'eq-30a')).toBe('plates')
     expect(defaultMode('equipment:eq-12', 'eq-12')).toBe('plates')
-    expect(defaultMode('preset:bench-press', 'eq-29')).toBe('total')
+    expect(defaultMode('preset:bench-press', 'eq-29')).toBe('plates')
   })
 
   it('计时与单侧标记', () => {

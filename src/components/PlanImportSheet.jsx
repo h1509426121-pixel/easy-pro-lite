@@ -57,11 +57,11 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
     const prompt = buildPlanPrompt({ document, mode, weekday, scheme })
     try {
       await navigator.clipboard.writeText(prompt)
-      showToast('已复制模板，去 AI 里粘贴吧')
+      showToast('已复制计划模板')
     } catch {
       // WebView / 手机浏览器拦复制：把模板放进文本框，让用户自己全选复制
       changeText(prompt)
-      setError('浏览器不让自动复制，模板已放在下面，请全选复制')
+      setError('无法自动复制，请在下方全选复制')
     }
   }
 
@@ -75,7 +75,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
       }
       setError('剪贴板是空的，请在下面粘贴 AI 给的 JSON')
     } catch {
-      setError('读不到剪贴板（手机浏览器会拦），请在下面粘贴 AI 给的 JSON')
+      setError('无法读取剪贴板，请手动粘贴计划')
     }
   }
 
@@ -97,7 +97,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
     if (!commit(next)) return
     // 新建的自定义动作没有时间戳：逐个记一笔，云同步才知道要推给另一台设备。
     result.created.forEach((movement) => touch('movement', movement.id))
-    showToast(parsed.mode === 'week' ? '已导入并设为本周计划' : `已替换每${DAY_NAMES[parsed.weekday]}的计划`)
+    showToast(parsed.mode === 'week' ? '已启用新计划' : `已替换每${DAY_NAMES[parsed.weekday]}的计划`)
     setParsed(null)
     setText('')
     // 调用方收尾：周计划页退出编辑态。
@@ -138,7 +138,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
             <p className="t-sub">匹配到已有动作 {parsed.matchedCount} 个</p>
             {parsed.newMoves.length > 0 && <p className="t-sub">将自动新增自定义动作：{parsed.newMoves.map((move) => move.name).join('、')}</p>}
             <button type="button" className="btn btn-lg btn-primary block" onClick={confirm}>
-              {parsed.mode === 'week' ? '确认导入并设为本周计划' : `确认替换每${DAY_NAMES[parsed.weekday]}的计划`}
+              {parsed.mode === 'week' ? '导入并启用新计划' : `确认替换每${DAY_NAMES[parsed.weekday]}的计划`}
             </button>
           </div>
         )}

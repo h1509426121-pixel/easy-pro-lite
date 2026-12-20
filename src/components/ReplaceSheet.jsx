@@ -26,7 +26,7 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
       const choice = replacementChoice(item.id, ctx.movementId, id)
       if (!choice || choice.sameMove) return []
       const name = movementName(id, document.movements)
-      // 多功能器械上其它部位的动作不塞进默认替代列表；地图仍可自选。
+      // 多功能器械上其他部位的动作不塞进默认替代列表；地图仍可自选。
       const related = substitutes(movement)
       if (related.length ? !related.includes(id) : group !== '未知' && movementGroup({ id, name }) !== group) return []
       return [{ item, reason, id, name }]
@@ -82,7 +82,7 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
           </ul>
         </>}
         {/* 候选里没有合适的（或者一台都没匹配上）：去地图自己挑。 */}
-        <button type="button" className="btn btn-ghost block" onClick={() => onPickFromMap?.()}>去地图自选其它器械</button>
+        <button type="button" className="btn btn-ghost block" onClick={() => onPickFromMap?.()}>去地图自选其他器械</button>
       </div>
     </Sheet>
   )

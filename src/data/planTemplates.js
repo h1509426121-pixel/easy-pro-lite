@@ -101,7 +101,7 @@ const BALANCED_DAYS = {
       { id: 'preset:leg-press', name: '倒蹬', target: '3 组 × 10–12 次', group: 'shared' },
       { id: 'preset:seated-leg-curl', name: '坐姿腿弯举', target: '3 组 × 10–15 次', group: 'shared' },
       { id: 'equipment:eq-16', name: '器械臀桥', target: '3 组 × 10–15 次', group: 'shared' },
-      { id: 'preset:core-training', name: '核心训练', target: '3 组 × 10–15 次', group: 'shared' },
+      { id: 'preset:crunch', name: '卷腹', target: '3 组 × 10–15 次', group: 'shared' },
     ],
     isFreeDay: false,
   },
@@ -125,7 +125,7 @@ const BALANCED_DAYS = {
       { id: 'preset:leg-press', name: '倒蹬', target: '3 组 × 10–12 次', group: 'shared' },
       { id: 'preset:seated-leg-curl', name: '坐姿腿弯举', target: '3 组 × 10–15 次', group: 'shared' },
       { id: 'equipment:eq-16', name: '器械臀桥', target: '3 组 × 10–15 次', group: 'shared' },
-      { id: 'preset:core-training', name: '核心训练', target: '3 组 × 10–15 次', group: 'shared' },
+      { id: 'preset:crunch', name: '卷腹', target: '3 组 × 10–15 次', group: 'shared' },
     ],
     isFreeDay: false,
   },
@@ -236,25 +236,25 @@ export const TEMPLATES = {
   balanced: {
     key: 'balanced',
     name: '通用周计划',
-    description: '周内四分化上下肢交替，周三与周末自由安排。',
+    description: '每周四练，上下肢交替，共 45 组。',
     days: BALANCED_DAYS,
   },
   he: {
     key: 'he',
-    name: '力量进阶',
-    description: '力量进阶：兼顾卧推、下肢、核心和全身均衡。',
+    name: '全身训练',
+    description: '全身训练：兼顾卧推、下肢、核心和全身均衡。',
     days: HE,
   },
   yu: {
     key: 'yu',
-    name: '臀腿均衡',
+    name: '臀腿训练',
     description: '臀腿与全身均衡：按实际能力选择负荷，兼顾恢复。',
     days: YU,
   },
   joint: {
     key: 'joint',
-    name: '四分化进阶',
-    description: '周二 / 周四 / 周五按共同轮换的器械与组数安排，其余沿用力量进阶。',
+    name: '四日训练',
+    description: '周二 / 周四 / 周五按共同轮换的器械与组数安排，其余沿用全身训练。',
     days: JOINT,
   },
   blank: {
@@ -265,7 +265,7 @@ export const TEMPLATES = {
   },
 }
 
-export const TEMPLATE_ORDER = ['balanced', 'he', 'yu', 'joint', 'blank']
+export const TEMPLATE_ORDER = ['balanced', 'blank']
 
 export const templateList = () => TEMPLATE_ORDER.map((key) => TEMPLATES[key])
 
