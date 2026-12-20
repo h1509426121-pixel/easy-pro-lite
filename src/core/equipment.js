@@ -2,7 +2,7 @@
 
 import { CATEGORY_NAMES, CATEGORY_ORDER, BODY_CATEGORY_ORDER, GROUPS, MOVEMENT_HINTS, STATION_HINTS } from '../data/catalog.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, canonicalMovementId, equipmentMoves, movementForEquipment } from './movements.js'
-import { movementAliases } from './movementAliases.js'
+import { movementAliases, movementKeywords } from './movementAliases.js'
 import { orderedSets } from './setReference.js'
 
 const CATEGORY_BY_CODE = {}
@@ -86,7 +86,7 @@ const MOVE_MUSCLES = {
 /** 仅用于详情展示，保留原有不确定性说明；中背部改为更具体的肌群名称。 */
 export function targetMusclesText(item, movementId = '') {
   if (equipmentMoves(item.id).length > 1) {
-    return MOVE_MUSCLES[canonicalMovementId(movementId)] || item.muscleNote || ''
+    return PRESET_BY_ID[canonicalMovementId(movementId)]?.muscles || MOVE_MUSCLES[canonicalMovementId(movementId)] || item.muscleNote || ''
   }
   if (item.muscleNote === '背阔肌、中背部' || item.muscleNote === '中上背（背阔肌、菱形肌、斜方肌中部）') {
     return ROW_MUSCLES
@@ -126,7 +126,9 @@ export function filterEquipment({ category = '', query = '', bodyFilter = false,
       ...(item.searchAliases || []),
       ...(item.primaryMuscles || []),
       categoryLabel(categoryOf(item)),
-      ...(bodyFilter ? [...equipmentMoves(item.id).flatMap(id => [PRESET_BY_ID[id]?.name, ...movementAliases(id)]), ...equipmentBodyParts(item).map(categoryLabel)] : []),
+      ...equipmentMoves(item.id).flatMap(id => [PRESET_BY_ID[id]?.name, ...movementAliases(id), ...movementKeywords(id), MOVE_MUSCLES[id]]),
+      ...movementKeywords('equipment:' + item.id),
+      ...(bodyFilter ? equipmentBodyParts(item).map(categoryLabel) : []),
     ]
       .filter(Boolean)
       .join(' ')
@@ -176,7 +178,8 @@ export function resolveEquipmentForMove(sets, { profileId, move }) {
   if (move.pointId && EQUIPMENT_BY_ID[move.pointId]) return move.pointId
   if (move.id.startsWith('equipment:')) return move.id.slice(10)
   const canonical = canonicalMovementId(move.id)
-  return EQUIPMENT.find((item) => equipmentMoves(item.id).includes(canonical))?.id || ''
+  const matched = EQUIPMENT.filter(item => equipmentMoves(item.id).includes(canonical))
+  return (matched.find(item => item.parentId === matched[0]?.id) || matched[0])?.id || ''
 }
 
 /** 恢复当天默认，不把当天临时用过的器械变成默认。 */
@@ -200,6 +203,27 @@ export function replacementChoice(equipmentId, originalMovementId, selectedMovem
   return { equipmentId, movementId, sameMove: false }
 }
 
+// 同部位下按动作模式筛选，只有明确同类的动作进入快捷替换。
+export const patterns = [
+  ['cable-lateral-raise','machine-lateral-raise','dumbbell-lateral-raise'],
+  ['machine-reverse-fly','reverse-cable','db-reverse','face-pull'],
+  ['dumbbell-shoulder-press','smith-press','barbell-overhead-press','equipment:eq-11'],
+  ['bench-press','machine-chest-press','smith-bench-press','dumbbell-bench-press'],
+  ['cable-fly','pec-deck-fly','high-fly','low-fly','lower-chest-fly'],
+  ['lat-pulldown','pull-up','assisted-pull-up','chin-up','neutral-pull','one-pulldown','equipment:eq-24'],
+  ['seated-cable-row','chest-supported-row','barbell-row','dumbbell-row','one-cable-row','prone-row','equipment:eq-25'],
+  ['hanging-leg-raise','hanging-knee-raise','hanging-straight','equipment:eq-09'],
+  ['seated-leg-curl','equipment:eq-41'],
+  ['leg-press','smith-squat','goblet-squat','equipment:eq-37','equipment:eq-38','equipment:eq-18'],
+  ['hip-abduction','cable-abduction'], ['hip-adduction'], ['leg-extension'],
+  ['smith-calf','equipment:eq-12'],
+  ['triceps-pushdown','rope-extension','dumbbell-extension','equipment:eq-02'],
+  ['dumbbell-curl','barbell-curl','hammer-curl','machine-curl','cable-curl','rope-curl','equipment:eq-33b'],
+  ['smith-romanian-deadlift','dumbbell-romanian-deadlift','deadlift'],
+  ['smith-incline','dumbbell-incline-press'],
+].map(group => group.map(id => id.includes(':') ? id : 'preset:' + id))
+export const substitutes = id => patterns.find(group => group.includes(canonicalMovementId(id))) || []
+
 /** 替代器械：同动作 > 同部位 > 同肌群；每项带该人上次记录。 */
 export function alternatives(sets, { profileId, movementId, equipmentId = '', mode = '' }) {
   const canonical = canonicalMovementId(movementId)
@@ -209,12 +233,16 @@ export function alternatives(sets, { profileId, movementId, equipmentId = '', mo
   for (const item of EQUIPMENT) {
     if (item.id === equipmentId || categoryOf(item) === '收纳') continue
     const sameMove = equipmentSupports(item.id, canonical)
+    const related = substitutes(canonical)
+    const choices = equipmentMoves(item.id)
+    if (!sameMove && related.length && ![...choices, 'equipment:' + item.id].some(id => related.includes(id))) continue
+    if (current && (current.id === item.parentId || item.id === current.parentId)) continue
     const sameCategory = current ? categoryOf(item) === categoryOf(current) : false
     const sameMuscle = (item.primaryMuscles || []).some((muscle) => currentMuscles.has(muscle))
-    if (!sameMove && !sameCategory && !sameMuscle) continue
+    if (!sameMove && !related.length && !sameCategory && !sameMuscle) continue
     candidates.push({
       item,
-      reason: sameMove ? '同动作' : sameCategory ? '同部位' : '同肌群',
+      reason: sameMove ? '同动作' : related.length ? '相近动作' : sameCategory ? '同部位' : '同肌群',
       rank: sameMove ? 0 : sameCategory ? 1 : 2,
       last: lastRecordOn(sets, { profileId, equipmentId: item.id, movementId: canonical, mode }),
     })

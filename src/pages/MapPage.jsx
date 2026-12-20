@@ -408,7 +408,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
         {/* 仅在主动点选器械时显示详情卡；地图工具不再覆盖画布。 */}
         <div className="map-overlay">
           {selected && (
-            <EquipmentCard
+            <EquipmentCard key={selected.id}
               item={selected}
               pendingMoveId={pick?.movementId || focus?.moveId || ''}
               pendingEdit={Boolean(pick?.editId)}

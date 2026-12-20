@@ -2,7 +2,7 @@
 // 当前生效方案用方案自身的 active 标记表示，不改动 profiles，保持导入原样。
 
 import { FREE_DAY, TEMPLATES, cloneTemplateDays } from '../data/planTemplates.js'
-import { DAY_NAMES, isoNow, weekdayNumber } from './date.js'
+import { addDays, localDate, DAY_NAMES, isoNow, weekdayNumber } from './date.js'
 import { canonicalMovementId } from './movements.js'
 import { makeScheme } from './schema.js'
 import { orderedSets } from './setReference.js'
@@ -11,9 +11,13 @@ export const isScheme = (entry) => Boolean(entry && entry.entryType === 'planSch
 
 export const schemesOf = (document, profileId) => document.plans.filter((entry) => isScheme(entry) && entry.profileId === profileId)
 
-export function activeScheme(document, profileId) {
+export function activeScheme(document, profileId, date = localDate()) {
   const schemes = schemesOf(document, profileId)
-  return schemes.find((scheme) => scheme.active) || schemes[0] || null
+  const active = schemes.find((scheme) => scheme.active) || schemes[0] || null
+  if (active?.weekStart && date >= addDays(active.weekStart, 7)) {
+    return schemes.find(s => s.id === active.previousSchemeId) || active
+  }
+  return active
 }
 
 export function addScheme(document, profileId, templateKey, name = '') {
@@ -32,7 +36,7 @@ export function activateScheme(document, schemeId) {
   const target = document.plans.find((entry) => isScheme(entry) && entry.id === schemeId)
   if (!target) return document
   const plans = document.plans.map((entry) =>
-    isScheme(entry) && entry.profileId === target.profileId ? { ...entry, active: entry.id === schemeId } : entry,
+    isScheme(entry) && entry.profileId === target.profileId ? { ...entry, active: entry.id === schemeId, ...(entry.id === schemeId && entry.weekStart ? {weekStart: null, previousSchemeId: null} : {}) } : entry,
   )
   return { ...document, plans }
 }
@@ -107,7 +111,10 @@ export function ownerForMovement(moves, movementId) {
 export function dayPlan(document, profileId, dayIso, overrideWeekday) {
   const natural = weekdayNumber(dayIso)
   const weekday = Number.isInteger(overrideWeekday) && overrideWeekday >= 1 && overrideWeekday <= 7 ? overrideWeekday : natural
-  const scheme = activeScheme(document, profileId)
+  let scheme = activeScheme(document, profileId, dayIso)
+  if (scheme?.weekStart && dayIso < scheme.weekStart) {
+    scheme = schemesOf(document, profileId).find(s => s.id === scheme.previousSchemeId) || scheme
+  }
   const day = scheme ? dayOfWeek(scheme, weekday) : { ...FREE_DAY, moves: [] }
   // 自由日只停用固定任务，不删除模板动作或实际训练记录。
   const distinct = day.isFreeDay ? [] : uniqueDayMoves(day.moves)

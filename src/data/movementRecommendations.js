@@ -1,15 +1,16 @@
 // 全部内置力量训练动作的推荐训练数据（第一版基准值）。
 // 原则：推荐值只是训练参考，不是强制目标；正式训练记录的是实际重量与次数，与这里完全分开。
-// 范围：42 个预设动作（preset:*）＋ 12 个只有器械自身动作的独立器械动作（equipment:eq-XX）＝ 54 个。
+// 范围随内置预设和器械库更新。
 // 规则：
 //   - 次数范围用 repMin / repMax；普通次数 unit 为 'reps'，计时动作 unit 为 'seconds'。
 //   - 每侧计数不另建体系，直接读 presets.json 现有的 perSide 字段（见 recommendationText）。
 //   - 没有可靠依据的动作写 null，界面显示「暂无推荐次数」，不为了填满而编造。
 //   - 器械别名一律走 core/movements.js 的 canonicalMovementId() 归一化，同一动作只有一套推荐值。
 
-import { canonicalMovementId, isPerSide } from '../core/movements.js'
+import { PRESETS, canonicalMovementId, isPerSide } from '../core/movements.js'
 
 export const MOVEMENT_RECOMMENDATIONS = {
+  ...Object.fromEntries(PRESETS.filter(p => p.muscles).map(p => [p.id, null])),
   // ---------- 胸部 ----------
   'preset:bench-press': { repMin: 6, repMax: 10, unit: 'reps' },
   'preset:machine-chest-press': { repMin: 8, repMax: 12, unit: 'reps' },

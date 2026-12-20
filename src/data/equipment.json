@@ -482,7 +482,30 @@
         "cable-fly",
         "cable-lateral-raise",
         "pull-up",
-        "triceps-pushdown"
+        "triceps-pushdown",
+        "hanging-leg-raise",
+        "hanging-knee-raise",
+        "hanging-straight",
+        "chin-up",
+        "neutral-pull",
+        "scapular-pull",
+        "hang",
+        "straight-pulldown",
+        "one-cable-row",
+        "one-pulldown",
+        "low-fly",
+        "high-fly",
+        "reverse-cable",
+        "front-cable",
+        "cable-curl",
+        "rope-curl",
+        "rope-extension",
+        "cable-crunch",
+        "woodchop",
+        "pallof",
+        "kickback",
+        "cable-abduction",
+        "face-pull"
       ],
       "primaryMuscles": [
         "多肌群"
@@ -501,7 +524,11 @@
         "height": 292
       },
       "parentId": "eq-03",
-      "photoPaths": []
+      "photoPaths": [],
+      "searchAliases": [
+        "龙门架",
+        "绳索引体"
+      ]
     },
     {
       "id": "eq-13",
@@ -844,7 +871,22 @@
         "cable-fly",
         "cable-lateral-raise",
         "triceps-pushdown",
-        "face-pull"
+        "face-pull",
+        "straight-pulldown",
+        "one-cable-row",
+        "one-pulldown",
+        "low-fly",
+        "high-fly",
+        "reverse-cable",
+        "front-cable",
+        "cable-curl",
+        "rope-curl",
+        "rope-extension",
+        "cable-crunch",
+        "woodchop",
+        "pallof",
+        "kickback",
+        "cable-abduction"
       ],
       "primaryMuscles": [
         "多肌群"
@@ -1286,7 +1328,13 @@
         "dumbbell-row",
         "dumbbell-lateral-raise",
         "goblet-squat",
-        "dumbbell-romanian-deadlift"
+        "dumbbell-romanian-deadlift",
+        "prone-row",
+        "db-reverse",
+        "wrist",
+        "reverse-wrist",
+        "farmers-walk",
+        "suitcase-carry"
       ],
       "floor": 2,
       "zone": "G",
@@ -1331,7 +1379,9 @@
       ],
       "muscleNote": "胸大肌为主（配合哑铃卧推等）",
       "suggestedMoves": [
-        "dumbbell-bench-press"
+        "dumbbell-bench-press",
+        "dumbbell-row",
+        "incline-push"
       ],
       "floor": 2,
       "zone": "G",
@@ -1390,7 +1440,10 @@
       "suggestedMoves": [
         "dumbbell-shoulder-press",
         "dumbbell-bench-press",
-        "dumbbell-incline-press"
+        "dumbbell-incline-press",
+        "prone-row",
+        "db-reverse",
+        "dumbbell-row"
       ],
       "floor": 2,
       "zone": "G",
@@ -1423,7 +1476,8 @@
       "suggestedMoves": [
         "barbell-curl",
         "barbell-row",
-        "barbell-overhead-press"
+        "barbell-overhead-press",
+        "deadlift"
       ],
       "floor": 2,
       "zone": "G",
@@ -1450,7 +1504,11 @@
       "suggestedMoves": [
         "smith-squat",
         "smith-bench-press",
-        "smith-romanian-deadlift"
+        "smith-romanian-deadlift",
+        "smith-incline",
+        "smith-press",
+        "smith-lunge",
+        "smith-calf"
       ],
       "primaryMuscles": [
         "多肌群"
@@ -1481,7 +1539,11 @@
       "suggestedMoves": [
         "smith-squat",
         "smith-bench-press",
-        "smith-romanian-deadlift"
+        "smith-romanian-deadlift",
+        "smith-incline",
+        "smith-press",
+        "smith-lunge",
+        "smith-calf"
       ],
       "primaryMuscles": [
         "多肌群"

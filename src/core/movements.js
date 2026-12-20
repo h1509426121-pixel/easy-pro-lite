@@ -30,19 +30,53 @@ export function equipmentMoves(equipmentId) {
     const id = `preset:${slug}`
     if (PRESET_BY_ID[id] && !ids.includes(id)) ids.push(id)
   }
+  // Parent cards include every child station, without changing the original order.
+  for (const child of EQUIPMENT) {
+    if (child.parentId !== equipmentId) continue
+    for (const id of equipmentMoves(child.id)) if (!ids.includes(id)) ids.push(id)
+  }
   return ids
 }
 
-const ALIAS = Object.fromEntries(
-  EQUIPMENT.map((item) => {
-    const moves = equipmentMoves(item.id)
-    return moves.length === 1 ? [`equipment:${item.id}`, moves[0]] : null
-  }).filter(Boolean),
-)
+// Historical equipment identities must survive adding or removing supported movements.
+const ALIAS = {
+  "equipment:eq-08": "preset:chest-supported-row",
+  "equipment:eq-07": "preset:machine-curl",
+  "equipment:eq-10": "preset:machine-chest-press",
+  "equipment:eq-10b": "preset:chest-supported-row",
+  "equipment:eq-42": "preset:chest-supported-row",
+  "equipment:eq-44": "preset:lower-chest-fly",
+  "equipment:eq-43": "preset:machine-chest-press",
+  "equipment:eq-03b": "preset:seated-cable-row",
+  "equipment:eq-03a-1": "preset:lat-pulldown",
+  "equipment:eq-03a-2": "preset:lat-pulldown",
+  "equipment:eq-13": "preset:chest-supported-row",
+  "equipment:eq-17": "preset:machine-chest-press",
+  "equipment:eq-22": "preset:lat-pulldown",
+  "equipment:eq-23": "preset:lat-pulldown",
+  "equipment:eq-26": "preset:leg-press",
+  "equipment:eq-27": "preset:seated-cable-row",
+  "equipment:eq-01": "preset:lat-pulldown",
+  "equipment:eq-04": "preset:machine-lateral-raise",
+  "equipment:eq-06": "preset:machine-lateral-raise",
+  "equipment:eq-35": "preset:pec-deck-fly",
+  "equipment:eq-34": "preset:machine-chest-press",
+  "equipment:eq-29": "preset:bench-press",
+  "equipment:eq-28": "preset:bench-press",
+  "equipment:eq-36": "preset:machine-curl",
+  "equipment:eq-33a": "preset:dumbbell-bench-press"
+}
+
+const legacy = new Map()
+export function bindLegacyMovements(movements) {
+  legacy.clear()
+  const matched = movements.filter(m => m.name === '悬垂举腿' && m.id.startsWith('custom:'))
+  if (matched.length === 1) legacy.set(matched[0].id, 'preset:hanging-leg-raise')
+}
 
 /** equipment:eq-XX → preset:*（唯一对应时），其余原样返回。 */
 export const equipmentAlias = (movementId) => ALIAS[movementId] || ''
-export const canonicalMovementId = (movementId) => (typeof movementId === 'string' ? ALIAS[movementId] || movementId : movementId)
+export const canonicalMovementId = (movementId) => (typeof movementId === 'string' ? legacy.get(movementId) || ALIAS[movementId] || movementId : movementId)
 
 export function movementName(movementId, customMovements = []) {
   if (typeof movementId !== 'string' || !movementId) return ''
@@ -57,6 +91,7 @@ export function movementName(movementId, customMovements = []) {
   return movementId
 }
 
+export const isDistance = id => Boolean(PRESET_BY_ID[canonicalMovementId(id)]?.distance)
 export const isTimed = (movementId) => Boolean(PRESET_BY_ID[canonicalMovementId(movementId)]?.timed)
 export const isPerSide = (movementId) => Boolean(PRESET_BY_ID[canonicalMovementId(movementId)]?.perSide)
 
@@ -101,8 +136,8 @@ export function describeSet(set) {
     const unit = set.mode === 'plates' ? ' kg/侧' : set.mode === 'dumbbell' ? ' kg/只' : ' kg'
     parts.push(`${set.mode === 'assisted' ? '助力 ' : ''}${set.weight}${unit}`)
   } else parts.push('重量未填')
-  if (Number.isInteger(set.reps)) parts.push(timed ? `${set.reps} 秒` : set.perSide ? `每侧 ${set.reps} 次` : `${set.reps} 次`)
-  else parts.push(timed ? '时长未填' : '次数未填')
+  if (Number.isInteger(set.reps)) parts.push(isDistance(set.movementId) ? set.reps + " 米" : timed ? `${set.reps} 秒` : set.perSide ? `每侧 ${set.reps} 次` : `${set.reps} 次`)
+  else parts.push(isDistance(set.movementId) ? "距离未填" : timed ? '时长未填' : '次数未填')
   return parts.join(' × ')
 }
 
@@ -111,6 +146,6 @@ export function movementOptions(customMovements = []) {
   return [
     ...PRESETS.map((preset) => ({ id: preset.id, name: preset.name })),
     ...equipmentOnlyMovements(),
-    ...customMovements.map((m) => ({ id: m.id, name: m.name })),
+    ...customMovements.filter(m => !legacy.has(m.id)).map((m) => ({ id: m.id, name: m.name })),
   ]
 }

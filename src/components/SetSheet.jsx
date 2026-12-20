@@ -11,7 +11,7 @@ import {
   defaultMode,
   describeSet,
   isPerSide,
-  isTimed,
+  isDistance, isTimed,
   isWeightedMode,
   modeLabel,
   movementName,
@@ -112,7 +112,7 @@ export const prefillFor = (ref, timed) => {
 export const shortSet = (set) => {
   const weight = set.mode === 'bar' ? '空杆' : set.mode === 'body' ? '自重' : Number.isFinite(set.weight) ? set.weight : '重量未填'
   const reps = Number.isInteger(set.reps) ? set.reps : isTimed(set.movementId) ? '时长未填' : '次数未填'
-  return `${weight}×${reps}`
+  return `${weight}×${reps}${isDistance(set.movementId) ? '米' : ''}`
 }
 
 /** 保存成功的提示文案：修改只说「已更新第 N 组」；新记一组在有提升时带上正向差值。 */
@@ -162,6 +162,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const movementId = editing ? editing.movementId : ctx.movementId
   const name = movementName(movementId, document.movements)
   const timed = isTimed(movementId)
+  const distance = isDistance(movementId)
 
   const reference = (state) =>
     setReference(document.sets, {
@@ -191,7 +192,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     const mode = preferredMode(document.sets, { profileId: profile.id, movementId, equipmentId, day: ctx.day }) || defaultMode(movementId, equipmentId)
     const perSide = timed ? false : preferredPerSide(document.sets, { profileId: profile.id, movementId, equipmentId, mode, day: ctx.day }, isPerSide(movementId))
     const state = { day: ctx.day, equipmentId, mode, perSide, note: '' }
-    return { ...state, ...prefillFor(reference(state), timed) }
+    return { ...state, ...prefillFor(reference(state), timed || distance) }
   })
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
@@ -207,7 +208,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     setDraft((current) => {
       const next = { ...current, ...fields }
       if (editing) return next
-      return { ...next, ...prefillFor(reference(next), timed) }
+      return { ...next, ...prefillFor(reference(next), timed || distance) }
     })
   }
 
@@ -233,13 +234,13 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   // 差值胶囊的单位与方向跟着计重方式走：计时是秒、每侧要写清是哪一侧；
   // 助力模式下重量越少越好，助力加重是退步，不能标成绿色进步。
   const weightUnit = draft.mode === 'plates' ? ' kg/侧' : draft.mode === 'dumbbell' ? ' kg/只' : ' kg'
-  const repsUnit = timed ? ' 秒' : draft.perSide ? ' 次/侧' : ' 次'
+  const repsUnit = distance ? ' 米' : timed ? ' 秒' : draft.perSide ? ' 次/侧' : ' 次'
   const weightIsProgress = draft.mode === 'assisted' ? diff?.weight < 0 : diff?.weight > 0
 
   // 首屏只留重量与次数：两侧是大号步进按钮，单手点按就能改，不用每次弹键盘。
   const weightStep = weightIncrement(draft.mode)
   const weightLabel = fieldName(weightFieldLabel(draft.mode))
-  const repsLabel = timed ? '时长' : draft.perSide ? '每侧次数' : '次数'
+  const repsLabel = distance ? '距离' : timed ? '时长' : draft.perSide ? '每侧次数' : '次数'
   // 步进按最新草稿算：长按连发时每一拍都接着上一步的结果，不能用闭包里的旧值。
   const step = (field, delta) => {
     setError('')
@@ -402,7 +403,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
                 <Icon name="chevronDown" size={16} />
               </button>
             </div>
-            {!timed && (
+            {!timed && !distance && (
               <label className="check">
                 <input type="checkbox" checked={draft.perSide} onChange={(event) => retarget({ perSide: event.target.checked })} />
                 每侧分别计数

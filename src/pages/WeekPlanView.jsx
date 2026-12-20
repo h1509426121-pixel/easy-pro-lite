@@ -163,8 +163,9 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
   const moveOptions = useMemo(() => movementOptions(document.movements), [document.movements])
   const addOptions = useMemo(() => movementPickerOptions(moveOptions), [moveOptions])
   const today = localDate()
-  const week = useMemo(() => weekDates(today), [today])
-  const [weekday, setWeekday] = useState(() => weekdayNumber(today))
+  const weekDate = scheme?.weekStart && today < scheme.weekStart ? scheme.weekStart : today
+  const week = useMemo(() => weekDates(weekDate), [weekDate])
+  const [weekday, setWeekday] = useState(() => weekdayNumber(weekDate))
   const [editing, setEditing] = useState(null)
   const noteRef = useRef(null)
   const [nameDraft, setNameDraft] = useState(null)
@@ -337,7 +338,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
     picker.open({
       title: '切换方案',
       value: scheme?.id || '',
-      options: schemes.map((entry) => ({ value: entry.id, label: entry.name, badge: entry.active ? '生效中' : '' })),
+      options: schemes.map((entry) => ({ value: entry.id, label: entry.name, badge: entry.id === scheme?.id ? '生效中' : '' })),
       onPick: switchTo,
     })
   const pickTemplate = () =>

@@ -1,3 +1,4 @@
+import { bindLegacyMovements } from '../core/movements.js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { createSyncRunner, loadCloudState, roomKeyFromPassphrase, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
@@ -30,6 +31,7 @@ export function StoreProvider({ storage, children }) {
   const [cloud, setCloud] = useState(() => withEnvDefaults(loadCloudState(store)))
   const [sync, setSync] = useState({ status: cloud.roomKey ? 'idle' : 'off', message: '' })
 
+  bindLegacyMovements(session.document.movements)
   const documentRef = useRef(session.document)
   const deviceRef = useRef(session.device)
   const cloudRef = useRef(cloud)

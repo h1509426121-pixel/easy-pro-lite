@@ -1,7 +1,7 @@
 import { movementGroup } from '../core/trainingTitle.js'
 import { shortDate } from '../core/date.js'
 import Icon from './Icon.jsx'
-import { alternatives, equipmentLabel, locationText, replacementChoice } from '../core/equipment.js'
+import { substitutes, alternatives, equipmentLabel, locationText, replacementChoice } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, equipmentMoves, movementName } from '../core/movements.js'
 import { Sheet } from './Sheet.jsx'
 import { useStore } from '../state/StoreContext.jsx'
@@ -20,7 +20,8 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
       if (!choice || choice.sameMove) return []
       const name = movementName(id, document.movements)
       // 多功能器械上其它部位的动作不塞进默认替代列表；地图仍可自选。
-      if (group !== '未知' && movementGroup({ id, name }) !== group) return []
+      const related = substitutes(movement)
+      if (related.length ? !related.includes(id) : group !== '未知' && movementGroup({ id, name }) !== group) return []
       return [{ item, reason, id, name }]
     })
   })

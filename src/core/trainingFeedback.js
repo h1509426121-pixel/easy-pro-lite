@@ -1,16 +1,17 @@
+import { isDistance } from "./movements.js"
 // 只由本机新记组成功触发，不从渲染、历史修改或同步数据推断奖励。
 import { localDate } from './date.js'
 import { growthDelta, growthEligible, growthKey } from './growth.js'
 import { isTimed, isWeightedMode } from './movements.js'
 import { dayPlan } from './plans.js'
 
-const uncertain = /估计|待确认|待核|重量待补/
+const uncertain = /估计|回忆为|待确认|待核|重量待补/
 const validReps = (set) => Number.isInteger(set?.reps) && set.reps > 0 && set.reps <= 999
 const usable = (set) => validReps(set) && set.setType !== 'warmup' && !uncertain.test(set.note || '') &&
   (!isWeightedMode(set.mode) || (Number.isFinite(set.weight) && set.weight >= 0))
 const amount = (n) => Math.round(n * 100) / 100
 const weightUnit = (mode) => mode === 'plates' ? ' kg/侧' : mode === 'dumbbell' ? ' kg/只' : ' kg'
-const repsUnit = (set) => isTimed(set.movementId) ? ' 秒' : set.perSide ? ' 次/侧' : ' 次'
+const repsUnit = (set) => isDistance(set.movementId) ? " 米" : isTimed(set.movementId) ? ' 秒' : set.perSide ? ' 次/侧' : ' 次'
 
 /** 同一历史组且另一项不退步，才给正向比较；不把重量换次数的取舍包装成进步。 */
 export function alignedGain(set, reference) {

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { listDate, localDate, shortDate } from '../core/date.js'
 import { equipmentLabel } from '../core/equipment.js'
 import { movementSeries } from '../core/growth.js'
-import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, isTimed, isWeightedMode, modeLabel, movementName } from '../core/movements.js'
+import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, isDistance, isTimed, isWeightedMode, modeLabel, movementName } from '../core/movements.js'
 import { withoutRecord } from '../core/schema.js'
 import { historyDays } from '../core/stats.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -344,9 +344,9 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
           <div className="sheet-body">
             {canChartWeight && (
               <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
-                items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: '次数' }]} />
+                items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: isDistance(chart.set.movementId) ? '距离' : '次数' }]} />
             )}
-            <LineChart points={chartPoints} unit={chartKey === 'weight' ? weightUnit(chartMode) : timed ? ' 秒' : ' 次'} emptyText="没有可画的记录" />
+            <LineChart points={chartPoints} unit={chartKey === 'weight' ? weightUnit(chartMode) : isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : ' 次'} emptyText="没有可画的记录" />
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
             {chartPoints.some((point) => point.unmarked) && <p className="t-sub">空心点是未标器械的历史记录，只作参考，不参与进步对比。</p>}
             {otherModeCount > 0 && <p className="t-sub">只画了计重方式为「{modeLabel(chartMode)}」的记录，另有 {otherModeCount} 组没画。</p>}

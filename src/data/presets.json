@@ -233,6 +233,403 @@
       "id": "preset:core-training",
       "name": "核心训练",
       "mode": "body"
+    },
+    {
+      "id": "preset:hanging-leg-raise",
+      "name": "悬垂举腿",
+      "mode": "body",
+      "muscles": "腹直肌、髋屈肌",
+      "aliases": [
+        "悬挂举腿",
+        "吊杆举腿",
+        "悬锤举腿"
+      ]
+    },
+    {
+      "id": "preset:hanging-knee-raise",
+      "name": "悬垂屈膝举腿",
+      "mode": "body",
+      "muscles": "腹直肌、髋屈肌",
+      "aliases": [
+        "悬垂举膝",
+        "吊杠提膝"
+      ]
+    },
+    {
+      "id": "preset:hanging-straight",
+      "name": "悬垂直腿举腿",
+      "mode": "body",
+      "muscles": "腹直肌、髋屈肌",
+      "aliases": [
+        "直腿悬垂举腿"
+      ]
+    },
+    {
+      "id": "preset:chin-up",
+      "name": "反握引体向上",
+      "mode": "body",
+      "muscles": "背阔肌、肱二头肌",
+      "aliases": [
+        "反手引体向上"
+      ]
+    },
+    {
+      "id": "preset:neutral-pull",
+      "name": "对握引体向上",
+      "mode": "body",
+      "muscles": "背阔肌、肱肌",
+      "aliases": [
+        "中立握引体向上"
+      ]
+    },
+    {
+      "id": "preset:scapular-pull",
+      "name": "肩胛引体向上",
+      "mode": "body",
+      "muscles": "斜方肌下部",
+      "aliases": [
+        "肩胛引体"
+      ]
+    },
+    {
+      "id": "preset:hang",
+      "name": "静态悬垂",
+      "mode": "body",
+      "muscles": "前臂",
+      "aliases": [
+        "单杠悬挂"
+      ],
+      "timed": true
+    },
+    {
+      "id": "preset:straight-pulldown",
+      "name": "绳索直臂下压",
+      "mode": "total",
+      "muscles": "背阔肌",
+      "aliases": [
+        "直臂下拉"
+      ]
+    },
+    {
+      "id": "preset:one-cable-row",
+      "name": "单臂绳索划船",
+      "mode": "total",
+      "muscles": "背阔肌、中背",
+      "aliases": [
+        "单手拉索划船"
+      ],
+      "perSide": true
+    },
+    {
+      "id": "preset:one-pulldown",
+      "name": "单臂高位下拉",
+      "mode": "total",
+      "muscles": "背阔肌",
+      "aliases": [
+        "单手高位下拉"
+      ],
+      "perSide": true
+    },
+    {
+      "id": "preset:low-fly",
+      "name": "低位绳索夹胸",
+      "mode": "total",
+      "muscles": "胸大肌锁骨部",
+      "aliases": [
+        "龙门架下斜向上夹胸"
+      ]
+    },
+    {
+      "id": "preset:high-fly",
+      "name": "高位绳索夹胸",
+      "mode": "total",
+      "muscles": "胸大肌",
+      "aliases": [
+        "高位夹胸"
+      ]
+    },
+    {
+      "id": "preset:reverse-cable",
+      "name": "绳索反向飞鸟",
+      "mode": "total",
+      "muscles": "三角肌后束",
+      "aliases": [
+        "绳索后束飞鸟"
+      ]
+    },
+    {
+      "id": "preset:front-cable",
+      "name": "绳索前平举",
+      "mode": "total",
+      "muscles": "三角肌前束",
+      "aliases": [
+        "拉索前平举"
+      ]
+    },
+    {
+      "id": "preset:cable-curl",
+      "name": "绳索弯举",
+      "mode": "total",
+      "muscles": "肱二头肌",
+      "aliases": [
+        "拉索弯举"
+      ]
+    },
+    {
+      "id": "preset:rope-curl",
+      "name": "绳索锤式弯举",
+      "mode": "total",
+      "muscles": "肱肌、肱桡肌",
+      "aliases": [
+        "绳索锤举"
+      ]
+    },
+    {
+      "id": "preset:rope-extension",
+      "name": "绳索过顶臂屈伸",
+      "mode": "total",
+      "muscles": "肱三头肌",
+      "aliases": [
+        "绳索颈后臂屈伸"
+      ]
+    },
+    {
+      "id": "preset:cable-crunch",
+      "name": "跪姿绳索卷腹",
+      "mode": "total",
+      "muscles": "腹直肌",
+      "aliases": [
+        "绳索卷腹"
+      ]
+    },
+    {
+      "id": "preset:woodchop",
+      "name": "绳索伐木",
+      "mode": "total",
+      "muscles": "腹斜肌",
+      "aliases": [
+        "伐木式"
+      ],
+      "perSide": true
+    },
+    {
+      "id": "preset:pallof",
+      "name": "帕洛夫抗旋转推",
+      "mode": "total",
+      "muscles": "腹斜肌",
+      "aliases": [
+        "帕洛夫推"
+      ],
+      "perSide": true
+    },
+    {
+      "id": "preset:kickback",
+      "name": "绳索后踢腿",
+      "mode": "total",
+      "muscles": "臀大肌",
+      "aliases": [
+        "绳索后蹬"
+      ],
+      "perSide": true
+    },
+    {
+      "id": "preset:cable-abduction",
+      "name": "绳索髋外展",
+      "mode": "total",
+      "muscles": "臀中肌",
+      "aliases": [
+        "绳索侧抬腿"
+      ],
+      "perSide": true
+    },
+    {
+      "id": "preset:smith-incline",
+      "name": "史密斯上斜卧推",
+      "mode": "plates",
+      "muscles": "胸大肌锁骨部",
+      "aliases": [
+        "史密斯上斜推胸"
+      ]
+    },
+    {
+      "id": "preset:smith-press",
+      "name": "史密斯推肩",
+      "mode": "plates",
+      "muscles": "三角肌前束",
+      "aliases": [
+        "史密斯肩推"
+      ]
+    },
+    {
+      "id": "preset:smith-lunge",
+      "name": "史密斯分腿蹲",
+      "mode": "plates",
+      "muscles": "股四头肌、臀大肌",
+      "aliases": [
+        "史密斯箭步蹲"
+      ],
+      "perSide": true
+    },
+    {
+      "id": "preset:smith-calf",
+      "name": "史密斯提踵",
+      "mode": "plates",
+      "muscles": "小腿三头肌",
+      "aliases": [
+        "史密斯站姿提踵"
+      ]
+    },
+    {
+      "id": "preset:prone-row",
+      "name": "俯卧哑铃划船",
+      "mode": "dumbbell",
+      "muscles": "中背",
+      "aliases": [
+        "哑铃胸托划船"
+      ]
+    },
+    {
+      "id": "preset:db-reverse",
+      "name": "哑铃反向飞鸟",
+      "mode": "dumbbell",
+      "muscles": "三角肌后束",
+      "aliases": [
+        "俯卧飞鸟"
+      ]
+    },
+    {
+      "id": "preset:wrist",
+      "name": "哑铃腕弯举",
+      "mode": "dumbbell",
+      "muscles": "前臂",
+      "aliases": [
+        "腕弯举"
+      ]
+    },
+    {
+      "id": "preset:reverse-wrist",
+      "name": "哑铃反向腕弯举",
+      "mode": "dumbbell",
+      "muscles": "前臂",
+      "aliases": [
+        "反向腕弯举"
+      ]
+    },
+    {
+      "id": "preset:deadlift",
+      "name": "杠铃硬拉",
+      "mode": "total",
+      "muscles": "臀大肌、腘绳肌",
+      "aliases": [
+        "硬拉"
+      ]
+    },
+    {
+      "id": "preset:push-up",
+      "name": "俯卧撑",
+      "mode": "body",
+      "muscles": "胸大肌",
+      "aliases": [
+        "自重俯卧撑"
+      ]
+    },
+    {
+      "id": "preset:incline-push",
+      "name": "上斜俯卧撑",
+      "mode": "body",
+      "muscles": "胸大肌",
+      "aliases": [
+        "高位俯卧撑"
+      ]
+    },
+    {
+      "id": "preset:squat",
+      "name": "徒手深蹲",
+      "mode": "body",
+      "muscles": "股四头肌",
+      "aliases": [
+        "自重深蹲"
+      ]
+    },
+    {
+      "id": "preset:lunge",
+      "name": "箭步蹲",
+      "mode": "body",
+      "muscles": "股四头肌",
+      "aliases": [
+        "弓步蹲"
+      ],
+      "perSide": true
+    },
+    {
+      "id": "preset:bridge",
+      "name": "自重臀桥",
+      "mode": "body",
+      "muscles": "臀大肌",
+      "aliases": [
+        "徒手臀桥"
+      ]
+    },
+    {
+      "id": "preset:single-bridge",
+      "name": "单腿臀桥",
+      "mode": "body",
+      "muscles": "臀大肌",
+      "aliases": [
+        "单脚臀桥"
+      ],
+      "perSide": true
+    },
+    {
+      "id": "preset:crunch",
+      "name": "卷腹",
+      "mode": "body",
+      "muscles": "腹直肌",
+      "aliases": [
+        "仰卧卷腹"
+      ]
+    },
+    {
+      "id": "preset:reverse-crunch",
+      "name": "反向卷腹",
+      "mode": "body",
+      "muscles": "腹直肌",
+      "aliases": [
+        "反卷腹"
+      ]
+    },
+    {
+      "id": "preset:lying-raise",
+      "name": "仰卧举腿",
+      "mode": "body",
+      "muscles": "腹直肌、髋屈肌",
+      "aliases": [
+        "仰卧抬腿"
+      ]
+    },
+    {
+      "id": "preset:side-plank",
+      "name": "侧平板支撑",
+      "mode": "body",
+      "muscles": "腹斜肌",
+      "aliases": [
+        "侧桥"
+      ],
+      "timed": true
+    },
+    {
+      "id": "preset:farmers-walk",
+      "name": "农夫行走",
+      "mode": "dumbbell",
+      "distance": true,
+      "muscles": "前臂、核心稳定肌群"
+    },
+    {
+      "id": "preset:suitcase-carry",
+      "name": "单侧负重行走",
+      "mode": "dumbbell",
+      "distance": true,
+      "muscles": "前臂、核心稳定肌群"
     }
   ]
 }

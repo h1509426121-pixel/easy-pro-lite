@@ -6,7 +6,7 @@ import {
   describeSet,
   equipmentAlias,
   equipmentMoves,
-  equipmentOnlyMovements,
+  PRESETS, equipmentOnlyMovements,
   isPerSide,
   isTimed,
   movementForEquipment,
@@ -77,7 +77,7 @@ describe('从器械进入记组', () => {
 
   it('动作选择器含预设、器械自身动作与自定义动作', () => {
     const options = movementOptions([{ id: 'custom:x', name: '单臂器械划船' }])
-    expect(options).toHaveLength(42 + equipmentOnlyMovements().length + 1)
+    expect(options).toHaveLength(PRESETS.length + equipmentOnlyMovements().length + 1)
     expect(options.some((o) => o.id === 'equipment:eq-16')).toBe(true)
     expect(options.some((o) => o.id === 'equipment:eq-r01')).toBe(false)  })
 })
@@ -118,8 +118,8 @@ describe('器械检索与替代', () => {
     const combined = all.find((item) => item.name === '综合训练器')
     const cable = all.find((item) => item.name === '独立龙门架')
     const storage = all.find((item) => categoryOf(item) === '收纳')
-    expect(equipmentBodyParts(combined)).toEqual(['背', '肩'])
-    expect(equipmentBodyParts(cable)).toEqual(['胸', '肩', '臂'])
+    expect(equipmentBodyParts(combined)).toEqual(['胸', '背', '肩', '臂', '腹', '臀'])
+    expect(equipmentBodyParts(cable)).toEqual(['胸', '背', '肩', '臂', '腹', '臀'])
     expect(equipmentBodyParts(storage)).toEqual([])
     expect(filterEquipment({ bodyFilter: true, category: '肩' })).toContain(combined)
     expect(filterEquipment({ bodyFilter: true, category: '臂' })).toContain(cable)

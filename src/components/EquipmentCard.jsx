@@ -41,7 +41,11 @@ export default function EquipmentCard({ item, pendingMoveId, pendingEdit = false
   // 超长列表只露出常用的四项，始终包含当前动作；明确显示总数并允许展开，避免不可发现的横滑。
   const preview = moves.slice(0, 4)
   if (selected && !preview.includes(selected)) preview[preview.length - 1] = selected
-  const visibleMoves = manyMoves && !expanded ? preview : moves
+  const [part, setPart] = useState('')
+  const category = id => hintsForMove(id)?.category || '其他'
+  const groups = [...new Set(moves.map(category))]
+  const filtering = expanded && moves.length > 10 && groups.length > 1
+  const visibleMoves = manyMoves && !expanded ? preview : filtering && groups.includes(part) ? moves.filter(id => category(id) === part) : moves
   const hints = (selected && hintsForMove(selected)) || hintsFor(item)
   const parts = [categoryLabel(hints.category), targetMusclesText(item, selected), locationText(item)].filter(Boolean)
   const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected })
@@ -59,10 +63,15 @@ export default function EquipmentCard({ item, pendingMoveId, pendingEdit = false
       <div className="eq-card-body">
         {moves.length > 1 && (
           <>
+            {filtering && <ChipGroup label="筛选动作部位" value={part} items={['', ...groups].map(value => ({ value, label: value || '全部' }))}
+              onPick={value => {
+                setPart(value)
+                if (value && category(selected) !== value) setPicked(moves.find(id => category(id) === value))
+              }} />}
             <ChipGroup label="这台器械可做的动作" variant="actions" value={selected} onPick={setPicked}
               items={visibleMoves.map((id) => ({ value: id, label: movementName(id, document.movements) }))} />
             {manyMoves && (
-              <button type="button" className="text-btn eq-moves-toggle" aria-expanded={expanded} onClick={() => setExpandedFor(expanded ? '' : item.id)}>
+              <button type="button" className="text-btn eq-moves-toggle" aria-expanded={expanded} onClick={() => { setPart(''); setExpandedFor(expanded ? '' : item.id) }}>
                 {expanded ? '收起动作' : `全部动作（${moves.length}）`} <Icon name="chevronDown" size={14} />
               </button>
             )}
@@ -75,7 +84,7 @@ export default function EquipmentCard({ item, pendingMoveId, pendingEdit = false
             <ul className="hints">{hints.lines.map((line) => <li key={line}>{line}</li>)}</ul>
           </details>
         )}
-        {last && (
+        {last && !lastOtherMove && (
           <p className="last-line">
             <span className="t-sub">{`上次 · ${shortDate(last.day)}`}{lastOtherMove && ` · ${movementName(last.movementId, document.movements)}`}</span>
             <strong>{describeSet(last)}</strong>

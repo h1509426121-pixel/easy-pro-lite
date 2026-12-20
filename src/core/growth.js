@@ -1,14 +1,15 @@
+import { isDistance } from "./movements.js"
 // 同条件进步对比。口径沿用旧版：必须标了器械、备注不含「估计/待确认/待核/重量待补」，
 // 且重量与次数都是有效数值；对比键 = 人 + 动作（归一化）+ 器械 + 计重方式 + perSide。
 
 import { canonicalMovementId } from './movements.js'
 
-const NOTE_BLOCK = /估计|待确认|待核|重量待补/
+const NOTE_BLOCK = /估计|回忆为|待确认|待核|重量待补/
 const WEIGHTED = ['total', 'plates', 'dumbbell', 'assisted']
 
 export function growthEligible(set, { timed = false } = {}) {
   return Boolean(
-    set?.profileId &&
+    set?.profileId && !isDistance(set.movementId) &&
       set.movementId &&
       (set.equipmentId || (timed && set.mode === 'body')) &&
       set.setType !== 'warmup' &&

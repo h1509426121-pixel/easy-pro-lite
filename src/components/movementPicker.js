@@ -1,6 +1,6 @@
 // 动作选择器只暴露真实训练部位，保留全部动作及原始动作 ID。
 import { EQUIPMENT, canonicalMovementId, equipmentMoves } from '../core/movements.js'
-import { movementAliases } from '../core/movementAliases.js'
+import { movementAliases, movementKeywords } from '../core/movementAliases.js'
 import { orderedSets } from '../core/setReference.js'
 import { CATEGORY_NAMES, BODY_CATEGORY_ORDER, MOVEMENT_HINTS } from '../data/catalog.js'
 
@@ -36,7 +36,7 @@ export function movementPickerOptions(options) {
     const aliases = movementAliases(option.id)
     const id = canonicalMovementId(option.id)
     const equipment = EQUIPMENT.filter(item => equipmentMoves(item.id).includes(id) || id === 'equipment:' + item.id)
-    const searchTerms = [...new Set(equipment.flatMap(item => [item.name, item.actionName, ...(item.searchAliases || [])]).filter(Boolean))]
+    const searchTerms = [...new Set([...movementKeywords(id), ...equipment.flatMap(item => [item.name, item.actionName, ...(item.searchAliases || [])]).filter(Boolean)])]
     return { value: option.id, label: option.name, category: partLabel(option), ...(aliases.length ? { aliases } : {}), ...(searchTerms.length ? { searchTerms } : {}) }
   })
   const filters = BODY_CATEGORY_ORDER.map((part) => CATEGORY_NAMES[part]).filter((label) => label && items.some((item) => item.category === label))
