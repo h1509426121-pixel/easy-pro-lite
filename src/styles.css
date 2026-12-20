@@ -784,7 +784,6 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .portrait-map { display: block; }
 .map-floor { fill: var(--surface); stroke: var(--line); }
 .map-stairs { fill: var(--surface-2); stroke: var(--line); stroke-dasharray: 4 3; }
-.map-group-label { fill: var(--ink-2); font-size: 9px; pointer-events: none; }
 .map-stairs-text { fill: var(--ink-2); font-size: var(--fs-cap); }
 .portrait-map .station rect { fill: var(--map-station); stroke: var(--map-station-line); stroke-width: 1; }
 .portrait-map .station text { fill: var(--map-station-ink); font-weight: 400; }

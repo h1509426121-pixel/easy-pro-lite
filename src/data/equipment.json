@@ -471,7 +471,7 @@
       "legacyCodes": [
         "03D"
       ],
-      "name": "龙门架（带引体杆）",
+      "name": "龙门架",
       "suggestedMoves": [
         "cable-fly",
         "cable-lateral-raise",
@@ -519,6 +519,7 @@
       "parentId": "eq-03",
       "photoPaths": [],
       "searchAliases": [
+        "龙门架（带引体杆）",
         "龙门架",
         "绳索引体",
         "双端绳索及引体向上"

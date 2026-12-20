@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { movementPickerOptions } from '../src/components/movementPicker.js'
-import { alternatives, categoryOf, equipmentLabel, equipmentSupports, filterEquipment, hintsFor, lastRecordOn, resolveEquipmentForMove, targetMusclesText } from '../src/core/equipment.js'
+import { alternatives, categoryOf, displayName, equipmentLabel, equipmentSupports, filterEquipment, hintsFor, lastRecordOn, resolveEquipmentForMove, targetMusclesText } from '../src/core/equipment.js'
 import { growthKey } from '../src/core/growth.js'
-import { EQUIPMENT, EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, movementForEquipment, movementOptions } from '../src/core/movements.js'
+import { EQUIPMENT, EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, isTrainingStation, movementForEquipment, movementOptions } from '../src/core/movements.js'
 import { matchMovement } from '../src/core/planExchange.js'
 import { makeSet } from '../src/core/schema.js'
 import { recommendationText } from '../src/data/movementRecommendations.js'
-import { PORTRAIT_STATIONS, portraitBounds, stationLines } from '../src/data/portraitMap.js'
+import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, PORTRAIT_STATIONS, portraitBounds, presentationType, stationLines } from '../src/data/portraitMap.js'
 
 const row = EQUIPMENT_BY_ID['eq-42']
 const fly = EQUIPMENT_BY_ID['eq-44']
@@ -30,7 +30,8 @@ describe('A 区器械调整：保留原训练身份，新增独立下胸飞鸟',
   })
 
   it('竖屏下胸飞鸟占据原位置，划船在推肩右边，且新位置不叠其他器械', () => {
-    expect(portraitBounds(fly.id)).toEqual({ x: 42, y: 178, width: 31, height: 108 })
+    expect(portraitBounds(fly.id).y).toBe(portraitBounds('eq-41').y)
+    expect(portraitBounds(fly.id).x).toBeGreaterThan(portraitBounds('eq-41').x + portraitBounds('eq-41').width)
     expect(stationLines(fly.id)).toEqual(['下胸', '飞鸟'])
     const shoulder = portraitBounds('eq-11')
     const moved = portraitBounds(row.id)
@@ -99,5 +100,56 @@ describe('A 区器械调整：保留原训练身份，新增独立下胸飞鸟',
     expect(alternativesForRow.some(c => c.item.id === fly.id)).toBe(false)
     const alternativesForChest = alternatives([], { profileId: 'p1', equipmentId: 'eq-05', movementId: 'preset:pec-deck-fly' })
     expect(alternativesForChest.find(c => c.item.id === fly.id)?.reason).toBe('同部位')
+  })
+})
+
+
+describe('竖屏地图对齐、独立站位与通道', () => {
+  const bounds = id => portraitBounds(id)
+  const center = id => bounds(id).x + bounds(id).width / 2
+  const bottom = id => bounds(id).y + bounds(id).height
+  const right = id => bounds(id).x + bounds(id).width
+
+  it('龙门架在两座独立站的中心线上，辅助引体仍在胸托划船的右方', () => {
+    expect(center('eq-03d')).toBe((center('eq-03b') + center('eq-03a-2')) / 2)
+    expect(center('eq-03d')).toBe(center('eq-03a-1'))
+    expect(bounds('eq-13').x).toBeGreaterThan(right('eq-03d'))
+    expect(bounds('eq-14').x).toBeGreaterThan(right('eq-13'))
+    expect(bounds('eq-15').x).toBeGreaterThan(right('eq-14'))
+    expect(stationLines('eq-03d')).toEqual(['龙门架'])
+    expect(displayName(EQUIPMENT_BY_ID['eq-03d'])).toBe('龙门架')
+  })
+
+  it('两条横向过道和中右纵向过道均保留，器械及楼梯互不遮挡', () => {
+    expect(bounds('eq-41').y - bottom('eq-10')).toBeGreaterThanOrEqual(20)
+    expect(bounds('eq-20').y - bottom('eq-44')).toBeGreaterThanOrEqual(20)
+    expect(bounds('eq-01').y - bottom('eq-43')).toBeGreaterThanOrEqual(20)
+    expect(bounds('eq-16').x - right('eq-03a-2')).toBeGreaterThanOrEqual(12)
+    expect(bounds('eq-38').x - right('eq-06')).toBeGreaterThanOrEqual(12)
+    const stations = EQUIPMENT.filter(e => presentationType(e.id) !== 'hidden')
+    for (const [i, item] of stations.entries()) {
+      const b = bounds(item.id)
+      expect(b.x).toBeGreaterThanOrEqual(0)
+      expect(b.y).toBeGreaterThanOrEqual(0)
+      expect(right(item.id)).toBeLessThanOrEqual(PORTRAIT_FLOOR.width)
+      expect(bottom(item.id)).toBeLessThanOrEqual(PORTRAIT_FLOOR.height)
+      for (const other of stations.slice(i + 1)) expect(overlap(b, bounds(other.id)), item.id + ' / ' + other.id).toBe(false)
+      for (const stairs of PORTRAIT_STAIRS) expect(overlap(b, stairs), item.id + ' / stairs').toBe(false)
+    }
+  })
+
+  it('隐藏父目录，不隐藏四个真实训练站；旧名称和旧记录保持有效', () => {
+    expect(presentationType('eq-03')).toBe('hidden')
+    expect(isTrainingStation('eq-03')).toBe(false)
+    for (const id of ['eq-03a-1','eq-03a-2','eq-03b','eq-03d']) {
+      expect(presentationType(id)).toBe('label')
+      expect(isTrainingStation(id)).toBe(true)
+      expect(EQUIPMENT_BY_ID[id].parentId).toBe('eq-03')
+      expect(filterEquipment({ query: '综合训练器', trainingOnly: true }).some(e => e.id === id)).toBe(true)
+    }
+    expect(filterEquipment({ query: '龙门架（带引体杆）', trainingOnly: true }).some(e => e.id === 'eq-03d')).toBe(true)
+    expect(equipmentSupports('eq-03d', 'preset:hanging-leg-raise')).toBe(true)
+    const record = makeSet({ profileId: 'p1', day: '2026-12-18', movementId: 'preset:hanging-leg-raise', movementName: '悬垂举腿', equipmentId: 'eq-03d', mode: 'body', weight: null, reps: 4 })
+    expect(lastRecordOn([record], { profileId: 'p1', equipmentId: 'eq-03d', movementId: 'preset:hanging-leg-raise' })).toBe(record)
   })
 })

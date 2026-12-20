@@ -71,13 +71,11 @@ const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered
     <svg className="portrait-map" width="100%" height="100%" viewBox={`0 0 ${PORTRAIT_FLOOR.width} ${PORTRAIT_FLOOR.height}`}>
       <rect className="map-floor" width={PORTRAIT_FLOOR.width} height={PORTRAIT_FLOOR.height} rx="8" />
       {PORTRAIT_STAIRS.map((b, index) => <rect key={index} className="map-stairs" x={b.x} y={b.y} width={b.width} height={b.height} rx="4" />)}
-      <text className="map-stairs-text" x="137" y="452" textAnchor="middle">楼梯口</text>
+      <text className="map-stairs-text" x={PORTRAIT_STAIRS[0].x + PORTRAIT_STAIRS[0].width / 2} y={PORTRAIT_STAIRS[0].y + PORTRAIT_STAIRS[0].height / 2 + 3} textAnchor="middle">楼梯口</text>
       {EQUIPMENT.map((item) => {
         const b = portraitBounds(item.id)
-        if (!isTrainingStation(item.id) && categoryOf(item) !== '收纳') return (
-          <text key={item.id} className="map-group-label" x={b.x + b.width / 2} y={b.y + b.height / 2 + 3} textAnchor="middle">{item.name}</text>
-        )
         const type = presentationType(item.id)
+        if (!b || type === 'hidden' || (!isTrainingStation(item.id) && categoryOf(item) !== '收纳')) return null
         const lines = stationLines(item.id)
         if (type === 'on-demand' && item.id !== selectedId && !(filtered && visibleIds.has(item.id))) return null
         const size = nameTypography(b.width, b.height, lines.map((line) => line.length), 10)
