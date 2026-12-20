@@ -11,7 +11,6 @@ export const DEFAULT_DEVICE = Object.freeze({
   theme: 'system',
   defaultProfileId: '',
   lastProfileId: '',
-  mapMode: 'portrait',
   subs: {},
 })
 

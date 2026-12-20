@@ -74,7 +74,7 @@ describe('统一动作展示层（不改变记录身份）', () => {
     expect(exactMovementForEquipment('eq-03d','绳索')).toBe('')
     const all = [EQUIPMENT.find(e => e.id === 'eq-03'), ...children]
     expect(physicalEquipmentChoices(all)).toEqual(children)
-    expect(physicalEquipmentChoices(all,'综合训练器')).toEqual(all)
+    expect(physicalEquipmentChoices(all,'综合训练器')).toEqual(children)
   })
   it('替换候选在同一物理器械内分组，绝不跨器械吞掉候选', () => {
     const rows = ['eq-03d','eq-20'].flatMap(equipmentId => ids(['cable-fly','low-fly']).map(id => ({ value: equipmentId + ':' + id, equipmentId, movementId:id })))

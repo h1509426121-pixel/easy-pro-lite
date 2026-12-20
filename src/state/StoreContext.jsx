@@ -17,7 +17,7 @@ const withEnvDefaults = (cloud) => ({
   ...cloud,
   endpoint: cloud.endpoint || ENV.VITE_SUPABASE_URL || PUBLIC_ENDPOINT,
   anonKey: cloud.anonKey || ENV.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY,
-  roomKey: cloud.offline ? '' : cloud.roomKey || ENV.VITE_SYNC_ROOM_KEY || PUBLIC_ROOM_KEY,
+  roomKey: cloud.offline ? '' : cloud.roomKey || '',
 })
 
 const keepProfile = (document, { profileId, device }) =>

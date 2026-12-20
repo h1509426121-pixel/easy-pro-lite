@@ -407,7 +407,7 @@
       "legacyCodes": [
         "03A-1"
       ],
-      "name": "高位下拉（楼梯侧）",
+      "name": "高位下拉",
       "suggestedMoves": [
         "lat-pulldown"
       ],
@@ -428,7 +428,10 @@
         "height": 43
       },
       "parentId": "eq-03",
-      "photoPaths": []
+      "photoPaths": [],
+      "searchAliases": [
+        "高位下拉（楼梯侧）"
+      ]
     },
     {
       "id": "eq-03a-2",
@@ -436,7 +439,7 @@
       "legacyCodes": [
         "03A-2"
       ],
-      "name": "高位下拉（③柱侧）",
+      "name": "高位下拉",
       "suggestedMoves": [
         "lat-pulldown"
       ],
@@ -457,7 +460,10 @@
         "height": 43
       },
       "parentId": "eq-03",
-      "photoPaths": []
+      "photoPaths": [],
+      "searchAliases": [
+        "高位下拉（③柱侧）"
+      ]
     },
     {
       "id": "eq-03d",
@@ -465,7 +471,7 @@
       "legacyCodes": [
         "03D"
       ],
-      "name": "双端绳索及引体向上",
+      "name": "龙门架（带引体杆）",
       "suggestedMoves": [
         "cable-fly",
         "cable-lateral-raise",
@@ -514,7 +520,8 @@
       "photoPaths": [],
       "searchAliases": [
         "龙门架",
-        "绳索引体"
+        "绳索引体",
+        "双端绳索及引体向上"
       ]
     },
     {
@@ -1460,7 +1467,7 @@
       "legacyCodes": [
         "30B"
       ],
-      "name": "史密斯综合训练架",
+      "name": "史密斯架",
       "suggestedMoves": [
         "smith-squat",
         "smith-bench-press",
@@ -1486,7 +1493,10 @@
         "height": 144
       },
       "parentId": null,
-      "photoPaths": []
+      "photoPaths": [],
+      "searchAliases": [
+        "史密斯综合训练架"
+      ]
     },
     {
       "id": "eq-30a",
@@ -1494,7 +1504,7 @@
       "legacyCodes": [
         "30A"
       ],
-      "name": "史密斯综合训练架",
+      "name": "史密斯架",
       "suggestedMoves": [
         "smith-squat",
         "smith-bench-press",
@@ -1520,7 +1530,10 @@
         "height": 144
       },
       "parentId": null,
-      "photoPaths": []
+      "photoPaths": [],
+      "searchAliases": [
+        "史密斯综合训练架"
+      ]
     }
   ],
   "pending": [

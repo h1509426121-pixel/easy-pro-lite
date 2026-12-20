@@ -32,7 +32,7 @@ const SCREEN_TAB = ['training', 'training', 'map', 'data']
 export const startSetFromMap = (day, equipmentId, movementId) => ({ movementId, equipmentId, day: day || localDate() })
 
 /**
- * 「去地图自选其它器械」：换器械弹层和可能压在它下面的记组弹层一起关掉（不关的话记组会盖住地图和顶部提示条），
+ * 「去地图自选其他器械」：换器械弹层和可能压在它下面的记组弹层一起关掉（不关的话记组会盖住地图和顶部提示条），
  * 并带走还原记组所需的全部上下文：来自修改已有组的 editId、用户在记组里改过的日期 day。
  */
 export const beginMapPick = ({ close, pending, day }) => {
@@ -66,6 +66,7 @@ export default function App() {
   const [sportCtx, setSportCtx] = useState(null)
   const [bodyCtx, setBodyCtx] = useState(null)
   const [picker, setPicker] = useState(null)
+  const pickerSequence = useRef(0)
   const [dateCtx, setDateCtx] = useState(null)
   const [chart, setChart] = useState(null)
   const chartSequence = useRef(0)
@@ -181,7 +182,7 @@ export default function App() {
   }
   // 通用选择器也走弹层栈：系统返回键先关它，页面不用各自管开关。
   const openPicker = (config) => {
-    setPicker(config)
+    setPicker({ ...config, nonce: ++pickerSequence.current })
     open('picker')
   }
   // 日期选择同样走弹层栈；nonce 只用来让每次打开都重建弹层，翻到的月份不会停在上一回。
@@ -219,7 +220,7 @@ export default function App() {
     else openSet({ movementId: choice.movementId, equipmentId, day: replaceCtx.day || day })
   }
 
-  // 换器械弹窗里的「去地图自选其它器械」：关掉弹层、切到地图进入替换器械选择态。
+  // 换器械弹窗里的「去地图自选其他器械」：关掉弹层、切到地图进入替换器械选择态。
   const pickFromMap = () => {
     const pending = replaceCtx
     if (!pending) return
@@ -262,7 +263,7 @@ export default function App() {
                 setMapPick(null)
                 setScreen(0)
               }}
-              onStartSet={(equipmentId, movementId) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(day, equipmentId, movementId)))}
+              onStartSet={(equipmentId, movementId) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(mapFocus?.day || localDate(), equipmentId, movementId)))}
               onUseAsReplacement={(equipmentId) => (mapPick ? usePickedEquipment(equipmentId) : useAsReplacement(equipmentId))}
             />
           </Suspense>
@@ -277,7 +278,7 @@ export default function App() {
           />
         </section>
       </div>
-      {/* 数据页弹层必须在轨道外，且排在编辑弹层之前：从历史 / 身体指标点进去的编辑面板才能浮在最上层。 */}
+      {/* 数据页弹层必须在轨道外，且排在编辑弹层之前：从历史 / 身体数据点进去的编辑面板才能浮在最上层。 */}
       <DataSheets
         layers={layers}
         chart={chart}
@@ -301,7 +302,7 @@ export default function App() {
           onTrainingSaved={onTrainingSaved}
         />
       )}
-      {isMounted('picker') && picker && <PickerSheet {...picker} open={isOpen('picker')} onClose={() => close('picker')} />}
+      {isMounted('picker') && picker && <PickerSheet key={picker.nonce} {...picker} open={isOpen('picker')} onClose={() => close('picker')} />}
       {isMounted('date') && dateCtx && (
         <DateSheet key={dateCtx.nonce} value={dateCtx.value} onPick={dateCtx.onPick} open={isOpen('date')} onClose={() => close('date')} />
       )}

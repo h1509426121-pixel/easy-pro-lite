@@ -27,7 +27,7 @@ export function withTargetSets(move, count) {
   const text = String(move.target ?? '')
   // 上限跟着输入框的 max 收口：超出 1–99 的组数会被判成无效而清空，说明里却还写着「100 组」。
   const valid = count ? Math.min(99, count) : 0
-  const next = valid ? text.replace(/^(-?\d+)(\s*组)/, `${valid}$2`) : text
+  const next = valid ? (/^-?\d+\s*组/.test(text) ? text.replace(/^(-?\d+)(\s*组)/, `${valid}$2`) : text ? `${valid} 组 × ${text}` : '') : text.replace(/^-?\d+\s*组\s*(?:×\s*)?/, '')
   return { targetSets: valid || undefined, target: next || (valid ? `${valid} 组` : '') }
 }
 

@@ -12,7 +12,7 @@ import { movementPickerOptions, recentMovementItems } from '../components/moveme
 import PickerSheet from '../components/PickerSheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
-import { defaultEquipmentForDay, equipmentLabel, resolveEquipmentForMove } from '../core/equipment.js'
+import { defaultEquipmentForDay, equipmentLabel, equipmentSupports, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
 import { dayOfWeek, dayPlan, planCompletion } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
@@ -332,7 +332,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       {plan.moves.length > 0 && (
         <section className="card moves" aria-label="今日动作">
           {activeMoves.map(({ move, done: moveDone, target, rows, canAlt }) => {
-            const equipmentId = subs[move.id] ?? resolveEquipmentForMove(document.sets, { profileId: profile.id, move })
+            const equipmentId = equipmentSupports(subs[move.id], move.id) ? subs[move.id] : resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move })
             const item = EQUIPMENT_BY_ID[equipmentId]
             const baseline = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day })
             const substituted = subs[move.id] != null && subs[move.id] !== baseline
@@ -412,7 +412,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                 const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
                 const movementId = last.movementId
                 const name = movementName(movementId, document.movements)
-                const equipmentId = recordView ? last.equipmentId : subs[movementId] ?? last.equipmentId
+                const equipmentId = recordView ? last.equipmentId : equipmentSupports(subs[movementId], movementId) ? subs[movementId] : equipmentSupports(last.equipmentId, movementId) ? last.equipmentId : resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: movementId } })
                 const item = EQUIPMENT_BY_ID[equipmentId]
                 const move = { id: movementId, name }
                 const baseline = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true })

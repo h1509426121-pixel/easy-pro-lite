@@ -2,8 +2,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { shortDate } from '../core/date.js'
 import { categoryLabel, categoryOf, displayName, equipmentSupports, hintsFor, hintsForMove, lastRecordOn, locationText, targetMusclesText } from '../core/equipment.js'
-import { canonicalMovementId, describeSet, equipmentMoves, movementForEquipment, movementName } from '../core/movements.js'
-import { compactPreviewLimit, enabledArchiveIds, equipmentStations, movementFamilies, previewFamilies } from '../core/movementPresentation.js'
+import { canonicalMovementId, describeSet, equipmentMoves, movementForEquipment, movementName, isTrainingStation } from '../core/movements.js'
+import { compactPreviewLimit, enabledArchiveIds, movementFamilies, previewFamilies } from '../core/movementPresentation.js'
 import { bodyCategoryShortLabel } from '../data/catalog.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
@@ -14,7 +14,7 @@ export const activeMove = (moves, picked) => (picked && moves.includes(picked) ?
 /** 默认详情完整露出动作、肌群、记录和指导；全量浏览、变式均为同一张卡片的子状态。
  * 短网格使用可拖选的浮片，长列表使用原生滚动，始终按所选的真实动作 ID 记组。
  */
-export default function EquipmentCard({ item, pendingMoveId, preferredMoveId, pendingEdit = false, onClose, onStartSet, onUseAsReplacement, onSelectStation }) {
+export default function EquipmentCard({ item, pendingMoveId, preferredMoveId, pendingEdit = false, onClose, onStartSet, onUseAsReplacement }) {
   const { document, profile } = useStore()
   const storage = categoryOf(item) === '收纳'
   const enabled = useMemo(() => enabledArchiveIds(document, profile.id), [document.sets, document.plans, profile.id])
@@ -38,7 +38,6 @@ export default function EquipmentCard({ item, pendingMoveId, preferredMoveId, pe
   const [mode, setMode] = useState('default')
   const [part, setPart] = useState('')
   const [limit, setLimit] = useState(4)
-  const stations = equipmentStations(item.id)
   const preferred = moves.find(id => canonicalMovementId(id) === canonicalMovementId(preferredMoveId || pendingMoveId))
   const selected = activeMove(moves, picked || preferred)
   const families = movementFamilies(moves.map(id => ({ value: id, label: movementName(id, document.movements), badge: recent.has(id) ? '近期使用' : '' })), { preferred: selected, enabled })
@@ -53,7 +52,7 @@ export default function EquipmentCard({ item, pendingMoveId, preferredMoveId, pe
   const variantEntries = activeFamily?.entries || []
   const hints = (selected && hintsForMove(selected)) || hintsFor(item)
   const parts = [categoryLabel(hints.category), targetMusclesText(item, selected), locationText(item)].filter(Boolean)
-  const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected })
+  const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected || movementForEquipment(item.id) })
   const recordMove = selected || movementForEquipment(item.id)
   const selectedIsSame = canonicalMovementId(recordMove) === canonicalMovementId(pendingMoveId)
   const canReplace = pendingMoveId && selectedIsSame && equipmentSupports(item.id, pendingMoveId)
@@ -122,22 +121,7 @@ export default function EquipmentCard({ item, pendingMoveId, preferredMoveId, pe
     </>
   )
 
-  if (stations.length) return (
-    <section ref={cardRef} className="eq-card" role="dialog" aria-label={displayName(item)}>
-      <header className="eq-card-head">
-        <h3 className="t-head">{displayName(item)}</h3>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
-      </header>
-      <div className="eq-card-body" ref={bodyRef}>
-        <ul className="list-group picker-list">
-          {stations.map(station => <li key={station.id}><button type="button" className="list-row" onClick={() => onSelectStation?.(station.id)}>
-            <span className="list-main"><span className="list-title">{station.name}</span>{locationText(station) && <span className="t-sub">{locationText(station)}</span>}</span>
-            <Icon name="chevron" size={16} />
-          </button></li>)}
-        </ul>
-      </div>
-    </section>
-  )
+  if (!storage && !isTrainingStation(item.id)) return null
 
   return (
     <section ref={cardRef} className="eq-card" data-mode={mode} role="dialog" aria-label={displayName(item)}>

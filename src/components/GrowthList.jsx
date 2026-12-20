@@ -11,7 +11,7 @@ export function recentGrowth(sets, today) {
   return growthSummary(sets, { start: addDays(today, -29), end: today, isTimed: (set) => isTimed(set.movementId) })
 }
 
-export const growthDimensionsText = (entries) => [...new Set(entries.map((entry) => DIMENSION[entry.type]).filter(Boolean))].join(' · ')
+export const growthDimensionsText = (entries) => [...new Set(entries.map((entry) => entry.type === 'reps' && entry.basis === null ? '次数提升' : DIMENSION[entry.type]).filter(Boolean))].join(' · ')
 
 export default function GrowthList({ entries, today, movements, onOpenChart }) {
   return (

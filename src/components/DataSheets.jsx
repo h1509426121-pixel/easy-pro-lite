@@ -190,7 +190,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   // 只画打开这条记录的计重方式：同一动作换了计重方式就是另一条曲线（杠铃 60 kg 与哑铃 20 kg/只混画会像暴跌）。
   const chartMode = chart?.set.mode || ''
   const chartPoints = chartShown
-    ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey }).map((point) => ({
+    ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey, equipmentId: chart.set.equipmentId || '', perSide: Boolean(chart.set.perSide) }).map((point) => ({
         day: point.day,
         label: listDate(point.day, today),
         value: point.value,
@@ -198,7 +198,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
       }))
     : []
   const otherModeCount = chartShown
-    ? sets.filter((set) => canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && chartMode && set.mode !== chartMode).length
+    ? sets.filter((set) => canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && (set.mode !== chartMode || (set.equipmentId || '') !== (chart.set.equipmentId || '') || Boolean(set.perSide) !== Boolean(chart.set.perSide))).length
     : 0
 
   const removeBody = (id) => {
@@ -342,6 +342,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <button type="button" className="icon-btn" onClick={onCloseChart} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
           <div className="sheet-body">
+            {chart.set.equipmentId && EQUIPMENT_BY_ID[chart.set.equipmentId] && <p className="t-sub">{equipmentLabel(EQUIPMENT_BY_ID[chart.set.equipmentId])}</p>}
             {canChartWeight && (
               <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
                 items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: isDistance(chart.set.movementId) ? '距离' : '次数' }]} />
@@ -349,7 +350,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <LineChart points={chartPoints} unit={chartKey === 'weight' ? weightUnit(chartMode) : isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : ' 次'} emptyText="没有可画的记录" />
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
             {chartPoints.some((point) => point.unmarked) && <p className="t-sub">空心点是未标器械的历史记录，只作参考，不参与进步对比。</p>}
-            {otherModeCount > 0 && <p className="t-sub">只画了计重方式为「{modeLabel(chartMode)}」的记录，另有 {otherModeCount} 组没画。</p>}
+            {otherModeCount > 0 && <p className="t-sub">仅显示同器械、同计重方式的记录，另有 {otherModeCount} 组未合并。</p>}
           </div>
         </Sheet>
       )}

@@ -162,14 +162,14 @@ describe('器械检索与替代', () => {
     expect(list.some((c) => c.item.id === 'eq-r01')).toBe(false)
   })
 
-  it('上次记录先严格匹配动作与计重方式，再退回该器械任意记录', () => {
+  it('上次记录严格匹配动作与计重方式，不退回其他动作', () => {
     let doc = emptyDocument()
     doc = withSet(doc, makeSet({ profileId: 'p1', day: '2026-12-01', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 40, reps: 12 }))
     doc = withSet(doc, makeSet({ profileId: 'p1', day: '2026-12-08', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'plates', weight: 20, reps: 12 }))
     const strict = lastRecordOn(doc.sets, { profileId: 'p1', equipmentId: 'eq-29', movementId: 'preset:bench-press', mode: 'total' })
     expect(strict.weight).toBe(40)
     const fallback = lastRecordOn(doc.sets, { profileId: 'p1', equipmentId: 'eq-29', movementId: 'preset:lat-pulldown', mode: 'total' })
-    expect(fallback.day).toBe('2026-12-08')
+    expect(fallback).toBeNull()
     expect(lastRecordOn(doc.sets, { profileId: 'p1', equipmentId: '' })).toBeNull()
   })
 })

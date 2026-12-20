@@ -1,7 +1,7 @@
 // 器械检索、部位归类、动作要点、📍 目标解析与「器材被占」替代候选。
 
 import { CATEGORY_NAMES, CATEGORY_ORDER, BODY_CATEGORY_ORDER, GROUPS, MOVEMENT_HINTS, STATION_HINTS } from '../data/catalog.js'
-import { EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, canonicalMovementId, equipmentMoves, movementForEquipment } from './movements.js'
+import { EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, canonicalMovementId, equipmentMoves, movementForEquipment, isTrainingStation } from './movements.js'
 import { exactMovementForEquipment, isArchivedMovement } from './movementPresentation.js'
 import { movementAliases, movementKeywords } from './movementAliases.js'
 import { orderedSets } from './setReference.js'
@@ -45,7 +45,7 @@ export function locationText(item) {
 
 /** 面向用户的器械名称：保留原有方位词，不暴露内部编码。 */
 export function equipmentLabel(item) {
-  return [item.name, locationText(item)].filter(Boolean).join(' · ')
+  return [displayName(item), locationText(item)].filter(Boolean).join(' · ')
 }
 
 // 多动作器械按正在选择的动作展示目标肌群；不改变器械归类、替代候选或记录数据。
@@ -115,12 +115,14 @@ export function hintsForMove(movementId) {
 export function filterEquipment({ category = '', query = '', bodyFilter = false, trainingOnly = false } = {}) {
   const text = query.trim().toLowerCase()
   return EQUIPMENT.filter((item) => {
-    if (trainingOnly && categoryOf(item) === '收纳') return false
+    if (trainingOnly && !isTrainingStation(item.id)) return false
     if (category && (bodyFilter ? !equipmentBodyParts(item).includes(category) : categoryOf(item) !== category)) return false
     if (!text) return true
     const exact = exactMovementForEquipment(item.id, text)
     const haystack = [
       item.name,
+      EQUIPMENT_BY_ID[item.parentId]?.name,
+      locationText(item),
       displayName(item),
       item.actionName,
       item.displayCode,
@@ -140,7 +142,7 @@ export function filterEquipment({ category = '', query = '', bodyFilter = false,
 }
 
 export const equipmentSupports = (equipmentId, movementId) =>
-  Boolean(EQUIPMENT_BY_ID[equipmentId]) && categoryOf(EQUIPMENT_BY_ID[equipmentId]) !== '收纳' && (equipmentMoves(equipmentId).includes(canonicalMovementId(movementId)) || canonicalMovementId(movementId) === 'equipment:' + equipmentId)
+  isTrainingStation(equipmentId) && (equipmentMoves(equipmentId).includes(canonicalMovementId(movementId)) || canonicalMovementId(movementId) === 'equipment:' + equipmentId)
 
 const pickLatest = (sets, predicate) => {
   let best = null
@@ -148,23 +150,22 @@ const pickLatest = (sets, predicate) => {
   return best
 }
 
-/** 某人在某器械上的上次记录：先按动作 + 计重方式严格匹配，否则退回该器械任意记录。 */
-export function lastRecordOn(sets, { profileId, equipmentId, movementId = '', mode = '' }) {
+/** 上次记录严格匹配已指定的动作、计重方式与日期。 */
+export function lastRecordOn(sets, { profileId, equipmentId, movementId = '', mode = '', day = '' }) {
   if (!equipmentId) return null
   const canonical = movementId ? canonicalMovementId(movementId) : ''
   const strict = (set) =>
     set.profileId === profileId &&
     set.equipmentId === equipmentId &&
+    (!day || set.day <= day) &&
     (!canonical || canonicalMovementId(set.movementId) === canonical) &&
     (!mode || set.mode === mode)
-  const loose = (set) => set.profileId === profileId && set.equipmentId === equipmentId
-  const found = pickLatest(sets, strict)
-  return found || (canonical || mode ? pickLatest(sets, loose) : null)
+  return pickLatest(sets, strict)
 }
 
 export function lastEquipmentForMove(sets, { profileId, movementId }) {
   const canonical = canonicalMovementId(movementId)
-  const found = pickLatest(sets, (set) => set.profileId === profileId && Boolean(set.equipmentId) && canonicalMovementId(set.movementId) === canonical)
+  const found = pickLatest(sets, (set) => set.profileId === profileId && equipmentSupports(set.equipmentId, canonical) && canonicalMovementId(set.movementId) === canonical)
   return found?.equipmentId || ''
 }
 
@@ -177,10 +178,10 @@ export function lastEquipmentForMove(sets, { profileId, movementId }) {
 export function resolveEquipmentForMove(sets, { profileId, move }) {
   const last = lastEquipmentForMove(sets, { profileId, movementId: move.id })
   if (last) return last
-  if (move.pointId && EQUIPMENT_BY_ID[move.pointId]) return move.pointId
-  if (move.id.startsWith('equipment:')) return move.id.slice(10)
+  if (move.pointId && equipmentSupports(move.pointId, move.id)) return move.pointId
+  if (move.id.startsWith('equipment:') && equipmentSupports(move.id.slice(10), move.id)) return move.id.slice(10)
   const canonical = canonicalMovementId(move.id)
-  const matched = EQUIPMENT.filter(item => equipmentMoves(item.id).includes(canonical))
+  const matched = EQUIPMENT.filter(item => isTrainingStation(item.id) && equipmentMoves(item.id).includes(canonical))
   return (matched.find(item => item.parentId === matched[0]?.id) || matched[0])?.id || ''
 }
 
@@ -196,7 +197,7 @@ export function defaultEquipmentForDay(sets, { profileId, move, day, free = fals
 
 /** 只允许已确认支持的同一动作换器械；其它器械必须选择自己的真实动作。 */
 export function replacementChoice(equipmentId, originalMovementId, selectedMovementId = '') {
-  if (!equipmentId || !EQUIPMENT_BY_ID[equipmentId] || categoryOf(EQUIPMENT_BY_ID[equipmentId]) === '收纳') return null
+  if (!isTrainingStation(equipmentId)) return null
   if (equipmentSupports(equipmentId, originalMovementId) && (!selectedMovementId || canonicalMovementId(selectedMovementId) === canonicalMovementId(originalMovementId))) {
     return { equipmentId, movementId: originalMovementId, sameMove: true }
   }
@@ -233,7 +234,7 @@ export function alternatives(sets, { profileId, movementId, equipmentId = '', mo
   const currentMuscles = new Set(current?.primaryMuscles || [])
   const candidates = []
   for (const item of EQUIPMENT) {
-    if (item.id === equipmentId || categoryOf(item) === '收纳') continue
+    if (item.id === equipmentId || !isTrainingStation(item.id)) continue
     const sameMove = equipmentSupports(item.id, canonical)
     const related = substitutes(canonical)
     const choices = equipmentMoves(item.id)

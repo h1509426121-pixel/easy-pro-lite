@@ -297,7 +297,7 @@ describe('训练页', () => {
     expect(withTargetSets(move, 100)).toEqual({ targetSets: 99, target: '99 组 × 8–12 次' })
     // 0：取消组数，说明保持原样
     expect(withTargetSets(move, 0).targetSets).toBeUndefined()
-    expect(withTargetSets(move, 0).target).toBe('3 组 × 8–12 次')
+    expect(withTargetSets(move, 0).target).toBe('8–12 次')
     // 说明里残留的负数也能被下一次输入纠正
     expect(withTargetSets({ ...move, targetSets: -3, target: '-3 组 × 8–12 次' }, 3)).toEqual({ targetSets: 3, target: '3 组 × 8–12 次' })
   })
@@ -310,7 +310,8 @@ describe('地图页', () => {
     expect(html).toContain('data-eq="eq-29"')
     expect(html).not.toContain('data-eq="eq-r01"')
     expect(html).toContain('data-facility="eq-r01"')
-    expect(html.match(/data-eq="/g)).toHaveLength(46)
+    expect(html.match(/data-eq="/g)).toHaveLength(45)
+    expect(html).not.toContain('data-eq="eq-03"')
     for (const label of ['切换到平面图', '放大', '缩小', '复位']) expect(html).not.toContain(`aria-label="${label}"`)
   })
 
@@ -539,9 +540,9 @@ describe('数据页', () => {
     const profileId = document.profiles[0].id
     document = withSet(document, makeSet({ profileId, day: '2026-12-12', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-28', mode: 'plates', weight: 20, reps: 12 }))
     const openAll = { open: noop, close: noop, isOpen: () => true }
-    const chart = { set: { id: 's1', movementId: 'preset:bench-press', mode: 'total', day: '2026-12-10' } }
+    const chart = { set: { id: 's1', movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total', day: '2026-12-10' } }
     const html = render(h(DataSheets, { layers: openAll, chart, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), document)
-    expect(html).toContain('只画了计重方式为「重量」的记录，另有 1 组没画')
+    expect(html).toContain('仅显示同器械、同计重方式的记录，另有 1 组未合并')
   })
 
   it('近期进步默认只列最近 5 条，顶部全部进入详情，展示同一范围的完整记录', () => {
@@ -705,7 +706,7 @@ describe('弹层', () => {
   it('换器械：保留已有地图方位，不新增分区标签', () => {
     const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop }), seeded())
     // 编码首字母已经是分区（A09 = A 区），只有同名的三台坐姿推胸机才补一句方位
-    expect(html).toContain('同部位 · 地图左侧')
+    expect(html).toContain('地图左侧 · 同部位')
     expect(html).not.toContain('A 区')
     expect(html).not.toContain('F 区')
   })
@@ -1340,7 +1341,7 @@ describe('强迫症级 UI 精修', () => {
     return match ? match[0] : ''
   }
 
-  it('设计系统：胶囊 / 标签 / 按钮统一 flex 居中 + line-height: 1，500 字重仅限明确指定的两处', () => {
+  it('设计系统：胶囊 / 标签 / 按钮统一 flex 居中 + line-height: 1，500 字重仅用于训练动作名', () => {
     for (const selector of ['.chip', '.pill', '.tag', '.switch-pill', '.segmented button', '.btn', '.text-btn', '.day-date']) {
       const text = rule(selector)
       expect(text, selector).toContain('display: inline-flex')
@@ -1350,10 +1351,8 @@ describe('强迫症级 UI 精修', () => {
     }
     // 安卓中文字体可能将 500 映射为伪加粗。只允许用户确认的训练动作名称及原地图文字两处例外；
     // 其余页面维持原字号与字重规范。
-    expect(css.match(/font-weight:\s*500/g) || []).toHaveLength(2)
+    expect(css.match(/font-weight:\s*500/g) || []).toHaveLength(1)
     expect(rule('.move-name')).toContain('font-size: 16px; font-weight: 500;')
-    const floorplanRule = css.slice(css.indexOf('.floorplan .floorplan-drawing [data-map-text-role'))
-    expect(floorplanRule.slice(0, floorplanRule.indexOf('}'))).toContain('font-weight: 500')
     // 允许折行的按钮保留多行行高
     expect(rule('.fill-btn')).toContain('line-height: 1.35')
   })
@@ -1629,8 +1628,8 @@ describe('训练即时反馈的界面', () => {
   it('仅成功提交后触发反馈，保存锁防止重复点击；动效支持系统减少动态效果', () => {
     const source = readFileSync(join(SRC_DIR, 'components/SetSheet.jsx'), 'utf8')
     expect(source).toContain('if (saved.current || open === false) return')
-    expect(source.indexOf('saved.current = true')).toBeLessThan(source.indexOf('if (!commit(next, editing ? { expectedDocument: document } : undefined))'))
-    expect(source.indexOf('if (!commit(next, editing ? { expectedDocument: document } : undefined))')).toBeLessThan(source.indexOf('const event = record ? createTrainingFeedback'))
+    expect(source.indexOf('saved.current = true')).toBeLessThan(source.indexOf('if (!commit(next, { expectedDocument: document }))'))
+    expect(source.indexOf('if (!commit(next, { expectedDocument: document }))')).toBeLessThan(source.indexOf('const event = record ? createTrainingFeedback'))
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
     expect(css).toContain('animation: none !important; transition: none !important')
@@ -1883,7 +1882,6 @@ describe('低风险微交互：局部视觉反馈', () => {
       'color 125ms var(--ease-out), border-color 155ms',
       '.cal-cell::before { transition: background-color 140ms',
       '.portrait-map .station rect { transition: fill 150ms',
-      '.floorplan-hit .station { transition: fill 150ms',
       '.text-tabs[data-active="1"] button:first-child::before',
     ]) expect(css).toContain(rule)
     expect(css).toContain('animation: none !important; transition: none !important')

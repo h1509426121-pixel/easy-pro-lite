@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import EquipmentCard from '../components/EquipmentCard.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
@@ -6,7 +6,7 @@ import Icon from '../components/Icon.jsx'
 import { categoryOf, equipmentLabel, mapBodyCategories, filterEquipment } from '../core/equipment.js'
 import { suppressGestureClick } from '../core/gestureClick.js'
 import { exactMovementForEquipment, physicalEquipmentChoices } from '../core/movementPresentation.js'
-import { EQUIPMENT, EQUIPMENT_BY_ID } from '../core/movements.js'
+import { EQUIPMENT, EQUIPMENT_BY_ID, isTrainingStation } from '../core/movements.js'
 import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presentationType, stationLines, symbolPath } from '../data/portraitMap.js'
 import { useStore } from '../state/StoreContext.jsx'
 import useProfileScoped from '../hooks/useProfileScoped.js'
@@ -39,6 +39,17 @@ export function settleView(view, size, content, fitScale, maxScale) {
   }
 }
 
+/** 普通点击只在器械被盖住时对视角做最小调整。 */
+export function mapCardAdjustment(view, bounds, visible) {
+  const right = view.x + (bounds.x + bounds.width) * view.scale
+  const left = view.x + bounds.x * view.scale
+  const bottom = view.y + (bounds.y + bounds.height) * view.scale
+  const top = view.y + bounds.y * view.scale
+  return { ...view,
+    x: view.x + (right > visible.width - 8 ? visible.width - 8 - right : left < 8 ? 8 - left : 0),
+    y: view.y + (bottom > visible.height - 8 ? visible.height - 8 - bottom : top < 8 ? 8 - top : 0) }
+}
+
 /** 停稳态的容器样式：按当前倍率直接长到真实尺寸，transform 只留位移（不带 scale），浏览器才会按 SVG 矢量轮廓重新光栅化。 */
 export function settledStyle(content, view) {
   return { width: content.width * view.scale, height: content.height * view.scale, transform: settledTransform(view) }
@@ -63,6 +74,9 @@ const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered
       <text className="map-stairs-text" x="137" y="452" textAnchor="middle">楼梯口</text>
       {EQUIPMENT.map((item) => {
         const b = portraitBounds(item.id)
+        if (!isTrainingStation(item.id) && categoryOf(item) !== '收纳') return (
+          <text key={item.id} className="map-group-label" x={b.x + b.width / 2} y={b.y + b.height / 2 + 3} textAnchor="middle">{item.name}</text>
+        )
         const type = presentationType(item.id)
         const lines = stationLines(item.id)
         if (type === 'on-demand' && item.id !== selectedId && !(filtered && visibleIds.has(item.id))) return null
@@ -107,6 +121,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   const gesture = useRef(null)
   const tap = useRef(null)
   const handled = useRef('')
+  const pendingCenter = useRef(null)
   const sizeRef = useRef(size)
   sizeRef.current = size
   // transformRef 是唯一的实时视图：手势期间直接写 DOM，state 只在手势结束 / 按钮缩放 / 跨过 zoomed 阈值时同步。
@@ -233,17 +248,24 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     if (!node) return
     const card = node.closest('.map-page')?.querySelector('.eq-card')
     const cardHeight = card ? card.getBoundingClientRect().height : 0
-    centerOn(id, zoom, Math.max(node.clientHeight * 0.4, node.clientHeight - cardHeight - 12))
+    const visible = Math.max(node.clientHeight * 0.25, node.clientHeight - cardHeight - 12)
+    if (zoom) centerOn(id, true, visible)
+    else {
+      const bounds = portraitBounds(id)
+      if (!bounds) return
+      const current = transformRef.current
+      const next = mapCardAdjustment(current, bounds, { width: node.clientWidth, height: visible })
+      if (next.x !== current.x || next.y !== current.y) commit(clamp(next, visible))
+    }
   }
 
   const select = (id, zoom = false, preferred = '') => {
-    if (!EQUIPMENT_BY_ID[id] || categoryOf(EQUIPMENT_BY_ID[id]) === '收纳') return
+    if (!isTrainingStation(id)) return
     setSelectedId(id)
     setSearchMove(preferred)
     setSelectionNonce(n => n + 1)
     open('equipment')
-    // 详情卡要等渲染完才有高度，下一帧再按实际高度居中。
-    setTimeout(() => centerAboveCard(id, zoom), 60)
+    pendingCenter.current = { id, zoom }
     return true
   }
 
@@ -274,17 +296,25 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
 
   // 📍 跳转：选中、居中、展开详情卡；每次跳转只处理一次。
   useEffect(() => {
-    if (!focus?.equipmentId || !ready || handled.current === focus.nonce || !EQUIPMENT_BY_ID[focus.equipmentId] || categoryOf(EQUIPMENT_BY_ID[focus.equipmentId]) === '收纳') return
+    if (!focus?.equipmentId || !ready || handled.current === focus.nonce || !isTrainingStation(focus.equipmentId)) return
     handled.current = focus.nonce
     setSearchMove('')
     setSelectedId(focus.equipmentId)
     setSelectionNonce(n => n + 1)
     open('equipment')
-    setTimeout(() => centerAboveCard(focus.equipmentId, true), 60)
+    pendingCenter.current = { id: focus.equipmentId, zoom: true }
   }, [focus, ready])
 
+  useLayoutEffect(() => {
+    const pending = pendingCenter.current
+    if (!pending || pending.id !== selectedId || !isOpen('equipment')) return
+    pendingCenter.current = null
+    centerAboveCard(pending.id, pending.zoom)
+  }, [selectionNonce, selectedId, isOpen])
+ 
   useEffect(() => {
     if (isOpen('equipment')) return
+    pendingCenter.current = null
     setSelectedId('')
     // 卡片关掉后按整个视口把地图夹回原位：开卡时为了给卡片让位把它挪偏了，全览下又拖不回去。
     commit(settle(transformRef.current))
@@ -332,6 +362,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     const point = local(event)
     pointers.current.set(event.pointerId, point)
     if (pointers.current.size === 1) {
+      if (transformRef.current.scale <= fitScale * 1.02) return
       applyLive(1, point.x - previous.x, point.y - previous.y, 0, 0)
       return
     }
@@ -381,7 +412,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
             <input className="input" type="search" value={query} placeholder="搜器械或动作" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
             {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
           </div>
-          {zoomed && <div className="map-buttons"><button type="button" className="text-btn map-reset" aria-label="恢复地图全览" onClick={() => { close('equipment'); commit(settle({ scale: fitScale, x: 0, y: 0 })) }}>全览</button></div>}
+          {(zoomed || Math.abs(transform.y - settle(transform).y) > 2) && <div className="map-buttons"><button type="button" className="text-btn map-reset" aria-label="恢复地图全览" onClick={() => { close('equipment'); commit(settle({ scale: fitScale, x: 0, y: 0 })) }}>全览</button></div>}
         </div>
         <ChipGroup label="器械训练部位" variant="parts" value={category} onPick={(key) => setCategory(category === key ? '' : key)}
           items={[{ value: '', label: '全部' }, ...mapBodyCategories().map(({ key, label }) => ({ value: key, label, shortLabel: key }))]} />
@@ -421,7 +452,6 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
               pendingMoveId={pick?.movementId || focus?.moveId || ''}
               preferredMoveId={pick?.editId ? '' : searchMove}
               pendingEdit={Boolean(pick?.editId)}
-              onSelectStation={id => select(id, false, searchMove)}
               onClose={() => close('equipment')}
               onStartSet={(movementId) => onStartSet(selected.id, movementId)}
               onUseAsReplacement={onUseAsReplacement}

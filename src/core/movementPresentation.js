@@ -1,5 +1,5 @@
 // 展示分类，绝不是动作归一化。所有成员保留自己的 ID、计重方式、历史、计划和指导。
-import { canonicalMovementId, EQUIPMENT, PRESET_BY_ID, equipmentMoves } from './movements.js'
+import { canonicalMovementId, EQUIPMENT, PRESET_BY_ID, equipmentMoves, isTrainingStation } from './movements.js'
 import { movementAliases } from './movementAliases.js'
 
 export const MOVEMENT_FAMILIES = [
@@ -94,13 +94,7 @@ export function exactMovementForEquipment(equipmentId, query) {
 
 export const equipmentStations = equipmentId => EQUIPMENT.filter(item => item.parentId === equipmentId)
 
-/** 搜索/替换入口优先用真实子站，不同时列出聚合父站的同一个候选。
- * 搜索明确输入父站名称时仍保留父站入口。
- */
-export function physicalEquipmentChoices(items, query = '') {
-  const text = query.trim().toLowerCase()
-  return items.filter(item => {
-    if (text && item.name.toLowerCase().includes(text)) return true
-    return !items.some(child => child.parentId === item.id)
-  })
+/** 聚合区域不属于训练目标；只列真实站。 */
+export function physicalEquipmentChoices(items) {
+  return items.filter(item => isTrainingStation(item.id))
 }

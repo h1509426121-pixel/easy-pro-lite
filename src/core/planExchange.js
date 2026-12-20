@@ -2,6 +2,8 @@ import { planTitle, shortName } from '../core/trainingTitle.js'
 // AI 计划模板导出与粘贴导入的纯逻辑：不动数据库结构，只复用 schema-1 的 plans（planScheme）与 movements（custom:*）。
 import { DAY_NAMES } from './date.js'
 import { canonicalMovementId, movementOptions } from './movements.js'
+import { movementAliases } from './movementAliases.js'
+import { equipmentSupports } from './equipment.js'
 import { enabledArchiveIds, isMovementVariant, visibleMovementChoice } from './movementPresentation.js'
 import { dayOfWeek, targetSets, uniqueDayMoves } from './plans.js'
 import { makeMovement, makeScheme, withMovement } from './schema.js'
@@ -46,32 +48,27 @@ export function matchMovement(name, options = []) {
   if (exact) return exact
   const want = keyOf(text)
   if (want.length < 2) return null
-  const same = options.find((option) => keyOf(option.name) === want)
-  if (same) return same
-  // 库里的名字更长（AI 写了简称）：取最短的那个，最贴近
-  const longer = options.filter((option) => keyOf(option.name).includes(want)).sort((a, b) => keyOf(a.name).length - keyOf(b.name).length)[0]
-  if (longer) return longer
-  // AI 写得比库里更啰嗦：取最长的那个
-  const shorter = options.filter((option) => keyOf(option.name).length >= 2 && want.includes(keyOf(option.name))).sort((a, b) => keyOf(b.name).length - keyOf(a.name).length)[0]
-  return shorter || null
+  const matches = options.filter(option => [option.name, ...movementAliases(option.id)].some(alias => keyOf(alias) === want))
+  // 不猜测含糊的简称（例如“弯举”）；精确别名优先于模糊包含。
+  return matches.length === 1 ? matches[0] : null
 }
 
 /** 目标文本规范化：复用 targetSets 解析，组数收口到 1–99（超出的按 99 记）；没写组数就按 3 组补上。 */
-export function normalizeTarget(target) {
+export function normalizeTarget(target, explicit) {
   const text = String(target ?? '').trim()
   const parsed = targetSets({ target: text })
   const leading = text.match(/^(\d+)\s*组/)
   // targetSets 对越界组数直接返回 null；这里按 1–99 收口，而不是当成「没写组数」
-  const sets = parsed ?? (leading ? Math.min(99, Math.max(1, Number(leading[1]))) : 3)
+  const sets = (Number.isInteger(explicit) && explicit > 0 && explicit <= 99 ? explicit : null) ?? parsed ?? (leading ? Math.min(99, Math.max(1, Number(leading[1]))) : 3)
   const next = leading ? text.replace(/^\d+\s*组/, `${sets} 组`) : text ? `${sets} 组 × ${text}` : `${sets} 组`
   return { target: next, targetSets: sets }
 }
 
-const moveOf = (move) => ({ name: move.name, target: move.target || (targetSets(move) ? `${targetSets(move)} 组` : '') })
+const moveOf = (move) => ({ name: move.name, ...normalizeTarget(move.target, targetSets(move)), ...(move.pointId ? { pointId: move.pointId } : {}), ...(move.altId ? { altId: move.altId, altName: move.altName } : {}), ...(move.group ? { group: move.group } : {}) })
 
 const daySample = (scheme, weekday) => {
   const day = dayOfWeek(scheme, weekday)
-  return { title: planTitle(day), ...(shortName(day.manualTitle) ? { manualTitle: shortName(day.manualTitle) } : {}), isFreeDay: Boolean(day.isFreeDay), moves: (day.moves || []).map(moveOf) }
+  return { title: planTitle(day), ...(shortName(day.manualTitle) ? { manualTitle: shortName(day.manualTitle) } : {}), isFreeDay: Boolean(day.isFreeDay), ...(day.note ? { note: day.note } : {}), moves: (day.moves || []).map(moveOf) }
 }
 
 const weekSample = (scheme) => {
@@ -91,7 +88,7 @@ export function buildPlanPrompt({ document, mode = 'week', weekday = 1, scheme }
   const sample = mode === 'week' ? weekSample(scheme) : daySample(scheme, weekday)
   return [
     '你是我的健身教练，请按下面的要求给我一份训练计划。',
-    '要求：只输出一段 JSON，不要任何解释文字；动作优先从文末清单里选，休息日设 "isFreeDay": true；每个动作只写 name 和 target（target 写成「3 组 × 10–12 次」）。',
+    '要求：只输出一段 JSON，不要任何解释文字；动作优先从文末清单里选，休息日设 "isFreeDay": true；每个动作写 name 和 target（target 写成「3 组 × 10–12 次」）；如保留原动作，可保留原有 targetSets、pointId、altId、altName、group。',
     `参考（我当前${mode === 'week' ? '在用的周计划' : `${DAY_NAMES[weekday]}的计划`}）：`,
     JSON.stringify(sample),
     '可用动作清单：',
@@ -107,17 +104,21 @@ const normalizeDay = (raw, weekday, options, newMoves, counter) => {
     .map((entry) => {
       const name = typeof entry === 'string' ? entry.trim() : String(entry?.name ?? '').trim()
       if (!name) return null
-      const { target, targetSets: sets } = normalizeTarget(typeof entry === 'string' ? '' : entry?.target)
+      const { target, targetSets: sets } = normalizeTarget(typeof entry === 'string' ? '' : entry?.target, entry?.targetSets)
       const matched = matchMovement(name, options)
       if (matched) {
         counter.matched += 1
-        return { id: matched.id, name: matched.name, target, targetSets: sets, isNew: false }
+        const alt = options.find(option => option.id === entry?.altId && canonicalMovementId(option.id) !== canonicalMovementId(matched.id))
+        return { id: matched.id, name: matched.name, target, targetSets: sets, isNew: false,
+          ...(equipmentSupports(entry?.pointId, matched.id) ? { pointId: entry.pointId } : {}),
+          ...(alt ? { altId: alt.id, altName: alt.name } : {}),
+          ...(['shared','solo'].includes(entry?.group) ? { group: entry.group } : {}) }
       }
       if (!newMoves.some((move) => move.name === name)) newMoves.push({ name, target, targetSets: sets })
       return { id: '', name, target, targetSets: sets, isNew: true }
     })
     .filter(Boolean)
-  return { title, isFreeDay, moves, ...(shortName(raw?.manualTitle) ? { manualTitle: shortName(raw.manualTitle) } : {}) }
+  return { title, isFreeDay, moves, ...(typeof raw?.note === "string" ? { note: raw.note } : {}), ...(shortName(raw?.manualTitle) ? { manualTitle: shortName(raw.manualTitle) } : {}) }
 }
 
 /**
@@ -167,7 +168,8 @@ export function buildImport({ document, profileId, parsed, name = '' }) {
       title: day.title,
       ...(day.manualTitle ? { manualTitle: day.manualTitle } : {}),
       isFreeDay: day.isFreeDay,
-      moves: day.isFreeDay ? [] : uniqueDayMoves(day.moves.map((move) => ({ id: move.id || idByName.get(move.name) || '', name: move.name, target: move.target, targetSets: move.targetSets }))),
+      ...(day.note ? { note: day.note } : {}),
+      moves: uniqueDayMoves(day.moves.map(({ isNew, ...move }) => ({ ...move, id: move.id || idByName.get(move.name) || '' }))),
     }
   }
   if (parsed.mode === 'week') {

@@ -107,9 +107,9 @@ export function applyRemote(document, rows, stamps = {}) {
     changed = true
   }
   // 合并后统一规范化：多套生效或完全重复的方案在这里去重并写墓碑。
-  const before = next.plans.map((plan) => `${plan.id}:${plan.active ? 1 : 0}`).join('|')
+  const before = JSON.stringify(next.plans)
   const normalized = normalizeSchemes(next)
-  const after = normalized.plans.map((plan) => `${plan.id}:${plan.active ? 1 : 0}`).join('|')
+  const after = JSON.stringify(normalized.plans)
   return { document: normalized, stamps: nextStamps, changed: changed || before !== after }
 }
 

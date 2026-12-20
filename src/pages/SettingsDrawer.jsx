@@ -270,7 +270,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                 ) : (
                   <li>
                     <button type="button" className="list-row" disabled={sync.status === 'syncing'} onClick={cloud.roomKey ? syncNow : enableDefaultCloud}>
-                      <span className="list-main"><span className="list-title">{!cloud.roomKey ? '开启自动同步' : sync.status === 'error' ? '重新同步' : sync.status === 'syncing' ? '正在同步…' : '立即同步'}</span></span>
+                      <span className="list-main"><span className="list-title">{!cloud.roomKey ? '加入原共享空间' : sync.status === 'error' ? '重新同步' : sync.status === 'syncing' ? '正在同步…' : '立即同步'}</span></span>
                       <span className="list-side"><Icon name="sync" size={18} /></span>
                     </button>
                   </li>
@@ -294,7 +294,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                   {cloudError && <p className="error">{cloudError}</p>}
                   <div className="row wrap">
                     <button type="button" className="btn btn-ghost" onClick={connect}>用自定义口令同步</button>
-                    <button type="button" className="btn btn-ghost" onClick={enableDefaultCloud}>恢复默认共享</button>
+                    <button type="button" className="btn btn-ghost" onClick={enableDefaultCloud}>加入原共享空间</button>
                     <button type="button" className="btn btn-danger" disabled={!cloud.roomKey} onClick={disconnectCloud}>停用云同步</button>
                   </div>
                 </div>

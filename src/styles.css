@@ -784,6 +784,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .portrait-map { display: block; }
 .map-floor { fill: var(--surface); stroke: var(--line); }
 .map-stairs { fill: var(--surface-2); stroke: var(--line); stroke-dasharray: 4 3; }
+.map-group-label { fill: var(--ink-2); font-size: 9px; pointer-events: none; }
 .map-stairs-text { fill: var(--ink-2); font-size: var(--fs-cap); }
 .portrait-map .station rect { fill: var(--map-station); stroke: var(--map-station-line); stroke-width: 1; }
 .portrait-map .station text { fill: var(--map-station-ink); font-weight: 400; }
@@ -791,19 +792,6 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .portrait-map .station.is-dim { opacity: 0.3; }
 .portrait-map .station.is-selected rect { fill: var(--map-pick); stroke: var(--map-pick); stroke-width: 2.5; }
 .portrait-map .station.is-selected text { fill: var(--map-pick-ink); font-weight: 600; }
-
-.floorplan { position: relative; }
-.floorplan-art, .floorplan-hit { position: absolute; inset: 0; width: 100%; height: 100%; }
-.floorplan-art svg { display: block; width: 100%; height: 100%; }
-/* 平面图内联 SVG 自带字体栈（.floorplan-drawing text）会盖掉页面的中文字体，统一拉回 --font，字形与界面一致。
-   内联 <style> 在文档里更靠后、同特异性会赢，所以这里多挂一层 .floorplan 提高特异性。 */
-.floorplan .floorplan-drawing text { font-family: var(--font); }
-/* 平面图里的器械编号与区域名：字重微调到 500，和竖屏示意图一样清爽（SVG 文字不走安卓伪加粗那条路）。 */
-.floorplan .floorplan-drawing [data-map-text-role="code"], .floorplan .floorplan-drawing [data-map-text-role="area"] { font-weight: 500; }
-.floorplan .floorplan-drawing [data-map-text-role="code"] { display: none; }
-.floorplan-hit .station { fill: transparent; stroke: transparent; stroke-width: 3; }
-.floorplan-hit .station.is-dim { fill: var(--bg); fill-opacity: 0.78; }
-.floorplan-hit .station.is-selected { fill: var(--map-pick); fill-opacity: 0.4; stroke: var(--map-pick); stroke-width: 6; }
 
 /* 卡片按内容自然长高，只以整页实际可用高度为上限；正常首屏不滚动、不裁切动作。
    展开列表时固定标题、部位、所选项和记组按钮，只有列表正文原生滚动。 */
@@ -989,7 +977,6 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 /* 地图只动器械色彩与详情卡本身，画布 transform / 定位 / 缩放不变。 */
 .portrait-map .station rect { transition: fill 150ms var(--ease-out), stroke 150ms var(--ease-out); }
 .portrait-map .station text { transition: fill 130ms var(--ease-out); }
-.floorplan-hit .station { transition: fill 150ms var(--ease-out), stroke 150ms var(--ease-out), fill-opacity 150ms var(--ease-out); }
 @keyframes equipment-reveal { from { opacity: .75; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .eq-card { animation: equipment-reveal 180ms var(--ease-out) both; }
 
@@ -1002,7 +989,6 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .week-day strong { transition: color 150ms var(--ease-out); }
 .text-tabs button { transition: color 180ms var(--ease-out), opacity 140ms var(--ease-out); }
 .portrait-map .station { transition: opacity 150ms var(--ease-out); }
-.floorplan-hit .station { transition: opacity 150ms var(--ease-out), fill 150ms var(--ease-out), stroke 150ms var(--ease-out), fill-opacity 150ms var(--ease-out); }
 .map-loading { display: grid; place-items: center; color: var(--ink-3); font-size: var(--fs-sub); }
 .settings-head { position: relative; }
 .settings-head h2 { transition: padding-inline-start 220ms var(--ease-out); }

@@ -6,18 +6,19 @@ import { canonicalMovementId } from './movements.js'
 
 const NOTE_BLOCK = /估计|回忆为|待确认|待核|重量待补/
 const WEIGHTED = ['total', 'plates', 'dumbbell', 'assisted']
+const UNWEIGHTED = ['body','bar']
 
 export function growthEligible(set, { timed = false } = {}) {
   return Boolean(
     set?.profileId && !isDistance(set.movementId) &&
       set.movementId &&
-      (set.equipmentId || (timed && set.mode === 'body')) &&
+      (set.equipmentId || set.mode === 'body') &&
       set.setType !== 'warmup' &&
       !NOTE_BLOCK.test(set.note || '') &&
       Number.isInteger(set.reps) &&
       set.reps > 0 &&
       set.reps <= 999 &&
-      (timed || (WEIGHTED.includes(set.mode) && Number.isFinite(set.weight) && set.weight >= 0)),
+      (timed || UNWEIGHTED.includes(set.mode) || (WEIGHTED.includes(set.mode) && Number.isFinite(set.weight) && set.weight >= 0)),
   )
 }
 
@@ -26,6 +27,7 @@ export const growthKey = (set) =>
 
 export function growthDimensions(set, timed = false) {
   if (timed) return [{ type: 'duration', metric: 'reps', basis: null, unit: ' 秒', lower: false }]
+  if (UNWEIGHTED.includes(set.mode)) return [{ type: 'reps', metric: 'reps', basis: null, unit: set.perSide ? ' 次/侧' : ' 次', lower: false }]
   const lower = set.mode === 'assisted'
   const unit = set.mode === 'plates' ? ' kg/侧' : set.mode === 'dumbbell' ? ' kg/只' : ' kg'
   return [
@@ -44,7 +46,7 @@ function describeGrowth(dimension, from, to) {
       : dimension.type === 'duration'
         ? '新纪录 · 时长 +'
         : dimension.type === 'reps'
-          ? '新纪录 · 同重量次数 +'
+          ? (dimension.basis === null ? '新纪录 · 次数 +' : '新纪录 · 同重量次数 +')
           : '新纪录 · 同次数重量 +'
   return { from, to, delta, type: dimension.type, unit: dimension.unit, basis: dimension.basis, message: label + delta + dimension.unit }
 }
@@ -55,7 +57,7 @@ export function growthDelta(set, history, { timed = false } = {}) {
   const key = growthKey(set)
   const rows = history.filter((s) => s.id !== set.id && s.day <= set.day && growthEligible(s, { timed }) && growthKey(s) === key)
   for (const dimension of growthDimensions(set, timed)) {
-    const same = (s) => dimension.type === 'duration' || (dimension.metric === 'weight' ? s.reps : s.weight) === dimension.basis
+    const same = (s) => dimension.type === 'duration' || dimension.basis === null || (dimension.metric === 'weight' ? s.reps : s.weight) === dimension.basis
     const candidates = rows.filter(same)
     if (!candidates.some((s) => s.day < set.day)) continue
     const prior = candidates.reduce((value, s) => (better(dimension, s[dimension.metric], value) ? s[dimension.metric] : value), candidates[0][dimension.metric])
@@ -119,12 +121,14 @@ export function growthSummary(rows, { start, end, isTimed = () => false } = {}) 
  * 同一天的几组全画出来，折线会在一天之内上下锯齿，完全看不出趋势。
  * metric: 'weight' | 'reps'；助力（assisted）模式下重量越小越好。
  */
-export function movementSeries(sets, { profileId, movementId, mode = '', metric = 'weight' }) {
+export function movementSeries(sets, { profileId, movementId, mode = '', metric = 'weight', equipmentId, perSide }) {
   const target = canonicalMovementId(movementId)
   const byDay = new Map()
   sets.forEach((set, index) => {
     if (set.profileId !== profileId || canonicalMovementId(set.movementId) !== target) return
     if (mode && set.mode !== mode) return
+    if (equipmentId !== undefined && (set.equipmentId || '') !== equipmentId) return
+    if (perSide !== undefined && Boolean(set.perSide) !== perSide) return
     const value = metric === 'weight' ? set.weight : set.reps
     const usable = metric === 'weight' ? Number.isFinite(value) : Number.isInteger(value) && value > 0
     if (!usable) return

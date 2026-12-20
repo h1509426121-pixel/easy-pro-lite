@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useStepHold } from '../hooks/useStepHold.js'
 
 import { listDate, localDate, shortDate } from '../core/date.js'
-import { equipmentLabel, resolveEquipmentForMove } from '../core/equipment.js'
+import { equipmentLabel, resolveEquipmentForMove, equipmentSupports } from '../core/equipment.js'
 import {
   EQUIPMENT_BY_ID,
   MODE_ORDER,
@@ -177,13 +177,16 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
 
   const [draft, setDraft] = useState(() => {
     if (editing) {
+      const target = ctx.equipmentId ?? editing.equipmentId
+      const changedEquipment = target !== editing.equipmentId
+      const mode = changedEquipment ? preferredMode(document.sets, { profileId: profile.id, movementId, equipmentId: target, day: ctx.day || editing.day }) || defaultMode(movementId, target) : editing.mode
       return {
         // ctx.day 来自「去地图自选器械」：弹层重建时要把用户在记组里改过的日期还原回来。
         day: ctx.day || editing.day,
         equipmentId: ctx.equipmentId ?? editing.equipmentId,
-        mode: editing.mode,
+        mode,
         perSide: editing.perSide,
-        weight: editing.weight ?? '',
+        weight: mode === editing.mode ? editing.weight ?? '' : '',
         reps: editing.reps ?? '',
         note: editing.note || '',
       }
@@ -207,12 +210,12 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     setError('')
     setDraft((current) => {
       const next = { ...current, ...fields }
-      if (editing) return next
       if ('equipmentId' in fields && next.equipmentId !== current.equipmentId) {
         const ctx = { profileId: profile.id, movementId, equipmentId: next.equipmentId, day: next.day }
         next.mode = preferredMode(document.sets, ctx) || defaultMode(movementId, next.equipmentId)
         next.perSide = !timed && !distance && preferredPerSide(document.sets, { ...ctx, mode: next.mode }, isPerSide(movementId))
       }
+      if (editing) return { ...next, weight: next.mode === current.mode ? next.weight : '' }
       return { ...next, ...prefillFor(reference(next), timed || distance) }
     })
   }
@@ -264,6 +267,10 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const save = () => {
     if (saved.current || open === false) return
     if (ctx.editId && !editing) return
+    if (draft.equipmentId && !equipmentSupports(draft.equipmentId, movementId) && (!editing || draft.equipmentId !== editing.equipmentId)) {
+      setError('请选择支持此动作的实际器械')
+      return
+    }
     const message = draftError(weight, reps)
     if (message) {
       setError(message)
@@ -284,7 +291,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     const record = editing ? null : makeSet(fields)
     const next = editing ? patchSet(document, editing.id, fields) : withSet(document, record)
     saved.current = true
-    if (!commit(next, editing ? { expectedDocument: document } : undefined)) {
+    if (!commit(next, { expectedDocument: document })) {
       saved.current = false
       return
     }

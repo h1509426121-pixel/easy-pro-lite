@@ -20,7 +20,7 @@ export function openSession(storage) {
   const raw = stored || newDeviceDocument()
   // 读盘即规范化：重复 / 多套生效的方案在这里自愈，并把结果落盘。
   const document = normalizeSchemes(raw)
-  if (!stored || warning || document.plans.length !== raw.plans.length) saveDocument(storage, document)
+  if (!stored || warning || JSON.stringify(document) !== JSON.stringify(raw)) saveDocument(storage, document)
   snapshotDocument(storage)
   return { document, device, profileId: resolveProfileId(document, device), warning }
 }

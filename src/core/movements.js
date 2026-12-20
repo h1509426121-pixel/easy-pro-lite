@@ -8,7 +8,8 @@ import presetsData from '../data/presets.json'
 
 export const EQUIPMENT = equipmentData.equipment
 export const EQUIPMENT_BY_ID = Object.fromEntries(EQUIPMENT.map((item) => [item.id, item]))
-export const FLOORPLAN_VIEWBOX = equipmentData.viewBox
+export const FLOORPLAN_VIEWBOX = equipmentData.viewBox // 旧备份与地图核对工具兼容
+export const isTrainingStation = id => Boolean(EQUIPMENT_BY_ID[id]) && !GROUPS['收纳'].includes(EQUIPMENT_BY_ID[id].displayCode) && !EQUIPMENT.some(item => item.parentId === id)
 
 export const PRESETS = presetsData.presets
 export const PRESET_BY_ID = Object.fromEntries(PRESETS.map((preset) => [preset.id, preset]))

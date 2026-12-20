@@ -36,7 +36,7 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
     ...row, value: row.item.id + ':' + row.id, movementId: row.id,
   })), { enabled, scopedKey: row => row.item.id })
   const alternateButton = ({ item, reason, id, name }) => <button type="button" className="option" onClick={() => onPick(item.id, id)}>
-    <span className="option-main"><strong>{name}</strong><small>{[item.name, reason, locationText(item)].filter(Boolean).join(' · ')}</small></span>
+    <span className="option-main"><strong>{name}</strong><small>{[equipmentLabel(item), reason].filter(Boolean).join(' · ')}</small></span>
   </button>
   // 「上次」只认同一动作、同一计重方式的记录：候选器械上别的动作的成绩摆在这里会误导人。
   const sameMove = (set) => canonicalMovementId(set.movementId) === movement && (!ctx.mode || set.mode === ctx.mode)
@@ -57,8 +57,8 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
               <li key={item.id}>
                 <button type="button" className="option" onClick={() => onPick(item.id, ctx.movementId)}>
                   <span className="option-main">
-                    <strong>{item.name}</strong>
-                    <small>{[reason, locationText(item)].filter(Boolean).join(' · ')}</small>
+                    <strong>{equipmentLabel(item)}</strong>
+                    <small>{[reason].filter(Boolean).join(' · ')}</small>
                     {last && sameMove(last) && <small>{`上次 ${shortDate(last.day)}：${describeSet(last)}`}</small>}
                   </span>
                 </button>

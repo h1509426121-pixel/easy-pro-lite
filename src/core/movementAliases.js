@@ -2,6 +2,7 @@ import { PRESET_BY_ID, canonicalMovementId } from './movements.js'
 
 // 只把明确同义词用于新建查重；器械关键词仅搜索，避免多用途器械被误当成某个唯一动作。
 const ALIASES = {
+  'preset:lower-chest-fly': ['下胸飞鸟','下胸夹胸'],
   'preset:bench-press': ['杠铃平板卧推', '平板杠铃推胸', '杠铃卧推'],
   'preset:chest-supported-row': ['胸托式划船', '胸部支撑划船'],
   'preset:leg-press': ['腿举', '腿推', '蹬腿'],

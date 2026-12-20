@@ -94,7 +94,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
     } else {
       next = saveSchemeDay(next, scheme.id, parsed.weekday, result.days[parsed.weekday])
     }
-    if (!commit(next)) return
+    if (!commit(next, { expectedDocument: document })) return
     // 新建的自定义动作没有时间戳：逐个记一笔，云同步才知道要推给另一台设备。
     result.created.forEach((movement) => touch('movement', movement.id))
     showToast(parsed.mode === 'week' ? '已启用新计划' : `已替换每${DAY_NAMES[parsed.weekday]}的计划`)

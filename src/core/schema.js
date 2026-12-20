@@ -40,7 +40,7 @@ export function validateDocument(value) {
   if (!isObject(value)) return '备份格式不正确'
   if (value._schemaVersion !== undefined && value._schemaVersion !== SCHEMA_VERSION) return '备份版本不兼容'
   for (const field of TRAINING_ARRAYS) {
-    if (value[field] !== undefined && !Array.isArray(value[field])) return `备份字段 ${field} 格式不正确`
+    if (value[field] !== undefined && (!Array.isArray(value[field]) || value[field].some(row => !isObject(row)))) return `备份字段 ${field} 格式不正确`
   }
   if (value._tombstones !== undefined && !isObject(value._tombstones)) return '备份字段 _tombstones 格式不正确'
   return ''
@@ -54,7 +54,7 @@ function cleanPlanNames(plans) {
   const retired = new Set()
   const renamed = new Set()
   for (const plan of plans) {
-    if (plan?.entryType !== 'planScheme' || plan.weekStart !== '2026-12-21' || (!pairs.has(plan.name) && plan.name !== '全身训练')) continue
+    if (plan?.entryType !== 'planScheme' || !plan.weekStart || !plan.previousSchemeId || (!pairs.has(plan.name) && plan.name !== '全身训练')) continue
     const old = plans.find(p => p?.entryType === 'planScheme' && p.profileId === plan.profileId && p.id === plan.previousSchemeId)
     if (old && (old.name === pairs.get(plan.name) || (plan.name === '全身训练' && [...pairs.values()].includes(old.name))) && !old.active) retired.add(old)
     if (old && pairs.has(plan.name)) renamed.add(plan)
