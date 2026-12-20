@@ -63,12 +63,12 @@ export default function EquipmentCard({ item, pendingMoveId, pendingEdit = false
       <div className="eq-card-body">
         {moves.length > 1 && (
           <>
-            {filtering && <ChipGroup label="筛选动作部位" value={part} items={['', ...groups].map(value => ({ value, label: value || '全部' }))}
+            {filtering && <ChipGroup scrollFirst label="筛选动作部位" value={part} items={['', ...groups].map(value => ({ value, label: value || '全部' }))}
               onPick={value => {
                 setPart(value)
                 if (value && category(selected) !== value) setPicked(moves.find(id => category(id) === value))
               }} />}
-            <ChipGroup label="这台器械可做的动作" variant="actions" value={selected} onPick={setPicked}
+            <ChipGroup scrollFirst={expanded} label="这台器械可做的动作" variant="actions" value={selected} onPick={setPicked}
               items={visibleMoves.map((id) => ({ value: id, label: movementName(id, document.movements) }))} />
             {manyMoves && (
               <button type="button" className="text-btn eq-moves-toggle" aria-expanded={expanded} onClick={() => { setPart(''); setExpandedFor(expanded ? '' : item.id) }}>

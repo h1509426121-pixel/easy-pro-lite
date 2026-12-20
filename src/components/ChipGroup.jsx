@@ -9,7 +9,7 @@ const boxesOf = (node) => buttonsOf(node).map((button, index) => ({
 }))
 
 /** 全部选项都是可键盘操作的真实按钮。多行全区域二维跟手；单行保留纵向滚动；松手才提交选择。 */
-export default function ChipGroup({ label, items, value, onPick, variant = 'wrap' }) {
+export default function ChipGroup({ label, items, value, onPick, variant = 'wrap', scrollFirst = false }) {
   const track = useRef(null)
   const thumb = useRef(null)
   const gesture = useRef(null)
@@ -70,6 +70,8 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
     const node = track.current
     if (!node) return
     ignoreClick.current = false
+    // 长列表让浏览器处理惯性滚动，禁用拖选，按钮仍支持点击和键盘。
+    if (scrollFirst) return
     const rects = boxesOf(node)
     const bounds = node.getBoundingClientRect()
     const x = event.clientX - bounds.left
@@ -171,7 +173,7 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
   }
 
   return (
-    <div className={`chips chips--${variant}`} role="group" aria-label={label} style={columns} ref={track}
+    <div className={`chips chips--${variant}`} role="group" aria-label={label} style={scrollFirst ? { ...columns, touchAction: 'pan-y' } : columns} ref={track}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove}
       onPointerUp={(event) => finish(event)} onPointerCancel={(event) => finish(event, true)}
       onLostPointerCapture={(event) => { if (event.target === event.currentTarget) finish(event, true) }}
@@ -193,6 +195,7 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
             className={active ? 'chip is-active' : 'chip'}
             aria-label={item.label}
             aria-pressed={active}
+            style={scrollFirst ? { touchAction: 'pan-y' } : undefined}
             onClick={() => onPick(item.value)}
           >{item.shortLabel || item.label}</button>
         )
