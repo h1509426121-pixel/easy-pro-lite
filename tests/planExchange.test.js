@@ -45,7 +45,8 @@ describe('AI 计划粘贴解析', () => {
     expect(loose).not.toBeNull()
     expect(loose.name).toContain('卧推')
     // 库里确实没有的：留给调用方新建自定义动作
-    expect(matchMovement('农夫行走', options)).toBeNull()
+    expect(matchMovement('农夫行走', options)?.id).toBe('preset:farmers-walk')
+    expect(matchMovement('自定绕场负重走', options)).toBeNull()
   })
 
   it('组数收口到 1–99，没写组数按 3 组补', () => {
@@ -56,7 +57,7 @@ describe('AI 计划粘贴解析', () => {
   })
 
   it('整周方案：识别出对应天，库里没有的动作记进 newMoves 不阻塞', () => {
-    const text = `好的：\n\`\`\`json\n${JSON.stringify({ name: '我的新计划', days: { 1: { title: '推', isFreeDay: false, moves: [{ name: '平板杠铃卧推', target: '4 组 × 8 次' }, { name: '农夫行走', target: '3 组 × 30 米' }] }, 3: { title: '休', isFreeDay: true, moves: [] } } })}\n\`\`\``
+    const text = `好的：\n\`\`\`json\n${JSON.stringify({ name: '我的新计划', days: { 1: { title: '推', isFreeDay: false, moves: [{ name: '平板杠铃卧推', target: '4 组 × 8 次' }, { name: '自定绕场负重走', target: '3 组 × 30 米' }] }, 3: { title: '休', isFreeDay: true, moves: [] } } })}\n\`\`\``
     const parsed = parsePlanText(text, { existingMovements: options, weekday: 1 })
     expect(parsed.mode).toBe('week')
     expect(parsed.name).toBe('我的新计划')
@@ -64,7 +65,7 @@ describe('AI 计划粘贴解析', () => {
     expect(parsed.days[1].moves[0].id).toBe('preset:bench-press')
     expect(parsed.days[1].moves[0].targetSets).toBe(4)
     expect(parsed.matchedCount).toBe(1)
-    expect(parsed.newMoves.map((move) => move.name)).toEqual(['农夫行走'])
+    expect(parsed.newMoves.map((move) => move.name)).toEqual(['自定绕场负重走'])
     expect(parsed.days[3].isFreeDay).toBe(true)
   })
 
@@ -84,7 +85,7 @@ describe('AI 计划粘贴解析', () => {
 
 describe('导入落库', () => {
   it('整周：新建 custom 动作 + 新方案（未激活），旧方案原样保留', () => {
-    const parsed = parsePlanText('{"name":"AI 周计划","days":{"1":{"title":"推","isFreeDay":false,"moves":[{"name":"农夫行走","target":"3 组 × 30 米"}]}}}', { existingMovements: options, weekday: 1 })
+    const parsed = parsePlanText('{"name":"AI 周计划","days":{"1":{"title":"推","isFreeDay":false,"moves":[{"name":"自定绕场负重走","target":"3 组 × 30 米"}]}}}', { existingMovements: options, weekday: 1 })
     const result = buildImport({ document: doc, profileId, parsed })
     expect(result.created).toHaveLength(1)
     expect(result.created[0].id.startsWith('custom:')).toBe(true)
@@ -95,7 +96,7 @@ describe('导入落库', () => {
   })
 
   it('单日：只返回那一天，不碰方案表（整周与单日导入互不干扰）', () => {
-    const parsed = parsePlanText('{"title":"今天","isFreeDay":false,"moves":[{"name":"农夫行走","target":"3 组 × 30 米"}]}', { existingMovements: options, weekday: 2 })
+    const parsed = parsePlanText('{"title":"今天","isFreeDay":false,"moves":[{"name":"自定绕场负重走","target":"3 组 × 30 米"}]}', { existingMovements: options, weekday: 2 })
     const result = buildImport({ document: doc, profileId, parsed })
     expect(result.scheme).toBeNull()
     expect(Object.keys(result.days)).toEqual(['2'])

@@ -242,7 +242,7 @@ export function alternatives(sets, { profileId, movementId, equipmentId = '', mo
     if (!sameMove && !related.length && !sameCategory && !sameMuscle) continue
     candidates.push({
       item,
-      reason: sameMove ? '同动作' : related.length ? '相近动作' : sameCategory ? '同部位' : '同肌群',
+      reason: sameMove ? '同动作' : sameCategory ? '同部位' : '同肌群',
       rank: sameMove ? 0 : sameCategory ? 1 : 2,
       last: lastRecordOn(sets, { profileId, equipmentId: item.id, movementId: canonical, mode }),
     })

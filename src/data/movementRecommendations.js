@@ -10,7 +10,10 @@
 import { PRESETS, canonicalMovementId, isPerSide } from '../core/movements.js'
 
 export const MOVEMENT_RECOMMENDATIONS = {
-  ...Object.fromEntries(PRESETS.filter(p => p.muscles).map(p => [p.id, null])),
+  ...Object.fromEntries(PRESETS.filter(p => p.muscles).map(p => [
+    p.id, p.timed ? { repMin: 10, repMax: 30, unit: 'seconds' }
+      : p.perSide ? { repMin: 8, repMax: 12, unit: 'reps' } : null,
+  ])),
   // ---------- 胸部 ----------
   'preset:bench-press': { repMin: 6, repMax: 10, unit: 'reps' },
   'preset:machine-chest-press': { repMin: 8, repMax: 12, unit: 'reps' },
