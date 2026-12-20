@@ -152,13 +152,13 @@ describe('落盘提交', () => {
 })
 
 describe('档案与方案', () => {
-  it('新增档案按姓名带一套默认方案', () => {
+  it('新增档案统一使用通用方案', () => {
     const base = newDeviceDocument()
     const { document, profile } = addProfile(base, '何')
     expect(document.profiles).toHaveLength(2)
     const schemes = schemesOf(document, profile.id)
     expect(schemes).toHaveLength(1)
-    expect(schemes[0].source).toBe('he')
+    expect(schemes[0].source).toBe('balanced')
     expect(schemes[0].active).toBe(true)
     expect(base.profiles).toHaveLength(1)
   })

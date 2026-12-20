@@ -42,9 +42,9 @@ describe('schema-1 校验', () => {
 })
 
 describe('默认方案', () => {
-  it('按姓名选模板', () => {
-    expect(defaultTemplateKeyForName('何')).toBe('he')
-    expect(defaultTemplateKeyForName('玉')).toBe('yu')
+  it('不同姓名均选通用模板', () => {
+    expect(defaultTemplateKeyForName('何')).toBe('balanced')
+    expect(defaultTemplateKeyForName('玉')).toBe('balanced')
     expect(defaultTemplateKeyForName('小明')).toBe('balanced')
     expect(defaultTemplateKeyForName('')).toBe('balanced')
   })
@@ -71,7 +71,7 @@ describe('默认方案', () => {
     const doc = importBackup(text)
     const schemes = doc.plans.filter((p) => p.entryType === 'planScheme')
     expect(schemes).toHaveLength(3)
-    expect(schemes.map((s) => s.source).sort()).toEqual(['balanced', 'he', 'yu'])
+    expect(schemes.map((s) => s.source).sort()).toEqual(['balanced', 'balanced', 'balanced'])
     for (const id of ['p1', 'p2', 'p3']) {
       expect(schemes.filter((s) => s.profileId === id && s.active)).toHaveLength(1)
     }
