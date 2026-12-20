@@ -1,4 +1,4 @@
-import { movementFamilies, physicalEquipmentChoices } from '../core/movementPresentation.js'
+import { enabledArchiveIds, isArchivedMovement, movementFamilies, physicalEquipmentChoices } from '../core/movementPresentation.js'
 import { movementGroup } from '../core/trainingTitle.js'
 import { useState } from 'react'
 import { shortDate } from '../core/date.js'
@@ -18,9 +18,11 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
   const list = candidates.filter(entry => physical.has(entry.item.id))
   const movement = canonicalMovementId(ctx.movementId)
   const group = movementGroup({ id: movement, name: movementName(movement, document.movements) })
+  const enabled = enabledArchiveIds(document, profile.id)
   const alternateRows = list.filter(entry => entry.rank !== 0).flatMap(({ item, reason }) => {
     const moves = equipmentMoves(item.id)
     return (moves.length ? moves : ['equipment:' + item.id]).flatMap(id => {
+      if (isArchivedMovement(id) && !enabled.has(canonicalMovementId(id))) return []
       const choice = replacementChoice(item.id, ctx.movementId, id)
       if (!choice || choice.sameMove) return []
       const name = movementName(id, document.movements)
@@ -32,7 +34,7 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
   })
   const alternateFamilies = movementFamilies(alternateRows.map(row => ({
     ...row, value: row.item.id + ':' + row.id, movementId: row.id,
-  })), { scopedKey: row => row.item.id })
+  })), { enabled, scopedKey: row => row.item.id })
   const alternateButton = ({ item, reason, id, name }) => <button type="button" className="option" onClick={() => onPick(item.id, id)}>
     <span className="option-main"><strong>{name}</strong><small>{[item.name, reason, locationText(item)].filter(Boolean).join(' · ')}</small></span>
   </button>

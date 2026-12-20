@@ -28,9 +28,12 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
     if (!node) return
     node.style.opacity = placement ? '1' : '0'
     if (!placement) return
-    node.style.width = `${placement.width}px`
-    node.style.height = `${placement.height}px`
-    node.style.transform = `translate3d(${placement.x}px, ${placement.y}px, 0)`
+    // 独立动作块的浮片填满实际按钮；旧胶囊留白尺寸保持不变。
+    const xPad = variant === 'tiles' ? 2 : 0
+    const yPad = variant === 'tiles' ? 5 : 0
+    node.style.width = `${placement.width + xPad * 2}px`
+    node.style.height = `${placement.height + yPad * 2}px`
+    node.style.transform = `translate3d(${placement.x - xPad}px, ${placement.y - yPad}px, 0)`
   }
 
   const clearPreview = () => {
@@ -187,7 +190,7 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
     delete node.dataset.dragging
     clearPreview()
     event.stopPropagation()
-    if (cancelled || state.values.length !== latest.current.items.length || state.values.some((value, i) => value !== latest.current.items[i].value)) {
+    if (cancelled || nativeScroll || state.values.length !== latest.current.items.length || state.values.some((value, i) => value !== latest.current.items[i].value)) {
       sync()
       return
     }
@@ -211,6 +214,7 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
           event.stopPropagation()
         }
       }}>
+      {variant === 'tiles' && <div className="tile-backdrop" aria-hidden="true">{items.map(item => <span key={item.value} />)}</div>}
       <span className="choice-thumb" aria-hidden="true" ref={thumb} />
       {items.map((item) => {
         const active = item.value === value
@@ -221,9 +225,10 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
             className={active ? 'chip is-active' : 'chip'}
             aria-label={item.label}
             aria-pressed={active}
+            aria-description={active && item.variantMenu ? "再次点按选择动作变式" : undefined}
             style={nativeScroll ? { touchAction: 'pan-y' } : undefined}
             onClick={() => onPick(item.value)}
-          >{item.shortLabel || item.label}</button>
+          >{item.shortLabel || item.label}{active && item.variantMenu && <span className="chip-variant-arrow" aria-hidden="true" />}</button>
         )
       })}
     </div>

@@ -1,3 +1,4 @@
+import { enabledArchiveIds } from '../core/movementPresentation.js'
 import { planTitle, shortName } from '../core/trainingTitle.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -351,6 +352,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
     picker.open({
       title: '添加动作',
       movementList: true,
+      enabledArchives: enabledArchiveIds(document, profile.id),
       options: markPlannedItems(addOptions.items, editing?.day.moves || []),
       filters: addOptions.filters,
       searchPlaceholder: '搜索动作，或输入新动作名称',

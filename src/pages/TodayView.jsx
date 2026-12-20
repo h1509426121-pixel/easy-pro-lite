@@ -1,3 +1,4 @@
+import { enabledArchiveIds } from '../core/movementPresentation.js'
 import { planTitle, historyTitle } from '../core/trainingTitle.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -211,6 +212,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     picker.open({
       title: '选择自由加练动作',
       movementList: true,
+      enabledArchives: enabledArchiveIds(document, profile.id),
       options: recentMovementItems(freeOptions.items, document.sets, profile.id, day),
       filters: freeOptions.filters,
       searchPlaceholder: '搜索动作，或输入新动作名称',

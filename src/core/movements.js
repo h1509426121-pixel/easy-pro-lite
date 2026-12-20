@@ -67,6 +67,8 @@ const ALIAS = {
   "equipment:eq-33a": "preset:dumbbell-bench-press"
 }
 
+// 已核对：旧「何 · 力量」方案引用的原自定义农夫行走，现由正式预设承接。
+const LEGACY_CUSTOM_ALIASES = { 'custom:fcbc77a5-b618-4b25-9ace-e3378a5c0b6c': 'preset:farmers-walk' }
 const legacy = new Map()
 export function bindLegacyMovements(movements) {
   legacy.clear()
@@ -76,7 +78,7 @@ export function bindLegacyMovements(movements) {
 
 /** equipment:eq-XX → preset:*（唯一对应时），其余原样返回。 */
 export const equipmentAlias = (movementId) => ALIAS[movementId] || ''
-export const canonicalMovementId = (movementId) => (typeof movementId === 'string' ? legacy.get(movementId) || ALIAS[movementId] || movementId : movementId)
+export const canonicalMovementId = (movementId) => (typeof movementId === 'string' ? legacy.get(movementId) || LEGACY_CUSTOM_ALIASES[movementId] || ALIAS[movementId] || movementId : movementId)
 
 export function movementName(movementId, customMovements = []) {
   if (typeof movementId !== 'string' || !movementId) return ''
@@ -86,7 +88,7 @@ export function movementName(movementId, customMovements = []) {
     return item?.actionName || item?.name || movementId
   }
   if (movementId.startsWith('custom:')) {
-    return customMovements.find((m) => m.id === movementId)?.name || '自定义动作'
+    return customMovements.find((m) => m.id === movementId)?.name || PRESET_BY_ID[canonicalMovementId(movementId)]?.name || '自定义动作'
   }
   return movementId
 }
@@ -146,6 +148,6 @@ export function movementOptions(customMovements = []) {
   return [
     ...PRESETS.map((preset) => ({ id: preset.id, name: preset.name })),
     ...equipmentOnlyMovements(),
-    ...customMovements.filter(m => !legacy.has(m.id)).map((m) => ({ id: m.id, name: m.name })),
+    ...customMovements.filter(m => canonicalMovementId(m.id) === m.id).map((m) => ({ id: m.id, name: m.name })),
   ]
 }

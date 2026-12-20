@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 
-import { movementFamilies } from '../core/movementPresentation.js'
+import { exactChoice, movementFamilies, visibleMovementChoice } from '../core/movementPresentation.js'
 import { bodyCategoryShortLabel } from '../data/catalog.js'
 import ChipGroup from './ChipGroup.jsx'
 import Icon from './Icon.jsx'
@@ -24,22 +24,20 @@ export function createCandidate(query, options = []) {
  * 传入 onCreate 时支持新建：搜索框里打了没有同名项的名字，就出现一键「新增并选择 “xxx”」。
  * 先关弹层再回调，保证弹层栈不会把后开的弹层一起关掉。
  */
-export default function PickerSheet({ title, options = [], value, onPick, onClose, open, filters = [], searchPlaceholder = '搜索', search, onCreate, movementList = false }) {
+export default function PickerSheet({ title, options = [], value, onPick, onClose, open, filters = [], searchPlaceholder = '搜索', search, onCreate, movementList = false, enabledArchives }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('')
   const [openedFamilies, setOpenedFamilies] = useState({})
-  const [showAdditional, setShowAdditional] = useState(false)
   const searchRef = useRef(null)
   // 能新建时搜索框必须一直在：它就是新动作名字的输入框。
   const showSearch = onCreate ? true : (search ?? options.length > 8)
   const candidate = onCreate ? createCandidate(query, options) : ''
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase()
-    const matches = options.filter((option) => (!filter || option.category === filter) && (!text || [option.label, option.sub, ...(option.aliases || []), ...(option.searchTerms || [])].filter(Boolean).join(' ').toLowerCase().includes(text)))
+    const matches = options.filter((option) => (!movementList || visibleMovementChoice(option, query, enabledArchives, value)) && (!filter || option.category === filter || (movementList && exactChoice(option, text))) && (!text || [option.label, option.sub, ...(option.aliases || []), ...(option.searchTerms || [])].filter(Boolean).join(' ').toLowerCase().includes(text)))
     if (!text || !movementList) return matches
-    const exact = option => [option.label, ...(option.aliases || [])].some(label => String(label || '').trim().toLowerCase() === text)
-    return matches.sort((a, b) => Number(exact(b)) - Number(exact(a)))
-  }, [options, query, filter, movementList])
+    return matches.sort((a, b) => Number(exactChoice(b, text)) - Number(exactChoice(a, text)))
+  }, [options, query, filter, movementList, enabledArchives, value])
   const groups = useMemo(() => {
     if (filters.length) return [['', visible]]
     const map = new Map()
@@ -78,8 +76,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   ) : (
     groups.map(([category, items]) => {
       const grouped = movementList && !query.trim()
-      const families = grouped ? movementFamilies(items, { preferred: value }) : items.map(primary => ({ key: primary.value, primary, variants: [] }))
-      const additional = families.filter(family => family.additional)
+      const families = grouped ? movementFamilies(items, { preferred: value, enabled: enabledArchives }) : items.map(primary => ({ key: primary.value, primary, variants: [] }))
       const main = families.filter(family => !family.additional)
       const renderFamily = family => {
         const expanded = Boolean(openedFamilies[family.key])
@@ -97,10 +94,6 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
       }
       return <div key={category || 'all'}>
         {category && <p className="t-cap picker-group">{category}</p>}
-        {main.length > 0 && additional.length > 0 && <button type="button" className="text-btn movement-family-toggle picker-other" aria-expanded={showAdditional} onClick={() => setShowAdditional(!showAdditional)}>
-          {showAdditional ? '收起其他动作' : '其他动作'} <Icon name="chevronDown" size={14} />
-        </button>}
-        {(showAdditional || main.length === 0) && additional.length > 0 && <ul className="list-group picker-list">{additional.map(renderFamily)}</ul>}
         <ul className="list-group picker-list">{main.map(renderFamily)}</ul>
       </div>
     })

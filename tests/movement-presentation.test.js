@@ -1,7 +1,8 @@
+import { buildPlanPrompt } from '../src/core/planExchange.js'
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MOVEMENT_FAMILIES, ADDITIONAL_MOVEMENTS, equipmentStations, exactMovementForEquipment, movementFamilies, physicalEquipmentChoices } from '../src/core/movementPresentation.js'
+import { MOVEMENT_FAMILIES, ADDITIONAL_MOVEMENTS, compactPreviewLimit, enabledArchiveIds, isMovementVariant, visibleMovementChoice, previewFamilies, equipmentStations, exactMovementForEquipment, movementFamilies, physicalEquipmentChoices } from '../src/core/movementPresentation.js'
 import { EQUIPMENT, PRESET_BY_ID, equipmentMoves, movementOptions, movementName, canonicalMovementId, defaultMode, isTimed, isDistance, isPerSide } from '../src/core/movements.js'
 import { movementPickerOptions, markPlannedItems, recentMovementItems } from '../src/components/movementPicker.js'
 import PickerSheet, { createCandidate } from '../src/components/PickerSheet.jsx'
@@ -30,7 +31,7 @@ describe('统一动作展示层（不改变记录身份）', () => {
     expect(EQUIPMENT).toHaveLength(50)
   })
   it('多功能器械默认只合并相关变式，区分上斜、平板、侧肩和后肩等动作', () => {
-    for (const [equipmentId, common, other] of [['eq-03d', 12, 8], ['eq-20', 10, 6], ['eq-31', 12, 0], ['eq-33c', 5, 0], ['eq-30a', 7, 0], ['eq-30b', 7, 0]]) {
+    for (const [equipmentId, common, other] of [['eq-03d', 12, 8], ['eq-20', 10, 6], ['eq-31', 12, 2], ['eq-33c', 5, 0], ['eq-30a', 7, 0], ['eq-30b', 7, 0]]) {
       const groups = movementFamilies(equipmentMoves(equipmentId).map(item))
       expect(groups.filter(g => !g.additional)).toHaveLength(common)
       expect(groups.filter(g => g.additional)).toHaveLength(other)
@@ -87,8 +88,66 @@ describe('统一动作展示层（不改变记录身份）', () => {
     expect(createCandidate('个人动作', items)).toBe('')
     const html = renderToStaticMarkup(createElement(PickerSheet, { title:'添加动作', movementList:true, options:items, filters, onPick:noop, onClose:noop }))
     expect(html).toContain('飞鸟夹胸的动作变式')
-    expect(html).toContain('其他动作')
+    expect(html).not.toContain('其他动作')
+    expect(html).not.toContain('<span class="list-title">静态悬垂</span>')
+    expect(html).toContain('<span class="list-title">哑铃锤式弯举</span>')
+    expect(html).toContain('<span class="list-title">哑铃弯举</span>')
     expect(html).not.toContain('<span class="list-title">悬垂直腿举腿</span>')
     expect(html).toContain('<span class="list-title">个人动作</span>')
   })
+})
+
+describe('精简目录与自适应首屏回归', () => {
+  it('97 个原始内置动作均存在，11 个变式和 14 个归档项不占 72 个首层入口', () => {
+    const options = movementOptions()
+    expect(options).toHaveLength(97)
+    expect(options.filter(o => isMovementVariant(o.id))).toHaveLength(11)
+    expect(ADDITIONAL_MOVEMENTS.size).toBe(14)
+    const visible = options.map(o => ({ value:o.id,label:o.name })).filter(o => visibleMovementChoice(o))
+    expect(movementFamilies(visible).filter(g => !g.additional)).toHaveLength(72)
+  })
+  it('低频归档动作只在精确搜索或已启用时出现，不允许同名新建', () => {
+    const archived = { value:'preset:hang', label:'静态悬垂', aliases:['悬垂静止'] }
+    expect(visibleMovementChoice(archived)).toBe(false)
+    expect(visibleMovementChoice(archived,'悬垂')).toBe(false)
+    expect(visibleMovementChoice(archived,'静态悬垂')).toBe(true)
+    expect(visibleMovementChoice(archived,'悬垂静止')).toBe(true)
+    expect(createCandidate('静态悬垂',[archived])).toBe('')
+    expect(visibleMovementChoice(archived,'',new Set(['preset:hang']))).toBe(true)
+    expect(visibleMovementChoice(archived,'',undefined,'preset:hang')).toBe(true)
+  })
+  it('重新使用后的归档项只属于自己，旧方案动作也保持可选', () => {
+    const d={sets:[{profileId:'he',movementId:'preset:hang'},{profileId:'yu',movementId:'preset:kickback'}],
+      plans:[{profileId:'he',days:{1:{moves:[{id:'preset:dead-bug'}]}}}]}
+    expect([...enabledArchiveIds(d,'he')].sort()).toEqual(['preset:dead-bug','preset:hang'])
+    expect([...enabledArchiveIds(d,'yu')]).toEqual(['preset:kickback'])
+    const groups=movementFamilies([item('preset:hang'),item('preset:kickback')],{enabled:enabledArchiveIds(d,'he')})
+    expect(groups.filter(g=>!g.additional).map(g=>g.primary.value)).toEqual(['preset:hang'])
+  })
+  it('紧凑首屏按可用高适配成完整一行或两行，选中较后的动作也必须可见', () => {
+    const groups=movementFamilies(equipmentMoves('eq-03d').map(item)).filter(g=>!g.additional)
+    expect(compactPreviewLimit(480)).toBe(4)
+    expect(compactPreviewLimit(285)).toBe(2)
+    expect(compactPreviewLimit(350,true)).toBe(2)
+    expect(previewFamilies(groups,groups.at(-1).key,4).map(g=>g.key)).toEqual([...groups.slice(0,3),groups.at(-1)].map(g=>g.key))
+    expect(previewFamilies(groups,groups.at(-1).key,2).map(g=>g.key)).toEqual([groups[0].key,groups.at(-1).key])
+  })
+  it('旧农夫行走计划无需改写，原编号解析为距离且显示原名', () => {
+    const id='custom:fcbc77a5-b618-4b25-9ace-e3378a5c0b6c'
+    expect(canonicalMovementId(id)).toBe('preset:farmers-walk')
+    expect(movementName(id,[])).toBe('农夫行走')
+    expect(defaultMode(id)).toBe('dumbbell')
+    expect(isDistance(id)).toBe(true)
+    expect(movementOptions([{id,name:'农夫行走'}]).filter(o=>o.name==='农夫行走')).toHaveLength(1)
+  })
+})
+
+it('AI 导出只推荐常用动作与个人使用过的归档或变式，导入仍能匹配全部原始动作', () => {
+  const scheme = {profileId:'he',days:{}}
+  const document = {sets:[{profileId:'he',movementId:'preset:chin-up'},{profileId:'yu',movementId:'preset:hang'}],movements:[],plans:[]}
+  const names = buildPlanPrompt({document,scheme}).split('可用动作清单：\n')[1].split('、')
+  expect(names).toContain('反握引体向上')
+  expect(names).toContain('哑铃弯举')
+  expect(names).not.toContain('静态悬垂')
+  expect(names).not.toContain('悬垂直腿举腿')
 })

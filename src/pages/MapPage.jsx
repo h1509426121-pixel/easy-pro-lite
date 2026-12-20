@@ -96,6 +96,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   const [category, setCategory] = useProfileScoped(profile.id, '')
   const [selectedId, setSelectedId] = useProfileScoped(profile.id, '')
   const [searchMove, setSearchMove] = useProfileScoped(profile.id, '')
+  const [selectionNonce, setSelectionNonce] = useState(0)
   const [ready, setReady] = useState(false)
   const [size, setSize] = useState(DEFAULT_SIZE)
   // 首帧先按默认视口算全览：量到真实尺寸前不会闪一下 1:1 的图。
@@ -230,7 +231,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   const centerAboveCard = (id, zoom = false) => {
     const node = viewportRef.current
     if (!node) return
-    const card = node.parentElement?.querySelector('.eq-card')
+    const card = node.closest('.map-page')?.querySelector('.eq-card')
     const cardHeight = card ? card.getBoundingClientRect().height : 0
     centerOn(id, zoom, Math.max(node.clientHeight * 0.4, node.clientHeight - cardHeight - 12))
   }
@@ -239,6 +240,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     if (!EQUIPMENT_BY_ID[id] || categoryOf(EQUIPMENT_BY_ID[id]) === '收纳') return
     setSelectedId(id)
     setSearchMove(preferred)
+    setSelectionNonce(n => n + 1)
     open('equipment')
     // 详情卡要等渲染完才有高度，下一帧再按实际高度居中。
     setTimeout(() => centerAboveCard(id, zoom), 60)
@@ -276,6 +278,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
     handled.current = focus.nonce
     setSearchMove('')
     setSelectedId(focus.equipmentId)
+    setSelectionNonce(n => n + 1)
     open('equipment')
     setTimeout(() => centerAboveCard(focus.equipmentId, true), 60)
   }, [focus, ready])
@@ -409,10 +412,11 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
             <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />
           </div>
         </div>
-        {/* 仅在主动点选器械时显示详情卡；地图工具不再覆盖画布。 */}
+      </div>
+      {/* 卡片从整个地图页取可用高度，小屏可自然向上展开；正常时仍贴地图底部。 */}
         <div className="map-overlay">
           {selected && (
-            <EquipmentCard key={profile.id + ':' + selected.id}
+            <EquipmentCard key={profile.id + ':' + selected.id + ':' + selectionNonce}
               item={selected}
               pendingMoveId={pick?.movementId || focus?.moveId || ''}
               preferredMoveId={pick?.editId ? '' : searchMove}
@@ -424,7 +428,6 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
             />
           )}
         </div>
-      </div>
     </div>
   )
 }

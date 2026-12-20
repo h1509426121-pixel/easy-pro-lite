@@ -751,7 +751,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .about-icon { width: 64px; height: 64px; border-radius: 16px; }
 
 /* ---------- 地图 ---------- */
-.map-page { display: flex; flex-direction: column; height: 100%; }
+.map-page { position: relative; display: flex; flex-direction: column; height: 100%; }
 /* 替换器械选择态的提示条：极简一行，右侧「取消」。 */
 .map-pick-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 4px var(--pad); background: var(--accent-soft); border-bottom: 1px solid var(--line); }
 .map-pick-bar .t-sub { color: var(--ink); font-weight: 400; }
@@ -774,7 +774,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .map-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .map-content.is-gesturing { will-change: transform; }
 /* 只让主动展开的器械详情卡浮在画布上；空白区域不拦地图手势。 */
-.map-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
+.map-overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
 /* 与搜索框并列的工具组，真实 44px 热区，不用侵入相邻控件的透明扩展区。 */
 .map-buttons { display: flex; flex: none; gap: 0; }
 .map-controls { border-radius: var(--radius-btn); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
@@ -805,24 +805,75 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .floorplan-hit .station.is-dim { fill: var(--bg); fill-opacity: 0.78; }
 .floorplan-hit .station.is-selected { fill: var(--map-pick); fill-opacity: 0.4; stroke: var(--map-pick); stroke-width: 6; }
 
-/* 详情卡：主按钮钉在底部（要点再长也不用滚动就能开记），所以卡片可以比原来高一点，给内容留出位置。
-   卡片走贴底轨道而不是绝对定位：右下角的控件要落在它上方，轨道一排就够。 */
-.eq-card { display: flex; flex: none; flex-direction: column; max-height: 52%; margin: 0 8px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-pop); pointer-events: auto; }
-.eq-card-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 8px 2px 12px; }
-.eq-card-head h3 { flex: 1; }
-.eq-card-body { padding: 4px 12px 10px; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* 卡片按内容自然长高，只以整页实际可用高度为上限；正常首屏不滚动、不裁切动作。
+   展开列表时固定标题、部位、所选项和记组按钮，只有列表正文原生滚动。 */
+.eq-card { display: flex; flex: none; flex-direction: column; max-height: calc(100% - 8px); margin: 0 8px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sheet); box-shadow: var(--shadow-pop); pointer-events: auto; overflow: hidden; }
+.eq-card[data-mode="full"] { height: min(460px, calc(100% - 8px)); }
+.eq-card-head { display: flex; flex: none; align-items: center; gap: 6px; padding: 8px 8px 4px 12px; }
+.eq-card-head h3 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.eq-card-head .eq-back { flex: none; margin-left: -6px; color: var(--accent-text); }
+.eq-card-body { padding: 2px 12px 8px; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+.eq-card[data-mode="full"] .eq-card-body { flex: 1; }
+.eq-card-body > * { flex: none; }
 .eq-card-foot { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
 .eq-card-foot .btn { width: 100%; }
-/* 多动作器械的完整名称自然排成两列；特别长的列表有明确的展开入口。 */
-.eq-card-body .chips { margin-bottom: 2px; flex: none; }
-.eq-moves-toggle { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; flex: none; min-height: var(--tap); }
-.eq-moves-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
-.eq-card-body > .t-sub { margin: 0; }
-.eq-guide { flex: none; }
-.eq-guide > summary { display: flex; align-items: center; justify-content: space-between; min-height: 40px; color: var(--ink-2); font-size: var(--fs-sub); cursor: pointer; list-style: none; }
+.eq-part-tools { flex: none; padding: 0 12px 7px; }
+.eq-detail-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.eq-detail-top .t-sub { flex: 1; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.eq-detail-link { display: inline-flex; flex: none; align-items: center; gap: 2px; min-height: var(--tap); white-space: nowrap; font-size: var(--fs-sub); font-weight: 600; color: var(--accent-text); }
+.eq-info-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 8px; min-height: 36px; }
+.eq-info-row .last-line { justify-content: flex-start; gap: 3px 6px; }
+.eq-info-row .last-line strong { margin-left: 0; }
+.eq-no-record { margin: 0; }
+.eq-guide { min-width: 0; flex: none; }
+.eq-guide > summary { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: var(--tap); color: var(--ink-2); font-size: var(--fs-sub); cursor: pointer; list-style: none; white-space: nowrap; touch-action: manipulation; }
 .eq-guide > summary::-webkit-details-marker, .eq-guide > summary::marker { display: none; content: ''; }
-.eq-guide > summary .icon { color: var(--ink-3); }
+.eq-guide > summary .icon { color: var(--ink-3); transition: transform 180ms var(--ease-out); }
+.eq-guide[open] { grid-column: 1/-1; }
 .eq-guide[open] > summary .icon { transform: rotate(180deg); }
+.eq-selected-line { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: var(--fs-cap); }
+.eq-selected-line > span { min-width: 0; overflow-wrap: anywhere; }
+.eq-selected-line strong { color: var(--ink); font-size: var(--fs-sub); font-weight: 600; }
+
+/* 单独的动作胶囊块：底色在下层、浮片随手指在块间自由移动，文字保持始终清晰。 */
+.chips--tiles { --tile-cols: 2; --choice-radius: 12px; display: grid; grid-template-columns: repeat(var(--tile-cols), minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 7px; }
+.chips--tiles::before { display: none; }
+.chips--tiles .tile-backdrop { position: absolute; z-index: -1; inset: 0; display: grid; grid-template-columns: repeat(var(--tile-cols), minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 7px; pointer-events: none; }
+.chips--tiles .tile-backdrop span { border-radius: 12px; background: var(--surface-3); }
+.chips--tiles .chip { min-height: var(--tap); gap: 6px; padding: 6px 8px; font-size: var(--fs-body); border-radius: 12px; transition: color 120ms ease, scale 140ms var(--ease-out); }
+.chips--tiles .chip:active { scale: .98; }
+.chips--tiles .chip::before { inset: 0; border-radius: 12px; }
+.chips--tiles .chip.is-active::before, .chips--tiles .choice-thumb { border-radius: 12px; background: var(--warn-bg); background: color-mix(in srgb, var(--surface) 86%, var(--accent) 14%); box-shadow: inset 0 0 0 1px var(--accent); }
+.chips--tiles .choice-thumb { transition-duration: 220ms, 180ms, 180ms, 120ms; }
+.chips--tiles[data-dragging="true"] .choice-thumb { transition: none; }
+.chips--tiles[data-dragging="true"] .chip { scale: 1; }
+.chip-variant-arrow { width: 7px; height: 7px; flex: none; border-right: 1.5px solid var(--accent-text); border-bottom: 1.5px solid var(--accent-text); transform: rotate(45deg) translateY(-2px); }
+.eq-variant-list .chips--tiles { --tile-cols: 1; }
+.eq-variant-list .chip { justify-content: flex-start; padding-inline: 12px; }
+.eq-card[data-mode="variants"] .eq-detail-top { margin-top: 2px; }
+@media (max-height: 500px) {
+  .eq-card-head { padding-block: 2px; }
+  .eq-card-body { padding-block: 2px 4px; }
+  .eq-card-foot { padding-block: 5px; }
+  .eq-part-tools { padding-bottom: 3px; }
+  .eq-part-tools .chips--parts { grid-template-columns: repeat(var(--chip-wide-cols, 7), minmax(0, 1fr)); }
+}
+/* 横屏时把两行详情并排，留足动作列表的滚动空间，不压缩记组按钮。 */
+@media (max-height: 390px) and (min-width: 490px) {
+  .eq-card[data-mode="default"] .eq-card-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .eq-card[data-mode="default"] .eq-card-body > .chips { grid-column: 1/-1; }
+  .eq-card[data-mode="full"] { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .eq-card[data-mode="full"] .eq-card-head { grid-area: 1 / 1 / 2 / 3; }
+  .eq-card[data-mode="full"] .eq-part-tools { grid-area: 2 / 1 / 3 / 3; }
+  .eq-card[data-mode="full"] .eq-card-body { grid-area: 3 / 1 / 4 / 3; }
+  .eq-card[data-mode="full"] .eq-selected-line { grid-area: 4 / 1 / 5 / 2; }
+  .eq-card[data-mode="full"] .eq-selected-line .eq-detail-link { display: none; }
+  .eq-card[data-mode="full"] .eq-card-foot { grid-area: 4 / 2 / 5 / 3; flex-direction: row; }
+  .eq-card[data-mode="full"] .eq-card-foot .btn { flex: 1; width: auto; min-width: 0; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chips--tiles .chip, .chips--tiles .choice-thumb, .eq-guide > summary .icon { transition: none; }
+}
 .hints { margin: 4px 0; padding-left: 18px; list-style: disc; color: var(--ink-2); font-size: var(--fs-sub); }
 .last-line { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: var(--fs-sub); }
 .last-line > strong { font-weight: 600; color: var(--ink); margin-left: auto; }
@@ -1078,9 +1129,4 @@ button.day-count:focus-visible { outline: 2px solid var(--accent); outline-offse
 .movement-family-toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; padding: 0 8px; }
 .movement-family-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .movement-variants { display: flex; flex-direction: column; gap: 4px; padding-left: 12px; border-left: 2px solid var(--line); margin: 0 0 6px 12px; }
-.picker-other { margin-left: 4px; }
-.eq-moves-controls { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 0 12px; gap: 6px; }
-.eq-moves-controls .eq-moves-more { margin-left: auto; }
-.eq-card-body, .movement-picker-body, .movement-replace-body { touch-action: pan-y; }
-.eq-card[data-expanded="true"] { max-height: 72%; }
-@media (max-height: 700px) { .eq-card[data-long="true"] { max-height: 72%; } }
+.movement-picker-body, .movement-replace-body { touch-action: pan-y; }

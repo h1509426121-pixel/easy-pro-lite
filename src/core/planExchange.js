@@ -1,7 +1,8 @@
 import { planTitle, shortName } from '../core/trainingTitle.js'
 // AI 计划模板导出与粘贴导入的纯逻辑：不动数据库结构，只复用 schema-1 的 plans（planScheme）与 movements（custom:*）。
 import { DAY_NAMES } from './date.js'
-import { movementOptions } from './movements.js'
+import { canonicalMovementId, movementOptions } from './movements.js'
+import { enabledArchiveIds, isMovementVariant, visibleMovementChoice } from './movementPresentation.js'
 import { dayOfWeek, targetSets, uniqueDayMoves } from './plans.js'
 import { makeMovement, makeScheme, withMovement } from './schema.js'
 
@@ -81,7 +82,12 @@ const weekSample = (scheme) => {
 
 /** 复制给 AI 的模板：只要求输出一段 JSON，附当前方案作参考与全部可用动作清单。 */
 export function buildPlanPrompt({ document, mode = 'week', weekday = 1, scheme }) {
-  const names = movementOptions(document?.movements || []).map((option) => option.name)
+  const enabled = enabledArchiveIds(document, scheme?.profileId)
+  const used = new Set((document?.sets || []).filter(set => set.profileId === scheme?.profileId).map(set => canonicalMovementId(set.movementId)))
+  for (const day of Object.values(scheme?.days || {})) for (const move of day?.moves || []) used.add(canonicalMovementId(move.id))
+  const names = movementOptions(document?.movements || [])
+    .filter(option => visibleMovementChoice({ value: option.id, label: option.name }, '', enabled) && (!isMovementVariant(option.id) || used.has(option.id)))
+    .map(option => option.name)
   const sample = mode === 'week' ? weekSample(scheme) : daySample(scheme, weekday)
   return [
     '你是我的健身教练，请按下面的要求给我一份训练计划。',

@@ -5,7 +5,7 @@ import ChipGroup, { needsVerticalScroll } from '../src/components/ChipGroup.jsx'
 
 it('展开的动作组和部位组允许从按钮或空隙起手纵向滚动，普通胶囊保持原手势', () => {
   const items = Array.from({length: 27}, (_, value) => ({value, label: String(value)}))
-  for (const variant of ['actions','wrap']) {
+  for (const variant of ['actions','wrap','tiles']) {
     const html = scrollFirst => renderToStaticMarkup(createElement(ChipGroup, {
       label: '动作', items, value: 2, variant, scrollFirst, onPick: () => {},
     }))

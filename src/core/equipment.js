@@ -2,6 +2,7 @@
 
 import { CATEGORY_NAMES, CATEGORY_ORDER, BODY_CATEGORY_ORDER, GROUPS, MOVEMENT_HINTS, STATION_HINTS } from '../data/catalog.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, canonicalMovementId, equipmentMoves, movementForEquipment } from './movements.js'
+import { exactMovementForEquipment, isArchivedMovement } from './movementPresentation.js'
 import { movementAliases, movementKeywords } from './movementAliases.js'
 import { orderedSets } from './setReference.js'
 
@@ -117,6 +118,7 @@ export function filterEquipment({ category = '', query = '', bodyFilter = false,
     if (trainingOnly && categoryOf(item) === '收纳') return false
     if (category && (bodyFilter ? !equipmentBodyParts(item).includes(category) : categoryOf(item) !== category)) return false
     if (!text) return true
+    const exact = exactMovementForEquipment(item.id, text)
     const haystack = [
       item.name,
       displayName(item),
@@ -126,7 +128,7 @@ export function filterEquipment({ category = '', query = '', bodyFilter = false,
       ...(item.searchAliases || []),
       ...(item.primaryMuscles || []),
       categoryLabel(categoryOf(item)),
-      ...equipmentMoves(item.id).flatMap(id => [PRESET_BY_ID[id]?.name, ...movementAliases(id), ...movementKeywords(id), MOVE_MUSCLES[id]]),
+      ...equipmentMoves(item.id).filter(id => !isArchivedMovement(id) || exact === id).flatMap(id => [PRESET_BY_ID[id]?.name, ...movementAliases(id), ...movementKeywords(id), MOVE_MUSCLES[id]]),
       ...movementKeywords('equipment:' + item.id),
       ...(bodyFilter ? equipmentBodyParts(item).map(categoryLabel) : []),
     ]
