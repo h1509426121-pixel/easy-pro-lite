@@ -1,0 +1,489 @@
+// Formal Easy account transport only. It never reuses passphrase-room credentials,
+// creates accounts, writes an account document, or merges received sets into Lite.
+// All methods are opt-in behind the build flag; adoption requires a separate review.
+const ORIGIN = 'https://imamiqvdqyhhxbzabnao.supabase.co'
+const PUBLIC_KEY = 'sb_publishable_fHXqlbBUM2WFbl2mHdja6w_AqmoT0bW'
+export const ACCOUNT_PARTNER_SESSION_KEY = 'easy-pro-v2-account-auth-v1'
+export const ACCOUNT_PARTNER_LEASE_KEY = 'easy-pro-v2-account-lease-v1'
+export const ACCOUNT_PARTNER_V2_ENABLED = import.meta.env?.VITE_EASY_ACCOUNT_PARTNER_V2 === 'true'
+
+const MAP = x => x !== null && typeof x === 'object' && !Array.isArray(x) && Object.getPrototypeOf(x) === Object.prototype
+const UID = x => typeof x === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)
+const id = x => UID(x) ? x.toLowerCase() : null
+const sameID = (a,b) => id(a) !== null && id(a) === id(b)
+const safeString = (value,max,allowEmpty=false) => typeof value === 'string' && (allowEmpty || value.trim().length>0) && Array.from(value).length<=max && !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(value)
+const opaque = x => typeof x === 'string' && x.length>0 && x.length<=65536 && !/\s/.test(x)
+const email = x => typeof x === 'string' && x.length<=320 && /^[^\s@<>]+@[^\s@<>]+$/.test(x) ? x.toLowerCase() : null
+const day = x => typeof x==='string' && !x.startsWith('0000-') && /^\d{4}-\d{2}-\d{2}$/.test(x) && Number.isFinite(Date.parse(x+'T00:00:00Z')) && new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x
+const date = x => typeof x==='string' && /^\d{4}-\d{2}-\d{2}T/.test(x) && Number.isFinite(Date.parse(x))
+const seq = x => Number.isSafeInteger(x) && x>=0
+const only = (value, allowed) => MAP(value) && Object.keys(value).every(k=>allowed.includes(k))
+const ERROR = Object.freeze({
+  FEATURE_DISABLED:'训练搭子暂未启用。', INVALID_INPUT:'输入不正确，请检查后重试。',
+  INVALID_RECORD:'训练记录格式不正确，未发送。', INVALID_RESPONSE:'账户服务返回了异常内容，本机记录未受影响。',
+  IDENTITY_MISMATCH:'账户身份校验失败，请重新登录。', OWNER_MISMATCH:'记录所属账号不一致，已停止处理。',
+  SESSION_REQUIRED:'请先登录正式账户。', SESSION_CHANGED:'登录状态发生变化，请重新确认当前账号。',
+  STORAGE_DENIED:'本机无法安全保存登录状态，请检查存储权限。',
+  TIMEOUT:'网络较慢，操作超时，请重试。', NETWORK:'网络连接失败，请稍后重试。',
+  SERVICE_UNAVAILABLE:'账户服务暂时不可用，请稍后重试。', RPC_UNAVAILABLE:'账户服务接口暂不可用。',
+  INVALID_CREDENTIALS:'账号或密码不正确。', ACCOUNT_REQUIRED:'账户尚未激活或需要更换密码。',
+  ACCOUNT_NOT_FOUND:'没有找到这个账号。', INVALID_TARGET:'不能邀请自己。',
+  ALREADY_LINKED:'你们已经是搭子了。', TOO_MANY_REQUESTS:'邀请过多，请稍后重试。',
+  INVALID_REQUEST:'邀请已失效或已处理。', PARTNER_NOT_AUTHORIZED:'对方还没有授权你代记。',
+  RATE_LIMITED:'操作过于频繁，请稍后重试。',
+})
+const fail = (code,status=0) => Object.assign(new Error(ERROR[code] || ERROR.SERVICE_UNAVAILABLE),{code,status})
+const assert = (condition,code='INVALID_RESPONSE') => { if(!condition) throw fail(code) }
+const requireUID = x => { assert(UID(x),'INVALID_INPUT'); return id(x) }
+
+function errorFrom(status,body) {
+  const reported=[body?.code,body?.error_code,body?.message,body?.error].filter(x=>typeof x==='string')
+  if(status===404 || reported.includes('PGRST202'))return fail('RPC_UNAVAILABLE',status)
+  if(status===429)return fail('RATE_LIMITED',status)
+  for(const code of ['ACCOUNT_REQUIRED','ACCOUNT_NOT_FOUND','INVALID_TARGET','ALREADY_LINKED','TOO_MANY_REQUESTS','INVALID_REQUEST','PARTNER_NOT_AUTHORIZED']) {
+    if(reported.includes(code))return fail(code,status)
+  }
+  if(reported.includes('invalid_credentials')||reported.includes('Invalid login credentials'))return fail('INVALID_CREDENTIALS',status)
+  if(status===401||status===403)return fail('SESSION_REQUIRED',status)
+  return fail('SERVICE_UNAVAILABLE',status)
+}
+
+const SET_FIELDS = ['w','r','sec','min','speed','incline','level','m','rir','rpe','note','type','done','t','sides','id']
+const SIMPLE_SET_FIELDS = SET_FIELDS.filter(k=>k!=='sides')
+function validSet(s,side=false) {
+  if(!only(s,side?SIMPLE_SET_FIELDS:SET_FIELDS))return false
+  for(const [k,v] of Object.entries(s)) {
+    if(k==='sides') {
+      if(v!==null && (!only(v,['L','R']) || Object.values(v).some(row=>!validSet(row,true))))return false
+    } else if(v===null) continue
+    else if(k==='note'||k==='type'||k==='id') { if(!safeString(v,k==='note'?4000:250,true))return false }
+    else if(k==='done') {if(typeof v!=='boolean')return false}
+    else if(typeof v!=='number'||!Number.isFinite(v))return false
+  }
+  return true
+}
+export function validAccountPartnerRecord(rec) {
+  if(!only(rec,['id','payload'])||!safeString(rec.id,250)||!only(rec.payload,['kind','sessionId','d','start','exId','set']))return false
+  const p=rec.payload
+  if(p.kind!=='set'||!safeString(p.sessionId,1000)||!safeString(p.exId,1000)||!day(p.d)||!validSet(p.set))return false
+  if(p.start!==undefined&&(!Number.isFinite(p.start)||p.start<0))return false
+  return new TextEncoder().encode(JSON.stringify(p)).length<=65000
+}
+// Secure UUID is generated once, at creation. A retry must reuse the same record ID and payload.
+export function createAccountPartnerRecordId() {
+  if(typeof globalThis.crypto?.randomUUID==='function') return 'lite-pr-'+globalThis.crypto.randomUUID()
+  // Android WebView can be an insecure context. getRandomValues is still available there.
+  if(typeof globalThis.crypto?.getRandomValues!=='function')throw fail('SERVICE_UNAVAILABLE')
+  const bytes=globalThis.crypto.getRandomValues(new Uint8Array(16))
+  return 'lite-pr-'+Array.from(bytes,v=>v.toString(16).padStart(2,'0')).join('')
+}
+
+const LITE_FIELDS=['day','movementId','movementName','equipmentId','mode','weight','reps','perSide','note']
+const noControls=x=>!/[\u0000-\u001F\u007F-\u009F]/.test(x)
+const LITE_MODES=['total','plates','dumbbell','assisted','bar','body']
+export function validLitePartnerSet(set) {
+  return only(set,LITE_FIELDS)&&Object.keys(set).length===LITE_FIELDS.length&&day(set.day)
+    &&safeString(set.movementId,160)&&noControls(set.movementId)&&safeString(set.movementName,100,true)&&noControls(set.movementName)&&safeString(set.equipmentId,100,true)&&noControls(set.equipmentId)
+    &&LITE_MODES.includes(set.mode)&&(set.weight===null||(Number.isFinite(set.weight)&&set.weight>=0))
+    &&(set.reps===null||(Number.isSafeInteger(set.reps)&&set.reps>=0))
+    &&(set.weight!==null||set.reps!==null)&&(!['bar','body'].includes(set.mode)||set.weight===null)
+    &&typeof set.perSide==='boolean'&&safeString(set.note,1000,true)&&!/[\u0080-\u009F]/.test(set.note)&&new TextEncoder().encode(JSON.stringify(set)).length<=8100
+}
+const validLiteID=x=>typeof x==='string'&&x.startsWith('lite-partner:')&&UID(x.slice(13))&&x===x.toLowerCase()
+const utcDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x
+const validCursor=x=>typeof x==='string'&&/^(0|[1-9]\d{0,18})$/.test(x)&&BigInt(x)<=9223372036854775807n
+function mutualAck(data,owner) {
+  assert(MAP(data)&&sameID(data.owner_id,owner),'OWNER_MISMATCH')
+  assert(['pending','already_mutual','not_found','rate_limited'].includes(data.status)&&typeof data.reused==='boolean')
+  if(data.status==='pending') assert(UID(data.request_id)&&['outgoing','incoming'].includes(data.direction)&&date(data.expires_at))
+  else assert(data.request_id===null&&data.direction===null&&data.expires_at===null)
+  return {owner_id:id(data.owner_id),request_id:data.request_id===null?null:id(data.request_id),status:data.status,direction:data.direction,expires_at:data.expires_at,reused:data.reused}
+}
+
+export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNER_V2_ENABLED,now=Date.now,timeoutMs=15000}={}) {
+  const getStorage=()=>storage??globalThis.localStorage
+  const doFetch=fetchImpl??globalThis.fetch?.bind(globalThis)
+  let epoch=0, transitioning=false, storageBlocked=false, refreshFlight=null
+  const assertEnabled=()=>assert(enabled===true,'FEATURE_DISABLED')
+  function readRaw() {
+    try{return getStorage().getItem(ACCOUNT_PARTNER_SESSION_KEY)}catch{throw fail('STORAGE_DENIED')}
+  }
+  function readLease() {
+    try{return getStorage().getItem(ACCOUNT_PARTNER_LEASE_KEY)}catch{throw fail('STORAGE_DENIED')}
+  }
+  function replaceLease() {
+    const lease=createAccountPartnerRecordId()
+    try {
+      const s=getStorage();s.setItem(ACCOUNT_PARTNER_LEASE_KEY,lease)
+      assert(s.getItem(ACCOUNT_PARTNER_LEASE_KEY)===lease,'STORAGE_DENIED')
+    } catch {storageBlocked=true;throw fail('STORAGE_DENIED')}
+    return lease
+  }
+  // Read-back is mandatory, including deletion; never pretend a lost write was persisted.
+  // Lease changes are durable so a second instance can invalidate operations waiting
+  // while the token storage is still empty. A stale token write cannot become usable:
+  // its embedded lease must match the separately stored current lease.
+  function writeRaw(raw,lease) {
+    if(readLease()!==lease)throw fail('SESSION_CHANGED')
+    try {
+      const s=getStorage()
+      if(raw===null)s.removeItem(ACCOUNT_PARTNER_SESSION_KEY);else s.setItem(ACCOUNT_PARTNER_SESSION_KEY,raw)
+      assert(s.getItem(ACCOUNT_PARTNER_SESSION_KEY)===raw,'STORAGE_DENIED')
+    } catch {storageBlocked=true;throw fail('STORAGE_DENIED')}
+    if(readLease()!==lease)throw fail('SESSION_CHANGED')
+  }
+  function decode(raw,lease) {
+    if(raw===null)return null
+    let s;try{s=JSON.parse(raw)}catch{throw fail('SESSION_REQUIRED')}
+    if(!MAP(s)||s.tenant!==ORIGIN||typeof lease!=='string'||s.lease!==lease||!UID(s.user_id)||!opaque(s.access_token)||!opaque(s.refresh_token)||!Number.isSafeInteger(s.expires_at))throw fail('SESSION_REQUIRED')
+    return s
+  }
+  function guard(c) {
+    if(epoch!==c.epoch||storageBlocked||readLease()!==c.lease||readRaw()!==c.raw)throw fail('SESSION_CHANGED')
+  }
+  function capture(expectedOwner) {
+    assertEnabled()
+    assert(!transitioning&&!storageBlocked,'SESSION_CHANGED')
+    const lease=readLease(),raw=readRaw(),session=decode(raw,lease)
+    assert(readLease()===lease,'SESSION_CHANGED')
+    assert(session,'SESSION_REQUIRED')
+    if(expectedOwner!==undefined)assert(sameID(session.user_id,expectedOwner),'SESSION_CHANGED')
+    return {raw,session,epoch,lease}
+  }
+  async function raw(path,{method='GET',body,token,query}={}) {
+    assert(typeof doFetch==='function','NETWORK')
+    const target=new URL(ORIGIN+path)
+    for(const [k,v] of Object.entries(query??{}))target.searchParams.set(k,String(v))
+    const controller=new AbortController()
+    let timer,expired=false
+    const request=async()=>{
+      const res=await doFetch(target.href,{
+        method,headers:{apikey:PUBLIC_KEY,'Content-Type':'application/json',Authorization:'Bearer '+(token??PUBLIC_KEY)},
+        body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal,
+      })
+      let text
+      if(typeof res.text==='function')text=await res.text()
+      else throw fail('INVALID_RESPONSE')
+      let result=null
+      if(text)try{result=JSON.parse(text)}catch{throw fail(res.ok?'INVALID_RESPONSE':'SERVICE_UNAVAILABLE',res.status)}
+      if(!res.ok)throw errorFrom(res.status,result)
+      return result
+    }
+    try {
+      return await Promise.race([request(),new Promise((_,reject)=>{
+        timer=setTimeout(()=>{expired=true;controller.abort();reject(fail('TIMEOUT'))},Math.max(1,Math.min(60000,Number(timeoutMs)||15000)))
+      })])
+    } catch(e) {
+      if(expired)throw fail('TIMEOUT')
+      if(e?.code && Object.hasOwn(ERROR,e.code))throw e
+      throw fail('NETWORK')
+    } finally {clearTimeout(timer)}
+  }
+  function grant(data,expected) {
+    assert(MAP(data)&&UID(data.user?.id)&&opaque(data.access_token)&&opaque(data.refresh_token),'IDENTITY_MISMATCH')
+    if(expected!==undefined)assert(sameID(data.user.id,expected),'IDENTITY_MISMATCH')
+    const expiry=Number.isFinite(data.expires_at)?Math.floor(data.expires_at):Math.floor(now()/1000)+Math.floor(data.expires_in)
+    assert(Number.isSafeInteger(expiry)&&expiry*1000>now(),'IDENTITY_MISMATCH')
+    return {tenant:ORIGIN,user_id:id(data.user.id),access_token:data.access_token,refresh_token:data.refresh_token,expires_at:expiry}
+  }
+  async function verify(c,session) {
+    guard(c)
+    const user=await raw('/auth/v1/user',{token:session.access_token})
+    guard(c)
+    assert(sameID(user?.id,session.user_id),'IDENTITY_MISMATCH')
+  }
+  async function formalMe(c,session) {
+    await verify(c,session);guard(c)
+    const me=await raw('/rest/v1/rpc/easy_v2_me',{method:'POST',body:{},token:session.access_token})
+    guard(c)
+    assert(MAP(me)&&sameID(me.user_id,session.user_id),'IDENTITY_MISMATCH')
+    assert(me.active!==false&&me.must_change_password===false&&me.activation_expired!==true,'ACCOUNT_REQUIRED')
+    assert(safeString(me.display_name??me.name??'',200,true),'INVALID_RESPONSE')
+    assert(me.legacy_profile_id==null||safeString(me.legacy_profile_id,250),'INVALID_RESPONSE')
+    assert(me.role==null||safeString(me.role,80),'INVALID_RESPONSE')
+    return {user_id:session.user_id,display_name:me.display_name??me.name??'',legacy_profile_id:me.legacy_profile_id??null,role:me.role??null,active:true,must_change_password:false,activation_expired:false}
+  }
+  async function authContext(c) {
+    guard(c)
+    assert(c.session.must_change_password!==true,'ACCOUNT_REQUIRED')
+    if(c.session.expires_at*1000-now()>60000) return c
+    if(refreshFlight?.raw===c.raw&&refreshFlight?.epoch===c.epoch)return refreshFlight.promise
+    const flight={raw:c.raw,epoch:c.epoch}
+    flight.promise=(async()=>{
+      let data
+      try {
+        data=await raw('/auth/v1/token',{method:'POST',query:{grant_type:'refresh_token'},body:{refresh_token:c.session.refresh_token}})
+      } catch(e) {
+        guard(c)
+        if([400,401,403].includes(e.status)){writeRaw(null,c.lease);epoch++;throw fail('SESSION_REQUIRED',e.status)}
+        throw e
+      }
+      guard(c)
+      const s={...grant(data,c.session.user_id),lease:c.lease,must_change_password:false}
+      await verify(c,s);guard(c)
+      const nextRaw=JSON.stringify(s);writeRaw(nextRaw,c.lease)
+      return {raw:nextRaw,session:s,epoch:c.epoch,lease:c.lease}
+    })()
+    refreshFlight=flight
+    try{return await flight.promise}finally{if(refreshFlight===flight)refreshFlight=null}
+  }
+  async function ready(c) {
+    const next=await authContext(c)
+    await formalMe(next,next.session)
+    guard(next)
+    return next
+  }
+  async function rpcReady(c,name,params) {
+    guard(c)
+    const data=await raw('/rest/v1/rpc/'+name,{method:'POST',body:params,token:c.session.access_token})
+    guard(c)
+    return data
+  }
+  async function rpc(c,name,params={}) {
+    const next=await ready(c)
+    const data=await rpcReady(next,name,params)
+    guard(next)
+    return {data,next}
+  }
+  // The caller checks after its own final await too: a session switch can run
+  // in the microtask gap between an RPC's completion and the public method.
+  function take(result) {guard(result.next);return result.data}
+  async function resolveAccount(value,c,token) {
+    const input=String(value??'').trim()
+    if(input.includes('@')){const resolved=email(input);assert(resolved,'INVALID_INPUT');return resolved}
+    const phone=input.replace(/[\s-]/g,'')
+    assert(/^\d{11}$/.test(phone),'INVALID_INPUT')
+    guard(c)
+    const data=await raw('/functions/v1/easy-phone-auth',{method:'POST',body:{action:'resolve',phone},token})
+    guard(c)
+    const resolved=email(data?.email)
+    assert(resolved,'ACCOUNT_NOT_FOUND')
+    return resolved
+  }
+  function owned(data,expected) {
+    assert(MAP(data),'INVALID_RESPONSE')
+    assert(sameID(data.owner_id,expected),'OWNER_MISMATCH')
+    return data
+  }
+  function voidResult(data,owner) {
+    // PostgreSQL void returns null. Some deployments return an actor envelope.
+    if(data===null)return null
+    if(MAP(data)&&Object.hasOwn(data,'owner_id'))return owned(data,owner)
+    throw fail('INVALID_RESPONSE')
+  }
+  const other = (target,c)=>{const v=requireUID(target);assert(!sameID(v,c.session.user_id),'INVALID_INPUT');return v}
+  return Object.freeze({
+    localIdentity() {
+      if(!enabled||transitioning||storageBlocked)return null
+      try{return decode(readRaw(),readLease())?.user_id??null}catch{return null}
+    },
+    async login(account,password) {
+      assertEnabled();assert(typeof password==='string'&&password.length>0,'INVALID_INPUT')
+      const e=++epoch;transitioning=true;storageBlocked=false
+      try {
+        const lease=replaceLease()
+        writeRaw(null,lease)
+        const c={raw:null,epoch:e,lease}
+        const addr=await resolveAccount(account,c)
+        guard(c)
+        const data=await raw('/auth/v1/token',{method:'POST',query:{grant_type:'password'},body:{email:addr,password}})
+        guard(c)
+        const s=grant(data)
+        const me=await formalMe(c,s);guard(c)
+        writeRaw(JSON.stringify({...s,lease:c.lease,must_change_password:false}),c.lease)
+        return me
+      } finally {if(epoch===e)transitioning=false}
+    },
+    async restore() {
+      assertEnabled()
+      if(!readRaw())return null
+      let c=capture()
+      try {
+        c=await authContext(c)
+        const me=await formalMe(c,c.session);guard(c)
+        return me
+      } catch(e) {
+        if(e.code==='SESSION_REQUIRED') {
+          if(readRaw()===null&&!transitioning)return null
+          guard(c);writeRaw(null,c.lease);epoch++
+          return null
+        }
+        throw e
+      }
+    },
+    async logout() {
+      assertEnabled()
+      const e=++epoch;transitioning=true;storageBlocked=false
+      let s=null
+      try{s=decode(readRaw(),readLease())}catch{}
+      try{const lease=replaceLease();writeRaw(null,lease)}finally{if(epoch===e)transitioning=false}
+      if(!s)return {remoteRevoked:false}
+      try{
+        // Local logout is already durable. Never revoke tokens of a later signed-in identity.
+        await raw('/auth/v1/logout',{method:'POST',token:s.access_token,query:{scope:'local'}})
+        return {remoteRevoked:true}
+      }catch{return {remoteRevoked:false}}
+    },
+    async listPartners(expectedOwner) {
+      const c=capture(expectedOwner),data=take(await rpc(c,'easy_v2_partners'))
+      assert(Array.isArray(data),'INVALID_RESPONSE')
+      const seen=new Set()
+      return data.map(p=>{
+        assert(MAP(p)&&UID(p.user_id)&&!sameID(p.user_id,c.session.user_id)&&!seen.has(id(p.user_id))&&safeString(p.name,200,true)&&typeof p.can_record_for==='boolean'&&typeof p.can_record_for_me==='boolean')
+        seen.add(id(p.user_id))
+        return {id:id(p.user_id),name:p.name,allow:p.can_record_for,allowForMe:p.can_record_for_me}
+      })
+    },
+    async createInvite(expectedOwner) {
+      const data=take(await rpc(capture(expectedOwner),'easy_v2_partner_invite'))
+      assert(typeof data==='string'&&/^[A-Za-z0-9-]{72}$/.test(data),'INVALID_RESPONSE')
+      return {token:data,expiresAt:null}
+    },
+    async acceptInvite(token,expectedOwner) {
+      const c=capture(expectedOwner);token=String(token??'').trim()
+      assert(/^[A-Za-z0-9-]{72}$/.test(token),'INVALID_INPUT')
+      return voidResult(take(await rpc(c,'easy_v2_partner_accept',{p_token:token})),c.session.user_id)
+    },
+    async cancelInvite(expectedOwner) {
+      const c=capture(expectedOwner)
+      return voidResult(take(await rpc(c,'easy_v2_partner_cancel')),c.session.user_id)
+    },
+    async revokeGrant(partnerId,expectedOwner) {
+      const c=capture(expectedOwner)
+      return voidResult(take(await rpc(c,'easy_v2_partner_set',{p_partner:other(partnerId,c),p_allow:false})),c.session.user_id)
+    },
+    async requestLink(account,expectedOwner) {
+      const c=await ready(capture(expectedOwner))
+      const target=await resolveAccount(account,c,c.session.access_token)
+      const rawData=await rpcReady(c,'easy_v2_partner_link_request',{p_email:target});guard(c)
+      const data=owned(rawData,c.session.user_id)
+      assert(UID(data.request_id)&&data.status==='pending'&&date(data.expires_at)&&typeof data.reused==='boolean')
+      return {owner_id:id(data.owner_id),request_id:id(data.request_id),status:data.status,expires_at:data.expires_at,reused:data.reused}
+    },
+    async listLinks(expectedOwner) {
+      const c=capture(expectedOwner),data=owned(take(await rpc(c,'easy_v2_partner_link_list')),c.session.user_id)
+      assert(Array.isArray(data.requests))
+      const seen=new Set()
+      return data.requests.map(p=>{
+        assert(MAP(p)&&UID(p.request_id)&&!seen.has(id(p.request_id))&&UID(p.other_id)&&!sameID(p.other_id,c.session.user_id)&&safeString(p.other_name,200,true)&&['incoming','outgoing'].includes(p.direction)&&date(p.created_at)&&date(p.expires_at))
+        seen.add(id(p.request_id))
+        return {id:id(p.request_id),otherId:id(p.other_id),otherName:p.other_name,incoming:p.direction==='incoming',createdAt:p.created_at,expiresAt:p.expires_at}
+      })
+    },
+    async respondLink(requestId,accept,expectedOwner) {
+      const c=capture(expectedOwner),rid=requireUID(requestId);assert(typeof accept==='boolean','INVALID_INPUT')
+      const data=owned(take(await rpc(c,'easy_v2_partner_link_respond',{p_request:rid,p_accept:accept})),c.session.user_id)
+      assert(sameID(data.request_id,rid)&&data.status===(accept?'accepted':'declined'))
+      return {owner_id:id(data.owner_id),request_id:rid,status:data.status}
+    },
+    async cancelLink(requestId,expectedOwner) {
+      const c=capture(expectedOwner),rid=requireUID(requestId)
+      const data=owned(take(await rpc(c,'easy_v2_partner_link_cancel',{p_request:rid})),c.session.user_id)
+      assert(sameID(data.request_id,rid)&&data.status==='cancelled')
+      return {owner_id:id(data.owner_id),request_id:rid,status:data.status}
+    },
+    async unlink(partnerId,expectedOwner) {
+      const c=capture(expectedOwner),target=other(partnerId,c)
+      const data=owned(take(await rpc(c,'easy_v2_partner_unlink',{p_partner:target})),c.session.user_id)
+      assert(sameID(data.partner_id,target)&&Number.isInteger(data.revoked)&&data.revoked>=0&&data.revoked<=2)
+      return {owner_id:id(data.owner_id),partner_id:target,revoked:data.revoked}
+    },
+    // The mutual API is independent: missing RPC => explicit error, never silently
+    // fall back to one-way invites (whose flags have different consent meaning).
+    async requestMutual(account,expectedOwner) {
+      const c=await ready(capture(expectedOwner))
+      const target=await resolveAccount(account,c,c.session.access_token)
+      const data=await rpcReady(c,'easy_v2_mutual_request',{p_email:target});guard(c)
+      return mutualAck(data,c.session.user_id)
+    },
+    async upgradeMutual(partnerId,expectedOwner) {
+      const c=capture(expectedOwner),target=other(partnerId,c)
+      return mutualAck(take(await rpc(c,'easy_v2_mutual_request_existing',{p_partner:target})),c.session.user_id)
+    },
+    async listMutual(expectedOwner) {
+      const c=capture(expectedOwner),data=owned(take(await rpc(c,'easy_v2_mutual_list')),c.session.user_id)
+      assert(Array.isArray(data.requests))
+      const seen=new Set()
+      return data.requests.map(p=>{
+        assert(MAP(p)&&UID(p.request_id)&&!seen.has(id(p.request_id))&&['incoming','outgoing'].includes(p.direction)&&date(p.created_at)&&date(p.expires_at))
+        if(p.direction==='incoming')assert(UID(p.other_id)&&!sameID(p.other_id,c.session.user_id)&&safeString(p.other_name,200,true))
+        else assert(p.other_id===null&&p.other_name==='')
+        seen.add(id(p.request_id))
+        return {id:id(p.request_id),otherId:p.other_id===null?null:id(p.other_id),otherName:p.other_name,incoming:p.direction==='incoming',createdAt:p.created_at,expiresAt:p.expires_at}
+      })
+    },
+    async respondMutual(requestId,accept,expectedOwner) {
+      const c=capture(expectedOwner),rid=requireUID(requestId);assert(typeof accept==='boolean','INVALID_INPUT')
+      const data=owned(take(await rpc(c,'easy_v2_mutual_respond',{p_request:rid,p_accept:accept})),c.session.user_id)
+      assert(sameID(data.request_id,rid)&&['accepted','declined','stale','revoked','cancelled'].includes(data.status))
+      return {owner_id:id(data.owner_id),request_id:rid,status:data.status}
+    },
+    async cancelMutual(requestId,expectedOwner) {
+      const c=capture(expectedOwner),rid=requireUID(requestId)
+      const data=owned(take(await rpc(c,'easy_v2_mutual_cancel',{p_request:rid})),c.session.user_id)
+      assert(sameID(data.request_id,rid)&&data.status==='cancelled')
+      return {owner_id:id(data.owner_id),request_id:rid,status:data.status}
+    },
+    async unlinkMutual(partnerId,expectedOwner) {
+      const c=capture(expectedOwner),target=other(partnerId,c)
+      const data=owned(take(await rpc(c,'easy_v2_mutual_unlink',{p_partner:target})),c.session.user_id)
+      assert(sameID(data.partner_id,target)&&Number.isInteger(data.revoked)&&data.revoked>=0&&data.revoked<=2&&Number.isSafeInteger(data.cancelled)&&data.cancelled>=0)
+      return {owner_id:id(data.owner_id),partner_id:target,revoked:data.revoked,cancelled:data.cancelled}
+    },
+    // Separate Lite-native endpoints preserve arbitrary Lite movement IDs and
+    // weight modes. They do not upload health data or guess OpenGym mappings.
+    async submitLiteRecord(ownerId,clientId,set,expectedOwner) {
+      const c=capture(expectedOwner),target=other(ownerId,c)
+      assert(safeString(clientId,128)&&noControls(clientId)&&validLitePartnerSet(set),'INVALID_RECORD')
+      const snapshot=JSON.parse(JSON.stringify(set))
+      const data=owned(take(await rpc(c,'easy_v2_lite_partner_submit',{p_owner:target,p_client_id:clientId,p_set:snapshot})),target)
+      assert(validLiteID(data.entry_id)&&typeof data.duplicate==='boolean')
+      return {owner_id:target,entry_id:data.entry_id,duplicate:data.duplicate}
+    },
+    async pullLiteRecords(after='0',limit=200,expectedOwner) {
+      const c=capture(expectedOwner)
+      assert(validCursor(after)&&Number.isInteger(limit)&&limit>=1&&limit<=200,'INVALID_INPUT')
+      const data=owned(take(await rpc(c,'easy_v2_lite_partner_pull',{p_after:after,p_limit:limit})),c.session.user_id)
+      assert(Array.isArray(data.records)&&data.records.length<=limit&&validCursor(data.server_cursor))
+      const seen=new Set(),records=[];let last=after
+      for(const r of data.records) {
+        assert(MAP(r)&&validCursor(r.cursor)&&BigInt(r.cursor)>BigInt(last)&&validLiteID(r.entry_id)&&!seen.has(r.entry_id)&&UID(r.created_by)&&!sameID(r.created_by,c.session.user_id)&&utcDate(r.received_at))
+        assert(only(r.payload,[...LITE_FIELDS,'id','createdAt','updatedAt'])&&r.payload.id===r.entry_id&&utcDate(r.payload.createdAt)&&utcDate(r.payload.updatedAt))
+        const set=Object.fromEntries(LITE_FIELDS.map(k=>[k,r.payload[k]]));assert(validLitePartnerSet(set))
+        last=r.cursor;seen.add(r.entry_id)
+        records.push({cursor:r.cursor,entry_id:r.entry_id,created_by:id(r.created_by),received_at:r.received_at,payload:{...set,id:r.entry_id,createdAt:r.payload.createdAt,updatedAt:r.payload.updatedAt}})
+      }
+      assert(data.server_cursor===last)
+      return {owner_id:c.session.user_id,records,server_cursor:last}
+    },
+    async pushRecords(ownerId,records,expectedOwner) {
+      const c=capture(expectedOwner),target=other(ownerId,c)
+      assert(Array.isArray(records)&&records.length>=1&&records.length<=100&&records.every(validAccountPartnerRecord),'INVALID_RECORD')
+      // Snapshot before the first await, so UI mutation cannot change bytes during account checks.
+      const snapshot=JSON.parse(JSON.stringify(records)),ids=new Set(snapshot.map(r=>r.id))
+      assert(ids.size===snapshot.length,'INVALID_RECORD')
+      const data=owned(take(await rpc(c,'easy_v2_partner_record_push',{p_owner:target,p_records:snapshot})),target)
+      assert(Array.isArray(data.accepted)&&Array.isArray(data.rejected))
+      const seen=new Set()
+      for(const rid of data.accepted){assert(ids.has(rid)&&!seen.has(rid));seen.add(rid)}
+      for(const r of data.rejected){assert(MAP(r)&&ids.has(r.id)&&!seen.has(r.id)&&safeString(r.reason,250));seen.add(r.id)}
+      // A partial/uncertain ACK never tells the caller to delete unmentioned outbox records.
+      return {owner_id:target,accepted:[...data.accepted],rejected:data.rejected.map(r=>({id:r.id,reason:r.reason})),unconfirmed:[...ids].filter(rid=>!seen.has(rid))}
+    },
+    async pullRecords(since=0,limit=200,expectedOwner) {
+      const c=capture(expectedOwner)
+      assert(seq(since)&&Number.isInteger(limit)&&limit>=1&&limit<=1000,'INVALID_INPUT')
+      const data=owned(take(await rpc(c,'easy_v2_partner_record_pull',{p_since_seq:since,p_limit:limit})),c.session.user_id)
+      assert(Array.isArray(data.records)&&data.records.length<=limit&&seq(data.server_seq))
+      let last=since;const seen=new Set()
+      for(const r of data.records){
+        assert(MAP(r)&&validAccountPartnerRecord({id:r.id,payload:r.payload})&&!seen.has(r.id)&&UID(r.created_by)&&!sameID(r.created_by,c.session.user_id)&&date(r.created_at)&&seq(r.seq)&&r.seq>last)
+        last=r.seq;seen.add(r.id)
+      }
+      assert(data.server_seq===last)
+      // No cursor update or document write here: the owner must durably merge the
+      // exact account-bound batch first; malformed or unknown sets remain pending.
+      return {owner_id:c.session.user_id,records:data.records.map(r=>({id:r.id,payload:r.payload,created_by:id(r.created_by),created_at:r.created_at,seq:r.seq})),server_seq:last}
+    },
+  })
+}

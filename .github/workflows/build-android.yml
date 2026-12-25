@@ -44,6 +44,8 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          # Formal account & native Lite partner candidate: enable only after isolated server + Android acceptance.
+          VITE_EASY_ACCOUNT_PARTNER_V2: 'false'
         run: |
           npm ci
           npm test

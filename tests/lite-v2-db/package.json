@@ -1,0 +1,1 @@
+{"name":"easy-pro-lite-v2-db-test","private":true,"type":"module","scripts":{"test":"node permissions.mjs"},"devDependencies":{"@electric-sql/pglite":"0.6.4"}}

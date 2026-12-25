@@ -40,7 +40,7 @@ const profileDeleteSignature = (document, id) => JSON.stringify([
 const cloudScopeChanged = (before, current) => ['roomKey', 'endpoint', 'anonKey', 'offline'].some(key => before[key] !== current[key])
 
 /** 设置抽屉：主列表只放单行入口与状态摘要，低频操作进二级子视图；系统返回键先退回主列表。 */
-export default function SettingsDrawer({ open, onClose, layers }) {
+export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup }) {
   const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, isDefaultShared, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
   const [view, setView] = useState('main')
   // 初次打开抽屉保持静止，只有真正切进子页或从子页返回时才播方向动画（避免停稳瞬间再闪第二下）。
@@ -342,7 +342,8 @@ export default function SettingsDrawer({ open, onClose, layers }) {
               <section className="group">
                 <h3 className="t-sub group-title">通用</h3>
                 <ul className="list-group">
-                  {row('数据与同步', syncLabel, 'sync', syncTone)}
+                  {!formalAccount && row('数据与同步', syncLabel, 'sync', syncTone)}
+                  {formalAccount && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">搭子记录单独接收，本机训练数据留在此设备</span></span></div></li>}
                   {/* 外观整行仅排版；只有内部浮片是交互控件，按压或滑动不高亮父行。 */}
                   <li>
                     <div className="list-row list-row--passive">
@@ -351,7 +352,8 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                         items={THEMES.map(([value, label]) => ({ value, label }))} />
                     </div>
                   </li>
-                  {row('备份与恢复', '', 'backup')}
+                  {!formalAccount && row('备份与恢复', '', 'backup')}
+                  {formalAccount && onAccountBackup && <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出个人训练备份</span></span><Icon name="chevron" size={16}/></button></li>}
                 </ul>
               </section>
               <section className="group">
@@ -397,7 +399,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                           ) : (
                             <>
                               {entry.id !== profile.id && <button type="button" className="text-btn" onClick={() => switchProfile(entry.id)}>切换</button>}
-                              <button type="button" className="icon-btn is-quiet" onClick={() => openMenu(entry, isDefault)} aria-label={`${entry.name} 更多操作`}><Icon name="more" size={18} /></button>
+                              {!formalAccount && <button type="button" className="icon-btn is-quiet" onClick={() => openMenu(entry, isDefault)} aria-label={`${entry.name} 更多操作`}><Icon name="more" size={18} /></button>}
                             </>
                           )}
                         </div>
@@ -409,14 +411,14 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                   )
                 })}
               </ul>
-              <div className="row">
+              {!formalAccount && <div className="row">
                 <input className="input" value={newName} placeholder="训练人姓名" aria-label="训练人姓名" onChange={(event) => setNewName(event.target.value)} />
                 <button type="button" className="btn btn-ghost" disabled={!newName.trim()} onClick={add}>添加训练人</button>
-              </div>
+              </div>}
             </section>
           )}
 
-          {view === 'sync' && (
+          {view === 'sync' && !formalAccount && (
             <div className="stack sync-settings">
               <section className="group">
                 <h3 className="t-sub group-title">当前状态</h3>
@@ -499,7 +501,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
             </div>
           )}
 
-          {view === 'backup' && (
+          {view === 'backup' && !formalAccount && (
             <section className="group">
               <ul className="list-group">
                 <li>

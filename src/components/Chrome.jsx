@@ -26,7 +26,7 @@ export const pillText = (profiles, id) => {
 }
 
 /** 全局壳：页面大标题 + 极简切人胶囊 + 设置入口；底部固定 3 个主 Tab；只在同步失败或存储告警时弹提示条。 */
-export default function Chrome({ tab, onTab, onOpenSettings, children }) {
+export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelector, children }) {
   const { sync, warning, notice, setNotice, dismissWarning, document, profile, switchProfile } = useStore()
   const [hiddenSyncError, setHiddenSyncError] = useState('')
   const [hiddenRecoveryCount, setHiddenRecoveryCount] = useState(0)
@@ -56,8 +56,8 @@ export default function Chrome({ tab, onTab, onOpenSettings, children }) {
             ))}
           </h1>
           <div className="head-actions">
-            {next && (
-              <button type="button" className="switch-pill" onClick={() => switchProfile(next.id)} aria-label={`切换训练人，当前：${profile.name}`}>
+            {(next || onOpenTrainingSelector) && (
+              <button type="button" className="switch-pill" onClick={onOpenTrainingSelector || (() => switchProfile(next.id))} aria-label={`切换训练人，当前：${profile.name}`}>
                 <span key={profile.id} className="profile-pill-name">{pillText(document.profiles, profile.id)}</span><Icon name="chevronDown" size={14} />
               </button>
             )}

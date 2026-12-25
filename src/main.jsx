@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 
 import App from './App.jsx'
 import { StoreProvider } from './state/StoreContext.jsx'
+import FormalBuddyHost from './components/FormalBuddyHost.jsx'
+import {ACCOUNT_PARTNER_V2_ENABLED} from './core/accountPartnerV2.js'
 import './styles.css'
 import { singleWriterPage, guardStorage, StorageAccessError } from './core/singleWriter.js'
 import { STORE_KEY, BACKUP_KEY, DEVICE_KEY, CORRUPT_KEY } from './core/store.js'
@@ -60,9 +62,7 @@ const gate = singleWriterPage({
     root.render(
       <StorageAccessBoundary>
         <StrictMode>
-          <StoreProvider storage={storage}>
-            <App />
-          </StoreProvider>
+          {ACCOUNT_PARTNER_V2_ENABLED ? <FormalBuddyHost storage={storage}/> : <StoreProvider storage={storage}><App /></StoreProvider>}
         </StrictMode>
       </StorageAccessBoundary>,
     )

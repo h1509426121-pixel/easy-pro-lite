@@ -2,6 +2,8 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 're
 
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
+import TrainingBuddySelector, {TRAINING_BUDDY_SELECTOR_LAYER} from './components/TrainingBuddySelector.jsx'
+import PartnerRecordSheet from './components/PartnerRecordSheet.jsx'
 import RecoveryExport, { ReadableBackupButton, RecoveryHistoryButton } from './components/RecoveryExport.jsx'
 import MapErrorBoundary from './components/MapErrorBoundary.jsx'
 import DataSheets from './components/DataSheets.jsx'
@@ -104,7 +106,7 @@ function EmptyProfiles() {
   )
 }
 
-export default function App() {
+export default function App({buddyService} = {}) {
   const { profile, device, recoveryRaw, document: trainingDocument } = useStore()
   // 网页首帧挂载完就告诉原生：带小人的系统开屏可以退场了（原生另有 1.5s 超时兜底，弱网也不会卡死）。
   useEffect(() => {
@@ -129,13 +131,37 @@ export default function App() {
 
   // Empty documents are valid (e.g. the last profile was deleted on another device).
   // Never render profile-dependent children or create records simply by viewing them.
-  return profile ? <TrainingApp /> : <EmptyProfiles />
+  return profile ? <TrainingApp buddyService={buddyService} /> : <EmptyProfiles />
 }
 
-function TrainingApp() {
-  const { document: trainingDocument, device, profile, updateDevice } = useStore()
+function TrainingApp({buddyService}) {
+  const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit } = useStore()
   const layers = useLayerStack()
+  useEffect(()=>{buddyService?.onLegacyScopeChanged?.()},[cloud.roomKey,buddyService?.onLegacyScopeChanged])
   const { open, close, replaceTail, isOpen, isMounted, anyOpen, topId, registerBackGuard } = layers
+  const [recordBuddy,setRecordBuddy]=useState(null)
+  const [inboxWarning,setInboxWarning]=useState('')
+  const buddyDocument=useRef(trainingDocument)
+  buddyDocument.current=trainingDocument
+  const inboxRunning=useRef(false)
+  const inboxActive=useRef(false)
+  useEffect(()=>{
+    inboxActive.current=true
+    if(!buddyService?.onInbox||device.partnerInboxPaused||device.accountSyncPaused)return()=>{inboxActive.current=false}
+    const receive=async()=>{
+      if(inboxRunning.current||!inboxActive.current||document.visibilityState==='hidden')return
+      inboxRunning.current=true
+      try{await buddyService.onInbox({getDocument:()=>buddyDocument.current,commit:(next,opts)=>inboxActive.current&&commit(next,opts)});if(inboxActive.current)setInboxWarning('')}
+      catch(e){if(inboxActive.current)setInboxWarning(e.message)}finally{inboxRunning.current=false}
+    }
+    void receive();const interval=setInterval(receive,5000);document.addEventListener('visibilitychange',receive);window.addEventListener('online',receive)
+    return()=>{inboxActive.current=false;clearInterval(interval);document.removeEventListener('visibilitychange',receive);window.removeEventListener('online',receive)}
+  },[buddyService?.onInbox,device.partnerInboxPaused,device.accountSyncPaused,commit])
+  const liveRecordBuddy=recordBuddy?(buddyService?.partners?.find(p=>p.id===recordBuddy.id)||{...recordBuddy,allow:false}):null
+  const selectorService=buddyService?.enabled?{...buddyService,warning:inboxWarning||buddyService.warning,
+    inboxPaused:Boolean(device.partnerInboxPaused||device.accountSyncPaused),onResumeInbox:()=>updateDevice({partnerInboxPaused:false,accountSyncPaused:false}),
+    onRecord:buddyService.recordClient ? p=>{if(p.allow===true){setRecordBuddy(p);open('partner-record')}} : buddyService.onRecord,
+    onResolveLegacy:()=>{close(TRAINING_BUDDY_SELECTOR_LAYER);open('settings')}}:null
   const [screen, setScreen] = useState(0)
   const [mapVisited, setMapVisited] = useState(false)
   useEffect(() => { if (screen === 2) setMapVisited(true) }, [screen])
@@ -393,7 +419,7 @@ function TrainingApp() {
   }
 
   return (
-    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')}>
+    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={buddyService?.enabled ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
       <TrainingTabs active={screen} onScreen={goScreen} navRef={trainingNav} />
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <TrainingPage feedback={screen === 0 ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
@@ -434,7 +460,9 @@ function TrainingApp() {
         onOpenBody={openBody}
       />
       {/* 弹层用 isMounted 挂载：关掉后还会多留一小会儿播退场动画，open 则告诉它现在该不该退场。 */}
-      {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} />}
+      {buddyService?.enabled && isMounted(TRAINING_BUDDY_SELECTOR_LAYER) && <TrainingBuddySelector profiles={trainingDocument.profiles} currentId={profile.id} onSelect={switchProfile} service={selectorService} layers={layers} />}
+      {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')}/> }
+      {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} />}
       {isMounted('set') && setCtx && (
         <SetSheet
           key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}:${setCtx.nonce}`}

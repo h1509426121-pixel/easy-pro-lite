@@ -1435,8 +1435,9 @@ describe('强迫症级 UI 精修', () => {
     expect(css).toContain('.list-row:not(.list-row--passive), .option')
     expect(css).not.toMatch(/\.list-row:active/)
     const settings = readFileSync(join(SRC_DIR, 'pages/SettingsDrawer.jsx'), 'utf8')
-    // 外观、个人资料以及新同步状态行均不可点击，不应产生按压反馈
-    expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(3)
+    // 外观、个人资料、新同步状态与正式个人档案说明行均不可点击，不应产生按压反馈。
+    expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(4)
+    expect(settings).toContain('{formalAccount && <li><div className="list-row list-row--passive">')
     expect(css).toContain('transition-duration: 70ms')
   })
 
