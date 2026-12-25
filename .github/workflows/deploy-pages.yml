@@ -2,7 +2,7 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main, release/v1.0.47-preflight]
+    branches: [main, release/v1.0.48-ui-preflight]
   workflow_dispatch:
 
 permissions:

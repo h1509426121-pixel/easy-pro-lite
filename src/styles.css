@@ -1083,8 +1083,19 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .update-progress i { display: block; width: 36%; height: 100%; background: var(--accent); border-radius: 4px; animation: update-check 1.4s ease-in-out infinite; }
 @keyframes update-check { from { transform: translateX(-100%); } to { transform: translateX(280%); } }
 @media (prefers-reduced-motion: reduce) { .update-progress i { animation: none; } }
-.sync-quiet-action { display: flex; justify-content: flex-end; padding: 0 var(--pad) 6px; }
-.sync-quiet-action .text-btn { color: var(--ink-2); min-height: 44px; }
+/* 同步页沿用设置分组列表：连接方式、状态、动作清楚分开，技术配置按需展开。 */
+.sync-settings-state { padding: 0; align-items: baseline; }
+.sync-settings-state .sync-dot { align-self: center; }
+.sync-settings-note { margin: 8px 4px 0; overflow-wrap: anywhere; }
+.sync-settings-form { padding: 12px var(--pad); }
+.sync-settings-form .field { margin-top: 0; }
+.sync-settings-arrow { transition: transform 160ms var(--ease-out); }
+.sync-settings-arrow.is-expanded { transform: rotate(90deg); }
+.sync-settings-advanced { margin-top: 0; border-top: 1px solid var(--line); }
+.sync-settings-advanced > summary { justify-content: space-between; min-height: 48px; padding: 10px var(--pad); color: var(--ink); font-size: var(--fs-body); }
+.sync-settings-advanced > div { border-top: 1px solid var(--line); }
+.sync-settings-confirm { overflow-wrap: anywhere; }
+.sync-settings-confirm .text-btn { min-height: var(--tap); }
 .body-extra-toggle { display: flex; justify-content: space-between; width: 100%; min-height: var(--tap); padding-inline: 0; color: var(--ink-2); }
 .body-extra-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .day-plan-note { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 8px; }

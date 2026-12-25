@@ -1435,7 +1435,8 @@ describe('强迫症级 UI 精修', () => {
     expect(css).toContain('.list-row:not(.list-row--passive), .option')
     expect(css).not.toMatch(/\.list-row:active/)
     const settings = readFileSync(join(SRC_DIR, 'pages/SettingsDrawer.jsx'), 'utf8')
-    expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(2)
+    // 外观、个人资料以及新同步状态行均不可点击，不应产生按压反馈
+    expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(3)
     expect(css).toContain('transition-duration: 70ms')
   })
 

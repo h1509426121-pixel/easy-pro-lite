@@ -84,6 +84,9 @@ export default function SettingsDrawer({ open, onClose, layers }) {
   const [cloudForm, setCloudForm] = useState(safeCloudForm)
   const [cloudError, setCloudError] = useState('')
   const [pendingCloud, setPendingCloud] = useState(null)
+  const [personalSetupOpen, setPersonalSetupOpen] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const confirmCloudRef = useRef(null)
   const patchCloud = (fields) => {
     setPendingCloud(null)
     setCloudError('')
@@ -94,6 +97,8 @@ export default function SettingsDrawer({ open, onClose, layers }) {
     if (open === false || view !== 'sync') {
       setCloudForm(safeCloudForm())
       setCloudError('')
+      setPersonalSetupOpen(false)
+      setAdvancedOpen(false)
     }
   }, [open, view, cloud])
   useEffect(() => {
@@ -101,7 +106,12 @@ export default function SettingsDrawer({ open, onClose, layers }) {
     // mere progress updates must not clear an in-progress personal setup.
     setCloudForm(safeCloudForm())
     setCloudError('')
+    setPersonalSetupOpen(false)
+    setAdvancedOpen(false)
   }, [cloud.endpoint, cloud.anonKey, cloud.roomKey])
+  useEffect(() => {
+    if (pendingCloud) confirmCloudRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [pendingCloud])
   const subOpen = layers ? layers.isOpen('settings-sub') : false
   useEffect(() => {
     if (layers && view !== 'main' && !subOpen) { setNav('back'); setView('main') }
@@ -125,6 +135,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
           : cloud.roomKey
             ? '自动同步已开启'
             : '本机模式，仅保存在本机'
+  const syncModeTitle = isDefaultShared ? '旧共享空间' : cloud.roomKey ? '个人同步' : '仅本机'
   const syncLabel = isDefaultShared ? '旧共享空间' : syncSummary(sync.status, cloud.roomKey)
   // 状态摘要按状态着色：失败一眼可见，同步中是品牌色，已同步是成功绿。
   const syncTone = sync.status === 'error' ? 'is-error' : sync.status === 'syncing' ? 'is-syncing' : sync.status === 'ok' ? 'is-ok' : ''
@@ -283,9 +294,13 @@ export default function SettingsDrawer({ open, onClose, layers }) {
     if (ok) patchCloud({ passphrase: '' })
     else setCloudError('未能确认连接。请重新核对本机记录和同步设置后再确认。')
   }
+  const togglePersonalSetup = () => {
+    if (personalSetupOpen) patchCloud({ passphrase: '' })
+    setPersonalSetupOpen(!personalSetupOpen)
+  }
   const personalCloudForm = (
-    <div className="stack">
-      <p className="t-sub">设置一段只有自己知道的长口令。另一台设备输入相同口令即可同步。知道同一口令的人也能读写数据，这不是独立登录账号。</p>
+    <div className="stack sync-settings-form">
+      <p className="t-sub">另一台设备输入同一个长口令即可同步。知道口令的人也能读写全部数据，并非独立账号。</p>
       <label className="field">
         <span>个人同步口令</span>
         <input className="input" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} value={cloudForm.passphrase} placeholder="推荐使用独有的长口令" onChange={(event) => patchCloud({ passphrase: event.target.value })} />
@@ -402,32 +417,61 @@ export default function SettingsDrawer({ open, onClose, layers }) {
           )}
 
           {view === 'sync' && (
-            <section className="group">
-              <ul className="list-group">
-                <li>
-                  <p className={`sync-line sync-${sync.status}`}><span className="sync-dot" aria-hidden="true" />{statusText}</p>
-                </li>
-                {cloud.roomKey && (sync.status === 'ok' ? (
-                  <li className="sync-quiet-action"><button type="button" className="text-btn" onClick={syncNow}>立即同步</button></li>
-                ) : (
+            <div className="stack sync-settings">
+              <section className="group">
+                <h3 className="t-sub group-title">当前状态</h3>
+                <ul className="list-group">
                   <li>
-                    <button type="button" className="list-row" disabled={sync.status === 'syncing'} onClick={syncNow}>
-                      <span className="list-main"><span className="list-title">{sync.status === 'error' ? '重新同步' : sync.status === 'syncing' ? '正在同步…' : '立即同步'}</span></span>
-                      <span className="list-side"><Icon name="sync" size={18} /></span>
-                    </button>
+                    <div className="list-row list-row--passive">
+                      <span className="list-main">
+                        <span className="list-title">{syncModeTitle}</span>
+                        <span className={`sync-line sync-${sync.status} sync-settings-state`} role="status">
+                          <span className="sync-dot" aria-hidden="true" />{statusText}
+                        </span>
+                      </span>
+                    </div>
                   </li>
-                ))}
-              </ul>
-              {isDefaultShared && (
-                <div className="preview stack">
-                  <p>当前使用旧共享空间，不是个人账号。其他使用者可能读取或修改你的全部训练档案。既有同步仍保持开启。</p>
-                  <button type="button" className="btn btn-ghost" onClick={disconnectCloud}>停用云同步，保留本机数据</button>
-                </div>
-              )}
-              {!cloud.roomKey && personalCloudForm}
-              <details className="more">
-                <summary><Icon name="chevron" size={16} /> 高级设置</summary>
-                <div className="stack">
+                  {cloud.roomKey && (
+                    <li>
+                      <button type="button" className="list-row" disabled={sync.status === 'syncing'} onClick={syncNow}>
+                        <span className="list-main"><span className="list-title">{sync.status === 'error' ? '重新同步' : sync.status === 'syncing' ? '正在同步…' : '立即同步'}</span></span>
+                        <span className="list-side"><Icon name="sync" size={18} /></span>
+                      </button>
+                    </li>
+                  )}
+                </ul>
+                {isDefaultShared && (
+                  <p className="t-sub sync-settings-note">当前使用旧共享空间，不是个人账号。其他使用者可能读取或修改你的全部训练和身体数据。</p>
+                )}
+              </section>
+
+              <section className="group">
+                <h3 className="t-sub group-title">同步方式</h3>
+                <ul className="list-group">
+                  {cloud.roomKey && (
+                    <li>
+                      <button type="button" className="list-row" aria-expanded={personalSetupOpen} onClick={togglePersonalSetup}>
+                        <span className="list-main"><span className="list-title">切换个人同步</span></span>
+                        <Icon name="chevron" size={16} className={personalSetupOpen ? 'sync-settings-arrow is-expanded' : 'sync-settings-arrow'} />
+                      </button>
+                    </li>
+                  )}
+                  {(!cloud.roomKey || personalSetupOpen) && <li>{personalCloudForm}</li>}
+                  {cloud.roomKey && (
+                    <li>
+                      <button type="button" className="list-row" onClick={disconnectCloud}>
+                        <span className="list-main"><span className="list-title">关闭同步</span></span>
+                        <span className="list-side">保留本机数据</span>
+                      </button>
+                    </li>
+                  )}
+                </ul>
+              </section>
+
+              <details className="more list-group sync-settings-advanced" open={advancedOpen} onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
+                <summary>高级设置<Icon name="chevron" size={16} /></summary>
+                <div className="stack sync-settings-form">
+                  <p className="t-sub">仅使用自建同步服务时需要修改以下设置。</p>
                   <label className="field">
                     <span>同步地址</span>
                     <input className="input" type="url" spellCheck={false} autoCapitalize="none" value={cloudForm.endpoint} placeholder="https://xxxx.supabase.co" onChange={(event) => patchCloud({ endpoint: event.target.value })} />
@@ -436,26 +480,23 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                     <span>公开客户端密钥</span>
                     <input className="input" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} value={cloudForm.anonKey} placeholder="匿名或 Publishable 密钥" onChange={(event) => patchCloud({ anonKey: event.target.value })} />
                   </label>
-                  {cloud.roomKey && personalCloudForm}
-                  <div className="row wrap">
-                    <button type="button" className="btn btn-ghost" onClick={requestSharedCloud}>加入原共享空间</button>
-                    {!isDefaultShared && <button type="button" className="btn btn-danger" disabled={!cloud.roomKey} onClick={disconnectCloud}>停用云同步</button>}
-                  </div>
+                  {!isDefaultShared && <button type="button" className="btn btn-ghost" onClick={requestSharedCloud}>加入原共享空间</button>}
                 </div>
               </details>
-              {cloudError && <p className="error">{cloudError}</p>}
-              {pendingCloud && <div className="preview stack" role="group" aria-label="确认同步范围">
+              {cloudError && <p className="error" role="alert">{cloudError}</p>}
+              {pendingCloud && <div ref={confirmCloudRef} className="card stack sync-settings-confirm" role="group" aria-label="确认同步范围">
+                <h3 className="t-head">确认同步范围</h3>
                 {pendingCloud.kind === 'default' ? (
-                  <p>目标：旧共享空间，不是个人账号。其他使用者可能读取或修改你的全部档案及训练、身体数据。请仅在确实希望使用原共享空间时继续。</p>
+                  <p className="t-sub">目标：旧共享空间，不是个人账号。其他使用者可能读取或修改你的全部档案及训练、身体数据。请仅在确实希望使用原共享空间时继续。</p>
                 ) : (
-                  <p>目标：个人口令空间（服务器 {new URL(pendingCloud.form.endpoint).host}）。知道同一口令的人也可以读取或修改数据。</p>
+                  <p className="t-sub">目标：个人口令空间（服务器 {new URL(pendingCloud.form.endpoint).host}）。知道同一口令的人也可以读取或修改数据。</p>
                 )}
-                <p>{cloud.roomKey ? '当前已连接同步空间。' : '当前仅保存在本机。'}确认后会将本机 {document.profiles.length} 位训练人的档案、训练、身体数据及删除记录与目标空间合并，不只是下载。请先导出备份；不希望共享请取消。</p>
+                <p className="t-sub">{cloud.roomKey ? '当前已连接同步空间。' : '当前仅保存在本机。'}确认后会将本机 {document.profiles.length} 位训练人的档案、训练、身体数据及删除记录与目标空间合并，不只是下载。请先导出备份；不希望共享请取消。</p>
                 <button type="button" className="text-btn" onClick={() => exportFile(document)}>先导出当前备份</button>
-                <button type="button" className="btn btn-danger" onClick={confirmCloud}>确认合并并同步</button>
+                <button type="button" className="btn btn-danger is-confirm" onClick={confirmCloud}>确认合并并同步</button>
                 <button type="button" className="btn btn-ghost" onClick={() => setPendingCloud(null)}>取消</button>
               </div>}
-            </section>
+            </div>
           )}
 
           {view === 'backup' && (
