@@ -17,7 +17,7 @@ export function growthEligible(set, { timed = false } = {}) {
       !NOTE_BLOCK.test(set.note || '') &&
       Number.isInteger(set.reps) &&
       set.reps > 0 &&
-      set.reps <= 999 &&
+      (timed || set.reps <= 999) &&
       (timed || (UNWEIGHTED.includes(set.mode) && (set.weight == null || set.weight === 0)) || (WEIGHTED.includes(set.mode) && Number.isFinite(set.weight) && set.weight >= 0)),
   )
 }
@@ -32,7 +32,7 @@ export function growthDimensions(set, timed = false) {
   const unit = set.mode === 'plates' ? ' kg/侧' : set.mode === 'dumbbell' ? ' kg/只' : ' kg'
   return [
     { type: lower ? 'assistance' : 'weight', metric: 'weight', basis: set.reps, unit, lower },
-    { type: 'reps', metric: 'reps', basis: set.weight, unit: ' 次', lower: false },
+    { type: 'reps', metric: 'reps', basis: set.weight, unit: set.perSide ? ' 次/侧' : ' 次', lower: false },
   ]
 }
 
@@ -121,18 +121,21 @@ export function growthSummary(rows, { start, end, isTimed = () => false } = {}) 
  * 同一天的几组全画出来，折线会在一天之内上下锯齿，完全看不出趋势。
  * metric: 'weight' | 'reps'；助力（assisted）模式下重量越小越好。
  */
-export function movementSeries(sets, { profileId, movementId, mode = '', metric = 'weight', equipmentId, perSide }) {
+export function movementSeries(sets, { profileId, movementId, mode = '', metric = 'weight', equipmentId, perSide, basis = null, eligibleOnly = false, timed = false, end = '' }) {
   const target = canonicalMovementId(movementId)
   const byDay = new Map()
   sets.forEach((set, index) => {
+    if (!set.day || (end && set.day > end)) return
     if (set.profileId !== profileId || canonicalMovementId(set.movementId) !== target) return
     if (mode && set.mode !== mode) return
     if (equipmentId !== undefined && (set.equipmentId || '') !== equipmentId) return
     if (perSide !== undefined && Boolean(set.perSide) !== perSide) return
+    if (basis !== null && (metric === 'reps' ? set.weight : set.reps) !== basis) return
+    if (eligibleOnly && !growthEligible(set, { timed })) return
     const value = metric === 'weight' ? set.weight : set.reps
     const usable = metric === 'weight' ? Number.isFinite(value) : Number.isInteger(value) && value > 0
     if (!usable) return
-    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !set.equipmentId, setId: set.id }
+    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !set.equipmentId && set.mode !== 'body', setId: set.id }
     const current = byDay.get(set.day)
     if (!current) {
       byDay.set(set.day, point)

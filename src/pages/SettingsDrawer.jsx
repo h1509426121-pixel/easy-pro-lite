@@ -1,14 +1,18 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { version } from '../../package.json'
 import Icon from '../components/Icon.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import PickerSheet from '../components/PickerSheet.jsx'
 import UpdateCard from '../components/UpdateCard.jsx'
+import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText, syncSummary } from '../components/syncText.js'
 import { localDate } from '../core/date.js'
-import { countProfileRecords, exportBackup, parseBackup, summarize, withProfile, withoutProfile } from '../core/schema.js'
+import { orphanRecoveryMessage } from '../core/orphanRecovery.js'
+import { safeCloudEndpoint, safePublicKey, validateCloudConfig } from '../core/cloudConfig.js'
+import { countProfileRecords, exportBackup, withProfile, withoutProfile } from '../core/schema.js'
+import { createBackupSelection } from '../core/backupSelection.js'
 import { addProfile } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 
@@ -28,22 +32,76 @@ const exportFile = (document) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+// 不能只比较记录数量：同步可能在同一数量下更换或修改了某一组。仅比较真正会被删除的行，避免另一位训练人的普通变动干扰本次确认。
+const profileDeleteSignature = (document, id) => JSON.stringify([
+  document.profiles.filter(row => row.id === id),
+  ...['sets', 'sports', 'bodyStats', 'plans'].map(key => document[key].filter(row => row.profileId === id)),
+].map(rows => rows.map(row => JSON.stringify(row)).sort()))
+const cloudScopeChanged = (before, current) => ['roomKey', 'endpoint', 'anonKey', 'offline'].some(key => before[key] !== current[key])
+
 /** 设置抽屉：主列表只放单行入口与状态摘要，低频操作进二级子视图；系统返回键先退回主列表。 */
 export default function SettingsDrawer({ open, onClose, layers }) {
-  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
+  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, isDefaultShared, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
   const [view, setView] = useState('main')
   // 初次打开抽屉保持静止，只有真正切进子页或从子页返回时才播方向动画（避免停稳瞬间再闪第二下）。
   const [nav, setNav] = useState('')
   const [newName, setNewName] = useState('')
-  const [renameId, setRenameId] = useState('')
+  const [renameTarget, setRenameTarget] = useState(null)
   const [nameDraft, setNameDraft] = useState('')
-  const [confirmId, setConfirmId] = useState('')
+  const [confirmTarget, setConfirmTarget] = useState(null)
+  const [profileError, setProfileError] = useState('')
+  const renameId = renameTarget?.id
+  const confirmId = confirmTarget?.id
   const [menu, setMenu] = useState(null)
   const [preview, setPreview] = useState(null)
   const [importError, setImportError] = useState('')
-  const [cloudForm, setCloudForm] = useState({ endpoint: cloud.endpoint, anonKey: cloud.anonKey, passphrase: '' })
+  // 弹层菜单回调与文件读取完成时间可能晚于 React 重绘，读取最新已呈现的上下文。
+  const latest = useRef(null)
+  latest.current = { document, device, cloud, open, view }
+  const previewContext = useRef(null)
+  const [selection] = useState(() => createBackupSelection(value => {
+    previewContext.current = value ? { preview: value, expectedDocument: latest.current.document, expectedCloud: latest.current.cloud } : null
+    setPreview(value)
+  }, setImportError))
+  useEffect(() => {
+    if (open === false || view !== 'profiles') {
+      setNewName(''); setRenameTarget(null); setNameDraft(''); setConfirmTarget(null); setProfileError('')
+    }
+  }, [open, view])
+  useEffect(() => {
+    if (renameId && !document.profiles.some(row => row.id === renameId)) {
+      setRenameTarget(null); setNameDraft(''); setProfileError('该训练人已不存在，请重新选择。')
+    }
+    if (confirmId && !document.profiles.some(row => row.id === confirmId)) {
+      setConfirmTarget(null); setProfileError('该训练人已不存在，请重新选择。')
+    }
+  }, [document.profiles, renameId, confirmId])
+  useEffect(() => {
+    if (open === false || view !== 'backup') selection.clear()
+    return () => selection.invalidate()
+  }, [open, view, selection])
+  const safeCloudForm = () => ({ endpoint: safeCloudEndpoint(cloud.endpoint), anonKey: safePublicKey(cloud.anonKey), passphrase: '' })
+  const [cloudForm, setCloudForm] = useState(safeCloudForm)
   const [cloudError, setCloudError] = useState('')
-  const patchCloud = (fields) => setCloudForm((current) => ({ ...current, ...fields }))
+  const [pendingCloud, setPendingCloud] = useState(null)
+  const patchCloud = (fields) => {
+    setPendingCloud(null)
+    setCloudError('')
+    setCloudForm((current) => ({ ...current, ...fields }))
+  }
+  useEffect(() => { setPendingCloud(null) }, [open, view, cloud.roomKey, cloud.endpoint, cloud.anonKey, cloud.offline, document])
+  useEffect(() => {
+    if (open === false || view !== 'sync') {
+      setCloudForm(safeCloudForm())
+      setCloudError('')
+    }
+  }, [open, view, cloud])
+  useEffect(() => {
+    // A successful connection/disconnection replaces the form's target;
+    // mere progress updates must not clear an in-progress personal setup.
+    setCloudForm(safeCloudForm())
+    setCloudError('')
+  }, [cloud.endpoint, cloud.anonKey, cloud.roomKey])
   const subOpen = layers ? layers.isOpen('settings-sub') : false
   useEffect(() => {
     if (layers && view !== 'main' && !subOpen) { setNav('back'); setView('main') }
@@ -67,31 +125,51 @@ export default function SettingsDrawer({ open, onClose, layers }) {
           : cloud.roomKey
             ? '自动同步已开启'
             : '本机模式，仅保存在本机'
-  const syncLabel = syncSummary(sync.status, cloud.roomKey)
+  const syncLabel = isDefaultShared ? '旧共享空间' : syncSummary(sync.status, cloud.roomKey)
   // 状态摘要按状态着色：失败一眼可见，同步中是品牌色，已同步是成功绿。
   const syncTone = sync.status === 'error' ? 'is-error' : sync.status === 'syncing' ? 'is-syncing' : sync.status === 'ok' ? 'is-ok' : ''
 
   const add = () => {
     const { document: next, profile: created } = addProfile(document, newName)
-    if (commit(next)) {
+    setProfileError('')
+    if (commit(next, { expectedDocument: document, onError: setProfileError })) {
       touch('profile', created.id)
       setNewName('')
     }
   }
 
   const rename = (entry) => {
+    setProfileError('')
+    if (renameTarget?.id !== entry.id || renameTarget.baseline !== JSON.stringify(entry)) {
+      setRenameTarget(null); setNameDraft('')
+      setProfileError('训练人档案已在其他设备更新，请重新选择并修改名称。')
+      return
+    }
     const name = nameDraft.trim()
-    if (name && commit(withProfile(document, { ...entry, name }))) touch('profile', entry.id)
-    setRenameId('')
+    if (!name) { setProfileError('请输入训练人姓名。'); return }
+    if (name === entry.name) { setRenameTarget(null); setNameDraft(''); return }
+    if (commit(withProfile(document, { ...entry, name }), { expectedDocument: document, onError: setProfileError })) {
+      touch('profile', entry.id)
+      setRenameTarget(null); setNameDraft('')
+    }
   }
 
   const remove = (entry) => {
-    if (confirmId !== entry.id) {
-      setConfirmId(entry.id)
+    setProfileError('')
+    if (!document.profiles.some(row => row.id !== entry.id)) {
+      setConfirmTarget(null)
+      setProfileError('至少保留一位训练人，不能删除最后一个档案。')
       return
     }
-    setConfirmId('')
-    if (commit(withoutProfile(document, entry.id)) && device.defaultProfileId === entry.id) updateDevice({ defaultProfileId: '' })
+    if (confirmTarget?.id !== entry.id || confirmTarget.signature !== profileDeleteSignature(document, entry.id)) {
+      setConfirmTarget(null)
+      setProfileError('这个训练人或训练记录已更新，请重新核对后再确认删除。')
+      return
+    }
+    if (commit(withoutProfile(document, entry.id), { expectedDocument: document, onError: setProfileError })) {
+      setConfirmTarget(null)
+      if (device.defaultProfileId === entry.id) updateDevice({ defaultProfileId: '' })
+    }
   }
 
   // 低频操作收进「更多」：一行只留「切换」和 ⋯，和周计划的方案管理一个做法。菜单也走弹层栈，返回键先关它。
@@ -100,16 +178,35 @@ export default function SettingsDrawer({ open, onClose, layers }) {
       { value: 'rename', label: '重命名' },
       { value: 'default', label: isDefault ? '取消默认进入' : '设为默认进入' },
     ]
-    if (document.profiles.length > 1) options.push({ value: 'delete', label: '删除', sub: '删除后无法恢复' })
+    if (document.profiles.some(row => row.id !== entry.id)) options.push({ value: 'delete', label: '删除', sub: '删除后无法恢复' })
     setMenu({
       title: entry.name,
       options,
       onPick: (action) => {
+        const live = latest.current
+        if (live.open === false || live.view !== 'profiles') return
+        const target = live.document.profiles.find(row => row.id === entry.id)
+        setRenameTarget(null); setNameDraft(''); setConfirmTarget(null); setProfileError('')
+        if (!target || JSON.stringify(target) !== JSON.stringify(entry)) {
+          setProfileError('训练人档案已更新，请重新打开操作菜单。')
+          return
+        }
         if (action === 'rename') {
-          setRenameId(entry.id)
-          setNameDraft(entry.name)
-        } else if (action === 'default') updateDevice({ defaultProfileId: isDefault ? '' : entry.id })
-        else setConfirmId(entry.id)
+          setRenameTarget({ id: target.id, baseline: JSON.stringify(target) })
+          setNameDraft(target.name)
+        } else if (action === 'default') {
+          if ((live.device.defaultProfileId === target.id) !== isDefault) {
+            setProfileError('默认训练人设置已更新，请重新打开操作菜单。')
+            return
+          }
+          updateDevice({ defaultProfileId: isDefault ? '' : target.id })
+        } else if (action === 'delete') {
+          if (!live.document.profiles.some(row => row.id !== target.id)) {
+            setProfileError('至少保留一位训练人，不能删除最后一个档案。')
+            return
+          }
+          setConfirmTarget({ id: target.id, name: target.name, signature: profileDeleteSignature(live.document, target.id), counts: countProfileRecords(live.document, target.id) })
+        }
       },
     })
     layers?.open?.('settings-menu')
@@ -125,36 +222,77 @@ export default function SettingsDrawer({ open, onClose, layers }) {
     if (menu && !menuShown) setMenu(null)
   }, [menu, menuShown])
 
-  const onFile = async (event) => {
+  const onFile = event => {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (!file) return
-    try {
-      const text = await file.text()
-      setPreview({ text, summary: summarize(parseBackup(text)) })
-      setImportError('')
-    } catch (error) {
-      setPreview(null)
-      setImportError(error.message)
-    }
+    if (file) void selection.read(file)
   }
 
   const confirmImport = () => {
-    if (importText(preview.text)) {
-      setPreview(null)
+    const target = previewContext.current
+    if (open === false || view !== 'backup' || !selection.isCurrent(preview) || target?.preview !== preview) return
+    if (document !== target.expectedDocument || cloudScopeChanged(target.expectedCloud, cloud)) {
+      selection.clear()
+      setImportError('本机记录或同步设置已更新，请重新选择备份文件并核对后再恢复。')
+      return
+    }
+    if (importText(preview.text, { expectedDocument: target.expectedDocument, expectedCloud: target.expectedCloud })) {
+      selection.clear()
       onClose()
+    } else {
+      selection.clear()
+      setImportError('恢复未完成，请检查本机提示后重新选择备份文件。')
     }
   }
 
-  const connect = async () => {
+  const requestCustomCloud = () => {
     if (!cloudForm.passphrase.trim()) {
-      setCloudError('请先填写自定义口令')
+      setCloudError('请先填写个人同步口令')
+      return
+    }
+    const form = { ...cloudForm, endpoint: cloudForm.endpoint.trim(), anonKey: cloudForm.anonKey.trim() }
+    const error = validateCloudConfig(form)
+    if (error) {
+      setPendingCloud(null)
+      setCloudError(error)
+      // Reject before confirmation and clear unsafe pasted values. Do not
+      // reflect an old secret or credential-bearing URL anywhere in the UI.
+      setCloudForm({ ...form, endpoint: safeCloudEndpoint(form.endpoint), anonKey: safePublicKey(form.anonKey) })
       return
     }
     setCloudError('')
-    await connectCloud({ ...cloudForm, keep: false })
-    patchCloud({ passphrase: '' })
+    setPendingCloud({ kind: 'custom', form, cloud, document })
   }
+  const requestSharedCloud = () => {
+    setCloudError('')
+    setPendingCloud({ kind: 'default', cloud, document })
+  }
+  const confirmCloud = async () => {
+    const target = pendingCloud
+    setPendingCloud(null)
+    if (!target) return
+    if (cloudScopeChanged(target.cloud, cloud) || target.document !== document) {
+      setCloudError('同步设置或本机数据刚刚更新，请重新确认')
+      return
+    }
+    const consent = { confirmMigration: true, expectedDocument: target.document, expectedCloud: target.cloud }
+    // Provider also checks its synchronously committed refs, even before the
+    // next React render has caught up with a network update.
+    const ok = target.kind === 'default' ? enableDefaultCloud(consent)
+      : await connectCloud({ ...target.form, ...consent })
+    if (ok) patchCloud({ passphrase: '' })
+    else setCloudError('未能确认连接。请重新核对本机记录和同步设置后再确认。')
+  }
+  const personalCloudForm = (
+    <div className="stack">
+      <p className="t-sub">设置一段只有自己知道的长口令。另一台设备输入相同口令即可同步。知道同一口令的人也能读写数据，这不是独立登录账号。</p>
+      <label className="field">
+        <span>个人同步口令</span>
+        <input className="input" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} value={cloudForm.passphrase} placeholder="推荐使用独有的长口令" onChange={(event) => patchCloud({ passphrase: event.target.value })} />
+      </label>
+      <button type="button" className="btn btn-primary" onClick={requestCustomCloud}>用个人口令同步</button>
+    </div>
+  )
 
   const row = (title, side, next, sideClass = '') => (
     <li>
@@ -210,6 +348,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
 
           {view === 'profiles' && (
             <section className="group">
+              {profileError && <p className="error" role="alert">{profileError}</p>}
               <ul className="list-group">
                 {document.profiles.map((entry) => {
                   const counts = countProfileRecords(document, entry.id)
@@ -231,11 +370,14 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                         </div>
                         <div className="list-actions">
                           {renameId === entry.id ? (
-                            <button type="button" className="text-btn" onClick={() => rename(entry)}>保存</button>
+                            <>
+                              <button type="button" className="text-btn" onClick={() => rename(entry)}>保存</button>
+                              <button type="button" className="text-btn" onClick={() => { setRenameTarget(null); setNameDraft('') }}>取消</button>
+                            </>
                           ) : confirmId === entry.id ? (
                             <>
                               <button type="button" className="text-btn is-danger is-confirm" onClick={() => remove(entry)}>确认删除</button>
-                              <button type="button" className="text-btn" onClick={() => setConfirmId('')}>取消</button>
+                              <button type="button" className="text-btn" onClick={() => setConfirmTarget(null)}>取消</button>
                             </>
                           ) : (
                             <>
@@ -246,7 +388,7 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                         </div>
                       </div>
                       {confirmId === entry.id && (
-                        <p className="hint list-hint">将清除 {counts.sets} 组、{counts.sports} 条其他运动、{counts.bodyStats} 条身体数据和 {counts.plans} 套周计划，删除后无法恢复。</p>
+                        <p className="hint list-hint">删除「{confirmTarget.name}」将清除 {confirmTarget.counts.sets} 组、{confirmTarget.counts.sports} 条其他运动、{confirmTarget.counts.bodyStats} 条身体数据和 {confirmTarget.counts.plans} 套周计划，删除后无法恢复。</p>
                       )}
                     </li>
                   )
@@ -265,40 +407,54 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                 <li>
                   <p className={`sync-line sync-${sync.status}`}><span className="sync-dot" aria-hidden="true" />{statusText}</p>
                 </li>
-                {cloud.roomKey && sync.status === 'ok' ? (
+                {cloud.roomKey && (sync.status === 'ok' ? (
                   <li className="sync-quiet-action"><button type="button" className="text-btn" onClick={syncNow}>立即同步</button></li>
                 ) : (
                   <li>
-                    <button type="button" className="list-row" disabled={sync.status === 'syncing'} onClick={cloud.roomKey ? syncNow : enableDefaultCloud}>
-                      <span className="list-main"><span className="list-title">{!cloud.roomKey ? '加入原共享空间' : sync.status === 'error' ? '重新同步' : sync.status === 'syncing' ? '正在同步…' : '立即同步'}</span></span>
+                    <button type="button" className="list-row" disabled={sync.status === 'syncing'} onClick={syncNow}>
+                      <span className="list-main"><span className="list-title">{sync.status === 'error' ? '重新同步' : sync.status === 'syncing' ? '正在同步…' : '立即同步'}</span></span>
                       <span className="list-side"><Icon name="sync" size={18} /></span>
                     </button>
                   </li>
-                )}
+                ))}
               </ul>
+              {isDefaultShared && (
+                <div className="preview stack">
+                  <p>当前使用旧共享空间，不是个人账号。其他使用者可能读取或修改你的全部训练档案。既有同步仍保持开启。</p>
+                  <button type="button" className="btn btn-ghost" onClick={disconnectCloud}>停用云同步，保留本机数据</button>
+                </div>
+              )}
+              {!cloud.roomKey && personalCloudForm}
               <details className="more">
                 <summary><Icon name="chevron" size={16} /> 高级设置</summary>
                 <div className="stack">
                   <label className="field">
                     <span>同步地址</span>
-                    <input className="input" type="url" value={cloudForm.endpoint} placeholder="https://xxxx.supabase.co" onChange={(event) => patchCloud({ endpoint: event.target.value })} />
+                    <input className="input" type="url" spellCheck={false} autoCapitalize="none" value={cloudForm.endpoint} placeholder="https://xxxx.supabase.co" onChange={(event) => patchCloud({ endpoint: event.target.value })} />
                   </label>
                   <label className="field">
-                    <span>匿名密钥</span>
-                    <input className="input" type="text" value={cloudForm.anonKey} onChange={(event) => patchCloud({ anonKey: event.target.value })} />
+                    <span>公开客户端密钥</span>
+                    <input className="input" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} value={cloudForm.anonKey} placeholder="匿名或 Publishable 密钥" onChange={(event) => patchCloud({ anonKey: event.target.value })} />
                   </label>
-                  <label className="field">
-                    <span>自定义同步口令</span>
-                    <input className="input" type="password" value={cloudForm.passphrase} placeholder="同一同步空间请使用相同口令" onChange={(event) => patchCloud({ passphrase: event.target.value })} />
-                  </label>
-                  {cloudError && <p className="error">{cloudError}</p>}
+                  {cloud.roomKey && personalCloudForm}
                   <div className="row wrap">
-                    <button type="button" className="btn btn-ghost" onClick={connect}>用自定义口令同步</button>
-                    <button type="button" className="btn btn-ghost" onClick={enableDefaultCloud}>加入原共享空间</button>
-                    <button type="button" className="btn btn-danger" disabled={!cloud.roomKey} onClick={disconnectCloud}>停用云同步</button>
+                    <button type="button" className="btn btn-ghost" onClick={requestSharedCloud}>加入原共享空间</button>
+                    {!isDefaultShared && <button type="button" className="btn btn-danger" disabled={!cloud.roomKey} onClick={disconnectCloud}>停用云同步</button>}
                   </div>
                 </div>
               </details>
+              {cloudError && <p className="error">{cloudError}</p>}
+              {pendingCloud && <div className="preview stack" role="group" aria-label="确认同步范围">
+                {pendingCloud.kind === 'default' ? (
+                  <p>目标：旧共享空间，不是个人账号。其他使用者可能读取或修改你的全部档案及训练、身体数据。请仅在确实希望使用原共享空间时继续。</p>
+                ) : (
+                  <p>目标：个人口令空间（服务器 {new URL(pendingCloud.form.endpoint).host}）。知道同一口令的人也可以读取或修改数据。</p>
+                )}
+                <p>{cloud.roomKey ? '当前已连接同步空间。' : '当前仅保存在本机。'}确认后会将本机 {document.profiles.length} 位训练人的档案、训练、身体数据及删除记录与目标空间合并，不只是下载。请先导出备份；不希望共享请取消。</p>
+                <button type="button" className="text-btn" onClick={() => exportFile(document)}>先导出当前备份</button>
+                <button type="button" className="btn btn-danger" onClick={confirmCloud}>确认合并并同步</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setPendingCloud(null)}>取消</button>
+              </div>}
             </section>
           )}
 
@@ -319,17 +475,19 @@ export default function SettingsDrawer({ open, onClose, layers }) {
                   </label>
                 </li>
               </ul>
+              {orphanRecoveryMessage(document) && <p className="hint" role="status">{orphanRecoveryMessage(document)}</p>}
+              <RecoveryHistoryButton />
               {importError && <p className="error">{importError}</p>}
               {preview && (
                 <div className="preview">
                   <p>
-                    将导入 {preview.summary.profiles.length} 位训练人（{preview.summary.profiles.map((entry) => `${entry.name} ${entry.sets} 组`).join('、') || '无'}）、
-                    共 {preview.summary.sets} 组、{preview.summary.movements} 个自定义动作。导入会替换本机全部数据。
+                    文件「{preview.name}」。将导入 {preview.summary.profiles.length} 位训练人（{preview.summary.profiles.map((entry) => `${entry.name} ${entry.sets} 组`).join('、') || '无'}）、
+                    共 {preview.summary.sets} 组、{preview.summary.movements} 个自定义动作。导入会替换本机全部数据并关闭云同步，不会将备份自动上传。
                   </p>
                   <div className="row wrap">
                     <button type="button" className="btn btn-ghost" onClick={() => exportFile(document)}>先导出当前备份</button>
                     <button type="button" className="btn btn-danger is-confirm" onClick={confirmImport}>确认替换本机数据</button>
-                    <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)}>取消</button>
+                    <button type="button" className="btn btn-ghost" onClick={selection.clear}>取消</button>
                   </div>
                 </div>
               )}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { EXIT_MS } from '../hooks/layerStack.js'
@@ -26,6 +26,83 @@ export const canGrabFrom = (target) =>
 // 弹层挂到 body：`.app` 是 overflow: hidden，带 transform 的轨道也会把 position: fixed 甩出视口。
 // 服务端渲染（单测）没有 document，直接内联渲染。
 const portal = (content) => (typeof document === 'undefined' ? content : createPortal(content, document.body))
+
+// Portals sit beside (not inside) the app. Only the visually topmost active
+// portal owns input; lower portals and the app are inert until it leaves.
+const stacks = new WeakMap()
+const focusables = (node) => [...node.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex], [contenteditable="true"]')]
+  .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert], [hidden]') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
+const focus = (el) => el?.focus({ preventScroll: true })
+
+function useModalFocus(ref, active, dismiss) {
+  const latest = useRef(dismiss)
+  useLayoutEffect(() => { latest.current = dismiss }, [dismiss])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!active || !el) return
+    const doc = el.ownerDocument
+    let state = stacks.get(doc)
+    if (!state) {
+      const root = doc.getElementById('root')
+      state = { layers: [], root, wasInert: root?.hasAttribute('inert') }
+      stacks.set(doc, state)
+    }
+    const trigger = doc.activeElement
+    const backdrop = el.parentElement
+    const frame = { el, backdrop, wasInert: backdrop.hasAttribute('inert'), hidden: backdrop.getAttribute('aria-hidden'), trigger }
+    const conceal = (layer, covered) => {
+      layer.backdrop.toggleAttribute('inert', covered || layer.wasInert)
+      if (covered || layer.hidden !== null) layer.backdrop.setAttribute('aria-hidden', covered ? 'true' : layer.hidden)
+      else layer.backdrop.removeAttribute('aria-hidden')
+    }
+    state.layers.push(frame)
+    const top = () => state.layers.at(-1)
+    const apply = () => {
+      state.root?.toggleAttribute('inert', Boolean(top()) || state.wasInert)
+      // Match CSS stacking (sibling document order), including a layer reopened
+      // during its exit animation rather than newly appended to the body.
+      state.layers.sort((a, b) => a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1)
+      state.layers.forEach(layer => conceal(layer, layer !== top()))
+    }
+    apply()
+    if (frame === top()) focus(el) // don't summon a mobile keyboard on entry
+    const key = e => {
+      if (top() !== frame || e.defaultPrevented || e.isComposing) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        latest.current()
+      } else if (e.key === 'Tab') {
+        const choices = focusables(el)
+        const target = doc.activeElement
+        const index = choices.indexOf(target)
+        if (!choices.length || index < 0 || (e.shiftKey ? index === 0 : index === choices.length - 1)) {
+          e.preventDefault()
+          focus(choices[e.shiftKey ? choices.length - 1 : 0] || el)
+        }
+      }
+    }
+    const contain = e => { if (top() === frame && !el.contains(e.target)) focus(el) }
+    doc.addEventListener('keydown', key)
+    doc.addEventListener('focusin', contain)
+    return () => {
+      const owned = frame === top()
+      doc.removeEventListener('keydown', key)
+      doc.removeEventListener('focusin', contain)
+      // If a parent closes before its child, let that child restore the original trigger.
+      for (const item of state.layers) if (el.contains(item.trigger)) item.trigger = frame.trigger
+      state.layers = state.layers.filter(item => item !== frame)
+      conceal(frame, false)
+      apply()
+      if (!top()) stacks.delete(doc)
+      if (owned) {
+        const target = frame.trigger
+        if (target?.isConnected && !target.closest('[inert]') && (!top() || top().el.contains(target))) focus(target)
+        else if (top()) focus(top().el)
+      }
+    }
+  }, [ref, active])
+}
 
 /**
  * 退场：传了 open（受控）就跟着 open 走——关掉的那一帧先播动画，父层留够 EXIT_MS 再卸载；
@@ -94,6 +171,7 @@ export function Sheet({ open, onClose, beforeDismiss, label, className, children
   const [entering, setEntering] = useState(true)
   const [dragging, setDragging] = useState(false)
   const node = useRef(null)
+  useModalFocus(node, open !== false && !leaving, dismiss)
   const drag = useRef(null)
   const frame = useRef(0)
   const backdrop = useBackdrop(dismiss)
@@ -172,7 +250,9 @@ export function Sheet({ open, onClose, beforeDismiss, label, className, children
         className={classes}
         style={{ '--kb': `${inset}px` }}
         role="dialog"
+        tabIndex={-1}
         inert={leaving}
+        aria-hidden={leaving || undefined}
         aria-modal="true"
         aria-label={label}
         onAnimationEnd={(event) => event.target === event.currentTarget && setEntering(false)}
@@ -194,6 +274,8 @@ export function Sheet({ open, onClose, beforeDismiss, label, className, children
 /** 统一右侧抽屉：挂到 body、点遮罩关闭、关闭先播退场动画；open 的用法与 Sheet 一致。 */
 export function Drawer({ open, onClose, label, children }) {
   const [leaving, dismiss] = useLeaving(open, onClose)
+  const node = useRef(null)
+  useModalFocus(node, open !== false && !leaving, dismiss)
   const [entering, setEntering] = useState(true)
   const backdrop = useBackdrop(dismiss)
 
@@ -201,9 +283,12 @@ export function Drawer({ open, onClose, label, children }) {
   const content = (
     <div className={leaving ? 'drawer-backdrop is-leaving' : 'drawer-backdrop'} {...backdrop}>
       <aside
+        ref={node}
         className={className}
         role="dialog"
+        tabIndex={-1}
         inert={leaving}
+        aria-hidden={leaving || undefined}
         aria-modal="true"
         aria-label={label}
         onAnimationEnd={(event) => event.target === event.currentTarget && setEntering(false)}

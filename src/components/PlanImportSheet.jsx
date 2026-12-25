@@ -1,10 +1,10 @@
 import { planTitle } from '../core/trainingTitle.js'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 import { DAY_NAMES } from '../core/date.js'
 import { movementOptions } from '../core/movements.js'
-import { saveSchemeDay, schemesOf } from '../core/plans.js'
-import { buildImport, buildPlanPrompt, parsePlanText } from '../core/planExchange.js'
+import { schemesOf, targetSets } from '../core/plans.js'
+import { applyDayImport, buildImport, buildPlanPrompt, parsePlanText } from '../core/planExchange.js'
 import { switchScheme, uniqueSchemeName } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
@@ -22,6 +22,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
   const [parsed, setParsed] = useState(null)
   const [previewText, setPreviewText] = useState('')
   const [error, setError] = useState('')
+  const previewContext = useRef(null)
   const options = useMemo(() => movementOptions(document.movements), [document.movements])
   const title = mode === 'week' ? 'AI 模板导入' : `AI 模板 · ${DAY_NAMES[weekday]}`
 
@@ -32,7 +33,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
     setError('')
   }
   const preview = (value) => {
-    const result = parsePlanText(value, { existingMovements: options, weekday })
+    const result = parsePlanText(value, { existingMovements: options, weekday, rejectConflictingTargets: true })
     if (result.error) {
       setError(result.error)
       setParsed(null)
@@ -49,6 +50,11 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
       return
     }
     setError('')
+    previewContext.current = {
+      profileId: profile.id,
+      schemeId: scheme?.id,
+      day: mode === 'day' ? schemesOf(document, profile.id).find(p => p.id === scheme?.id)?.days?.[weekday] : undefined,
+    }
     setParsed(result)
     setPreviewText(value)
   }
@@ -81,7 +87,21 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
 
   const confirm = () => {
     if (!parsed || previewText !== text || open === false) return
-    const result = buildImport({ document, profileId: profile.id, parsed })
+    const current = parsePlanText(text, { existingMovements: options, weekday, rejectConflictingTargets: true })
+    if (previewContext.current?.profileId !== profile.id || (parsed.mode === 'day' && previewContext.current.schemeId !== scheme?.id) || JSON.stringify(current) !== JSON.stringify(parsed)) {
+      setParsed(null)
+      setError('档案、方案或动作库已变化，请重新识别预览')
+      return
+    }
+    const input = { document, profileId: profile.id, parsed }
+    const result = parsed.mode === 'day'
+      ? applyDayImport({ ...input, schemeId: scheme?.id, expectedDay: previewContext.current.day })
+      : buildImport(input)
+    if (result.error) {
+      setParsed(null)
+      setError(result.error)
+      return
+    }
     let next = result.document
     if (parsed.mode === 'week') {
       // 与已有方案重名时自动加序号，避免下次启动被「重复副本去重」删掉；
@@ -91,8 +111,6 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
       const named = name === result.scheme.name ? next : { ...next, plans: next.plans.map((plan) => (plan.id === result.scheme.id ? { ...plan, name } : plan)) }
       // 用 switchScheme 而不是 activateScheme：同档案的旧方案也要一起拨 updatedAt，云端的 active 状态才一致。
       next = switchScheme(named, result.scheme.id)
-    } else {
-      next = saveSchemeDay(next, scheme.id, parsed.weekday, result.days[parsed.weekday])
     }
     if (!commit(next, { expectedDocument: document })) return
     // 新建的自定义动作没有时间戳：逐个记一笔，云同步才知道要推给另一台设备。
@@ -131,10 +149,24 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
               {Object.entries(parsed.days).map(([key, day]) => (
                 <li key={key}>
                   <span>{DAY_NAMES[key]}</span>
-                  <span className="t-sub">{day.isFreeDay ? '自由日' : `${planTitle(day)} · ${day.moves.length} 个动作`}</span>
+                  <span className="t-sub">{day.isFreeDay ? '自由日' : `${planTitle(day)} · ${day.moves.length} 个动作 · ${day.moves.reduce((sum, move) => sum + (targetSets(move) || 0), 0)} 组`}</span>
                 </li>
               ))}
             </ul>
+            {Object.values(parsed.days).some(day => !day.isFreeDay && day.moves.length > 0) && (
+              <details className="plan-preview-detail">
+                <summary>查看逐项动作与组数</summary>
+                {Object.entries(parsed.days).filter(([, day]) => !day.isFreeDay && day.moves.length > 0).map(([key, day]) => (
+                  <section key={key}>
+                    <p className="t-sub">{DAY_NAMES[key]}</p>
+                    <ul className="plan-preview-days">
+                      {day.moves.map(move => <li key={move.id || move.name}><span>{move.name}</span><span className="t-sub">{move.target}</span></li>)}
+                    </ul>
+                  </section>
+                ))}
+              </details>
+            )}
+            {parsed.mode === 'week' && Object.keys(parsed.days).length < 7 && <p className="t-sub">未列出的日期（{[1,2,3,4,5,6,7].filter(d => !parsed.days[d]).map(d => DAY_NAMES[d]).join('、')}）在新方案中为自由日。</p>}
             <p className="t-sub">匹配到已有动作 {parsed.matchedCount} 个</p>
             {parsed.newMoves.length > 0 && <p className="t-sub">将自动新增自定义动作：{parsed.newMoves.map((move) => move.name).join('、')}</p>}
             <button type="button" className="btn btn-lg btn-primary block" onClick={confirm}>

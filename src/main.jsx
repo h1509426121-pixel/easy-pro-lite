@@ -1,17 +1,83 @@
-import { StrictMode } from 'react'
+import { Component, StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import App from './App.jsx'
 import { StoreProvider } from './state/StoreContext.jsx'
 import './styles.css'
+import { singleWriterPage, guardStorage, StorageAccessError } from './core/singleWriter.js'
+import { STORE_KEY, BACKUP_KEY, DEVICE_KEY, CORRUPT_KEY } from './core/store.js'
+import { CLOUD_KEY } from './core/cloudSync.js'
 import { installSystemBars } from './hooks/systemBars.js'
 
 installSystemBars()
 
-createRoot(document.getElementById('root')).render(
-  <StrictMode>
-    <StoreProvider>
-      <App />
-    </StoreProvider>
-  </StrictMode>,
-)
+const root = createRoot(document.getElementById('root'))
+let locks
+try { locks = navigator.locks } catch { /* unsupported in this environment */ }
+// A protective gate is an intentionally rendered first screen, not an OTA boot failure.
+// Send native readiness only after React committed it, without initializing the writable store.
+function GateMessage({ title, detail, action, label }) {
+  useEffect(() => { window.EasyProShell?.markReady?.() }, [])
+  return <main className="boot" style={{maxWidth:480,margin:'12vh auto',lineHeight:1.6}}>
+    <h1 style={{fontSize:22}}>{title}</h1><p>{detail}</p>
+    <button type="button" onClick={action}>{label}</button>
+  </main>
+}
+
+function StorageAccessGate() {
+  return <GateMessage title="无法访问本机存储"
+    detail="训练数据暂时无法读取，本页不会写入或同步。请允许应用或浏览器访问本机存储后重新检查，不要清除本站或应用数据。"
+    action={() => window.location.reload()} label="重新检查" />
+}
+
+// If reads become unavailable between preflight and the first React render,
+// still display the storage gate. Other programming errors are not swallowed.
+class StorageAccessBoundary extends Component {
+  state = { error: null }
+  static getDerivedStateFromError(error) { return { error } }
+  render() {
+    const { error } = this.state
+    if (error instanceof StorageAccessError) return <StorageAccessGate />
+    if (error) throw error
+    return this.props.children
+  }
+}
+
+const gate = singleWriterPage({
+  locks,
+  onStart: canWrite => {
+    let storage
+    try {
+      // Read-only access check under the exclusive writer permission, before
+      // StoreProvider can initialize/snapshot data or schedule a cloud request.
+      storage = guardStorage(window.localStorage, canWrite)
+      for (const key of [STORE_KEY, BACKUP_KEY, DEVICE_KEY, CLOUD_KEY, CORRUPT_KEY]) storage.getItem(key)
+    } catch {
+      // This catch covers storage acquisition/read only, never arbitrary UI.
+      root.render(<StorageAccessGate />)
+      return
+    }
+    root.render(
+      <StorageAccessBoundary>
+        <StrictMode>
+          <StoreProvider storage={storage}>
+            <App />
+          </StoreProvider>
+        </StrictMode>
+      </StorageAccessBoundary>,
+    )
+  },
+  onState: state => {
+    const unsupported = state === 'unsupported'
+    const title = unsupported ? '此浏览器仅支持单页使用' : state === 'busy' ? '已在另一个页面打开' : '暂时无法取得写入权限'
+    const detail = unsupported ? '请先关闭所有其他 Easy Pro 页面，避免同时记录时互相覆盖。' :
+      state === 'busy' ? '请回到原页面记录。要改用这一页，请先保存并关闭原页面，再重新检查。本页尚未修改或同步数据。' : '请刷新重试，或改用支持 Web Locks 的浏览器。本页尚未修改数据。'
+    root.render(<GateMessage title={title} detail={detail}
+      action={unsupported ? gate.continueLegacy : gate.check} label={unsupported ? '我已关闭其他页面，继续' : '重新检查'} />)
+  },
+  onStop: () => root.unmount(),
+})
+window.addEventListener('pagehide', () => gate.dispose(), { once: true })
+// Frozen JS from a restored back/forward entry must never reuse its old permission.
+window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload() })
+void gate.check()

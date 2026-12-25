@@ -63,7 +63,9 @@ export function setReference(sets, ctx) {
   // 修改已有的一组：组序按它在当天同条件记录里的位置算，不能因为排除了自身就顺延，
   // 否则改第 1 组会被标成「第 N 组」，对到的上次参考与差值也跟着错位。
   const own = excludeId ? sets.find((set) => set.id === excludeId) : null
-  const ownIndex = own && own.day === day && setKey(own) === key ? rowsOfDay(sets.filter((set) => setKey(set) === key), day).indexOf(own) : -1
+  // patchSet preserves createdAt and the row's array position, even on another
+  // day/equipment. Include it at that position before ordering, just like a save.
+  const ownIndex = own ? orderedSets(sets.filter(set => set === own || (set.day === day && setKey(set) === key))).indexOf(own) : -1
   const ordinal = ownIndex >= 0 ? ownIndex + 1 : today.length + 1
   const aligned = rows[ordinal - 1] ?? rows[rows.length - 1] ?? null
   return {

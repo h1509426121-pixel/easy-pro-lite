@@ -168,7 +168,8 @@ h1, h2, h3, p, ul { margin: 0; }
 h1, h2, h3, strong { font-weight: 600; }
 ul { padding: 0; list-style: none; }
 button, a, label, summary { -webkit-tap-highlight-color: transparent; }
-button:focus, button:focus-visible, summary:focus, summary:focus-visible, [role="button"]:focus-visible { outline: none; }
+button:focus:not(:focus-visible), summary:focus:not(:focus-visible) { outline: none; }
+button:focus-visible, summary:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
 
 /* App 的滚动容器仅隐藏视觉滚动条，不改 overflow、手势、键盘滚动或滚动位置。 */
@@ -635,6 +636,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .sheet-tools { display: flex; flex: none; flex-direction: column; gap: 10px; padding: 12px var(--pad) 8px; }
 .sheet-tall .sheet-body { padding: 2px var(--pad) 12px; }
 .sheet-tall .picker-list { margin-top: 0; }
+.sheet-inline-error { flex: none; padding: 0 var(--pad) 8px; margin: 0; }
 .sheet-foot { display: flex; flex: none; gap: 8px; padding: 10px var(--pad) calc(10px + var(--safe-bottom)); border-top: 1px solid var(--line); }
 .sheet-foot .btn { flex: 1; min-width: 0; min-height: 50px; border-radius: 14px; font-weight: 600; }
 .sheet-foot .picker-create { margin-top: 0; }

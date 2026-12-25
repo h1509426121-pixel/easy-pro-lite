@@ -1627,9 +1627,9 @@ describe('训练即时反馈的界面', () => {
   })
   it('仅成功提交后触发反馈，保存锁防止重复点击；动效支持系统减少动态效果', () => {
     const source = readFileSync(join(SRC_DIR, 'components/SetSheet.jsx'), 'utf8')
-    expect(source).toContain('if (saved.current || open === false) return')
-    expect(source.indexOf('saved.current = true')).toBeLessThan(source.indexOf('if (!commit(next, { expectedDocument: document }))'))
-    expect(source.indexOf('if (!commit(next, { expectedDocument: document }))')).toBeLessThan(source.indexOf('const event = record ? createTrainingFeedback'))
+    expect(source).toContain('if (saved.current || open === false || ownerMismatch) return')
+    expect(source.indexOf('saved.current = true')).toBeLessThan(source.indexOf('if (!commit(next, { expectedDocument: document, onError: setError }))'))
+    expect(source.indexOf('if (!commit(next, { expectedDocument: document, onError: setError }))')).toBeLessThan(source.indexOf('const event = record ? createTrainingFeedback'))
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
     expect(css).toContain('animation: none !important; transition: none !important')

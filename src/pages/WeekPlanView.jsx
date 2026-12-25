@@ -135,6 +135,9 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
           </div>
         </details>
       )}
+      {editing.day.isFreeDay && (
+        <button type="button" className="text-btn editor-exchange" onClick={() => leave({ type: 'exchange' })} aria-label="导入/导出这一天">导入 / 导出</button>
+      )}
       </div>
       {pending ? (
         <footer className="sheet-foot editor-confirm" role="group" aria-label="未保存修改">
@@ -170,7 +173,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
   const [editing, setEditing] = useState(null)
   const noteRef = useRef(null)
   const [nameDraft, setNameDraft] = useState(null)
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useState(null)
   // 编辑层独立于周计划页面：系统返回键首先关闭上层选择器，再确认编辑草稿。
   const [pending, setPending] = useState(null)
   const editorBody = useRef(null)
@@ -213,7 +216,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
   const reset = () => {
     closeEditor()
     setEditing(null)
-    setConfirm(false)
+    setConfirm(null)
     setNameDraft(null)
   }
 
@@ -283,14 +286,15 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
     if (action.type === 'day') { setWeekday(action.index); return }
     if (action.type === 'scheme') {
       reset()
-      commit(switchScheme(document, action.id))
+      const next = switchScheme(document, action.id)
+      if (next !== document) commit(next, { expectedDocument: document })
       return
     }
     const { document: next, scheme: created } = addScheme(document, profile.id, action.key)
     const name = uniqueSchemeName(schemes, created.name)
     const named = name === created.name ? next : { ...next, plans: next.plans.map((plan) => (plan.id === created.id ? { ...plan, name } : plan)) }
     reset()
-    commit(switchScheme(named, created.id))
+    commit(switchScheme(named, created.id), { expectedDocument: document })
   }
 
   const leave = (action) => {
@@ -309,13 +313,26 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
 
   const create = (templateKey) => leave({ type: 'template', key: templateKey })
 
+  // 低频管理面板绑定打开时的方案/训练人；云端切换方案绝不能重命名或删除另一份计划。
+  const schemeTarget = (target) => target && { profileId: profile.id, id: target.id, name: target.name, updatedAt: target.updatedAt }
+  const targetMatches = (target) => target && scheme && target.profileId === profile.id && target.id === scheme.id && target.name === scheme.name
   const saveName = () => {
-    if (commit(renameScheme(document, scheme.id, nameDraft))) setNameDraft(null)
+    if (!targetMatches(nameDraft)) {
+      setNameDraft(null)
+      showToast('当前方案已变化，请重新选择需要重命名的方案')
+      return
+    }
+    if (!nameDraft.value.trim()) { showToast('请输入方案名称'); return }
+    if (nameDraft.value.trim() === scheme.name || commit(renameScheme(document, nameDraft.id, nameDraft.value), { expectedDocument: document })) setNameDraft(null)
   }
 
   const remove = () => {
-    reset()
-    commit(removeScheme(document, scheme.id))
+    if (!targetMatches(confirm) || confirm.updatedAt !== scheme.updatedAt || schemes.length <= 1) {
+      setConfirm(null)
+      showToast('方案已变化，请重新确认需要删除的方案')
+      return
+    }
+    if (commit(removeScheme(document, confirm.id), { expectedDocument: document })) reset()
   }
 
   const patchDay = (fields) => setEditing((current) => ({ ...current, day: { ...current.day, ...fields } }))
@@ -359,14 +376,14 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
       onPick: addMove,
       // 新建自定义动作：写进档案并给云同步记一笔，然后直接加进当天计划。
       onCreate: (name) => {
-        const created = createCustomMovement({ document, name, commit, touch })
+        const created = createCustomMovement({ document, name, commit: next => commit(next, { expectedDocument: document }), touch })
         if (created) addMove(created.id, created.name)
       },
     })
   // 低频管理操作全部收进「更多」菜单。
   const openMenu = () => {
     const options = [
-      { value: 'rename', label: '重命名方案' },
+      ...(scheme ? [{ value: 'rename', label: '重命名方案' }] : []),
       { value: 'new', label: '从模板新建方案' },
       { value: 'ai', label: 'AI 模板导入', sub: '复制模板给 AI，再粘贴回来' },
     ]
@@ -375,10 +392,15 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
       title: '方案管理',
       options,
       onPick: (action) => {
-        if (action === 'rename') setNameDraft(scheme.name)
-        else if (action === 'new') pickTemplate()
+        if (action === 'rename' && scheme) {
+          setConfirm(null)
+          setNameDraft({ ...schemeTarget(scheme), value: scheme.name || '' })
+        } else if (action === 'new') pickTemplate()
         else if (action === 'ai') openExchange({ mode: 'week', weekday })
-        else setConfirm(true)
+        else if (action === 'delete' && scheme) {
+          setNameDraft(null)
+          setConfirm(schemeTarget(scheme))
+        }
       },
     })
   }
@@ -399,16 +421,16 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
             </div>
             {nameDraft !== null && (
               <div className="row wrap week-calendar-edit">
-                <input className="input" value={nameDraft} aria-label="方案名称" onChange={(event) => setNameDraft(event.target.value)} />
+                <input className="input" value={nameDraft.value} aria-label="方案名称" onChange={(event) => setNameDraft(current => current && ({ ...current, value: event.target.value }))} />
                 <button type="button" className="btn btn-sm btn-primary" onClick={saveName}>保存名称</button>
                 <button type="button" className="text-btn" onClick={() => setNameDraft(null)}>取消</button>
               </div>
             )}
             {confirm && (
               <div className="row wrap week-calendar-edit">
-                <span className="t-sub">删除后无法恢复</span>
+                <span className="t-sub">删除「{confirm.name}」后无法恢复</span>
                 <button type="button" className="text-btn is-danger is-confirm" onClick={remove}>确认删除</button>
-                <button type="button" className="text-btn" onClick={() => setConfirm(false)}>取消</button>
+                <button type="button" className="text-btn" onClick={() => setConfirm(null)}>取消</button>
               </div>
             )}
             <div className="week-strip" role="tablist" aria-label="本周">

@@ -2,6 +2,8 @@ import { historyTitle } from '../core/trainingTitle.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { listDate, localDate, shortDate } from '../core/date.js'
+import { datedProfileRows } from '../core/dataDates.js'
+import { sameEntry } from '../core/entryDraft.js'
 import { equipmentLabel } from '../core/equipment.js'
 import { movementSeries } from '../core/growth.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, isDistance, isTimed, isWeightedMode, modeLabel, movementName } from '../core/movements.js'
@@ -87,19 +89,22 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   // 挂载看 isMounted（关掉后还要留一小会儿播退场动画），逻辑开关仍然看 isOpen；单测的假 layers 没有 isMounted 就退回 isOpen。
   const shown = (id) => (layers.isMounted ? layers.isMounted(id) : isOpen(id))
   const bodyShown = shown('bodyDetail')
+  const bodyOpen = isOpen('bodyDetail')
   const historyShown = shown('history')
   const chartShown = Boolean(chart) && shown('chart')
   const growthShown = shown('growth')
   const today = localDate()
   // 弹层关闭时不扫描对应数据；全部进步打开才计算完整详情。
-  const needsSets = chartShown || growthShown
-  const sets = useMemo(() => (needsSets ? document.sets.filter((set) => set.profileId === profile.id) : []), [needsSets, document.sets, profile.id])
+  const needsSets = chartShown || growthShown || historyShown
+  const datedSets = useMemo(() => needsSets ? datedProfileRows(document.sets, profile.id) : { valid: [], invalid: [] }, [needsSets, document.sets, profile.id])
+  const datedSports = useMemo(() => historyShown ? datedProfileRows(document.sports, profile.id) : { valid: [], invalid: [] }, [historyShown, document.sports, profile.id])
+  const sets = datedSets.valid
   const growth = useMemo(() => growthShown ? recentGrowth(sets, today) : [], [growthShown, sets, today])
-  const days = useMemo(() => (historyShown ? historyDays(document, profile.id) : []), [historyShown, document, profile.id])
-  const bodyStats = useMemo(
-    () => (bodyShown ? document.bodyStats.filter((stat) => stat.profileId === profile.id).sort((a, b) => b.day.localeCompare(a.day)) : []),
-    [bodyShown, document.bodyStats, profile.id],
-  )
+  const days = useMemo(() => historyShown ? historyDays({ sets, sports: datedSports.valid }, profile.id) : [], [historyShown, sets, datedSports, profile.id])
+  const invalidTrainingCount = datedSets.invalid.length + datedSports.invalid.length
+  const datedBody = useMemo(() => bodyShown ? datedProfileRows(document.bodyStats, profile.id) : { valid: [], invalid: [] }, [bodyShown, document.bodyStats, profile.id])
+  const bodyStats = useMemo(() => datedBody.valid.slice().sort((a, b) => b.day.localeCompare(a.day)), [datedBody])
+  const currentBodyStats = useMemo(() => bodyStats.filter(stat => stat.day <= today), [bodyStats, today])
   // 选中项都记着是谁选的：换训练人后旧选择作废（指标回到体重、删除确认清掉、月历回到最近有记录的那个月）。
   const [metricState, setMetricState] = useState({ profileId: profile.id, value: 'weight' })
   const metric = metricFor(metricState, profile.id)
@@ -109,9 +114,12 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const [weightState, setWeightState] = useState({ selection: '', value: 'weight' })
   const weightMetric = weightState.selection === chartSelection ? weightState.value : chartDefaultMetric(chart)
   const setWeightMetric = (value) => setWeightState({ selection: chartSelection, value })
-  const [confirmState, setConfirmState] = useState({ profileId: profile.id, id: '' })
-  const confirmId = confirmState.profileId === profile.id ? confirmState.id : ''
-  const setConfirmId = (id) => setConfirmState({ profileId: profile.id, id })
+  const [confirmState, setConfirmState] = useState(null)
+  const [deleteError, setDeleteError] = useState('')
+  const confirmId = bodyOpen && confirmState?.profileId === profile.id ? confirmState.row.id : ''
+  const resetDelete = () => { setConfirmState(null); setDeleteError('') }
+  // Closing by system back or swipe also disarms a previous confirmation.
+  useEffect(() => { resetDelete() }, [bodyOpen, profile.id])
   // 历史默认只展开最近两天；其余的天只渲染标题，点开才渲染记录——240 天一次全渲染是 8000 多个节点。
   const [openDays, setOpenDays] = useState(() => new Set(daysInMonth(days, (days[0]?.day || today).slice(0, 7)).slice(0, 2).map((entry) => entry.day)))
   const toggleDay = (day, open) =>
@@ -177,8 +185,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   }
 
   const metricLabel = BODY_FIELDS.find((field) => field.key === metric).label
-  const latest = bodyStats.find((stat) => Number.isFinite(stat[metric]))
-  const bodyPoints = bodyStats
+  const latest = currentBodyStats.find((stat) => Number.isFinite(stat[metric]))
+  const bodyPoints = currentBodyStats
     .filter((stat) => Number.isFinite(stat[metric]))
     .slice()
     .reverse()
@@ -189,8 +197,11 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const chartKey = canChartWeight ? weightMetric : 'reps'
   // 只画打开这条记录的计重方式：同一动作换了计重方式就是另一条曲线（杠铃 60 kg 与哑铃 20 kg/只混画会像暴跌）。
   const chartMode = chart?.set.mode || ''
+  // 从进步卡进入时先显示与卡片相同的可比口径；切换指标仍可查看普通趋势。
+  const comparison = chart?.type && chartKey === chartDefaultMetric(chart)
+  const comparisonBasis = comparison ? chart.basis ?? null : null
   const chartPoints = chartShown
-    ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey, equipmentId: chart.set.equipmentId || '', perSide: Boolean(chart.set.perSide) }).map((point) => ({
+    ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey, equipmentId: chart.set.equipmentId || '', perSide: Boolean(chart.set.perSide), basis: comparisonBasis, eligibleOnly: Boolean(comparison), end: chart.type ? today : '', timed }).map((point) => ({
         day: point.day,
         label: listDate(point.day, today),
         value: point.value,
@@ -198,25 +209,31 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
       }))
     : []
   const otherModeCount = chartShown
-    ? sets.filter((set) => canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && (set.mode !== chartMode || (set.equipmentId || '') !== (chart.set.equipmentId || '') || Boolean(set.perSide) !== Boolean(chart.set.perSide))).length
+    ? sets.filter((set) => (!chart.type || set.day <= today) && canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && (set.mode !== chartMode || (set.equipmentId || '') !== (chart.set.equipmentId || '') || Boolean(set.perSide) !== Boolean(chart.set.perSide))).length
     : 0
 
   const removeBody = (id) => {
+    if (!bodyOpen) return
+    const row = bodyStats.find(item => item.id === id)
+    if (!row) { resetDelete(); setDeleteError('记录已更新，请重新核对。'); return }
     if (confirmId !== id) {
-      setConfirmId(id)
+      setConfirmState({ profileId: profile.id, row })
+      setDeleteError('')
       return
     }
-    setConfirmId('')
-    commit(withoutRecord(document, 'body', id))
+    const unchanged = sameEntry(confirmState.row, row)
+    resetDelete()
+    if (!unchanged) { setDeleteError('这条记录已在其他设备修改，请核对更新后的内容再删除。'); return }
+    commit(withoutRecord(document, 'body', id), { expectedDocument: document, onError: setDeleteError })
   }
 
   return (
     <>
       {bodyShown && (
-        <Sheet open={isOpen('bodyDetail')} onClose={() => close('bodyDetail')} label="全部身体数据">
+        <Sheet open={bodyOpen} onClose={() => { resetDelete(); close('bodyDetail') }} label="全部身体数据">
           <header className="sheet-head">
             <h2 className="t-head">全部身体数据</h2>
-            <button type="button" className="icon-btn" onClick={() => close('bodyDetail')} aria-label="关闭"><Icon name="close" size={18} /></button>
+            <button type="button" className="icon-btn" onClick={() => { resetDelete(); close('bodyDetail') }} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
           <div className="sheet-body">
             <ChipGroup scrollFirst="auto" label="身体数据类型" variant="metrics" value={metric} onPick={setMetric}
@@ -229,12 +246,15 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             )}
             {/* 最新值已经在上方用大数字写着，图上不再重复标一遍。 */}
             <LineChart points={bodyPoints} emptyText={`还没有${metricLabel}记录`} markLast={false} />
+            {deleteError && <p className="error" role="alert">{deleteError}</p>}
+            {bodyStats.length !== currentBodyStats.length && <p className="t-cap" role="status">未来日期记录未计入当前数值和趋势，可在下面修改。</p>}
+            {datedBody.invalid.length > 0 && <p className="t-cap" role="status">有 {datedBody.invalid.length} 条日期异常记录，未计入统计；保留原始内容，可导出备份核对。</p>}
             {bodyStats.length > 0 && (
               <ul className="record-list">
                 {bodyStats.map((stat) => (
                   <li key={stat.id}>
                     <button type="button" className="record" onClick={() => onOpenBody({ id: stat.id, day: stat.day })}>
-                      <span>{listDate(stat.day)}</span>
+                      <span>{listDate(stat.day)}{stat.day > today && <span className="tag">未来日期</span>}</span>
                       <span className="t-sub record-values"><BodyValues stat={stat} /></span>
                     </button>
                     <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体数据`}>{confirmId === stat.id ? '确认' : <Icon name="close" size={18} />}</button>
@@ -242,6 +262,12 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                 ))}
               </ul>
             )}
+            {datedBody.invalid.length > 0 && <ul className="record-list">
+              {datedBody.invalid.map((stat, index) => <li key={`invalid-${index}`}><div className="record">
+                <span>日期异常 · 不参与统计</span>
+                <span className="t-sub record-values"><BodyValues stat={stat} /></span>
+              </div></li>)}
+            </ul>}
           </div>
         </Sheet>
       )}
@@ -266,6 +292,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             </div>
           )}
           <div className={days.length ? 'sheet-body history-sheet-body' : 'sheet-body'} ref={historyBody}>
+            {invalidTrainingCount > 0 && <p className="t-cap" role="status">有 {invalidTrainingCount} 条训练记录日期异常，未计入统计；原始记录仍可导出。</p>}
             {days.length === 0 ? (
               <div className="empty-state">
                 <MascotIllustration mood="empty" size={72} />
@@ -347,9 +374,10 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
               <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
                 items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: isDistance(chart.set.movementId) ? '距离' : '次数' }]} />
             )}
-            <LineChart points={chartPoints} unit={chartKey === 'weight' ? weightUnit(chartMode) : isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : ' 次'} emptyText="没有可画的记录" />
+            <LineChart points={chartPoints} unit={chartKey === 'weight' ? weightUnit(chartMode) : isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : chart.set.perSide ? ' 次/侧' : ' 次'} emptyText="没有可画的记录" />
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
             {chartPoints.some((point) => point.unmarked) && <p className="t-sub">空心点是未标器械的历史记录，只作参考，不参与进步对比。</p>}
+            {comparisonBasis !== null && <p className="t-sub">{chartKey === 'reps' ? `同重量 ${comparisonBasis}${weightUnit(chartMode)}` : `同次数 ${comparisonBasis}${chart.set.perSide ? ' 次/侧' : ' 次'}`} · 进步对比口径</p>}
             {otherModeCount > 0 && <p className="t-sub">仅显示同器械、同计重方式的记录，另有 {otherModeCount} 组未合并。</p>}
           </div>
         </Sheet>

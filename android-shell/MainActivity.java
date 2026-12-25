@@ -2,6 +2,7 @@ package io.github.h1509426121pixel.easypro.lite;
 
 import android.animation.ValueAnimator;
 import android.graphics.Color;
+import android.content.Intent;
 import android.view.animation.PathInterpolator;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
@@ -53,7 +54,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *    先看已激活的热更目录 filesDir/ota/active/，没有再用 APK 内置的 assets/www/，完全不等待网络。
  * 2. 后台热更：启动 / 回到前台时在后台线程拉线上 manifest-ota.json，连得上就把新版本整包下载到 staging，
  *    逐个校验 SHA-256 全部通过才移入 pending；下次启动或明确手动启用才切换到 active。
- * 3. 兜底自愈：跑的是热更包却迟迟等不到网页喊 markReady，就把这一版拉黑、回退到 APK 内置前端并重载。
+ * 3. 兜底自愈：跑的是热更包却迟迟等不到网页喊 markReady，仅本次回退 APK；连续两次前台超时才暂停自动启用，用户仍可手动重新校验。
  *
  * 没有 Service Worker：网页版推新后，热更包下完再打开就是新版；连不上 GitHub 也照常能用。
  */
@@ -109,11 +110,17 @@ public class MainActivity extends CordovaActivity {
     private volatile boolean servingOta = false;
     private volatile String currentVersion = "";
     private volatile long currentBuiltAt = 0L;
+    private volatile String currentAppVersion = "";
     private String apkVersion = "";
+    private String apkAppVersion = "";
     private long apkBuiltAt = 0L;
     private volatile long lastOtaCheck = 0L;
     private volatile String otaStatus = "idle";
-    private int otaLoadGeneration = 0;
+    // All ownership/callback changes occur on the main looper.
+    private static MainActivity foregroundOwner;
+    private final Handler watchdogHandler = new Handler(Looper.getMainLooper());
+    private final WatchdogPolicy watchdog = new WatchdogPolicy();
+    private Runnable watchdogTask;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -162,7 +169,6 @@ public class MainActivity extends CordovaActivity {
         // 最后才加载：第一次导航就走本地优先拦截，首帧不依赖网络。
         loadUrl(launchUrl);
         maybeCheckOta();
-        scheduleOtaFallback();
     }
 
     /** 仅放开顶部边距：状态栏的底色由网页真实遮罩绘制，不再复制一份颜色。 */
@@ -224,10 +230,33 @@ public class MainActivity extends CordovaActivity {
     @Override
     public void onResume() {
         super.onResume();
+        foregroundOwner = this;
+        watchdog.resume();
+        if (servingOta && pageReady) clearTimeoutAfterReady();
+        else scheduleOtaFallback();
         // 系统栏插件与开屏退出都会重刷系统栏，回到前台再按当前主题对齐一次。
         applyChrome(darkTheme);
         // 回到前台顺手看看线上有没有新版本（60 秒节流，后台线程跑，不挡首屏）。
         maybeCheckOta();
+    }
+
+    @Override
+    public void onPause() {
+        stopOtaWatchdog();
+        super.onPause();
+    }
+
+    @Override
+    public void onDestroy() {
+        stopOtaWatchdog();
+        super.onDestroy();
+    }
+
+    private void stopOtaWatchdog() {
+        if (foregroundOwner == this) foregroundOwner = null;
+        watchdog.stop();
+        if (watchdogTask != null) watchdogHandler.removeCallbacks(watchdogTask);
+        watchdogTask = null;
     }
 
     /** 主题底色与系统栏目标色分开；恢复前台/插件重刷时保留网页的弹层视觉状态。 */
@@ -332,8 +361,10 @@ public class MainActivity extends CordovaActivity {
                 chromeTop = null;
                 chromeBottom = null;
                 renderChrome(0);
+                pageReady = false;
+                // Rearm for reloads within an existing foreground Activity, not just onResume.
+                scheduleOtaFallback();
             });
-            pageReady = false;
         } else if ("setupSplashScreen".equals(id) && data instanceof SplashScreen) {
             // Cordova 底层已经装好系统开屏（不要再调 installSplashScreen），这里只接管「什么时候收」：
             // 带小人的开屏一直留到网页首帧挂载完喊 markReady，再走插件自己的淡出。
@@ -372,8 +403,10 @@ public class MainActivity extends CordovaActivity {
 
         JSONObject apk = readAssetManifest();
         apkVersion = apk == null ? "" : apk.optString("version", "");
+        apkAppVersion = apk == null ? "" : apk.optString("appVersion", "");
         apkBuiltAt = apk == null ? 0L : apk.optLong("builtAt", 0L);
         currentVersion = apkVersion;
+        currentAppVersion = apkAppVersion;
         currentBuiltAt = apkBuiltAt;
 
         File active = activeDir();
@@ -383,10 +416,12 @@ public class MainActivity extends CordovaActivity {
             String version = ota.optString("version", "");
             long builtAt = ota.optLong("builtAt", 0L);
             // 重装新版 APK 后不能被旧热更包盖住；不完整或已拉黑的包也不加载。
-            if (version.isEmpty() || isBlacklisted(version) || builtAt <= apkBuiltAt || !isComplete(active, ota)) {
+            if (version.isEmpty() || !OtaVersionPolicy.newer(ota.optString("appVersion", ""), builtAt, apkAppVersion, apkBuiltAt) || !isComplete(active, ota)) {
                 deleteTree(active);
-            } else {
-                useActive(ota);
+            } else if (!isBlacklisted(version)) {
+                JSONObject staged = pendingManifest();
+                // A manually reverified copy can repair an older copy with the same content ID.
+                if (staged == null || !version.equals(staged.optString("version", ""))) useActive(ota);
             }
         }
         // 新壳把下载好的包留在 pending，直到冷启动或用户确认立即更新。
@@ -409,6 +444,7 @@ public class MainActivity extends CordovaActivity {
         otaRoot = activeDir();
         servingOta = true;
         currentVersion = manifest.optString("version", "");
+        currentAppVersion = manifest.optString("appVersion", "");
         currentBuiltAt = manifest.optLong("builtAt", 0L);
     }
 
@@ -418,7 +454,7 @@ public class MainActivity extends CordovaActivity {
         if (manifest == null) return null;
         String version = manifest.optString("version", "");
         return !version.isEmpty() && !version.equals(currentVersion)
-                && manifest.optLong("builtAt", 0L) > currentBuiltAt && !isBlacklisted(version)
+                && OtaVersionPolicy.newer(manifest.optString("appVersion", ""), manifest.optLong("builtAt", 0L), currentAppVersion, currentBuiltAt) && !isBlacklisted(version)
                 && isComplete(pending, manifest) ? manifest : null;
     }
 
@@ -468,6 +504,20 @@ public class MainActivity extends CordovaActivity {
         }
 
         @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            Uri uri = request.getUrl();
+            String scheme = uri == null ? "" : uri.getScheme();
+            if (("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+                    && !inAppScope(baseUrl, uri.toString())) {
+                if (request.isForMainFrame() && request.hasGesture()) try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
+                } catch (android.content.ActivityNotFoundException ignored) { }
+                return true;
+            }
+            return super.shouldOverrideUrlLoading(view, request);
+        }
+
+        @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             WebResourceResponse local = serveLocal(request.getMethod(), request.getUrl());
             // 外部接口（*.supabase.co 等）与本地没有的资源一律交给 Cordova / 网络，绝不拦截。
@@ -478,7 +528,7 @@ public class MainActivity extends CordovaActivity {
     /** 同源、同路径前缀的 GET 才拦截；返回 null 表示交给网络。 */
     private WebResourceResponse serveLocal(String method, Uri uri) {
         if (uri == null || !"GET".equalsIgnoreCase(method)) return null;
-        if (!launchScheme.equals(uri.getScheme()) || !launchHost.equals(uri.getHost())) return null;
+        if (!inAppScope(baseUrl, uri.toString())) return null;
         String path = uri.getPath();
         if (path == null) return null;
         String relative;
@@ -558,7 +608,7 @@ public class MainActivity extends CordovaActivity {
         lastOtaCheck = now;
         otaStatus = "checking";
         try {
-            new Thread(this::checkOta, "easy-pro-ota").start();
+            new Thread(() -> checkOta(manual), "easy-pro-ota").start();
             return true;
         } catch (Exception error) {
             otaStatus = "error";
@@ -568,7 +618,7 @@ public class MainActivity extends CordovaActivity {
     }
 
     /** 连不上只更新状态，不弹窗、不阻塞首屏；下载完整、逐个校验以后才留作待启用包。 */
-    private void checkOta() {
+    private void checkOta(boolean manual) {
         File staging = null;
         String result = "error";
         try {
@@ -577,15 +627,17 @@ public class MainActivity extends CordovaActivity {
             JSONObject remote = new JSONObject(new String(raw, "UTF-8"));
             String version = remote.optString("version", "");
             long builtAt = remote.optLong("builtAt", 0L);
+            String appVersion = remote.optString("appVersion", "");
             JSONObject files = remote.optJSONObject("files");
             if (!version.matches("[0-9a-f]{16}") || files == null || !files.has("index.html")) return;
-            if (version.equals(currentVersion) || builtAt <= currentBuiltAt) {
+            if (version.equals(currentVersion) || !OtaVersionPolicy.newer(appVersion, builtAt, currentAppVersion, currentBuiltAt)) {
                 result = "current";
                 return;
             }
-            if (isBlacklisted(version)) return;
+            boolean blocked = isBlacklisted(version);
+            if (blocked && !manual) return;
             JSONObject pending = pendingManifest();
-            if (pending != null && (version.equals(pending.optString("version", "")) || builtAt <= pending.optLong("builtAt", 0L))) {
+            if (pending != null && (version.equals(pending.optString("version", "")) || !OtaVersionPolicy.newer(appVersion, builtAt, pending.optString("appVersion", ""), pending.optLong("builtAt", 0L)))) {
                 result = "ready";
                 return;
             }
@@ -608,7 +660,10 @@ public class MainActivity extends CordovaActivity {
             }
             writeBytes(new File(staging, MANIFEST), raw);
             // 保留当前活动包。手动失败或下次检查失败也不删已下载、仍可使用的待更新包。
-            if (replaceDirectory(staging, pendingDir())) result = "ready";
+            if (replaceDirectory(staging, pendingDir())) {
+                if (manual && blocked) setTimeoutCount(version, 0);
+                result = "ready";
+            }
         } catch (Exception ignored) {
             // 当前运行版本不受影响。
         } finally {
@@ -718,48 +773,105 @@ public class MainActivity extends CordovaActivity {
 
     // ---------- 热更包首次启动兜底 ----------
 
-    /** 跑的是热更包却迟迟等不到网页喊 markReady：拉黑这一版，回退到 APK 内置前端并重载。 */
+    // A slow launch may only switch this foreground WebView; it must never delete
+    // disk content that a newer Activity (or a manual retry) is using.
     private void scheduleOtaFallback() {
-        if (!servingOta) return;
-        // 现在跑的是哪一版要先定住：后台线程可能已经把比较基准推进到刚下好的新版，拉黑错了就白回退。
+        if (watchdogTask != null) watchdogHandler.removeCallbacks(watchdogTask);
+        if (!servingOta || pageReady || foregroundOwner != this) return;
         final String servedVersion = currentVersion;
-        final int generation = ++otaLoadGeneration;
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (pageReady || generation != otaLoadGeneration || !servedVersion.equals(currentVersion)) return;
-            blacklist(servedVersion);
-            deleteTree(activeDir());
+        final int generation = watchdog.arm();
+        watchdogTask = () -> {
+            if (!watchdog.accepts(generation) || foregroundOwner != this || isFinishing()
+                    || isDestroyed() || pageReady || !servingOta || !servedVersion.equals(currentVersion)) return;
+            JSONObject active = readFileManifest(new File(activeDir(), MANIFEST));
+            if (active == null || !servedVersion.equals(active.optString("version", ""))) return;
+            setTimeoutCount(servedVersion, Math.min(2, Math.max(0, timeoutCount(servedVersion)) + 1));
             otaRoot = null;
             servingOta = false;
             currentVersion = apkVersion;
+            currentAppVersion = apkAppVersion;
             currentBuiltAt = apkBuiltAt;
             otaStatus = "error";
             View web = appView == null ? null : appView.getView();
             if (web instanceof WebView) ((WebView) web).loadUrl(launchUrl);
-        }, OTA_READY_TIMEOUT_MS);
+        };
+        watchdogHandler.postDelayed(watchdogTask, OTA_READY_TIMEOUT_MS);
+    }
+
+    private int timeoutCount(String version) {
+        return getSharedPreferences("ota-boot", MODE_PRIVATE).getInt(version, -1);
+    }
+
+    private void setTimeoutCount(String version, int count) {
+        getSharedPreferences("ota-boot", MODE_PRIVATE).edit().putInt(version, count).apply();
+    }
+
+    private void clearTimeoutAfterReady() {
+        if (servingOta && foregroundOwner == this && timeoutCount(currentVersion) > 0)
+            setTimeoutCount(currentVersion, 0);
     }
 
     private boolean isBlacklisted(String version) {
-        File file = new File(otaDir(), BLACKLIST_FILE);
-        if (!file.isFile() || version.isEmpty()) return false;
-        try {
-            return readText(file).contains(version);
-        } catch (Exception error) {
-            return false;
+        if (version.isEmpty()) return false;
+        int count = timeoutCount(version);
+        boolean legacy = false;
+        if (count < 0) {
+            File file = new File(otaDir(), BLACKLIST_FILE);
+            if (file.isFile()) try {
+                for (String line : readText(file).split("\n"))
+                    if (version.equals(line.trim())) { legacy = true; break; }
+            } catch (Exception ignored) { }
+        }
+        return WatchdogPolicy.blocked(count, legacy);
+    }
+
+    // Pure Java so lifecycle ordering can be exercised without a device or the OTA network.
+    private static final class WatchdogPolicy {
+        private int generation;
+        private boolean active;
+        void resume() { active = true; }
+        void stop() { active = false; ++generation; }
+        int arm() { return ++generation; }
+        boolean accepts(int token) { return active && token == generation; }
+        static boolean blocked(int failures, boolean legacy) {
+            return failures >= 2 || (failures < 0 && legacy);
         }
     }
 
-    private void blacklist(String version) {
-        if (version == null || version.isEmpty()) return;
-        try {
-            File dir = otaDir();
-            if (!dir.isDirectory() && !dir.mkdirs()) return;
-            File file = new File(dir, BLACKLIST_FILE);
-            String existing = file.isFile() ? readText(file) : "";
-            if (existing.contains(version)) return;
-            writeBytes(file, (existing.isEmpty() ? "" : existing + "\n" + version + "\n").getBytes("UTF-8"));
-        } catch (Exception ignored) {
-            // 写不进去就算了：最坏情况是下次还跑这个包，仍然有 5 秒兜底再回退
+    // The APK and Pages are built by separate workflows. A newer wall-clock build
+    // of an old release must not displace a later application release.
+    private static final class OtaVersionPolicy {
+        private static long[] parse(String value) {
+            if (value == null || !value.matches("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)")) return null;
+            String[] parts = value.split("\\.");
+            try { return new long[]{Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2])}; }
+            catch (NumberFormatException error) { return null; }
         }
+        static boolean newer(String candidate, long candidateBuiltAt, String current, long currentBuiltAt) {
+            long[] a = parse(candidate), b = parse(current);
+            if (a != null && b != null) {
+                for (int i = 0; i < a.length; i++) if (a[i] != b[i]) return a[i] > b[i];
+            }
+            // Legacy manifests have no appVersion; same-version rebuilds use build time.
+            return candidateBuiltAt > currentBuiltAt;
+        }
+    }
+
+    private static boolean inAppScope(String base, String target) {
+        try {
+            java.net.URI root = new java.net.URI(base);
+            java.net.URI uri = new java.net.URI(target);
+            if (!"https".equalsIgnoreCase(root.getScheme()) || !"https".equalsIgnoreCase(uri.getScheme())
+                    || root.getHost() == null || !root.getHost().equalsIgnoreCase(uri.getHost())
+                    || uri.getRawUserInfo() != null
+                    || (root.getPort() < 0 ? 443 : root.getPort()) != (uri.getPort() < 0 ? 443 : uri.getPort())) return false;
+            String prefix = root.getPath();
+            if (!prefix.endsWith("/")) prefix += "/";
+            String path = uri.getPath();
+            if (path == null || path.indexOf('\\') >= 0) return false;
+            for (String part : path.split("/")) if ("..".equals(part) || ".".equals(part)) return false;
+            return path.startsWith(prefix) || path.equals(prefix.substring(0, prefix.length() - 1));
+        } catch (Exception ignored) { return false; }
     }
 
     // ---------- 小工具 ----------
@@ -864,7 +976,12 @@ public class MainActivity extends CordovaActivity {
         @JavascriptInterface
         public void markReady() {
             keepSplash = false;
-            pageReady = true;
+            final String readyVersion = currentVersion;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !readyVersion.equals(currentVersion)) return;
+                pageReady = true;
+                clearTimeoutAfterReady();
+            });
         }
     }
 }

@@ -144,9 +144,37 @@ export function filterEquipment({ category = '', query = '', bodyFilter = false,
 export const equipmentSupports = (equipmentId, movementId) =>
   isTrainingStation(equipmentId) && (equipmentMoves(equipmentId).includes(canonicalMovementId(movementId)) || canonicalMovementId(movementId) === 'equipment:' + equipmentId)
 
-const pickLatest = (sets, predicate) => {
+// Keep the old sort-first behavior for imported rows whose date/ID values
+// do not have a consistent comparison order. Valid history uses one pass.
+const pickLatestSorted = (sets, predicate) => {
   let best = null
   for (const set of orderedSets(sets)) if (predicate(set) && (!best || set.day >= best.day)) best = set
+  return best
+}
+
+const pickLatest = (sets, predicate) => {
+  let best = null
+  let bestStamp = NaN
+  for (const set of sets) {
+    // A malformed ID can also affect the global timestamp sort for OTHER
+    // rows, so even a nonmatching malformed timed row requires the fallback.
+    if (typeof set.id !== 'string' && typeof set.createdAt === 'string' && Number.isFinite(Date.parse(set.createdAt))) {
+      return pickLatestSorted(sets, predicate)
+    }
+    if (!predicate(set)) continue
+    if (typeof set.day !== 'string') return pickLatestSorted(sets, predicate)
+    const stamp = typeof set.createdAt === 'string' ? Date.parse(set.createdAt) : NaN
+    const timed = Number.isFinite(stamp)
+    const bestTimed = Number.isFinite(bestStamp)
+    // orderedSets keeps legacy rows first (in input order), then timed rows
+    // by timestamp + ID. A completely equal key retains input order. On the
+    // newest day, pick the last row in precisely that order.
+    const laterWithinDay = (!timed && !bestTimed) || (timed && (!bestTimed || stamp > bestStamp || (stamp === bestStamp && set.id >= best.id)))
+    if (!best || set.day > best.day || (set.day === best.day && laterWithinDay)) {
+      best = set
+      bestStamp = stamp
+    }
+  }
   return best
 }
 
@@ -165,7 +193,14 @@ export function lastRecordOn(sets, { profileId, equipmentId, movementId = '', mo
 
 export function lastEquipmentForMove(sets, { profileId, movementId }) {
   const canonical = canonicalMovementId(movementId)
-  const found = pickLatest(sets, (set) => set.profileId === profileId && equipmentSupports(set.equipmentId, canonical) && canonicalMovementId(set.movementId) === canonical)
+  // Most rows belong to other actions or other profiles. Resolve the
+  // static catalog support just once per distinct matching station.
+  const supported = new Map()
+  const found = pickLatest(sets, (set) => {
+    if (set.profileId !== profileId || canonicalMovementId(set.movementId) !== canonical) return false
+    if (!supported.has(set.equipmentId)) supported.set(set.equipmentId, equipmentSupports(set.equipmentId, canonical))
+    return supported.get(set.equipmentId)
+  })
   return found?.equipmentId || ''
 }
 
@@ -228,7 +263,7 @@ export const patterns = [
 export const substitutes = id => patterns.find(group => group.includes(canonicalMovementId(id))) || []
 
 /** 替代器械：同动作 > 同部位 > 同肌群；每项带该人上次记录。 */
-export function alternatives(sets, { profileId, movementId, equipmentId = '', mode = '' }) {
+export function alternatives(sets, { profileId, movementId, equipmentId = '', mode = '', day = '' }) {
   const canonical = canonicalMovementId(movementId)
   const current = EQUIPMENT_BY_ID[equipmentId]
   const currentMuscles = new Set(current?.primaryMuscles || [])
@@ -247,7 +282,7 @@ export function alternatives(sets, { profileId, movementId, equipmentId = '', mo
       item,
       reason: sameMove ? '同动作' : sameCategory ? '同部位' : '同肌群',
       rank: sameMove ? 0 : sameCategory ? 1 : 2,
-      last: lastRecordOn(sets, { profileId, equipmentId: item.id, movementId: canonical, mode }),
+      last: lastRecordOn(sets, { profileId, equipmentId: item.id, movementId: canonical, mode, day }),
     })
   }
   // 同级候选里，有该人上次记录的排前面，方便直接接着上次重量练。

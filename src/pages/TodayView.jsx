@@ -16,6 +16,7 @@ import { defaultEquipmentForDay, equipmentLabel, equipmentSupports, resolveEquip
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
 import { dayOfWeek, dayPlan, planCompletion } from '../core/plans.js'
 import { withoutRecord } from '../core/schema.js'
+import { sameEntry } from '../core/entryDraft.js'
 import { orderedSets, ordinalOnDay, preferredMode } from '../core/setReference.js'
 import { feedbackForRows } from '../core/trainingFeedback.js'
 import { usePicker } from '../hooks/usePicker.js'
@@ -112,14 +113,15 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const overrideWeekday = device.dayOverrides?.[profile.id]?.[day]
   const scheduled = dayPlan(document, profile.id, day, overrideWeekday)
   const subs = device.subs?.[profile.id]?.[day] ?? {}
-  const [confirmId, setConfirmId] = useState('')
+  const [confirmation, setConfirmation] = useState(null)
+  const confirmId = confirmation?.id ?? ''
   // 组明细默认折叠；换人或换日期时清空，避免把 A 的展开状态带到 B 的那一天。
   const [openMoves, setOpenMoves] = useState(() => new Set())
   const [managing, setManaging] = useState(false)
   useEffect(() => {
     setOpenMoves(new Set())
     setManaging(false)
-    setConfirmId('')
+    setConfirmation(null)
   }, [profile.id, day])
   const toggleMove = (key) =>
     setOpenMoves((current) => {
@@ -174,6 +176,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const replaceMove = (move, equipmentId) => {
     const mode = preferredMode(document.sets, { profileId: profile.id, movementId: move.id, equipmentId, day }) || defaultMode(move.id, equipmentId)
     onOpenReplace({
+      day,
       movementId: move.id,
       equipmentId,
       mode,
@@ -187,7 +190,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
 
   // 沿用原有备选动作记组入口，不修改计划和历史记录。
   const startAlt = (move) => {
-    const altEquipmentId = resolveEquipmentForMove(document.sets, { profileId: profile.id, move: { id: move.altId } })
+    const altEquipmentId = resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: move.altId } })
     onOpenSet({ movementId: move.altId, equipmentId: altEquipmentId, day })
   }
 
@@ -247,12 +250,18 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const freeTotal = freeGroups.reduce((sum, rows) => sum + rows.length, 0)
 
   const remove = (kind, id) => {
-    if (confirmId !== id) {
-      setConfirmId(id)
+    const field = kind === 'set' ? 'sets' : 'sports'
+    const row = document[field].find(entry => entry.id === id && entry.profileId === profile.id && entry.day === day)
+    if (confirmation?.id !== id || confirmation?.kind !== kind) {
+      if (row) setConfirmation({ id, kind, row, profileId: profile.id, day })
       return
     }
-    setConfirmId('')
-    commit(withoutRecord(document, kind, id))
+    setConfirmation(null)
+    if (confirmation.profileId !== profile.id || confirmation.day !== day || !row || !sameEntry(row, confirmation.row)) {
+      showToast('记录已更新或删除，请重新核对后再操作')
+      return
+    }
+    commit(withoutRecord(document, kind, id), { expectedDocument: document })
   }
 
   if (previewOnly) return (
@@ -334,8 +343,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
           {activeMoves.map(({ move, done: moveDone, target, rows, canAlt }) => {
             const equipmentId = equipmentSupports(subs[move.id], move.id) ? subs[move.id] : resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move })
             const item = EQUIPMENT_BY_ID[equipmentId]
-            const baseline = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day })
-            const substituted = subs[move.id] != null && subs[move.id] !== baseline
+            const substituted = subs[move.id] != null && subs[move.id] !== defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day })
             const last = rows.at(-1)
             const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
             const lastText = last ? describeSet(last) : plannedTargetText(move.target, target)
@@ -373,7 +381,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                   </div>
                 </div>
                 {rows.length > 0 && <MotionCollapse key={`rows:${profile.id}:${day}`} open={expanded}>
-                  <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
+                  <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
                 </MotionCollapse>}
                 <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions move={canAlt ? move : { ...move, altId: undefined }} substituted={substituted} canSkip onReplace={() => replaceMove(move, equipmentId)} onReset={() => clearSub(move)} onAlt={() => startAlt(move)} onSkip={() => skipMove(move.id)} /></MotionCollapse>
               </article>
@@ -415,8 +423,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                 const equipmentId = recordView ? last.equipmentId : equipmentSupports(subs[movementId], movementId) ? subs[movementId] : equipmentSupports(last.equipmentId, movementId) ? last.equipmentId : resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: movementId } })
                 const item = EQUIPMENT_BY_ID[equipmentId]
                 const move = { id: movementId, name }
-                const baseline = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true })
-                const substituted = !recordView && subs[movementId] != null && subs[movementId] !== baseline
+                const substituted = !recordView && subs[movementId] != null && subs[movementId] !== defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true })
                 return (
                   <article className="move" key={canonicalMovementId(movementId)}>
                     <div className="move-line">
@@ -445,7 +452,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                       </div>
                     </div>
                     <MotionCollapse key={`rows:${profile.id}:${day}`} open={openMoves.has(movementId)}>
-                      <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmId} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
+                      <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
                     </MotionCollapse>
                     <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(move, true)} /></MotionCollapse>
                   </article>
@@ -467,7 +474,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                     <span>{sport.sportName}</span>
                     <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span>
                   </button>
-                  <button type="button" className={confirmId === sport.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('sport', sport.id)} aria-label={`删除 ${sport.sportName}`}>{confirmId === sport.id ? '确认' : <Icon name="close" size={18} />}</button>
+                  <button type="button" className={confirmation?.kind === 'sport' && confirmId === sport.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('sport', sport.id)} aria-label={`删除 ${sport.sportName}`}>{confirmation?.kind === 'sport' && confirmId === sport.id ? '确认' : <Icon name="close" size={18} />}</button>
                 </li>
               ))}
             </ul>

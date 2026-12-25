@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<widget id="io.github.h1509426121pixel.easypro.lite" version="1.0.35" xmlns="http://www.w3.org/ns/widgets">
+<widget id="io.github.h1509426121pixel.easypro.lite" version="__ANDROID_VERSION__" android-versionCode="__ANDROID_VERSION_CODE__" xmlns="http://www.w3.org/ns/widgets">
     <name>Easy Pro</name>
     <description>Easy Pro 极简训练记录</description>
     <author email="h1509426121pixel@users.noreply.github.com" href="https://github.com/h1509426121pixel">Easy Pro</author>
@@ -13,7 +13,7 @@
     <!-- 网络请求放行：页面自身的 GitHub Pages 资源与 Supabase 云同步 RPC；没有 <access> 时壳会拦掉全部请求。 -->
     <access origin="https://*.github.io" />
     <access origin="https://*.supabase.co" />
-    <allow-navigation href="https://*.github.io/*" />
+    <allow-navigation href="__PAGES_URL__*" />
     <preference name="Orientation" value="portrait" />
     <preference name="Fullscreen" value="false" />
     <preference name="MixedContentMode" value="never" />

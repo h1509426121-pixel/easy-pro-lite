@@ -13,7 +13,7 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
   const { document, profile } = useStore()
   const current = EQUIPMENT_BY_ID[ctx.equipmentId]
   const [expanded, setExpanded] = useState({})
-  const candidates = alternatives(document.sets, { profileId: profile.id, movementId: ctx.movementId, equipmentId: ctx.equipmentId, mode: ctx.mode })
+  const candidates = alternatives(document.sets, { profileId: profile.id, movementId: ctx.movementId, equipmentId: ctx.equipmentId, mode: ctx.mode, day: ctx.day })
   const physical = new Set(physicalEquipmentChoices(candidates.map(entry => entry.item)).map(item => item.id))
   const list = candidates.filter(entry => physical.has(entry.item.id))
   const movement = canonicalMovementId(ctx.movementId)

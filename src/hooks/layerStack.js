@@ -49,6 +49,18 @@ export function createLayerStack(history, shell = null) {
       stack = [...stack, id]
       emit()
     },
+    /** Move from one nonempty stack tail to another without a transient empty
+     * stack or a browser history.back(). Useful for view transitions with a
+     * draft that is replacing, not dismissing, its current modal stack. */
+    replaceTail(id, replacement) {
+      const index = stack.lastIndexOf(id)
+      if (index < 0 || !replacement.length) return false
+      const next = [...stack.slice(0, index), ...replacement]
+      if (new Set(next).size !== next.length) return false
+      stack = next
+      emit()
+      return true
+    },
     close(id) {
       const index = stack.lastIndexOf(id)
       if (index < 0) return

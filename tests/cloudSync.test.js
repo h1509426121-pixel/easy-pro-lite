@@ -1,3 +1,4 @@
+import { legacyFixture } from './fixtures/legacy-schema-one.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -499,5 +500,34 @@ describe('同步请求的并发保护', () => {
   it('同步开始同一毫秒内的写入也进入下一次待上传队列', () => {
     const document = withSet(twoProfiles(), legacySet('equal', 'he', { updatedAt: ISO_NEW }))
     expect(outbox(document, {}, ISO_NEW).map((item) => item.id)).toContain('equal')
+  })
+})
+
+describe('合成旧备份的双机同步（CI 始终执行）', () => {
+  useTestClock()
+  it('两个档案各自新增一组后双向收敛，不改旧行、不重推', async () => {
+    const base = importBackup(JSON.stringify(legacyFixture()))
+    const room = createRoom()
+    let first = await sync(room, device(base))
+    let second = await sync(room, device(structuredClone(base)))
+    // 2 profiles + 1 movement + 6 sets + 1 sport + 1 body + 2 schemes + 1 tombstone.
+    expect(first.result.pushed).toBe(14)
+    expect(second.result.pushed).toBe(0)
+    for (const [phone, profileId] of [[first, 'a'], [second, 'b']]) {
+      phone.document = withSet(phone.document, makeSet({ profileId, day: '2001-03-04', movementId: 'custom:hold', mode: 'body', reps: 13 }))
+    }
+    const expected = [...base.sets, first.document.sets.at(-1), second.document.sets.at(-1)]
+    first = await sync(room, first)
+    second = await sync(room, second)
+    first = await sync(room, first)
+    second = await sync(room, second)
+    for (const phone of [first, second]) {
+      expect(phone.result.pushed).toBe(0)
+      expect(phone.document.sets).toHaveLength(expected.length)
+      expect(phone.document.sets).toEqual(expect.arrayContaining(expected))
+      for (const key of ['profiles', 'movements', 'plans', 'sports', 'bodyStats', '_tombstones']) {
+        expect(phone.document[key]).toStrictEqual(base[key])
+      }
+    }
   })
 })

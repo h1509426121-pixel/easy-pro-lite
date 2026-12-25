@@ -2,9 +2,15 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: "正式签名包 / 仅供全新隔离测试设备的 debug 包"
+        type: choice
+        default: release
+        options: [release, debug]
   push:
     tags: ['v*']
-    branches: [main]
+    branches: [main, release/v1.0.47-preflight]
     paths:
       - 'android-shell/**'
       - '.github/workflows/build-android.yml'
@@ -22,6 +28,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+
+      - name: Resolve APK identity and signing policy
+        id: apk_policy
+        env:
+          REQUESTED_MODE: ${{ inputs.build_type }}
+          KEYSTORE: ${{ secrets.APK_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.APK_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
+        run: node scripts/android-build-policy.mjs policy >> "$GITHUB_OUTPUT"
 
       # 前端与网页版同口径：先测试再编译；公开云同步配置一并打进本地包（不配就走内置兜底）。
       - name: Build web app
@@ -78,9 +94,8 @@ jobs:
         run: |
           cp public/icons/app-icon.png android-shell/icon.png
           # 入口统一成线上域：壳始终跑在 GitHub Pages 上（localStorage 不换域），首帧由原生从本机秒开。
-          sed -i "s#__PAGES_URL__#$PAGES_URL#g" android-shell/config.xml
           cordova create shell io.github.h1509426121pixel.easypro.lite EasyPro
-          cp android-shell/config.xml shell/config.xml
+          node scripts/android-build-policy.mjs render android-shell/config.xml shell/config.xml "$PAGES_URL"
           cp android-shell/icon.png shell/icon.png
           cp /tmp/splash.png shell/splash.png
           # 内置完整前端作为永久本地保底：先清掉 cordova create 生成的示例页，再把 dist 整份拷进去。
@@ -104,10 +119,12 @@ jobs:
           done
           cp ../android-shell/MainActivity.java platforms/android/app/src/main/java/io/github/h1509426121pixel/easypro/lite/MainActivity.java
 
-      # 配了签名密钥（APK_KEYSTORE_BASE64 等 4 个 secret）就出正式签名包，以后重打可以直接覆盖升级；
-      # 没配就出 debug 包（能装，但每次重打签名不同，需要先卸载旧版）。
+      # 正式包必须已有合法签名配置；显式测试构建不能冒充正式包。
+      # 同签名、同包名和不降低 versionCode 方可能覆盖升级；不要为测试包卸载现有应用。
       - name: Build APK
         env:
+          BUILD_MODE: ${{ steps.apk_policy.outputs.mode }}
+          APK_FILE: ${{ steps.apk_policy.outputs.file_name }}
           KEYSTORE: ${{ secrets.APK_KEYSTORE_BASE64 }}
           STORE_PASS: ${{ secrets.APK_KEYSTORE_PASSWORD }}
           KEY_PASS: ${{ secrets.APK_KEY_PASSWORD }}
@@ -115,31 +132,48 @@ jobs:
         run: |
           cd shell
           out=platforms/android/app/build/outputs/apk
-          if [ -n "$KEYSTORE" ]; then
-            cordova build android --release
+          if [ "$BUILD_MODE" = release ]; then
+            if [ -z "$KEYSTORE" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_PASS" ] || [ -z "$KEY_ALIAS" ]; then
+              echo "::error::Release signing configuration is incomplete"; exit 1
+            fi
+            # Cordova defaults release to AAB; the standalone download below needs an APK.
+            cordova build android --release -- --packageType=apk
             printf '%s' "$KEYSTORE" | base64 -d > release.keystore
             apksigner="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
-            "$apksigner" sign --ks release.keystore --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" --ks-key-alias "$KEY_ALIAS" --out "$out/easy-pro.apk" "$out/release/app-release-unsigned.apk"
-          else
+            "$apksigner" sign --ks release.keystore --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" --ks-key-alias "$KEY_ALIAS" --out "$out/$APK_FILE" "$out/release/app-release-unsigned.apk"
+          elif [ "$BUILD_MODE" = debug ]; then
+            echo "::warning::Debug APK targets live Pages and is not isolated. Use a fresh test device on an isolated network; never uninstall or replace an existing installation to test."
             cordova build android
-            cp "$out/debug/app-debug.apk" "$out/easy-pro.apk"
+            cp "$out/debug/app-debug.apk" "$out/$APK_FILE"
+          else
+            echo "::error::Unknown APK build mode"; exit 1
           fi
 
       # 确认前端真的被打进包里：assets/www/index.html、manifest-ota.json 与打包资源都在，才算「本地秒开 + 能热更」。
-      - name: Verify APK contents
+      - name: Verify APK signature, identity and contents
+        env:
+          BUILD_MODE: ${{ steps.apk_policy.outputs.mode }}
+          APK_FILE: ${{ steps.apk_policy.outputs.file_name }}
+          EXPECTED_SIGNER_SHA256: ${{ vars.APK_SIGNER_SHA256 }}
         run: |
-          apk=shell/platforms/android/app/build/outputs/apk/easy-pro.apk
+          apk="shell/platforms/android/app/build/outputs/apk/$APK_FILE"
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > apk-signature.txt
+          cat apk-signature.txt
+          if [ "$BUILD_MODE" = release ] && [ -n "$EXPECTED_SIGNER_SHA256" ]; then
+            actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' apk-signature.txt)
+            expected=$(printf '%s' "$EXPECTED_SIGNER_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            test "$actual" = "$expected" || { echo "::error::APK signer differs from the expected certificate"; exit 1; }
+          elif [ "$BUILD_MODE" = release ]; then
+            echo "::warning::No previous signer certificate pinned; cover-install compatibility remains unverified."
+          fi
+          "$tools/aapt" dump badging "$apk" > apk-badging.txt
+          node scripts/android-build-policy.mjs verify apk-badging.txt
           ls -l "$apk"
           du -h "$apk"
-          python3 -m zipfile -l "$apk" > apk-listing.txt
-          echo "包内 www 资源："
-          grep 'assets/www/' apk-listing.txt | head -30
-          grep -q 'assets/www/index.html' apk-listing.txt || { echo "::error::APK 里没有 assets/www/index.html"; exit 1; }
-          grep -q 'assets/www/manifest-ota.json' apk-listing.txt || { echo "::error::APK 里没有 assets/www/manifest-ota.json"; exit 1; }
-          grep -q 'assets/www/assets/' apk-listing.txt || { echo "::error::APK 里没有打包后的 JS/CSS 资源"; exit 1; }
-          echo "已确认：APK 内含 assets/www/index.html、assets/www/manifest-ota.json 与 assets/www/assets/ 资源"
+          python3 scripts/verify-apk-assets.py "$apk" dist/manifest-ota.json
 
       - uses: actions/upload-artifact@v4
         with:
-          name: easy-pro-apk
-          path: shell/platforms/android/app/build/outputs/apk/easy-pro.apk
+          name: ${{ steps.apk_policy.outputs.artifact_name }}
+          path: shell/platforms/android/app/build/outputs/apk/${{ steps.apk_policy.outputs.file_name }}

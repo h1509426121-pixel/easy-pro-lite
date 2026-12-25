@@ -32,6 +32,8 @@ export function addScheme(document, profileId, templateKey, name = '') {
 export function activateScheme(document, schemeId) {
   const target = document.plans.find((entry) => isScheme(entry) && !entry.archived && entry.id === schemeId)
   if (!target) return document
+  // 已在用或预定生效的同一方案再次被点选，不是提前启用：不能清掉日期与历史引用。
+  if (target.active && schemesOf(document, target.profileId).filter(entry => entry.active).length === 1) return document
   const plans = document.plans.map((entry) =>
     isScheme(entry) && entry.profileId === target.profileId ? { ...entry, active: entry.id === schemeId, ...(entry.id === schemeId && entry.weekStart ? {weekStart: null, previousSchemeId: null} : {}) } : entry,
   )
@@ -110,8 +112,13 @@ export function dayPlan(document, profileId, dayIso, overrideWeekday) {
   const natural = weekdayNumber(dayIso)
   const weekday = Number.isInteger(overrideWeekday) && overrideWeekday >= 1 && overrideWeekday <= 7 ? overrideWeekday : natural
   let scheme = activeScheme(document, profileId)
-  if (scheme?.weekStart && dayIso < scheme.weekStart) {
-    scheme = document.plans.find(s => isScheme(s) && s.profileId === profileId && s.id === scheme.previousSchemeId) || scheme
+  const visited = new Set()
+  while (scheme?.weekStart && dayIso < scheme.weekStart && scheme.previousSchemeId) {
+    visited.add(scheme.id)
+    if (visited.has(scheme.previousSchemeId)) break
+    const previous = document.plans.find(s => isScheme(s) && s.profileId === profileId && s.id === scheme.previousSchemeId)
+    if (!previous) break
+    scheme = previous
   }
   const day = scheme ? dayOfWeek(scheme, weekday) : { ...FREE_DAY, moves: [] }
   // 自由日只停用固定任务，不删除模板动作或实际训练记录。

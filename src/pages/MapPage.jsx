@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
+import { localDate } from '../core/date.js'
 import EquipmentCard from '../components/EquipmentCard.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import Icon from '../components/Icon.jsx'
@@ -37,6 +38,14 @@ export function settleView(view, size, content, fitScale, maxScale) {
     x: w <= size.width ? (size.width - w) / 2 : Math.min(0, Math.max(size.width - w, view.x)),
     y: h <= size.height ? (size.height - h) / 2 : Math.min(0, Math.max(size.height - h, view.y)),
   }
+}
+
+// 横向触控板滚动不应缩小地图，也不抢占浏览器的默认滚动。
+export function handleMapWheel(event, node, apply) {
+  if (!event.deltaY) return
+  event.preventDefault()
+  const rect = node.getBoundingClientRect()
+  apply(event.deltaY < 0 ? 1.15 : 1 / 1.15, 0, 0, event.clientX - rect.left, event.clientY - rect.top)
 }
 
 /** 普通点击只在器械被盖住时对视角做最小调整。 */
@@ -99,7 +108,7 @@ const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered
 })
 
 /** 「地图」页：视口自管单指平移 + 双指缩放（touch-action: none），不与页面滚动冲突。 */
-export default function MapPage({ focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement }) {
+export default function MapPage({ day, focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement }) {
   const { profile } = useStore()
   const { open, close, isOpen } = layers
   const content = PORTRAIT_FLOOR
@@ -326,11 +335,7 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
   useEffect(() => {
     const node = viewportRef.current
     if (!node) return undefined
-    const onWheel = (event) => {
-      event.preventDefault()
-      const rect = node.getBoundingClientRect()
-      apply(event.deltaY < 0 ? 1.15 : 1 / 1.15, 0, 0, event.clientX - rect.left, event.clientY - rect.top)
-    }
+    const onWheel = (event) => handleMapWheel(event, node, apply)
     node.addEventListener('wheel', onWheel, { passive: false })
     return () => node.removeEventListener('wheel', onWheel)
   }, [apply])
@@ -447,9 +452,11 @@ export default function MapPage({ focus, layers, pick = null, onCancelPick, onSt
           {selected && (
             <EquipmentCard key={profile.id + ':' + selected.id + ':' + selectionNonce}
               item={selected}
+              day={pick?.day || focus?.day || day || localDate()}
               pendingMoveId={pick?.movementId || focus?.moveId || ''}
               preferredMoveId={pick?.editId ? '' : searchMove}
               pendingEdit={Boolean(pick?.editId)}
+              registerBackGuard={layers.registerBackGuard}
               onClose={() => close('equipment')}
               onStartSet={(movementId) => onStartSet(selected.id, movementId)}
               onUseAsReplacement={onUseAsReplacement}

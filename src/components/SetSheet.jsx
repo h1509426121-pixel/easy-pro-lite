@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 
 import { useStepHold } from '../hooks/useStepHold.js'
 
+import { conflictMessage, displayedInput, inputDraftValue, parseEntryNumber, sameEntry } from '../core/entryDraft.js'
 import { listDate, localDate, shortDate } from '../core/date.js'
 import { equipmentLabel, resolveEquipmentForMove, equipmentSupports } from '../core/equipment.js'
 import {
@@ -31,20 +32,12 @@ import PickerSheet from './PickerSheet.jsx'
 import { Sheet, UnavailableRecordSheet } from './Sheet.jsx'
 import { showToast } from './toast.js'
 
-const toWeight = (text) => {
-  const value = Number(text)
-  return text !== '' && Number.isFinite(value) ? value : null
-}
-const toReps = (text) => {
-  const value = Number.parseInt(text, 10)
-  return text !== '' && Number.isInteger(value) ? value : null
-}
 const signed = (value, unit) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${Math.abs(value)}${unit}`
 /** 左侧字段只留名称，单位交给数字右侧，避免「重量（kg）」与「13 kg」重复表达。 */
 const fieldName = (label) => label.replace(/（[^）]*）/g, '')
 
 /** 高频数字行：左侧标签、两侧步进、中间大号等宽数字，单位紧跟数字同一基线。 */
-function MetricRow({ label, value, unit, inputMode, stepAttr, onChange, decProps, incProps }) {
+function MetricRow({ label, value, unit, inputMode, stepAttr, inputRef, nextField, onChange, decProps, incProps }) {
   return (
     <div className="metric-row">
       <span className="metric-label">{label}</span>
@@ -56,12 +49,22 @@ function MetricRow({ label, value, unit, inputMode, stepAttr, onChange, decProps
             style={{ width: `${Math.max(2, Math.min(7, String(value).length + 0.3))}ch` }}
             type="number"
             inputMode={inputMode}
+            ref={inputRef}
+            enterKeyHint={nextField ? 'next' : 'done'}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
+              event.preventDefault()
+              // 数字键盘只移动焦点或收键盘，不提交；保存永远是一项明确操作。
+              if (event.repeat) return
+              if (nextField?.current) nextField.current.focus()
+              else event.currentTarget.blur()
+            }}
             min="0"
             step={stepAttr}
-            value={value}
+            value={displayedInput(value)}
             aria-label={label}
             onFocus={(event) => event.target.select()}
-            onChange={(event) => onChange(event.target.value)}
+            onInput={(event) => onChange(inputDraftValue(event.currentTarget))}
           />
           <span className="metric-unit">{unit}</span>
         </label>
@@ -85,6 +88,8 @@ const stepped = (text, delta) => {
 
 /** 保存前的数值校验：数字键盘上误触「−」会打出负数，负的重量 / 次数没有意义，不能写进历史。 */
 export const draftError = (weight, reps) => {
+  if (Number.isNaN(weight)) return '请输入有效的重量'
+  if (reps !== null && !Number.isSafeInteger(reps)) return '次数、时长或距离必须为整数'
   if (weight === null && reps === null) return '请至少填写重量或次数'
   if ((weight !== null && weight < 0) || (reps !== null && reps < 0)) return '重量和次数不能小于 0'
   return ''
@@ -145,28 +150,41 @@ export function planEquipmentSubs({ document, device, profileId, set }) {
 }
 
 /** 记组与修改：不区分热身组与正式组；今天第 N 组严格对齐上一次的第 N 组。 */
+export function restoreMapDraft(fresh, old) {
+  if (!old) return fresh
+  // Same equipment: restore the exact unit and manually entered values. A new
+  // equipment type keeps only values whose units still mean the same thing.
+  const sameEquipment = fresh.equipmentId === old.equipmentId
+  return { ...fresh, mode: sameEquipment ? old.mode : fresh.mode, perSide: old.perSide,
+    weight: sameEquipment || fresh.mode === old.mode ? old.weight : '',
+    reps: old.reps, note: old.note }
+}
+
 export default function SetSheet(props) {
   const { document, profile } = useStore()
   const { ctx, open, onClose } = props
-  if (ctx.editId && !document.sets.some((set) => set.id === ctx.editId && set.profileId === profile.id)) {
+  if (!ctx.profileId && ctx.editId && !document.sets.some((set) => set.id === ctx.editId && set.profileId === profile.id)) {
     return <UnavailableRecordSheet open={open} onClose={onClose} />
   }
-  return <SetSheetForm {...props} />
+  return <SetSheetForm key={ctx.profileId || profile.id} {...props} />
 }
 
 function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onTrainingSaved }) {
   const { document, profile, commit, device, updateDevice } = useStore()
+  const ownerId = ctx.profileId || profile.id
+  const ownerMismatch = ownerId !== profile.id
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
-  const editing = ctx.editId ? document.sets.find((set) => set.id === ctx.editId && set.profileId === profile.id) : null
-  const movementId = editing ? editing.movementId : ctx.movementId
+  const editing = ctx.editId ? document.sets.find((set) => set.id === ctx.editId && set.profileId === ownerId) : null
+  const [baseline] = useState(() => ctx.editBaseline ?? editing)
+  const movementId = editing?.movementId ?? baseline?.movementId ?? ctx.movementId
   const name = movementName(movementId, document.movements)
   const timed = isTimed(movementId)
   const distance = isDistance(movementId)
 
   const reference = (state) =>
     setReference(document.sets, {
-      profileId: profile.id,
+      profileId: ownerId,
       movementId,
       equipmentId: state.equipmentId,
       mode: state.mode,
@@ -179,8 +197,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     if (editing) {
       const target = ctx.equipmentId ?? editing.equipmentId
       const changedEquipment = target !== editing.equipmentId
-      const mode = changedEquipment ? preferredMode(document.sets, { profileId: profile.id, movementId, equipmentId: target, day: ctx.day || editing.day }) || defaultMode(movementId, target) : editing.mode
-      return {
+      const mode = changedEquipment ? preferredMode(document.sets, { profileId: ownerId, movementId, equipmentId: target, day: ctx.day || editing.day }) || defaultMode(movementId, target) : editing.mode
+      return restoreMapDraft({
         // ctx.day 来自「去地图自选器械」：弹层重建时要把用户在记组里改过的日期还原回来。
         day: ctx.day || editing.day,
         equipmentId: ctx.equipmentId ?? editing.equipmentId,
@@ -189,34 +207,56 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         weight: mode === editing.mode ? editing.weight ?? '' : '',
         reps: editing.reps ?? '',
         note: editing.note || '',
-      }
+      }, ctx.draft)
     }
     const equipmentId = ctx.equipmentId || ''
-    const mode = preferredMode(document.sets, { profileId: profile.id, movementId, equipmentId, day: ctx.day }) || defaultMode(movementId, equipmentId)
-    const perSide = timed ? false : preferredPerSide(document.sets, { profileId: profile.id, movementId, equipmentId, mode, day: ctx.day }, isPerSide(movementId))
+    const mode = preferredMode(document.sets, { profileId: ownerId, movementId, equipmentId, day: ctx.day }) || defaultMode(movementId, equipmentId)
+    const perSide = timed ? false : preferredPerSide(document.sets, { profileId: ownerId, movementId, equipmentId, mode, day: ctx.day }, isPerSide(movementId))
     const state = { day: ctx.day, equipmentId, mode, perSide, note: '' }
-    return { ...state, ...prefillFor(reference(state), timed || distance) }
+    return restoreMapDraft({ ...state, ...prefillFor(reference(state), timed || distance) }, ctx.draft)
   })
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
   const saved = useRef(false)
+  const repsField = useRef(null)
+  // Guesses may follow the target station; an explicit entry is not a guess.
+  const manual = useRef({
+    weight: Boolean(ctx.draft?.manual?.weight),
+    reps: Boolean(ctx.draft?.manual?.reps),
+  })
 
   const patch = (fields) => {
+    for (const field of ['weight', 'reps']) if (field in fields) manual.current[field] = true
     setError('')
     setDraft((current) => ({ ...current, ...fields }))
   }
-  // 换了器械 / 计重方式 / 日期就是对到另一条历史序列，新组按新的对齐组重新预填。
+  // 新参考只替换自动预填，不替换用户实际输入。单位改变时留空，绝不把旧数字作新单位。
   const retarget = (fields) => {
+    const typed = { ...manual.current }
+    const station = Object.hasOwn(fields, 'equipmentId')
     setError('')
     setDraft((current) => {
+      if (Object.entries(fields).every(([key, value]) => current[key] === value)) return current
       const next = { ...current, ...fields }
-      if ('equipmentId' in fields && next.equipmentId !== current.equipmentId) {
-        const ctx = { profileId: profile.id, movementId, equipmentId: next.equipmentId, day: next.day }
+      if (station) {
+        const ctx = { profileId: ownerId, movementId, equipmentId: next.equipmentId, day: next.day }
         next.mode = preferredMode(document.sets, ctx) || defaultMode(movementId, next.equipmentId)
-        next.perSide = !timed && !distance && preferredPerSide(document.sets, { ...ctx, mode: next.mode }, isPerSide(movementId))
+        // Changing equipment is not consent to change the meaning of an entered rep count.
+        next.perSide = editing || typed.reps
+          ? current.perSide
+          : !timed && !distance && preferredPerSide(document.sets, { ...ctx, mode: next.mode }, isPerSide(movementId))
       }
-      if (editing) return { ...next, weight: next.mode === current.mode ? next.weight : '' }
-      return { ...next, ...prefillFor(reference(next), timed || distance) }
+      const weightCompatible = next.mode === current.mode
+      const repsCompatible = next.perSide === current.perSide
+      if (editing) return {
+        ...next,
+        weight: weightCompatible ? current.weight : '',
+        reps: repsCompatible ? current.reps : '',
+      }
+      const fill = prefillFor(reference(next), timed || distance)
+      if (typed.weight) fill.weight = weightCompatible ? current.weight : ''
+      if (typed.reps) fill.reps = repsCompatible ? current.reps : ''
+      return { ...next, ...fill }
     })
   }
 
@@ -228,12 +268,12 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     () =>
       ref.aligned
         ? null
-        : fallbackReference(document.sets, { profileId: profile.id, movementId, equipmentId: draft.equipmentId, mode: draft.mode, perSide: draft.perSide, day: draft.day, excludeId: editing?.id || '' }),
-    [document.sets, profile.id, movementId, draft.equipmentId, draft.mode, draft.perSide, draft.day, editing?.id, ref.aligned],
+        : fallbackReference(document.sets, { profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, perSide: draft.perSide, day: draft.day, excludeId: editing?.id || '' }),
+    [document.sets, ownerId, movementId, draft.equipmentId, draft.mode, draft.perSide, draft.day, editing?.id, ref.aligned],
   )
   const weighted = isWeightedMode(draft.mode)
-  const weight = weighted ? toWeight(draft.weight) : null
-  const reps = toReps(draft.reps)
+  const weight = weighted ? parseEntryNumber(draft.weight) : null
+  const reps = parseEntryNumber(draft.reps, true)
   const diff = compareToAligned(ref.aligned, { weight, reps })
   const item = EQUIPMENT_BY_ID[draft.equipmentId]
   // 只有相对上次真的变了才给差值胶囊；持平时不显示任何噪音。
@@ -251,6 +291,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const repsLabel = distance ? '距离' : timed ? '时长' : draft.perSide ? '每侧次数' : '次数'
   // 步进按最新草稿算：长按连发时每一拍都接着上一步的结果，不能用闭包里的旧值。
   const step = (field, delta) => {
+    manual.current[field] = true
     setError('')
     setDraft((current) => ({ ...current, [field]: stepped(current[field], delta) }))
   }
@@ -265,7 +306,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     })
 
   const save = () => {
-    if (saved.current || open === false) return
+    if (saved.current || open === false || ownerMismatch) return
+    if (!sameEntry(baseline, editing)) { setError(conflictMessage); return }
     if (ctx.editId && !editing) return
     if (draft.equipmentId && !equipmentSupports(draft.equipmentId, movementId) && (!editing || draft.equipmentId !== editing.equipmentId)) {
       setError('请选择支持此动作的实际器械')
@@ -277,7 +319,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       return
     }
     const fields = {
-      profileId: profile.id,
+      profileId: ownerId,
       day: draft.day,
       movementId,
       movementName: name,
@@ -291,13 +333,13 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     const record = editing ? null : makeSet(fields)
     const next = editing ? patchSet(document, editing.id, fields) : withSet(document, record)
     saved.current = true
-    if (!commit(next, { expectedDocument: document })) {
+    if (!commit(next, { expectedDocument: document, onError: setError })) {
       saved.current = false
       return
     }
     // 真实记录已落盘；反馈失败也不能阻止记组弹层退出。
     try {
-      const subs = planEquipmentSubs({ document, device, profileId: profile.id, set: fields })
+      const subs = planEquipmentSubs({ document, device, profileId: ownerId, set: fields })
       if (subs) updateDevice({ subs })
       const message = savedToast({ editing: Boolean(editing), ordinal: ref.ordinal })
       const event = record ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
@@ -311,12 +353,13 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   }
 
   const remove = () => {
-    if (!editing || saved.current || open === false) return
+    if (!editing || saved.current || open === false || ownerMismatch) return
+    if (!sameEntry(baseline, editing)) { setError(conflictMessage); return }
     if (!confirm) {
       setConfirm(true)
       return
     }
-    if (commit(withoutRecord(document, 'set', editing.id), { expectedDocument: document })) onClose()
+    if (commit(withoutRecord(document, 'set', editing.id), { expectedDocument: document, onError: setError })) onClose()
   }
 
   return (
@@ -374,6 +417,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
               value={draft.weight}
               unit={weightUnit.trim()}
               inputMode="decimal"
+              nextField={repsField}
               stepAttr={weightStep}
               onChange={(value) => patch({ weight: value })}
               decProps={controlProps(() => stepWeight(-1))}
@@ -385,6 +429,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             value={draft.reps}
             unit={repsUnit.trim()}
             inputMode="numeric"
+            inputRef={repsField}
             stepAttr="1"
             onChange={(value) => patch({ reps: value })}
             decProps={controlProps(() => stepReps(-1))}
@@ -395,8 +440,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
               <span className="set-equipment-name">{item ? equipmentLabel(item) : '未指定器械'}</span>
             </div>
             {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
-            {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，这两项是还原草稿的全部上下文。 */}
-            <button type="button" className="text-btn set-equipment-change" onClick={() => onReplace({ movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>
+            {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，同时带走草稿及编辑基线。 */}
+            <button type="button" className="text-btn set-equipment-change" disabled={ownerMismatch} onClick={() => onReplace({ profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', draft: { ...draft, manual: { ...manual.current } }, ...(baseline ? { editBaseline: baseline } : {}), onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>
           </div>
           <details className="more more-options">
             <summary><span>更多选项</span><Icon name="chevronDown" size={16} /></summary>
@@ -426,11 +471,11 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
               <input className="input" type="text" value={draft.note} onChange={(event) => patch({ note: event.target.value })} placeholder="可不填" />
             </label>
           </details>
-          {error && <p className="error">{error}</p>}
         </div>
+        {(ownerMismatch || error || (ctx.editId && !editing)) && <p className="error sheet-inline-error" role="alert">{ownerMismatch ? '原训练人已切换或删除，本次草稿不会记入其他档案。' : error || conflictMessage}</p>}
         <footer className="sheet-foot set-foot">
-          {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-primary set-save" onClick={save}>保存第{ref.ordinal}组</button>
+          {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} disabled={ownerMismatch} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
+          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(ctx.editId && !editing)} onClick={save}>保存第{ref.ordinal}组</button>
         </footer>
       </Sheet>
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}

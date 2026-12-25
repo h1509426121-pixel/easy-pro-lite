@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { conflictMessage, displayedInput, inputDraftValue, parseEntryNumber, sameEntry } from '../core/entryDraft.js'
 import { isoNow, listDate } from '../core/date.js'
 import { SPORT_PRESETS } from '../core/movements.js'
 import { makeSport, withoutRecord, withSport } from '../core/schema.js'
@@ -10,14 +11,10 @@ import Icon from './Icon.jsx'
 import { Sheet, UnavailableRecordSheet } from './Sheet.jsx'
 import { useStore } from '../state/StoreContext.jsx'
 
-const toDuration = (text) => {
-  const value = Number(text)
-  return text !== '' && Number.isFinite(value) ? value : null
-}
-
 /** 保存前的校验：名称必填，时长不能为负（数字键盘上误触「−」会打出负数）。 */
 export const sportError = (sportName, duration) => {
   if (!sportName.trim()) return '请填写运动名称'
+  if (Number.isNaN(duration)) return '请输入有效的时长'
   if (duration !== null && duration < 0) return '时长不能小于 0'
   return ''
 }
@@ -26,16 +23,19 @@ export const sportError = (sportName, duration) => {
 export default function SportSheet(props) {
   const { document, profile } = useStore()
   const { ctx, open, onClose } = props
-  if (ctx.id && !document.sports.some((sport) => sport.id === ctx.id && sport.profileId === profile.id)) {
+  if (!ctx.profileId && ctx.id && !document.sports.some((sport) => sport.id === ctx.id && sport.profileId === profile.id)) {
     return <UnavailableRecordSheet open={open} onClose={onClose} />
   }
-  return <SportSheetForm {...props} />
+  return <SportSheetForm key={JSON.stringify([ctx.profileId || profile.id, ctx.id || '', ctx.day || ''])} {...props} />
 }
 
 function SportSheetForm({ ctx, open, onClose, openDate }) {
   const { document, profile, commit } = useStore()
+  const ownerId = ctx.profileId || profile.id
+  const ownerMismatch = ownerId !== profile.id
   const date = usePicker(openDate)
-  const editing = ctx.id ? document.sports.find((sport) => sport.id === ctx.id && sport.profileId === profile.id) : null
+  const editing = ctx.id ? document.sports.find((sport) => sport.id === ctx.id && sport.profileId === ownerId) : null
+  const [baseline] = useState(() => editing)
   const [draft, setDraft] = useState(() => ({
     day: editing?.day ?? ctx.day,
     sportName: editing?.sportName ?? '',
@@ -51,26 +51,28 @@ function SportSheetForm({ ctx, open, onClose, openDate }) {
   }
 
   const save = () => {
-    if (open === false || (ctx.id && !editing)) return
+    if (open === false || ownerMismatch || (ctx.id && !editing)) return
+    if (!sameEntry(baseline, editing)) { setError(conflictMessage); return }
     const sportName = draft.sportName.trim()
-    const duration = toDuration(draft.duration)
+    const duration = parseEntryNumber(draft.duration)
     const message = sportError(sportName, duration)
     if (message) {
       setError(message)
       return
     }
-    const fields = { profileId: profile.id, day: draft.day, sportName, duration, note: draft.note.trim() }
+    const fields = { profileId: ownerId, day: draft.day, sportName, duration, note: draft.note.trim() }
     const next = editing ? withSport(document, { ...editing, ...fields, updatedAt: isoNow() }) : withSport(document, makeSport(fields))
-    if (commit(next, editing ? { expectedDocument: document } : undefined)) onClose()
+    if (commit(next, { expectedDocument: document, onError: setError })) onClose()
   }
 
   const remove = () => {
-    if (!editing || open === false) return
+    if (!editing || open === false || ownerMismatch) return
+    if (!sameEntry(baseline, editing)) { setError(conflictMessage); return }
     if (!confirm) {
       setConfirm(true)
       return
     }
-    if (commit(withoutRecord(document, 'sport', editing.id), { expectedDocument: document })) onClose()
+    if (commit(withoutRecord(document, 'sport', editing.id), { expectedDocument: document, onError: setError })) onClose()
   }
 
   return (
@@ -100,17 +102,17 @@ function SportSheetForm({ ctx, open, onClose, openDate }) {
           </div>
           <label className="field">
             <span>时长（分钟）</span>
-            <input className="input" type="number" inputMode="numeric" min="0" value={draft.duration} onChange={(event) => patch({ duration: event.target.value })} />
+            <input className="input" type="number" inputMode="numeric" min="0" value={displayedInput(draft.duration)} onInput={(event) => patch({ duration: inputDraftValue(event.currentTarget) })} />
           </label>
           <label className="field">
             <span>备注</span>
             <input className="input" type="text" value={draft.note} onChange={(event) => patch({ note: event.target.value })} placeholder="可不填" />
           </label>
-          {error && <p className="error">{error}</p>}
         </div>
+        {(ownerMismatch || error || (ctx.id && !editing)) && <p className="error sheet-inline-error" role="alert">{ownerMismatch ? '原训练人已切换或删除，本次草稿不会记入其他档案。' : error || conflictMessage}</p>}
         <footer className="sheet-foot">
-          {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-primary" onClick={save}>保存</button>
+          {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} disabled={ownerMismatch} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
+          <button type="button" className="btn btn-lg btn-primary" disabled={ownerMismatch || Boolean(ctx.id && !editing)} onClick={save}>保存</button>
         </footer>
       </Sheet>
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}

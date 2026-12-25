@@ -3,11 +3,60 @@
 
 import { TEMPLATES, cloneTemplateDays } from '../data/planTemplates.js'
 import { isoNow } from './date.js'
+import { isIsoStamp } from './syncVersion.js'
 
 export const SCHEMA_VERSION = 1
 export const TRAINING_ARRAYS = ['profiles', 'movements', 'sets', 'activities', 'sports', 'bodyStats', 'plans', 'correctionBackups']
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+// 同步待传与旁路版本只记录行标识，不保存空间地址、房间口令或密钥。
+// 恢复备份仍默认离线；保留此元数据避免连接房间时悄悄丢掉尚未确认的本机修改。
+const SYNC_KINDS = new Set(['profile', 'movement', 'set', 'sport', 'body', 'scheme'])
+const SIDE_VERSION_KINDS = new Set(['profile', 'movement'])
+const SAFE_TEXT = /^[^\x00-\x1F\x7F]*$/
+function validSyncKey(key, allowed) {
+  const colon = key.indexOf(':')
+  const id = key.slice(colon + 1)
+  return colon > 0 && allowed.has(key.slice(0, colon)) && id.trim().length > 0
+    && id.length <= 1024 && SAFE_TEXT.test(id)
+}
+function validSideVersion(value) {
+  // 旧房间也可能存空字符串、UUID、哈希等不透明版本。形似 ISO 的值则需要严格有效。
+  return typeof value === 'string' && value.length <= 256 && SAFE_TEXT.test(value)
+    && (!/^\d{4}-\d{2}-\d{2}[Tt ]/.test(value) || isIsoStamp(value))
+}
+export function validateSyncMetadata(value) {
+  if (value._syncPending !== undefined && (!isObject(value._syncPending) ||
+    Object.entries(value._syncPending).some(([key, pending]) => !validSyncKey(key, SYNC_KINDS) || pending !== true))) {
+    return '备份同步待确认记录格式不正确，请核对原件'
+  }
+  if (value._syncVersions !== undefined && (!isObject(value._syncVersions) ||
+    Object.entries(value._syncVersions).some(([key, version]) => !validSyncKey(key, SIDE_VERSION_KINDS) || !validSideVersion(version)))) {
+    return '备份同步记录版本格式不正确，请核对原件'
+  }
+  return ''
+}
+
+function copyBackupSyncMetadata(target, source) {
+  for (const field of ['_syncPending', '_syncVersions']) {
+    if (Object.hasOwn(source, field)) target[field] = source[field]
+  }
+  return target
+}
+
+export function validCalendarDay(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const time = Date.parse(value + 'T00:00:00Z')
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value
+}
+
+function validSchemeShape(plan) {
+  if (plan.entryType !== 'planScheme' || plan.days === undefined) return true
+  return isObject(plan.days) && Object.values(plan.days).every(day => isObject(day)
+    && (day.moves === undefined || (Array.isArray(day.moves)
+      && day.moves.every(move => isObject(move) && typeof move.id === 'string' && Boolean(move.id.trim())))))
+}
 
 export function newId() {
   const c = globalThis.crypto
@@ -42,8 +91,15 @@ export function validateDocument(value) {
   for (const field of TRAINING_ARRAYS) {
     if (value[field] !== undefined && (!Array.isArray(value[field]) || value[field].some(row => !isObject(row)))) return `备份字段 ${field} 格式不正确`
   }
+  if (value.profiles?.some(p => typeof p.id !== 'string' || !p.id.trim() || typeof p.name !== 'string')) return '备份训练人缺少有效的 ID 或文字姓名；请核对文件，本机数据未替换'
+  if (value.profiles && new Set(value.profiles.map(p => p.id)).size !== value.profiles.length) return '备份训练人 ID 重复，请核对原件'
+  for (const field of ['sets', 'sports', 'bodyStats']) {
+    if (value[field]?.some(row => row.day !== undefined && !validCalendarDay(row.day))) return '备份记录日期不正确，请核对原件'
+  }
+  if (value.plans?.some(plan => !validSchemeShape(plan))) return '备份周计划动作格式不正确，请核对原件'
   if (value._tombstones !== undefined && !isObject(value._tombstones)) return '备份字段 _tombstones 格式不正确'
-  return ''
+  return validateSyncMetadata(value)
+
 }
 
 export const defaultTemplateKeyForName = () => 'balanced'
@@ -152,23 +208,32 @@ export function parseBackup(text) {
   }
   const error = validateDocument(value)
   if (error) throw new Error(error)
+  // 字段校验允许旧版缺省集合，但任意 JSON（例如 AI 计划）不能作为整库备份。
+  if (!TRAINING_ARRAYS.some(field => Array.isArray(value[field]))) throw new Error('不是训练数据备份：缺少训练数据集合')
+  // 旧版可以省略空集合，但有归属的记录没有档案时，新建「我」不会让它们出现在任何人的历史里。
+  // 只约束用户发起的整库替换；不对已有本机数据猜测、重写或删除归属。
+  const profileIds = new Set((value.profiles || []).map(profile => profile.id))
+  if (['sets', 'sports', 'bodyStats', 'plans'].some(field =>
+    value[field]?.some(row => typeof row.profileId === 'string' && row.profileId.length > 0 && !profileIds.has(row.profileId)))) {
+    throw new Error('备份含有个人记录却缺少对应的训练人档案。请使用包含训练人的完整备份；本机数据未替换。')
+  }
   const document = emptyDocument()
   for (const field of TRAINING_ARRAYS) {
     if (Array.isArray(value[field])) document[field] = value[field]
   }
   document._tombstones = isObject(value._tombstones) ? value._tombstones : {}
-  return document
+  return copyBackupSyncMetadata(document, value)
 }
 
 /**
  * 方案规范化与去重自愈（读盘、导入、云同步合并后统一执行）：
- * 1) 同一档案同一时刻只保留一套 active（多套时取 updatedAt 最新者；一套都没有时取首套）；
- * 2) 同一档案下名称、来源与 days 完全一致的重复副本只留最新一条，其余删除并写墓碑，避免云同步反复拉回。
+ * 1) 同一档案同一时刻只保留一套 active（多套或零套时按更新时间、稳定 ID 决定）；
+ * 2) 只归一同一实体 ID 的重复行；同名同内容也可能是独立方案或历史前驱，不得据此删除。
  */
 export function normalizeSchemes(document) {
-  document = { ...document, plans: cleanPlanNames(document.plans) }
-  const stamp = isoNow()
-  const tombstones = { ...(document._tombstones ?? {}) }
+  // 规范化按行处理；调用方的内存数组可能两次引用了同一个方案对象。
+  const plansByRow = cleanPlanNames(document.plans).map(plan => plan?.entryType === 'planScheme' ? { ...plan } : plan)
+  document = { ...document, plans: plansByRow }
   const byProfile = new Map()
   for (const plan of document.plans) {
     if (!isObject(plan) || plan.archived || plan.entryType !== 'planScheme' || typeof plan.profileId !== 'string') continue
@@ -179,28 +244,22 @@ export function normalizeSchemes(document) {
   const activeId = new Map()
   const newer = (a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''))
   for (const [profileId, schemes] of byProfile) {
-    const groups = new Map()
-    for (const scheme of schemes) {
-      const key = JSON.stringify([scheme.name, scheme.source, scheme.days])
-      if (!groups.has(key)) groups.set(key, [])
-      groups.get(key).push(scheme)
-    }
+    const seenIds = new Set()
     const kept = []
-    for (const group of groups.values()) {
-      const sorted = [...group].sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)) || newer(a, b))
-      kept.push(sorted[0])
-      for (const extra of sorted.slice(1)) {
-        removed.add(extra.id)
-        tombstones[extra.id] = { kind: 'scheme', deleted: true, updatedAt: stamp }
-      }
+    for (const scheme of [...schemes].sort((a, b) => newer(a, b) || Number(Boolean(b.active)) - Number(Boolean(a.active)))) {
+      if (scheme.id && seenIds.has(scheme.id)) { removed.add(scheme); continue }
+      if (scheme.id) seenIds.add(scheme.id)
+      kept.push(scheme)
     }
-    const actives = kept.filter((scheme) => scheme.active)
-    activeId.set(profileId, (actives.length ? [...actives].sort(newer)[0] : [...kept].sort(newer)[0])?.id)
+    const candidates = kept.filter(scheme => scheme.active)
+    // 两台设备的行顺序可以不同；相同时间用稳定 ID 打破平局。
+    const prefer = (a, b) => newer(a, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    activeId.set(profileId, (candidates.length ? candidates : kept).sort(prefer)[0]?.id)
   }
-  const plans = document.plans
-    .filter((plan) => !removed.has(plan?.id))
-    .map((plan) => (isObject(plan) && plan.entryType === 'planScheme' && activeId.has(plan.profileId) ? { ...plan, active: plan.id === activeId.get(plan.profileId) } : plan))
-  return { ...document, plans, _tombstones: tombstones }
+  const plans = document.plans.filter(plan => !removed.has(plan))
+    .map((plan) => (isObject(plan) && !plan.archived && plan.entryType === 'planScheme' && activeId.has(plan.profileId) ? { ...plan, active: plan.id === activeId.get(plan.profileId) } : plan))
+  // 归一同一实体的重复行不是删除操作。只保留显式的删除墓碑。
+  return { ...document, plans, _tombstones: document._tombstones ?? {} }
 }
 
 /** 每个档案保证有且只有一套当前方案；没有方案时建通用模板（确定性 ID，多设备不会各建一份）。 */
@@ -225,7 +284,7 @@ export function exportBackup(document) {
   const out = { _schemaVersion: SCHEMA_VERSION }
   for (const field of TRAINING_ARRAYS) out[field] = document[field] ?? []
   out._tombstones = document._tombstones ?? {}
-  return JSON.stringify(out, null, 2)
+  return JSON.stringify(copyBackupSyncMetadata(out, document), null, 2)
 }
 
 export function summarize(document) {

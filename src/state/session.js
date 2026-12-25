@@ -3,7 +3,7 @@
 import { isoNow } from '../core/date.js'
 import { activateScheme, addScheme, deleteScheme, isScheme } from '../core/plans.js'
 import { defaultTemplateKeyForName, importBackup, makeProfile, newDeviceDocument, normalizeSchemes, withProfile } from '../core/schema.js'
-import { loadDevice, loadDocument, saveDevice, saveDocument, snapshotDocument } from '../core/store.js'
+import { BACKUP_KEY, STORE_KEY, loadDevice, loadDocument, saveDevice, saveDocument, snapshotDocument } from '../core/store.js'
 
 /** 本机默认进入人 > 上次停留的人 > 第一个档案。 */
 export function resolveProfileId(document, device) {
@@ -16,18 +16,24 @@ export function resolveProfileId(document, device) {
 /** 启动：读设备设置与文档；首次无数据建空白档案「我」；损坏回退后立即把可用文档写回，再留一份快照。 */
 export function openSession(storage) {
   const device = loadDevice(storage)
-  const { document: stored, warning } = loadDocument(storage)
+  const { document: stored, warning: readWarning, skipMaintenance, recoveryRaw } = loadDocument(storage)
+  let warning = readWarning
   const raw = stored || newDeviceDocument()
   // 读盘即规范化：重复 / 多套生效的方案在这里自愈，并把结果落盘。
   const document = normalizeSchemes(raw)
-  if (!stored || warning || JSON.stringify(document) !== JSON.stringify(raw)) saveDocument(storage, document)
-  snapshotDocument(storage)
-  return { document, device, profileId: resolveProfileId(document, device), warning }
+  if (!skipMaintenance) {
+    try {
+      if (!stored || warning || JSON.stringify(document) !== JSON.stringify(raw)) saveDocument(storage, document)
+      snapshotDocument(storage)
+    } catch {
+      warning += '本次启动未能完成本机保存或快照，请先导出备份并检查存储空间。'
+    }
+  }
+  return { document, device, profileId: resolveProfileId(document, device), warning, ...(typeof recoveryRaw === 'string' ? { recoveryRaw } : {}) }
 }
 
 export function commitDocument(storage, document) {
-  saveDocument(storage, document)
-  return document
+  return saveDocument(storage, document)
 }
 
 export function commitDevice(storage, device, patch) {
@@ -40,8 +46,24 @@ export function commitDevice(storage, device, patch) {
 export function replaceDocument(storage, text) {
   let next = importBackup(text)
   if (!next.profiles.length) next = addProfile(next, '我').document
-  saveDocument(storage, next)
-  snapshotDocument(storage)
+  const previous = [STORE_KEY, BACKUP_KEY].map(key => [key, storage.getItem(key)])
+  try {
+    saveDocument(storage, next)
+    snapshotDocument(storage)
+  } catch (error) {
+    // localStorage 单次写是原子的，主键和快照合在一起不是；恢复已改动的键。
+    let restored = true
+    for (const [key, raw] of previous) {
+      try {
+        if (storage.getItem(key) === raw) continue
+        if (raw === null) storage.removeItem(key)
+        else storage.setItem(key, raw)
+        if (storage.getItem(key) !== raw) restored = false
+      } catch { restored = false }
+    }
+    if (!restored) throw new Error('导入中断，无法确认本机数据已完整还原；请保留原备份并检查存储空间。', { cause: error })
+    throw error
+  }
   return next
 }
 
@@ -52,8 +74,7 @@ export function addProfile(document, name) {
 }
 
 /**
- * 新建方案时避开重名：名称、来源与 days 完全一致的方案会在下次启动时被「重复副本去重」当成同步重复删掉一套，
- * 所以从模板新建出同名方案时要自动加序号。
+ * 新建时可在显示名后加序号，方便用户辨认。方案身份由 ID 决定，不以名称去重。
  */
 export function uniqueSchemeName(schemes, name) {
   const base = String(name ?? '').trim() || '周计划'
@@ -70,7 +91,9 @@ function touchSchemes(document, profileId) {
 
 export function switchScheme(document, schemeId) {
   const target = document.plans.find((entry) => isScheme(entry) && entry.id === schemeId)
-  return target ? touchSchemes(activateScheme(document, schemeId), target.profileId) : document
+  if (!target) return document
+  const next = activateScheme(document, schemeId)
+  return next === document ? document : touchSchemes(next, target.profileId)
 }
 
 export function removeScheme(document, schemeId) {

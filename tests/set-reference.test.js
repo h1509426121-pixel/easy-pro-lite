@@ -1,7 +1,8 @@
+import { legacyFixture } from './fixtures/legacy-schema-one.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { makeSet, newDeviceDocument, patchSet, withSet } from '../src/core/schema.js'
+import { importBackup, makeSet, newDeviceDocument, patchSet, withSet } from '../src/core/schema.js'
 import { canonicalMovementId } from '../src/core/movements.js'
 import { compareToAligned, fallbackReference, orderedSets, ordinalOnDay, preferredMode, preferredPerSide, setReference } from '../src/core/setReference.js'
 
@@ -257,4 +258,22 @@ it('单双侧沿用同人同器械同模式的最新有效设置，不读取未�
   expect(preferredPerSide(rows, ctx({ day: '2026-12-09' }), true)).toBe(false)
   expect(preferredPerSide(rows, ctx({ equipmentId: 'eq-28' }), true)).toBe(true)
   expect(preferredPerSide(rows, ctx({ equipmentId: 'eq-28' }), false)).toBe(false)
+})
+
+describe('导入后的旧组序（合成备份，CI 始终执行）', () => {
+  const { sets } = importBackup(JSON.stringify(legacyFixture()))
+  const query = { profileId: 'a', equipmentId: 'eq-08', movementId: 'preset:chest-supported-row', mode: 'total', day: '2001-03-04' }
+
+  it('保留旧组插入顺序；合并动作别名，不串档案、日期、单双侧', () => {
+    const ref = setReference(sets, query)
+    expect(ref.lastDay).toBe('2001-03-03')
+    expect(ref.rows.map(row => row.id)).toEqual(['z', 'a'])
+    expect(ref.aligned).toMatchObject({ id: 'z', weight: 7.5, reps: 4 })
+  })
+
+  it('同动作同器械换计重模式不得错误预填', () => {
+    const ref = setReference(sets, { ...query, mode: 'plates' })
+    expect(ref.rows).toEqual([])
+    expect(ref.aligned).toBeNull()
+  })
 })

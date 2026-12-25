@@ -14,7 +14,7 @@ export const activeMove = (moves, picked) => (picked && moves.includes(picked) ?
 /** 默认详情完整露出动作、肌群、记录和指导；全量浏览、变式均为同一张卡片的子状态。
  * 短网格使用可拖选的浮片，长列表使用原生滚动，始终按所选的真实动作 ID 记组。
  */
-export default function EquipmentCard({ item, pendingMoveId, preferredMoveId, pendingEdit = false, onClose, onStartSet, onUseAsReplacement }) {
+export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveId, pendingEdit = false, registerBackGuard, onClose, onStartSet, onUseAsReplacement }) {
   const { document, profile } = useStore()
   const storage = categoryOf(item) === '收纳'
   const enabled = useMemo(() => enabledArchiveIds(document, profile.id), [document.sets, document.plans, profile.id])
@@ -23,13 +23,13 @@ export default function EquipmentCard({ item, pendingMoveId, preferredMoveId, pe
     if (ids.length < 2) return { moves: ids, recent: new Set() }
     const lastDay = new Map()
     for (const set of document.sets) {
-      if (set.profileId !== profile.id || set.equipmentId !== item.id) continue
+      if (set.profileId !== profile.id || set.equipmentId !== item.id || (day && set.day > day)) continue
       const key = canonicalMovementId(set.movementId)
       if (!lastDay.has(key) || set.day > lastDay.get(key)) lastDay.set(key, set.day)
     }
     const moves = [...ids].sort((a, b) => (lastDay.get(canonicalMovementId(b)) || '').localeCompare(lastDay.get(canonicalMovementId(a)) || ''))
     return { moves, recent: new Set(moves.filter(id => lastDay.has(id)).slice(0, 6)) }
-  }, [document.sets, profile.id, item.id])
+  }, [document.sets, profile.id, item.id, day])
   const cardRef = useRef(null)
   const bodyRef = useRef(null)
   const returnMode = useRef('default')
@@ -52,7 +52,7 @@ export default function EquipmentCard({ item, pendingMoveId, preferredMoveId, pe
   const variantEntries = activeFamily?.entries || []
   const hints = (selected && hintsForMove(selected)) || hintsFor(item)
   const parts = [categoryLabel(hints.category), targetMusclesText(item, selected), locationText(item)].filter(Boolean)
-  const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected || movementForEquipment(item.id) })
+  const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected || movementForEquipment(item.id), day })
   const recordMove = selected || movementForEquipment(item.id)
   const selectedIsSame = canonicalMovementId(recordMove) === canonicalMovementId(pendingMoveId)
   const canReplace = pendingMoveId && selectedIsSame && equipmentSupports(item.id, pendingMoveId)
@@ -79,6 +79,13 @@ export default function EquipmentCard({ item, pendingMoveId, preferredMoveId, pe
     setMode('full')
   }
   const goBack = () => setMode(mode === 'variants' ? returnMode.current : 'default')
+  const backGuard = useRef(null)
+  backGuard.current = () => {
+    if (mode === 'default') return true
+    goBack()
+    return false
+  }
+  useLayoutEffect(() => registerBackGuard?.('equipment', () => backGuard.current()), [registerBackGuard])
   const chooseFamily = key => {
     const family = main.find(group => group.key === key)
     if (!family) return

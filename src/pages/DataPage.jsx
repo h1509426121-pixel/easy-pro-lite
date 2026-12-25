@@ -1,27 +1,42 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 
 import { BODY_FIELDS } from '../components/BodySheet.jsx'
 import GrowthList, { GROWTH_PREVIEW, recentGrowth } from '../components/GrowthList.jsx'
 import Icon from '../components/Icon.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
 import { listDate, localDate } from '../core/date.js'
+import { datedProfileRows } from '../core/dataDates.js'
 import { totalStats, weekStats } from '../core/stats.js'
 import { useStore } from '../state/StoreContext.jsx'
 
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
 
 /** 数据页：两个等宽统计卡；近期进步仅预览，全部详情走 App 的弹层栈。 */
-export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, onOpenGrowth, onOpenChart }) {
+export default function DataPage({ active = true, ...actions }) {
   const { document, profile } = useStore()
   const today = localDate()
-  const sets = useMemo(() => document.sets.filter((set) => set.profileId === profile.id), [document.sets, profile.id])
-  const week = useMemo(() => weekStats(document, profile.id, today), [document, profile.id, today])
-  const total = useMemo(() => totalStats(document, profile.id), [document, profile.id])
-  const growth = useMemo(() => recentGrowth(sets, today), [sets, today])
-  const bodyStats = useMemo(
-    () => document.bodyStats.filter((stat) => stat.profileId === profile.id).sort((a, b) => b.day.localeCompare(a.day)),
-    [document.bodyStats, profile.id],
-  )
+  const lastVisible = useRef(null)
+  useLayoutEffect(() => {
+    if (active) lastVisible.current = { document, profile, today }
+  }, [active, document, profile, today])
+  // Keep the already-rendered page and its scroll position while another tab is
+  // active; do not repeatedly scan a growing history during every saved set.
+  const snapshot = active ? { document, profile, today } : lastVisible.current
+  if (!snapshot) return null
+  return <DataPageContent {...actions} {...snapshot} />
+}
+
+function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetail, onOpenHistory, onOpenGrowth, onOpenChart }) {
+  const datedSets = useMemo(() => datedProfileRows(document.sets, profile.id), [document.sets, profile.id])
+  const datedSports = useMemo(() => datedProfileRows(document.sports, profile.id), [document.sports, profile.id])
+  const recorded = useMemo(() => ({ sets: datedSets.valid, sports: datedSports.valid }), [datedSets, datedSports])
+  const week = useMemo(() => weekStats(recorded, profile.id, today), [recorded, profile.id, today])
+  const total = useMemo(() => totalStats(recorded, profile.id, today), [recorded, profile.id, today])
+  const growth = useMemo(() => recentGrowth(datedSets.valid, today), [datedSets, today])
+  const datedBody = useMemo(() => datedProfileRows(document.bodyStats, profile.id), [document.bodyStats, profile.id])
+  const bodyStats = useMemo(() => datedBody.valid.filter(stat => stat.day <= today).sort((a,b) => b.day.localeCompare(a.day)), [datedBody, today])
+  const futureBodyCount = datedBody.valid.length - bodyStats.length
+  const invalidTrainingCount = datedSets.invalid.length + datedSports.invalid.length
 
   const allCells = BODY_FIELDS.map(field => ({ ...field, stat: bodyStats.find(entry => Number.isFinite(entry[field.key])) }))
   const bodyCells = allCells.slice(0, 3).some(cell => cell.stat) ? allCells.slice(0, 3) : allCells.filter(cell => cell.stat).slice(0, 3)
@@ -44,6 +59,8 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
           {total.sports > 0 && <p className="t-cap data-summary-sports">其他运动 {total.sports} 项</p>}
         </section>
       </div>
+
+      {invalidTrainingCount > 0 && <p className="t-cap" role="status">有 {invalidTrainingCount} 条训练记录日期异常，未计入统计，原始记录仍可导出。</p>}
 
       <section className="card data-growth-card">
         <div className="card-head">
@@ -77,6 +94,7 @@ export default function DataPage({ onOpenBody, onOpenBodyDetail, onOpenHistory, 
             )
           })}
         </div> : <p className="t-sub body-empty">还没有身体数据</p>}
+        {(futureBodyCount > 0 || datedBody.invalid.length > 0) && <p className="t-cap" role="status">有 {futureBodyCount + datedBody.invalid.length} 条未来或日期异常记录，未计入统计，可在全部身体数据中核对。</p>}
         <button type="button" className="entry-row" onClick={onOpenBodyDetail}>
           <span>全部身体数据</span>
           <Icon name="chevron" size={16} />

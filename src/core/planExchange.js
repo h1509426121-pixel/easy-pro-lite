@@ -5,21 +5,26 @@ import { canonicalMovementId, movementOptions } from './movements.js'
 import { movementAliases } from './movementAliases.js'
 import { equipmentSupports } from './equipment.js'
 import { enabledArchiveIds, isMovementVariant, visibleMovementChoice } from './movementPresentation.js'
-import { dayOfWeek, targetSets, uniqueDayMoves } from './plans.js'
+import { dayOfWeek, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from './plans.js'
 import { makeMovement, makeScheme, withMovement } from './schema.js'
 
 const NAMES = ['一', '二', '三', '四', '五', '六', '日']
 
-const stripParen = (text) => String(text ?? '').replace(/（[^）]*）|\([^)]*\)/g, '')
-/** 匹配用的归一化：去掉空格与括号补充说明，大小写不敏感。 */
-const keyOf = (text) => stripParen(text).replace(/\s+/g, '').toLowerCase()
+// 不能整段剥掉括号：宽握、窄握、暂停等会改变动作身份。只忽略已经写在
+// 主名中的重复器材说明（如「平板杠铃卧推（杠铃）」），其余括号仅统一标点。
+const keyOf = (text) => {
+  const key = String(text ?? '').replace(/\s+/g, '').toLowerCase().replace(/（/g, '(').replace(/）/g, ')')
+  const redundant = key.match(/^(.+)\((杠铃|哑铃|壶铃|绳索|自重)\)$/)
+  return redundant && redundant[1].includes(redundant[2]) ? redundant[1] : key
+}
 
-/** 「周一 / 星期三 / 3」都认；认不出来返回 0。 */
+/** 「周一 / 星期三 / 周天 / 3」都认；不根据任意句子中的一个字猜星期。 */
 export function weekdayOf(key) {
   const text = String(key ?? '').trim()
   if (/^[1-7]$/.test(text)) return Number(text)
-  const hit = NAMES.findIndex((name) => text.includes(name))
-  return hit >= 0 ? hit + 1 : 0
+  const match = text.match(/^(?:周|星期|礼拜)?([一二三四五六日天])$/)
+  if (!match) return 0
+  return match[1] === '天' ? 7 : NAMES.indexOf(match[1]) + 1
 }
 
 /** 从 AI 回复里抠出 JSON：剥掉前后的寒暄与 ```json 代码块。 */
@@ -38,18 +43,21 @@ export function extractJson(text) {
 }
 
 /**
- * AI 给的动作名对到库里已有的动作：精确 → 去空格去括号后的宽松 / 包含匹配 → 都没有就返回 null（由调用方新建自定义动作）。
+ * AI 给的动作名对到库里已有的动作：精确 → 保留限定词的归一化名称或明确别名 → 都没有就返回 null（由调用方新建自定义动作）。
  * 命中的都是库里现成的 id，历史重量曲线与 📍 定位不会断。
  */
-export function matchMovement(name, options = []) {
-  const text = String(name ?? '').trim()
-  if (!text) return null
-  const exact = options.find((option) => option.name === text)
-  if (exact) return exact
+const movementCandidates = (name, options) => {
+  const text = typeof name === 'string' ? name.trim() : ''
+  if (!text) return []
+  const exact = options.filter(option => option.name === text)
   const want = keyOf(text)
-  if (want.length < 2) return null
-  const matches = options.filter(option => [option.name, ...movementAliases(option.id)].some(alias => keyOf(alias) === want))
-  // 不猜测含糊的简称（例如“弯举”）；精确别名优先于模糊包含。
+  const found = exact.length ? exact : want.length < 2 ? [] :
+    options.filter(option => [option.name, ...movementAliases(option.id)].some(alias => keyOf(alias) === want))
+  return [...new Map(found.map(option => [canonicalMovementId(option.id), option])).values()]
+}
+
+export function matchMovement(name, options = []) {
+  const matches = movementCandidates(name, options)
   return matches.length === 1 ? matches[0] : null
 }
 
@@ -64,16 +72,16 @@ export function normalizeTarget(target, explicit) {
   return { target: next, targetSets: sets }
 }
 
-const moveOf = (move) => ({ name: move.name, ...normalizeTarget(move.target, targetSets(move)), ...(move.pointId ? { pointId: move.pointId } : {}), ...(move.altId ? { altId: move.altId, altName: move.altName } : {}), ...(move.group ? { group: move.group } : {}) })
+const moveOf = (move, byId) => ({ id: canonicalMovementId(move.id), name: byId.get(canonicalMovementId(move.id))?.name || move.name, ...normalizeTarget(move.target, targetSets(move)), ...(move.pointId ? { pointId: move.pointId } : {}), ...(move.altId ? { altId: move.altId, altName: move.altName } : {}), ...(move.group ? { group: move.group } : {}) })
 
-const daySample = (scheme, weekday) => {
+const daySample = (scheme, weekday, byId) => {
   const day = dayOfWeek(scheme, weekday)
-  return { title: planTitle(day), ...(shortName(day.manualTitle) ? { manualTitle: shortName(day.manualTitle) } : {}), isFreeDay: Boolean(day.isFreeDay), ...(day.note ? { note: day.note } : {}), moves: (day.moves || []).map(moveOf) }
+  return { title: planTitle(day), ...(shortName(day.manualTitle) ? { manualTitle: shortName(day.manualTitle) } : {}), isFreeDay: Boolean(day.isFreeDay), ...(day.note ? { note: day.note } : {}), moves: (day.moves || []).map(move => moveOf(move, byId)) }
 }
 
-const weekSample = (scheme) => {
+const weekSample = (scheme, byId) => {
   const days = {}
-  for (let weekday = 1; weekday <= 7; weekday += 1) days[weekday] = daySample(scheme, weekday)
+  for (let weekday = 1; weekday <= 7; weekday += 1) days[weekday] = daySample(scheme, weekday, byId)
   return { name: scheme?.name || 'AI 周计划', days }
 }
 
@@ -82,13 +90,15 @@ export function buildPlanPrompt({ document, mode = 'week', weekday = 1, scheme }
   const enabled = enabledArchiveIds(document, scheme?.profileId)
   const used = new Set((document?.sets || []).filter(set => set.profileId === scheme?.profileId).map(set => canonicalMovementId(set.movementId)))
   for (const day of Object.values(scheme?.days || {})) for (const move of day?.moves || []) used.add(canonicalMovementId(move.id))
-  const names = movementOptions(document?.movements || [])
+  const options = movementOptions(document?.movements || [])
+  const byId = new Map(options.map(option => [canonicalMovementId(option.id), option]))
+  const names = options
     .filter(option => visibleMovementChoice({ value: option.id, label: option.name }, '', enabled) && (!isMovementVariant(option.id) || used.has(option.id)))
     .map(option => option.name)
-  const sample = mode === 'week' ? weekSample(scheme) : daySample(scheme, weekday)
+  const sample = mode === 'week' ? weekSample(scheme, byId) : daySample(scheme, weekday, byId)
   return [
     '你是我的健身教练，请按下面的要求给我一份训练计划。',
-    '要求：只输出一段 JSON，不要任何解释文字；动作优先从文末清单里选，休息日设 "isFreeDay": true；每个动作写 name 和 target（target 写成「3 组 × 10–12 次」）；如保留原动作，可保留原有 targetSets、pointId、altId、altName、group。',
+    '要求：只输出一段 JSON，不要任何解释文字；动作优先从文末清单里选，休息日设 "isFreeDay": true；每个动作写 name 和 target（target 写成「3 组 × 10–12 次」）；保留原动作时保留 id，改换或新增动作时勿沿用旧 id；同名动作需要 id。如果保留或修改 targetSets，必须与 target 中的组数一致；也可以删除 targetSets 只写 target。可保留原有 pointId、altId、altName、group。',
     `参考（我当前${mode === 'week' ? '在用的周计划' : `${DAY_NAMES[weekday]}的计划`}）：`,
     JSON.stringify(sample),
     '可用动作清单：',
@@ -96,16 +106,40 @@ export function buildPlanPrompt({ document, mode = 'week', weekday = 1, scheme }
   ].join('\n')
 }
 
-const normalizeDay = (raw, weekday, options, newMoves, counter) => {
-  const isFreeDay = Boolean(raw?.isFreeDay)
+const normalizeDay = (raw, weekday, options, newMoves, counter, rejectConflictingTargets) => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
+      (raw.moves !== undefined && !Array.isArray(raw.moves)) ||
+      (raw.isFreeDay !== true && raw.moves === undefined) ||
+      (raw.isFreeDay !== undefined && typeof raw.isFreeDay !== 'boolean')) {
+    return { error: `${DAY_NAMES[weekday]}计划格式不正确，请检查 moves 和 isFreeDay` }
+  }
+  const isFreeDay = Boolean(raw.isFreeDay)
   const title = String(raw?.title ?? '').trim() || DAY_NAMES[weekday]
   const list = Array.isArray(raw?.moves) ? raw.moves : []
   const moves = list
     .map((entry) => {
-      const name = typeof entry === 'string' ? entry.trim() : String(entry?.name ?? '').trim()
+      const name = typeof entry === 'string' ? entry.trim() : typeof entry?.name === 'string' ? entry.name.trim() : ''
       if (!name) return null
-      const { target, targetSets: sets } = normalizeTarget(typeof entry === 'string' ? '' : entry?.target, entry?.targetSets)
-      const matched = matchMovement(name, options)
+      const rawTarget = typeof entry === 'string' ? '' : entry?.target
+      const leadingSets = String(rawTarget ?? '').trim().match(/^(\d+)\s*组/)
+      const textSets = leadingSets ? Number(leadingSets[1]) : null
+      const explicit = entry?.targetSets
+      if (rejectConflictingTargets && Number.isInteger(explicit) && explicit > 0 && explicit <= 99 && textSets > 0 && textSets <= 99 && explicit !== textSets) {
+        return { error: `${DAY_NAMES[weekday]}「${name}」的目标写了 ${textSets} 组，但 targetSets 是 ${explicit} 组，请统一后重新预览` }
+      }
+      const { target, targetSets: sets } = normalizeTarget(rawTarget, explicit)
+      let matched
+      if (entry?.id !== undefined) {
+        const id = canonicalMovementId(entry.id)
+        matched = options.find(option => canonicalMovementId(option.id) === id)
+        if (!matched || !movementCandidates(name, [matched]).length) {
+          return { error: `${DAY_NAMES[weekday]}「${name}」的 id 与现有动作不符，请检查；若是新动作请移除 id` }
+        }
+      } else {
+        const candidates = movementCandidates(name, options)
+        if (candidates.length > 1) return { error: `${DAY_NAMES[weekday]}「${name}」有同名或别名冲突，请指定原动作 id` }
+        matched = candidates[0]
+      }
       if (matched) {
         counter.matched += 1
         const alt = options.find(option => option.id === entry?.altId && canonicalMovementId(option.id) !== canonicalMovementId(matched.id))
@@ -114,10 +148,18 @@ const normalizeDay = (raw, weekday, options, newMoves, counter) => {
           ...(alt ? { altId: alt.id, altName: alt.name } : {}),
           ...(['shared','solo'].includes(entry?.group) ? { group: entry.group } : {}) }
       }
-      if (!newMoves.some((move) => move.name === name)) newMoves.push({ name, target, targetSets: sets })
-      return { id: '', name, target, targetSets: sets, isNew: true }
+      const existing = newMoves.find(move => keyOf(move.name) === keyOf(name))
+      if (!existing) newMoves.push({ name, target, targetSets: sets })
+      return { id: '', name: existing?.name ?? name, target, targetSets: sets, isNew: true }
     })
-    .filter(Boolean)
+  const seen = new Set()
+  for (const move of moves) {
+    if (!move) return { error: `${DAY_NAMES[weekday]}有动作缺少名称` }
+    if (move.error) return move
+    const identity = move.isNew ? 'new:' + keyOf(move.name) : 'id:' + canonicalMovementId(move.id)
+    if (seen.has(identity)) return { error: `${DAY_NAMES[weekday]}动作重复：${move.name}。请合并目标或补充变式名称` }
+    seen.add(identity)
+  }
   return { title, isFreeDay, moves, ...(typeof raw?.note === "string" ? { note: raw.note } : {}), ...(shortName(raw?.manualTitle) ? { manualTitle: shortName(raw.manualTitle) } : {}) }
 }
 
@@ -125,7 +167,8 @@ const normalizeDay = (raw, weekday, options, newMoves, counter) => {
  * 高容错解析：自动识别「整周方案」（days）与「单日计划」（moves / isFreeDay）。
  * 库里没有的动作不阻塞导入，记进 newMoves，确认导入时再建自定义动作。
  */
-export function parsePlanText(text, { existingMovements = [], weekday = 1 } = {}) {
+// 保持旧调用方默认按有效 targetSets 归一的合同；实际人工导入预览与确认都采用严格冲突防护。
+export function parsePlanText(text, { existingMovements = [], weekday = 1, rejectConflictingTargets = false } = {}) {
   const json = extractJson(text)
   if (!json || typeof json !== 'object') return { error: '没有识别到 JSON 计划，请把 AI 的回复整段粘贴进来' }
   const days = {}
@@ -135,14 +178,18 @@ export function parsePlanText(text, { existingMovements = [], weekday = 1 } = {}
   if (rawDays && typeof rawDays === 'object') {
     for (const [key, raw] of Object.entries(rawDays)) {
       const day = weekdayOf(key)
-      if (!day) continue
-      days[day] = normalizeDay(raw, day, existingMovements, newMoves, counter)
+      if (!day) return { error: `无法识别星期「${key}」，请使用周一至周日或 1–7` }
+      if (days[day]) return { error: `${DAY_NAMES[day]}重复，请保留一份计划` }
+      days[day] = normalizeDay(raw, day, existingMovements, newMoves, counter, rejectConflictingTargets)
+      if (days[day].error) return { error: days[day].error }
     }
     if (!Object.keys(days).length) return { error: '没有识别到任何一天的计划' }
     return { mode: 'week', name: String(json.name ?? '').trim() || 'AI 周计划', days, newMoves, matchedCount: counter.matched, weekday: 0 }
   }
   if (Array.isArray(json.moves) || json.isFreeDay !== undefined) {
-    days[weekday] = normalizeDay(json, weekday, existingMovements, newMoves, counter)
+    if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) return { error: '单日导入的目标星期无效' }
+    days[weekday] = normalizeDay(json, weekday, existingMovements, newMoves, counter, rejectConflictingTargets)
+    if (days[weekday].error) return { error: days[weekday].error }
     return { mode: 'day', name: '', days, newMoves, matchedCount: counter.matched, weekday }
   }
   return { error: '没有识别到计划内容（需要 days 或 moves）' }
@@ -177,4 +224,19 @@ export function buildImport({ document, profileId, parsed, name = '' }) {
     return { document: { ...next, plans: [...next.plans, scheme] }, created, scheme, days }
   }
   return { document: next, created, scheme: null, days }
+}
+
+
+// 在创建自定义动作前检查目标仍存在，且预览后该天没有被再次修改。
+// 保持 buildImport 作为仅展开数据的接口；提交单日计划必须走这个原子操作。
+export function applyDayImport(input) {
+  const { document, profileId, schemeId, parsed } = input
+  const target = schemesOf(document, profileId).find(plan => plan.id === schemeId)
+  const fail = error => ({ error, document, created: [] })
+  if (!target || parsed?.mode !== 'day') return fail('原方案已变更或已删除，请关闭后重新选择')
+  if ('expectedDay' in input && JSON.stringify(target.days?.[parsed.weekday]) !== JSON.stringify(input.expectedDay)) {
+    return fail('该日计划已发生变化，请重新预览后确认')
+  }
+  const result = buildImport({ document, profileId, parsed })
+  return { ...result, document: saveSchemeDay(result.document, schemeId, parsed.weekday, result.days[parsed.weekday]) }
 }

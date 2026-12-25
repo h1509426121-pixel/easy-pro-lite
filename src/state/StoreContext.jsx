@@ -1,7 +1,11 @@
 import { bindLegacyMovements } from '../core/movements.js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-import { createSyncRunner, loadCloudState, roomKeyFromPassphrase, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
+import { safeCloudEndpoint, validateCloudConfig } from '../core/cloudConfig.js'
+import { CLOUD_KEY, createSyncRunner, loadCloudState, prepareLocalCommit, roomKeyFromPassphrase, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
+import { createSyncWakeups } from '../core/syncWakeups.js'
+import { STORE_KEY, DEVICE_KEY, preserveRecoveryRaw } from '../core/store.js'
+import { parseBackup } from '../core/schema.js'
 import { isoNow } from '../core/date.js'
 import { commitDevice, commitDocument, openSession, replaceDocument, resolveProfileId, storageErrorText } from './session.js'
 
@@ -20,6 +24,8 @@ const withEnvDefaults = (cloud) => ({
   roomKey: cloud.offline ? '' : cloud.roomKey || '',
 })
 
+const sameCloudScope = (left, right) => ['roomKey', 'endpoint', 'anonKey', 'offline'].every(key => left[key] === right[key])
+
 const keepProfile = (document, { profileId, device }) =>
   document.profiles.some((profile) => profile.id === profileId) ? profileId : resolveProfileId(document, device)
 
@@ -37,48 +43,92 @@ export function StoreProvider({ storage, children }) {
   const cloudRef = useRef(cloud)
   const timer = useRef(0)
   const schedule = useRef(() => {})
-  /** 上一次同步结束的时刻：切回前台 / 恢复联网时用它做 5 秒冷却，避免来回切屏反复拉。 */
-  const lastSyncAt = useRef(0)
-  documentRef.current = session.document
-  deviceRef.current = session.device
-  cloudRef.current = cloud
+  const active = useRef(true)
+  const epoch = useRef(0)
+  const requestRef = useRef(() => {})
+  const wakeups = useMemo(() => createSyncWakeups({
+    enabled: () => active.current && Boolean(cloudRef.current.roomKey),
+    available: () => globalThis.document?.visibilityState !== 'hidden' && globalThis.navigator?.onLine !== false,
+    request: () => requestRef.current(),
+  }), [])
+  const disk = useRef(null)
+  if (!disk.current) disk.current = { doc: store.getItem(STORE_KEY), cloud: store.getItem(CLOUD_KEY) }
+  const assertCurrent = useCallback(() => {
+    if (store.getItem(STORE_KEY) !== disk.current.doc || store.getItem(CLOUD_KEY) !== disk.current.cloud) {
+      throw new Error('另一个页面已更新数据或同步设置；本页操作已停止，请刷新后再试。')
+    }
+  }, [store])
+  // 启动无法保存唯一损坏原件时，后续操作也要遵守同一保护，而不只是跳过这次启动快照。
+  const recovery = useRef(session.recoveryRaw)
+  const assertDocumentSafe = useCallback(() => {
+    assertCurrent()
+    if (typeof recovery.current === 'string') {
+      preserveRecoveryRaw(store, recovery.current)
+      recovery.current = undefined
+      setSession(current => ({ ...current, recoveryRaw: undefined, warning: '异常原件已另存，请核对恢复后的训练记录。' }))
+    }
+  }, [assertCurrent, store])
+  const inFlight = useRef(null)
+  const stopPending = useCallback(() => {
+    epoch.current++
+    clearTimeout(timer.current)
+    wakeups.reset()
+    inFlight.current?.abort()
+  }, [wakeups])
 
   const persistCloud = useCallback(
     (next) => {
+      assertCurrent()
       saveCloudState(store, next)
+      disk.current.cloud = JSON.stringify(next)
       cloudRef.current = next
       setCloud(next)
       return next
     },
-    [store],
+    [store, assertCurrent],
   )
 
   const commit = useCallback(
-    (next, { fromSync = false, expectedDocument } = {}) => {
+    (next, { fromSync = false, expectedDocument, onError } = {}) => {
+      const fail = (message) => {
+        if (onError) onError(message)
+        else setNotice(message)
+        return false
+      }
       // 仅编辑已有记录的调用方启用：若同步已写入更新文档但 React 尚未重绘，
       // 不允许旧表单覆盖最新快照；普通记组与同步自身保持原行为。
       if (expectedDocument !== undefined && documentRef.current !== expectedDocument) {
-        setNotice('数据刚刚更新，请重新打开记录后再操作')
-        return false
+        return fail('数据刚刚更新，请重新打开记录后再操作')
       }
       try {
-        commitDocument(store, next)
+        assertDocumentSafe()
+        if (!fromSync) {
+          // next 是调用方新构造的提交快照；保留其顶层引用以兼容连续编辑操作，
+          // 内部版本只在这次落盘前补齐，不修改当前已保存快照。
+          const prepared = prepareLocalCommit(documentRef.current, next, cloudRef.current.stamps)
+          if (prepared !== next) Object.assign(next, prepared)
+        }
+        disk.current.doc = commitDocument(store, next)
       } catch (error) {
-        setNotice(storageErrorText(error))
-        return false
+        return fail(storageErrorText(error))
       }
       documentRef.current = next
       setSession((current) => ({ ...current, document: next, profileId: keepProfile(next, current) }))
       if (!fromSync) schedule.current()
       return true
     },
-    [store],
+    [store, assertDocumentSafe],
   )
 
+  // 设备设置独立于训练文档；陈旧的嵌套替代/跳过记录不能和新设置盲目合并。
+  const deviceDisk = useRef(undefined)
+  if (deviceDisk.current === undefined) deviceDisk.current = store.getItem(DEVICE_KEY)
   const updateDevice = useCallback(
     (patch) => {
       try {
+        if (store.getItem(DEVICE_KEY) !== deviceDisk.current) throw new Error('另一个页面已更新本机设置；本页操作已停止，请刷新后再试。')
         const next = commitDevice(store, deviceRef.current, patch)
+        deviceDisk.current = JSON.stringify(next)
         deviceRef.current = next
         setSession((current) => ({ ...current, device: next }))
         return true
@@ -97,133 +147,183 @@ export function StoreProvider({ storage, children }) {
     [updateDevice],
   )
 
+  const disconnectCloud = useCallback(() => {
+    try {
+      persistCloud({ ...cloudRef.current, roomKey: '', offline: true, cursor: 0, lastPushAt: '', stamps: {} })
+      stopPending()
+      setSync({ status: 'off', message: '' })
+      return true
+    } catch (error) {
+      setNotice(storageErrorText(error))
+      return false
+    }
+  }, [persistCloud, stopPending])
+
   const importText = useCallback(
-    (text) => {
+    (text, { expectedDocument, expectedCloud } = {}) => {
       try {
+        if (expectedDocument !== undefined && documentRef.current !== expectedDocument) throw new Error('本机记录已更新，请重新核对备份后再恢复')
+        if (expectedCloud && ['roomKey', 'endpoint', 'anonKey', 'offline'].some(key => cloudRef.current[key] !== expectedCloud[key])) throw new Error('同步设置已更新，请重新核对备份后再恢复')
+        // 先拒绝无效备份，再持久停用同步，最后才写入；停用失败绝不能把新资料放进旧房间。
+        parseBackup(text)
+        assertDocumentSafe()
+        if (!disconnectCloud()) return false
+        assertCurrent()
         const next = replaceDocument(store, text)
+        disk.current.doc = JSON.stringify(next)
         documentRef.current = next
         setSession((current) => ({ ...current, document: next, profileId: resolveProfileId(next, current.device), warning: '' }))
-        schedule.current()
+        setNotice('备份已恢复到本机；云同步保持关闭。')
         return true
       } catch (error) {
         setNotice(storageErrorText(error))
         return false
       }
     },
-    [store],
+    [store, assertCurrent, assertDocumentSafe, disconnectCloud],
   )
 
   const dismissWarning = useCallback(() => setSession((current) => ({ ...current, warning: '' })), [])
 
   const syncRunner = useMemo(() => createSyncRunner({
-    snapshot: () => ({ config: cloudRef.current, document: documentRef.current }),
-    run: ({ config, document }) => syncOnce({ ...config, document }),
-    onStart: () => setSync({ status: 'syncing', message: '' }),
+    snapshot: () => ({ config: cloudRef.current, document: documentRef.current, active: active.current, epoch: epoch.current }),
+    run: async ({ config, document, epoch: startedEpoch }) => {
+      const controller = new AbortController()
+      inFlight.current = controller
+      try {
+        return await syncOnce({ ...config, document, signal: controller.signal, fetchImpl: (url, options) => {
+          assertDocumentSafe()
+          if (!active.current || epoch.current !== startedEpoch || cloudRef.current !== config || documentRef.current !== document) throw new Error('本机数据或同步设置已变更，请重新同步')
+          return globalThis.fetch(url, options)
+        } })
+      } finally {
+        if (inFlight.current === controller) inFlight.current = null
+      }
+    },
+    onStart: () => { wakeups.suspend(); setSync({ status: 'syncing', message: '' }) },
     apply: (result) => {
       if (result.changed && !commit(result.document, { fromSync: true })) throw new Error('云同步数据未能保存到本机')
       persistCloud({ ...cloudRef.current, ...result.progress })
+      wakeups.succeeded()
       setSync({ status: 'ok', message: `已同步：上传 ${result.pushed} 条，下载 ${result.pulled} 条` })
     },
-    onError: (error) => setSync({ status: 'error', message: error.message }),
-    onFinish: () => { lastSyncAt.current = Date.now() },
-  }), [commit, persistCloud])
-  const syncNow = useCallback(() => syncRunner(), [syncRunner])
+    onError: (error) => {
+      setSync({ status: 'error', message: error.message })
+      wakeups.failed(error)
+    },
+  }), [commit, persistCloud, assertDocumentSafe, wakeups])
+  requestRef.current = () => {
+    clearTimeout(timer.current)
+    return syncRunner()
+  }
+  const syncNow = useCallback(() => wakeups.requestNow(), [wakeups])
 
   const scheduleSync = useCallback(() => {
-    if (!cloudRef.current.roomKey) return
+    if (!active.current || !cloudRef.current.roomKey) return
     clearTimeout(timer.current)
-    timer.current = setTimeout(syncNow, 1500)
-  }, [syncNow])
+    wakeups.suspend()
+    timer.current = setTimeout(() => wakeups.wake(true), 1500)
+  }, [wakeups])
   schedule.current = scheduleSync
 
-  const connectCloud = useCallback(
-    async ({ endpoint, anonKey, passphrase, keep = false }) => {
-      try {
-        const roomKey = passphrase.trim() ? await roomKeyFromPassphrase(passphrase) : keep ? cloudRef.current.roomKey : ''
-        if (!roomKey) {
-          setNotice('请先填写同步口令')
-          return false
-        }
-        const current = cloudRef.current
-        const sameRoom = current.roomKey === roomKey && current.endpoint === endpoint.trim() && current.anonKey === anonKey.trim()
-        persistCloud({
-          ...current,
-          endpoint: endpoint.trim(),
-          anonKey: anonKey.trim(),
-          roomKey,
-          offline: false,
-          cursor: sameRoom ? current.cursor : 0,
-          lastPushAt: sameRoom ? current.lastPushAt : '',
-          stamps: current.stamps,
-        })
-        setNotice('')
-        syncNow()
-        return true
-      } catch (error) {
-        setNotice(storageErrorText(error))
-        return false
-      }
-    },
-    [persistCloud, syncNow],
-  )
-
-  const enableDefaultCloud = useCallback(() => {
+  const assertCloudConsent = useCallback(({ expectedDocument, expectedCloud } = {}) => {
+    if ((expectedDocument !== undefined && documentRef.current !== expectedDocument)
+      || (expectedCloud && !sameCloudScope(expectedCloud, cloudRef.current))) {
+      throw new Error('同步设置或本机数据已变更，请重新确认')
+    }
+  }, [])
+  const activateCloud = useCallback((target, confirmMigration, expected) => {
+    assertCurrent()
+    assertCloudConsent(expected)
     const current = cloudRef.current
-    const endpoint = current.endpoint || ENV.VITE_SUPABASE_URL || PUBLIC_ENDPOINT
-    const anonKey = current.anonKey || ENV.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY
-    const roomKey = ENV.VITE_SYNC_ROOM_KEY || PUBLIC_ROOM_KEY
-    const sameRoom = current.roomKey === roomKey
-    persistCloud({
-      ...current,
-      endpoint,
-      anonKey,
-      roomKey,
-      offline: false,
-      cursor: sameRoom ? current.cursor : 0,
-      lastPushAt: sameRoom ? current.lastPushAt : '',
-      stamps: current.stamps,
+    if (!target.endpoint || !target.anonKey || !target.roomKey) throw new Error('请先填写同步地址、密钥及口令')
+    const error = validateCloudConfig(target)
+    if (error) throw new Error(error)
+    const sameRoom = !current.offline && current.roomKey === target.roomKey &&
+      current.endpoint === target.endpoint && current.anonKey === target.anonKey
+    // 连回原空间也可能上传本机新建或恢复的数据；不依赖 UI 的确认检查，默认阻止。
+    if (!sameRoom && confirmMigration !== true) {
+      setNotice('连接新空间会合并本机数据，请先导出备份并明确确认。')
+      return false
+    }
+    persistCloud({ ...current, ...target, offline: false,
+      cursor: sameRoom ? current.cursor : 0, lastPushAt: sameRoom ? current.lastPushAt : '',
+      stamps: sameRoom ? current.stamps : {},
     })
+    if (!sameRoom) stopPending()
     setNotice('')
     syncNow()
-  }, [persistCloud, syncNow])
+    return true
+  }, [assertCurrent, assertCloudConsent, persistCloud, stopPending, syncNow])
 
-  const disconnectCloud = useCallback(() => {
-    persistCloud({ ...cloudRef.current, roomKey: '', offline: true, cursor: 0, lastPushAt: '' })
-    setSync({ status: 'off', message: '' })
-  }, [persistCloud])
+  const connectCloud = useCallback(async ({ endpoint, anonKey, passphrase, keep = false, confirmMigration = false, expectedDocument, expectedCloud }) => {
+    try {
+      assertCloudConsent({ expectedDocument, expectedCloud })
+      const before = cloudRef.current, doc = documentRef.current
+      const roomKey = passphrase.trim() ? await roomKeyFromPassphrase(passphrase) : keep ? before.roomKey : ''
+      // Rebind after asynchronous hashing. Ordinary cursor/receipt updates in
+      // the same scope are not a change to what the person approved.
+      return activateCloud({ endpoint: endpoint.trim(), anonKey: anonKey.trim(), roomKey }, confirmMigration, { expectedDocument: doc, expectedCloud: before })
+    } catch (error) {
+      setNotice(storageErrorText(error))
+      return false
+    }
+  }, [activateCloud, assertCloudConsent])
+
+  const enableDefaultCloud = useCallback(({ confirmMigration = false, expectedDocument, expectedCloud } = {}) => {
+    try {
+      return activateCloud({
+        endpoint: ENV.VITE_SUPABASE_URL || PUBLIC_ENDPOINT,
+        anonKey: ENV.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY,
+        roomKey: ENV.VITE_SYNC_ROOM_KEY || PUBLIC_ROOM_KEY,
+      }, confirmMigration, { expectedDocument, expectedCloud })
+    } catch (error) {
+      setNotice(storageErrorText(error))
+      return false
+    }
+  }, [activateCloud])
 
   /** 档案 / 自定义动作自身没有时间戳：改动后在这里记一笔，云同步才知道要推。 */
   const touch = useCallback(
     (kind, id) => {
+      // 现有调用方仍可能在 commit 后调用 touch；新版提交已原子地保存版本，
+      // 不再用另一个可能回拨的墙钟值覆盖它。
+      if (documentRef.current._syncPending?.[stampKey(kind, id)]) return
       const current = cloudRef.current
-      persistCloud({ ...current, stamps: { ...current.stamps, [stampKey(kind, id)]: isoNow() } })
+      try {
+        persistCloud({ ...current, stamps: { ...current.stamps, [stampKey(kind, id)]: isoNow() } })
+      } catch (error) { setNotice(storageErrorText(error)) }
     },
     [persistCloud],
   )
 
   useEffect(() => {
-    if (cloudRef.current.roomKey) syncNow()
-    return () => clearTimeout(timer.current)
-  }, [syncNow])
+    active.current = true
+    wakeups.wake(true)
+    return () => {
+      active.current = false
+      stopPending()
+    }
+  }, [wakeups, stopPending])
 
-  // 切回前台 / 恢复联网时静默拉一次远端：两台设备轮流记时，回来就能看到对方刚记的组。
-  // 只在已启用云同步、且距上次同步结束超过 5 秒时触发；状态与失败提示仍走现有逻辑，不弹多余弹窗。
+  // 重连不受 5 秒成功冷却约束；只有普通切回前台才需防抖。
+  // 在后台或断网期间不排队重复拉取，下一次可用事件自动补传。
   useEffect(() => {
-    const wake = () => {
-      if (!cloudRef.current.roomKey) return
-      if (Date.now() - lastSyncAt.current < 5000) return
-      syncNow()
-    }
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') wake()
+      if (document.visibilityState === 'visible') wakeups.wake()
+      else wakeups.suspend()
     }
+    const onOnline = () => wakeups.wake(true)
+    const onOffline = () => wakeups.suspend()
     document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('online', wake)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('online', wake)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
     }
-  }, [syncNow])
+  }, [wakeups])
 
   const value = useMemo(() => {
     const profiles = session.document.profiles
@@ -239,6 +339,10 @@ export function StoreProvider({ storage, children }) {
       switchProfile,
       importText,
       cloud,
+      // Only the legacy built-in room is known to be shared with other installations.
+      // An environment-configured private room must not get this label just for using defaults.
+      isDefaultShared: cloud.roomKey === PUBLIC_ROOM_KEY && Boolean(safeCloudEndpoint(cloud.endpoint))
+        && new URL(cloud.endpoint).href.replace(/\/+$/, '') === PUBLIC_ENDPOINT,
       sync,
       syncNow,
       connectCloud,

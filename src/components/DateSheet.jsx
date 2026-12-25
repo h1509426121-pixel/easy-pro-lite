@@ -32,7 +32,7 @@ export default function DateSheet({ value, onPick, onClose, open, title = '选�
       <div className="sheet-body">
         <MonthCalendar month={month} onMonth={setMonth} value={value} onPick={choose} marks={marks} today={today} label={title} />
         <p className="cal-legend"><i className="cal-legend-dot" />有训练记录</p>
-        <button type="button" className="btn btn-ghost block" disabled={value === today} onClick={() => choose(today)}>回到今天</button>
+        <button type="button" className="btn btn-ghost block" disabled={value === today && month === today.slice(0, 7)} onClick={() => choose(today)}>回到今天</button>
       </div>
     </Sheet>
   )

@@ -46,6 +46,10 @@ jobs:
             echo "::error::dist 里出现预期外的 JSON：$extra"
             exit 1
           fi
+      - name: Smoke test built app on a disposable local Chrome profile
+        env:
+          CHROME_BIN: google-chrome
+        run: node scripts/smoke-dist.mjs dist
       - name: Record OTA fingerprint
         id: ota
         run: node -e 'const m = require("./dist/manifest-ota.json"); console.log("version=" + m.version)' >> "$GITHUB_OUTPUT"

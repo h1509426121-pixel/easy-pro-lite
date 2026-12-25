@@ -1,7 +1,9 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
+import RecoveryExport, { ReadableBackupButton, RecoveryHistoryButton } from './components/RecoveryExport.jsx'
+import MapErrorBoundary from './components/MapErrorBoundary.jsx'
 import DataSheets from './components/DataSheets.jsx'
 import DateSheet from './components/DateSheet.jsx'
 import PickerSheet from './components/PickerSheet.jsx'
@@ -11,14 +13,16 @@ import SetSheet from './components/SetSheet.jsx'
 import SportSheet from './components/SportSheet.jsx'
 import { showToast } from './components/toast.js'
 import { replacementChoice } from './core/equipment.js'
+import { sameEntry } from './core/entryDraft.js'
 import { trainingHaptic } from './core/trainingFeedback.js'
 import { localDate, rolloverDay } from './core/date.js'
+import { orphanRecoveryMessage } from './core/orphanRecovery.js'
 import { useLayerStack } from './hooks/useLayerStack.js'
 import { useSwipeTrack } from './hooks/useSwipeTrack.js'
 import DataPage from './pages/DataPage.jsx'
 import SettingsDrawer from './pages/SettingsDrawer.jsx'
 import TrainingPage, { TrainingTabs } from './pages/TrainingPage.jsx'
-import { rememberSubstitution } from './state/session.js'
+import { addProfile, rememberSubstitution } from './state/session.js'
 import { useStore } from './state/StoreContext.jsx'
 
 // 地图页连同 58KB 的平面图按需加载：首屏只等主包，开屏不再多等这一块。
@@ -36,89 +40,75 @@ export const startSetFromMap = (day, equipmentId, movementId) => ({ movementId, 
  * 并带走还原记组所需的全部上下文：来自修改已有组的 editId、用户在记组里改过的日期 day。
  */
 export const beginMapPick = ({ close, pending, day }) => {
-  close('replace')
-  close('set')
-  return { movementId: pending.movementId, title: pending.title || '', day: pending.day || day || localDate(), editId: pending.editId || '' }
+  close?.('replace')
+  close?.('set')
+  return { movementId: pending.movementId, title: pending.title || '', day: pending.day || day || localDate(), editId: pending.editId || '', ...mapDraft(pending) }
 }
 
-/** 地图选定器械后还原记组上下文：修改已有组的那一路回来仍是「修改」，日期沿用带过来的那一天。 */
+const mapDraft = (pending) => ({
+  ...(pending.draft ? { draft: { ...pending.draft } } : {}),
+  ...(pending.editBaseline ? { editBaseline: { ...pending.editBaseline } } : {}),
+})
+/** 选定器械后重建同一个记组入口，保留草稿和编辑时的原始记录。 */
 export const pickedSetContext = (pending, equipmentId) => ({
   movementId: pending.movementId,
   equipmentId,
+  ...mapDraft(pending),
   day: pending.day,
   ...(pending.editId ? { editId: pending.editId } : {}),
 })
 
-/** 应用壳：4 屏横向轨道（今日 / 周计划 / 地图 / 数据）+ 一组弹层（全部走弹层栈，系统返回键先关最上层）。 */
-export default function App() {
-  const { document: trainingDocument, device, profile, updateDevice } = useStore()
-  const layers = useLayerStack()
-  const { open, close, isOpen, isMounted, anyOpen } = layers
-  const [screen, setScreen] = useState(0)
-  const [day, setDay] = useState(() => localDate())
-  const [mapFocus, setMapFocus] = useState(null)
-  // 换器械弹窗里点「去地图自选」后的选择态：地图顶部挂一行提示，选中器械即记住替换并直接进记组。
-  const [mapPick, setMapPick] = useState(null)
-  const [setCtx, setSetCtx] = useState(null)
-  const setSequence = useRef(0)
-  const [trainingFeedback, setTrainingFeedback] = useState(null)
-  const [replaceCtx, setReplaceCtx] = useState(null)
-  const [sportCtx, setSportCtx] = useState(null)
-  const [bodyCtx, setBodyCtx] = useState(null)
-  const [picker, setPicker] = useState(null)
-  const pickerSequence = useRef(0)
-  const [dateCtx, setDateCtx] = useState(null)
-  const [chart, setChart] = useState(null)
-  const chartSequence = useRef(0)
-  // AI 模板导入弹层由 App 统一挂载（走弹层栈）：系统返回键先关它，横滑也由 anyOpen 锁住。
-  const [planImport, setPlanImport] = useState(null)
-
-  const goScreen = (next) => {
-    if (next !== 2) {
-      setMapFocus(null)
-      setMapPick(null)
+/** 前台按下一次本地午夜唤醒（兼容夏令时），离开时取消，回来再校准。 */
+export function watchLocalDay(previous, onChange, source = document) {
+  let timer
+  const refresh = () => {
+    clearTimeout(timer)
+    if (source.visibilityState !== 'visible') return
+    const now = new Date()
+    const next = localDate(now)
+    if (next !== previous) {
+      const old = previous
+      previous = next
+      onChange(old, next)
     }
-    setScreen(next)
+    const midnight = new Date(now)
+    midnight.setHours(24, 0, 0, 0)
+    timer = setTimeout(refresh, Math.max(1, midnight - now))
   }
-  const trainingNav = useRef(null)
-  const updateNavProgress = (progress, following) => {
-    const node = trainingNav.current
-    if (!node) return
-    node.dataset.following = String(following)
-    node.style.setProperty('--tab-progress', String(Math.max(0, Math.min(1, progress))))
-  }
-  const swipe = useSwipeTrack({ count: 4, index: screen, onIndex: goScreen, locked: anyOpen, onProgress: updateNavProgress })
+  source.addEventListener('visibilitychange', refresh)
+  refresh()
+  return () => { clearTimeout(timer); source.removeEventListener('visibilitychange', refresh) }
+}
 
+function EmptyProfiles() {
+  const { document: current, cloud, disconnectCloud, commit, notice, warning } = useStore()
+  const [error, setError] = useState('')
+  const createLocal = () => {
+    if (cloud.roomKey && disconnectCloud() !== true) {
+      setError('未能断开同步，尚未创建训练人。')
+      return
+    }
+    const { document: next } = addProfile(current, '我')
+    if (!commit(next, { expectedDocument: current })) setError('未能创建训练人，请重试。')
+  }
+  return (
+    <main className="page-inner stack">
+      <h1 className="t-title">没有可用的训练人</h1>
+      <p className="t-sub">没有可显示的训练档案。你可以新建本机训练人，已删除的档案不会恢复。</p>
+      <button type="button" className="btn btn-primary" onClick={createLocal}>{cloud.roomKey ? '断开同步并新建本机训练人' : '新建本机训练人'}</button>
+      {orphanRecoveryMessage(current) && <p role="status">{orphanRecoveryMessage(current)}</p>}
+      <ReadableBackupButton trainingDocument={current} />
+      <RecoveryHistoryButton />
+      {(notice || error || warning) && <p role="status">{notice || error || warning}</p>}
+    </main>
+  )
+}
+
+export default function App() {
+  const { profile, device, recoveryRaw, document: trainingDocument } = useStore()
   // 网页首帧挂载完就告诉原生：带小人的系统开屏可以退场了（原生另有 1.5s 超时兜底，弱网也不会卡死）。
   useEffect(() => {
     window.EasyProShell?.markReady?.()
-  }, [])
-
-  // 首屏挂载后空闲时静默预取地图页：首次滑进地图不会现场解析大块 SVG 把滑屏动画卡在半路。
-  useEffect(() => {
-    const load = () => { import('./pages/MapPage.jsx').catch(() => {}) }
-    if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback(load)
-      return () => cancelIdleCallback?.(id)
-    }
-    const timer = setTimeout(load, 1200)
-    return () => clearTimeout(timer)
-  }, [])
-
-  // 跨夜：隔夜没杀后台时，切回前台发现系统日期已经变了、而页面还停在旧的「今天」，自动跟到新的一天；
-  // 正在补录历史日期的一律不动。
-  const todayRef = useRef(localDate())
-  useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState !== 'visible') return
-      const now = localDate()
-      const previous = todayRef.current
-      if (now === previous) return
-      todayRef.current = now
-      setDay((current) => rolloverDay(previous, current, now))
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
   useEffect(() => {
@@ -135,10 +125,142 @@ export default function App() {
     return () => media.removeEventListener('change', apply)
   }, [device.theme])
 
-  // 换人后，地图上「设为当前替换器械」不能再指向上一位的动作。
-  useEffect(() => {
-    setMapFocus(null)
+  if (typeof recoveryRaw === 'string') return <RecoveryExport raw={recoveryRaw} trainingDocument={trainingDocument} />
+
+  // Empty documents are valid (e.g. the last profile was deleted on another device).
+  // Never render profile-dependent children or create records simply by viewing them.
+  return profile ? <TrainingApp /> : <EmptyProfiles />
+}
+
+function TrainingApp() {
+  const { document: trainingDocument, device, profile, updateDevice } = useStore()
+  const layers = useLayerStack()
+  const { open, close, replaceTail, isOpen, isMounted, anyOpen, topId, registerBackGuard } = layers
+  const [screen, setScreen] = useState(0)
+  const [mapVisited, setMapVisited] = useState(false)
+  useEffect(() => { if (screen === 2) setMapVisited(true) }, [screen])
+  const [day, setDay] = useState(() => localDate())
+  const [mapFocus, setMapFocus] = useState(null)
+  // 换器械弹窗里点「去地图自选」后的选择态：地图顶部挂一行提示，选中器械即记住替换并直接进记组。
+  const [mapPick, setMapPick] = useState(null)
+  const activeMapPick = useRef(null)
+  const currentOwner = useRef(profile.id)
+  currentOwner.current = profile.id
+  const pinOwner = (ctx) => {
+    const owner = ctx.profileId || profile.id
+    // A callback retained by an old picker must not create a new entry for the
+    // newly selected person. A caller may explicitly retain its pinned owner.
+    if (owner !== currentOwner.current || profile.id !== currentOwner.current) return null
+    return { ...ctx, profileId: owner }
+  }
+  const guardedCallback = (owner, callback) => callback && ((...args) => {
+    if (owner !== currentOwner.current) { showToast('训练人已切换，请重新选择'); return }
+    return callback(...args)
+  })
+  const [setCtx, setSetCtx] = useState(null)
+  const setSequence = useRef(0)
+  const [trainingFeedback, setTrainingFeedback] = useState(null)
+  const [replaceCtx, setReplaceCtx] = useState(null)
+  const [sportCtx, setSportCtx] = useState(null)
+  const [bodyCtx, setBodyCtx] = useState(null)
+  const [picker, setPicker] = useState(null)
+  const pickerSequence = useRef(0)
+  const [dateCtx, setDateCtx] = useState(null)
+  const [chart, setChart] = useState(null)
+  const chartSequence = useRef(0)
+  // AI 模板导入弹层由 App 统一挂载（走弹层栈）：系统返回键先关它，横滑也由 anyOpen 锁住。
+  const [planImport, setPlanImport] = useState(null)
+
+  // Map replacement is a view/layer transition, not dismissal of the draft.
+  // Replace its whole tail atomically so Android never gets a false "exit"
+  // notification and browser history doesn't bounce during a same-document back.
+  const finishMapPick = (pending, nextCtx, nextScreen = pending.returnScreen, { popped = false } = {}) => {
+    if (activeMapPick.current !== pending) return
+    activeMapPick.current = null
     setMapPick(null)
+    setMapFocus(null)
+    setScreen(nextScreen ?? 0)
+    if (nextCtx) {
+      const history = pending.returnHistory && pending.profileId === currentOwner.current
+      setTrainingFeedback(null)
+      setSetCtx({ ...nextCtx, profileId: pending.profileId, nonce: ++setSequence.current })
+      const tail = history ? ['history', 'set'] : ['set']
+      if (!replaceTail('map-pick', tail)) {
+        // Profile/layer lifecycle may have closed the map layer already.
+        close('equipment')
+        if (history) open('history')
+        open('set')
+      }
+    } else if (!popped) {
+      close('map-pick')
+    }
+  }
+  const cancelMapPick = (pending, target = pending.returnScreen, opts) => {
+    const ctx = pending.draft ? pickedSetContext(pending, pending.draft.equipmentId) : null
+    finishMapPick(pending, ctx, ctx ? pending.returnScreen : target, opts)
+  }
+  const mapBack = useRef(null)
+  mapBack.current = () => {
+    const pending = activeMapPick.current
+    if (!pending) return true
+    if (!pending.draft) {
+      // Let the stack consume its existing history entry when there is no
+      // form underneath; closing it from popstate would navigate twice.
+      cancelMapPick(pending, pending.returnScreen, { popped: true })
+      return true
+    }
+    cancelMapPick(pending)
+    return false  // already replaced map-pick with the restored form tail
+  }
+  useLayoutEffect(() => registerBackGuard('map-pick', () => mapBack.current()), [registerBackGuard])
+
+  const goScreen = (next) => {
+    if (next !== 2 && screen === 2 && mapPick) {
+      cancelMapPick(mapPick, next)
+      return
+    }
+    if (next !== 2 && screen === 2) close('equipment')
+    if (next !== 2) {
+      setMapFocus(null)
+      setMapPick(null)
+    }
+    setScreen(next)
+  }
+  const trainingNav = useRef(null)
+  const updateNavProgress = (progress, following) => {
+    const node = trainingNav.current
+    if (!node) return
+    node.dataset.following = String(following)
+    node.style.setProperty('--tab-progress', String(Math.max(0, Math.min(1, progress))))
+  }
+  const swipe = useSwipeTrack({ count: 4, index: screen, onIndex: goScreen, locked: anyOpen && topId !== 'map-pick', onProgress: updateNavProgress })
+
+  const initialToday = useRef(day)
+  useEffect(() => watchLocalDay(initialToday.current, (previous, now) => {
+    initialToday.current = now
+    setDay((selected) => rolloverDay(previous, selected, now))
+  }), [])
+
+  // 换人后，地图上「设为当前替换器械」不能再指向上一位的动作。
+  const priorOwner = useRef(profile.id)
+  useLayoutEffect(() => {
+    if (priorOwner.current === profile.id) return
+    priorOwner.current = profile.id
+    // Leave existing entry contexts pinned to their owner. Their forms will
+    // refuse cross-owner writes. Never hand a stale chooser callback to B.
+    // A normal map entry may have its equipment card underneath. Keep that
+    // pinned form readable instead of closing it along with the stale card.
+    if (!mapPick && isOpen('equipment') && isOpen('set')) replaceTail('equipment', ['set'])
+    for (const id of ['equipment', 'replace', 'picker', 'date', 'planImport', 'chart']) close(id)
+    if (mapPick) {
+      if (mapPick.draft) {
+        cancelMapPick(mapPick)
+        showToast('训练人已切换，原记组尚未保存')
+      } else {
+        finishMapPick(mapPick, null)
+      }
+    }
+    setMapFocus(null)
   }, [profile.id])
 
   // 反馈只属于当前训练人、日期与可见训练页，离开即丢弃，不在返回时重播。
@@ -160,49 +282,67 @@ export default function App() {
   }
 
   const openSet = (ctx) => {
+    const pinned = pinOwner(ctx)
+    if (!pinned) return
     setTrainingFeedback(null)
-    setSetCtx({ ...ctx, nonce: ++setSequence.current })
+    setSetCtx({ ...pinned, nonce: ++setSequence.current })
     open('set')
   }
   const openReplace = (ctx) => {
-    setReplaceCtx(ctx)
+    const pinned = pinOwner(ctx)
+    if (!pinned) return
+    setReplaceCtx(pinned)
     open('replace')
   }
   const openSport = (ctx) => {
-    setSportCtx(ctx)
+    const pinned = pinOwner(ctx)
+    if (!pinned) return
+    setSportCtx(pinned)
     open('sport')
   }
   const openBody = (ctx) => {
-    setBodyCtx(ctx)
+    const pinned = pinOwner(ctx)
+    if (!pinned) return
+    setBodyCtx(pinned)
     open('body')
   }
   const openChart = (entry) => {
-    setChart({ ...entry, nonce: ++chartSequence.current })
+    const pinned = pinOwner(entry)
+    if (!pinned) return
+    setChart({ ...pinned, nonce: ++chartSequence.current })
     open('chart')
   }
   // 通用选择器也走弹层栈：系统返回键先关它，页面不用各自管开关。
   const openPicker = (config) => {
-    setPicker({ ...config, nonce: ++pickerSequence.current })
+    const pinned = pinOwner(config)
+    if (!pinned) return
+    setPicker({ ...pinned, onPick: guardedCallback(pinned.profileId, pinned.onPick), onCreate: guardedCallback(pinned.profileId, pinned.onCreate), nonce: ++pickerSequence.current })
     open('picker')
   }
   // 日期选择同样走弹层栈；nonce 只用来让每次打开都重建弹层，翻到的月份不会停在上一回。
   const openDate = (config) => {
-    setDateCtx({ ...config, nonce: Date.now() })
+    const pinned = pinOwner(config)
+    if (!pinned) return
+    setDateCtx({ ...pinned, onPick: guardedCallback(pinned.profileId, pinned.onPick), nonce: Date.now() })
     open('date')
   }
   // AI 模板导入（整周 / 单日共用一个弹层）也走弹层栈；页面只管把上下文交给 App，导入成功的收尾由调用方自己接。
   const openPlanImport = (config) => {
-    setPlanImport({ ...config, nonce: Date.now() })
+    const pinned = pinOwner(config)
+    if (!pinned) return
+    setPlanImport({ ...pinned, onImported: guardedCallback(pinned.profileId, pinned.onImported), nonce: Date.now() })
     open('planImport')
   }
 
   // 带上正在看的那一天：补录历史时从地图设的替换器械要记到那一天，不能悄悄记到今天。
   const locate = (equipmentId, moveId = '') => {
-    setMapFocus({ equipmentId, moveId, day, nonce: Date.now() })
+    if (profile.id !== currentOwner.current) return
+    setMapFocus({ equipmentId, moveId, day, profileId: profile.id, nonce: Date.now() })
     setScreen(2)
   }
 
   const useAsReplacement = (equipmentId) => {
+    if (mapFocus?.profileId !== currentOwner.current) return
     const moveId = mapFocus?.moveId
     if (!moveId || !replacementChoice(equipmentId, moveId)?.sameMove) return
     updateDevice({ subs: rememberSubstitution(device, profile.id, mapFocus.day || localDate(), moveId, equipmentId) })
@@ -212,7 +352,7 @@ export default function App() {
   }
 
   const pickReplacement = (equipmentId, movementId) => {
-    if (!replaceCtx) return
+    if (!replaceCtx || replaceCtx.profileId !== currentOwner.current) return
     const choice = replacementChoice(equipmentId, replaceCtx.movementId, movementId)
     if (!choice || (!choice.sameMove && replaceCtx.editId)) return
     close('replace')
@@ -223,15 +363,21 @@ export default function App() {
   // 换器械弹窗里的「去地图自选其他器械」：关掉弹层、切到地图进入替换器械选择态。
   const pickFromMap = () => {
     const pending = replaceCtx
-    if (!pending) return
-    setMapPick({ ...beginMapPick({ close, pending, day }), nonce: Date.now() })
+    if (!pending || pending.profileId !== currentOwner.current) return
+    const returnHistory = isOpen('history')
+    const from = returnHistory ? 'history' : isOpen('set') ? 'set' : 'replace'
+    if (!replaceTail(from, ['map-pick'])) return
+    const pick = { ...beginMapPick({ pending, day }), profileId: pending.profileId, returnHistory, returnScreen: screen, nonce: Date.now() }
+    activeMapPick.current = pick
+    setMapPick(pick)
+    setMapFocus(null)
     setScreen(2)
   }
 
   // 选择态下在地图确认使用这台器械：记住为当日替换，并直接进记组（用正在看的那一天）。
   const usePickedEquipment = (equipmentId, movementId) => {
     const pending = mapPick
-    if (!pending) return
+    if (!pending || pending !== activeMapPick.current || pending.profileId !== currentOwner.current || profile.id !== currentOwner.current) return
     const choice = replacementChoice(equipmentId, pending.movementId, movementId)
     if (!choice || (!choice.sameMove && pending.editId)) {
       showToast('请选择支持原动作的器械')
@@ -239,13 +385,11 @@ export default function App() {
     }
     // 从编辑页去地图选器械期间，记录也可能被另一台设备删除。
     // 不为已失效的编辑目标写入替换设置；返回同一记组入口显示不可用提示。
-    if (choice.sameMove && (!pending.editId || trainingDocument.sets.some((set) => set.id === pending.editId && set.profileId === profile.id))) {
+    const currentEdit = pending.editId && trainingDocument.sets.find((set) => set.id === pending.editId && set.profileId === profile.id)
+    if (choice.sameMove && (!pending.editId || (currentEdit && (!pending.editBaseline || sameEntry(pending.editBaseline, currentEdit))))) {
       updateDevice({ subs: rememberSubstitution(device, profile.id, pending.day, pending.movementId, equipmentId) })
     }
-    setMapPick(null)
-    close('equipment')
-    setScreen(0)
-    openSet(choice.sameMove ? pickedSetContext(pending, equipmentId) : startSetFromMap(pending.day, equipmentId, choice.movementId))
+    finishMapPick(pending, choice.sameMove ? pickedSetContext(pending, equipmentId) : startSetFromMap(pending.day, equipmentId, choice.movementId))
   }
 
   return (
@@ -254,22 +398,23 @@ export default function App() {
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <TrainingPage feedback={screen === 0 ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
         <section className="panel" data-screen="map" inert={screen !== 2} aria-hidden={screen !== 2}>
-          <Suspense fallback={<div className="map-page map-loading" role="status">正在加载地图…</div>}>
-            <MapPage
-              focus={mapFocus}
-              layers={layers}
-              pick={mapPick}
-              onCancelPick={() => {
-                setMapPick(null)
-                setScreen(0)
-              }}
-              onStartSet={(equipmentId, movementId) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(mapFocus?.day || localDate(), equipmentId, movementId)))}
-              onUseAsReplacement={(equipmentId) => (mapPick ? usePickedEquipment(equipmentId) : useAsReplacement(equipmentId))}
-            />
-          </Suspense>
+          {(mapVisited || screen === 2) && <MapErrorBoundary hasDraft={Boolean(mapPick?.draft)} onReturn={() => mapPick ? cancelMapPick(mapPick) : goScreen(0)}>
+            <Suspense fallback={<div className="map-page map-loading" role="status">正在加载地图…</div>}>
+              <MapPage
+                day={day}
+                focus={mapFocus}
+                layers={layers}
+                pick={mapPick}
+                onCancelPick={() => mapPick && cancelMapPick(mapPick)}
+                onStartSet={(equipmentId, movementId) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(mapFocus?.day || day, equipmentId, movementId)))}
+                onUseAsReplacement={(equipmentId) => (mapPick ? usePickedEquipment(equipmentId) : useAsReplacement(equipmentId))}
+              />
+            </Suspense>
+          </MapErrorBoundary>}
         </section>
         <section className="panel" data-screen="data" inert={screen !== 3} aria-hidden={screen !== 3}>
           <DataPage
+            active={screen >= 2}
             onOpenBody={openBody}
             onOpenBodyDetail={() => open('bodyDetail')}
             onOpenHistory={() => open('history')}
@@ -313,6 +458,7 @@ export default function App() {
           mode={planImport.mode}
           weekday={planImport.weekday}
           scheme={planImport.scheme}
+          profileId={planImport.profileId}
           open={isOpen('planImport')}
           onClose={() => close('planImport')}
           onImported={planImport.onImported}

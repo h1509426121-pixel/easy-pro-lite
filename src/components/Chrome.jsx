@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { useStore } from '../state/StoreContext.jsx'
+import { orphanRecoveryCount, orphanRecoveryMessage } from '../core/orphanRecovery.js'
 import Icon from './Icon.jsx'
 import { syncErrorText } from './syncText.js'
 
@@ -28,15 +29,21 @@ export const pillText = (profiles, id) => {
 export default function Chrome({ tab, onTab, onOpenSettings, children }) {
   const { sync, warning, notice, setNotice, dismissWarning, document, profile, switchProfile } = useStore()
   const [hiddenSyncError, setHiddenSyncError] = useState('')
+  const [hiddenRecoveryCount, setHiddenRecoveryCount] = useState(0)
   const syncError = sync.status === 'error' ? syncErrorText(sync.message) : ''
-  const message = notice || warning || (syncError && syncError !== hiddenSyncError ? syncError : '')
+  const visibleSyncError = syncError && syncError !== hiddenSyncError ? syncError : ''
+  const recoveryCount = orphanRecoveryCount(document)
+  const recoveryMessage = recoveryCount > hiddenRecoveryCount
+    ? orphanRecoveryMessage(document) + ' 设置 → 备份与恢复 → 导出全量备份。' : ''
+  const message = notice || warning || visibleSyncError || recoveryMessage
   const title = TABS.find((item) => item.id === tab)?.label || ''
   const next = nextProfile(document.profiles, profile.id)
 
   const dismiss = () => {
     if (notice) setNotice('')
     else if (warning) dismissWarning()
-    else setHiddenSyncError(syncError)
+    else if (visibleSyncError) setHiddenSyncError(syncError)
+    else setHiddenRecoveryCount(recoveryCount)
   }
 
   return (

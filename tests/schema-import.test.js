@@ -1,3 +1,4 @@
+import { legacyFixture } from './fixtures/legacy-schema-one.js'
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
@@ -115,5 +116,39 @@ describe.skipIf(!hasRealBackup)('真实备份验收（training-schema1-2026-12-1
     expect(summary.sets).toBe(335)
     expect(summary.profiles.map((p) => `${p.name}:${p.sets}`).sort()).toEqual(['何:170', '玉:165'])
     expect(summary.profiles.every((p) => p.days === 10)).toBe(true)
+  })
+})
+
+describe('合成旧备份兼容（CI 始终执行）', () => {
+  const raw = legacyFixture()
+  const doc = importBackup(JSON.stringify(raw))
+
+  it('归属、旧动作引用及自定义动作不丢失', () => {
+    expect(doc.sets.filter(s => s.profileId === 'a').map(s => s.id)).toEqual(['z', 'a', 'earlier', 'side'])
+    expect(doc.sets.filter(s => s.profileId === 'b').map(s => s.id)).toEqual(['x', 'unweighted'])
+    expect(doc.movements.map(m => m.id)).toEqual(['custom:hold'])
+  })
+
+  it('保留全部原始字段、顺序、null、缺失属性和不透明时间戳', () => {
+    expect(doc).toStrictEqual(raw)
+    expect(doc.sets[0]).not.toHaveProperty('note')
+    expect(doc.sets[2].note).toBe('')
+    expect(doc.sets[3].reps).toBeNull()
+    expect(doc.sets[4].weight).toBeNull()
+    expect(doc.sets[0].updatedAt).toBe('z')
+  })
+
+  it('二次导入保留八个数组及墓碑', () => {
+    expect(importBackup(exportBackup(doc))).toStrictEqual(raw)
+  })
+
+  it('摘要按档案、独立训练日统计而非按记录数计天', () => {
+    expect(summarize(doc)).toEqual({
+      sets: 6, movements: 1, plans: 2, sports: 1, bodyStats: 1,
+      profiles: [
+        { id: 'a', name: '测甲', sets: 4, days: 2, sports: 0, bodyStats: 0 },
+        { id: 'b', name: '测乙', sets: 2, days: 1, sports: 1, bodyStats: 1 },
+      ],
+    })
   })
 })
