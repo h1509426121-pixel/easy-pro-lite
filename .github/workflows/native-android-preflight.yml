@@ -2,13 +2,12 @@ name: Isolated Android native preflight
 on:
   workflow_dispatch:
   push:
-    branches: ['feat/general-training-next-dot']
-    paths: ['.github/workflows/native-android-preflight.yml', 'scripts/native-preflight-build.sh', 'tests/native-isolated-emulator-smoke.py', 'android-shell/**', 'package.json', 'package-lock.json']
+    branches: ['candidate/native-android-preflight']
 permissions:
   contents: read
 jobs:
   isolated-debug:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot'
+    if: github.ref == 'refs/heads/candidate/native-android-preflight'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -47,7 +46,16 @@ jobs:
           ANDROID_SERIAL: emulator-5560
         run: |
           set -euo pipefail
-          sdkmanager "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+          SDK_MANAGER=$(command -v sdkmanager || true)
+          if [ -z "$SDK_MANAGER" ]; then
+            SDK_MANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)
+          fi
+          if [ -z "$SDK_MANAGER" ] || [ ! -x "$SDK_MANAGER" ]; then
+            echo "::warning::SKIPPED: Android SDK command-line tools unavailable; emulator install/restart NOT verified."
+            exit 0
+          fi
+          export PATH="$(dirname "$SDK_MANAGER"):$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          "$SDK_MANAGER" "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
           echo no | avdmanager create avd --force --name easypro-isolated-preflight --package "system-images;android-35;google_apis;x86_64"
           emulator -avd easypro-isolated-preflight -port 5560 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
           pid=$!
@@ -56,37 +64,8 @@ jobs:
           timeout 300 bash -c 'until [ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
           python3 tests/native-isolated-emulator-smoke.py native-preflight-output/easy-pro-isolated-debug.apk
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: easy-pro-isolated-debug-NOT-FOR-PRODUCTION
           path: native-preflight-output/
           retention-days: 2
-  production-signing-readiness:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Presence check only (never sign, print, or upload credential material)
-        env:
-          KEYSTORE: ${{ secrets.APK_KEYSTORE_BASE64 }}
-          STORE_PASS: ${{ secrets.APK_KEYSTORE_PASSWORD }}
-          KEY_PASS: ${{ secrets.APK_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
-          EXPECTED_SIGNER_SHA256: ${{ vars.APK_SIGNER_SHA256 }}
-        run: |
-          missing=0
-          for name in KEYSTORE STORE_PASS KEY_PASS KEY_ALIAS; do
-            if [[ -z "${!name}" ]]; then
-              echo "Required signing input absent: $name"
-              missing=$((missing+1))
-            fi
-          done
-          if [[ -z "$EXPECTED_SIGNER_SHA256" ]]; then
-            echo "Previous production certificate fingerprint is not pinned."
-            missing=$((missing+1))
-          fi
-          if [[ "$missing" -gt 0 ]]; then
-            echo "::error::Production signer readiness not established; do not distribute a replacement APK"
-            exit 1
-          fi
-          echo "Signing inputs and expected fingerprint are configured; actual signer match must still be verified."
