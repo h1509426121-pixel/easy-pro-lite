@@ -214,6 +214,9 @@ try:
   for label in labels:expect(peer_row(a,label)).to_have_count(1,timeout=20000)
   peer_row(a,labels[1]).get_by_role('button',name='帮记',exact=True).click()
   bd=buddy_dlg(a);expect(bd.get_by_role('heading',name='帮 '+labels[1]+' 记一组',exact=True)).to_be_visible()
+  expect(bd.get_by_role('spinbutton')).to_have_count(0) # no prior action from the other peer
+  bd.get_by_role('button',name='选择动作').click()
+  a.get_by_role('dialog',name='选择动作').get_by_role('button',name='哑铃弯举',exact=True).click()
   verify_values(bd,'','');assert len(records)==3
   print('PASS 13: duplicate authorized peer names have distinct ID-backed labels and no draft leakage',flush=True)
   assert not errors,errors
