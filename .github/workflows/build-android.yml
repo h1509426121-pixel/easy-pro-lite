@@ -46,6 +46,8 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           # Same opt-in buddy experience as the approved OTA build.
           VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
+          VITE_EASY_PRIVATE_BACKUP_V3: 'true'
+          VITE_EASY_PROTECTED_PAIR_V3: 'false'
         run: |
           npm ci
           npm test
