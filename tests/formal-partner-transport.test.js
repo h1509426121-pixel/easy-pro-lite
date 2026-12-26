@@ -269,3 +269,71 @@ describe('SYNC release-review: offline, restore and replay',()=>{
   expect(readFormalPartnerInbox(f.scope).cursor).toBe('0');expect(f.getDocument().sets).toHaveLength(0)
  })
 })
+
+
+describe('mixed-version preset quarantine recovery',()=>{
+ const newPreset={...payload,movementId:'preset:barbell-squat',movementName:'杠铃深蹲'}
+ const entry=(original,reason='unknown-preset-version')=>({state:'final',disposition:'quarantined',reason,original})
+ const seeded=(f,entries,cursor=entries.at(-1).original.cursor)=>f.scope.setItem(ACCOUNT_SYNC_KEY,JSON.stringify({format:'easy-pro-lite-partner-inbox-v2',ownerId:A,profileId:f.scope.profileId,cursor,entries,archive:{prunedReceipts:0,latestPrunedCursor:'0'}}))
+ it('refetches and imports exact newly known preset from an older client, preserving original and current cursor',async()=>{
+  const f=fixture(),row=event(1,newPreset),later=event(2,{...payload,movementId:'future:unknown'})
+  seeded(f,[entry(row),entry(later,'unknown-movement-kind')]);f.api.pullLiteRecords.mockResolvedValueOnce(page([], '2')).mockResolvedValueOnce(page([row]))
+  expect(await f.inbox()).toMatchObject({added:1,quarantined:0,cursor:'2'})
+  expect(f.api.pullLiteRecords).toHaveBeenLastCalledWith('0',1,A)
+  expect(f.getDocument().sets).toEqual([{...row.payload,profileId:f.scope.profileId}])
+  expect(readFormalPartnerInbox(f.scope)).toMatchObject({cursor:'2',entries:[{state:'final',disposition:'imported',original:row},entry(later,'unknown-movement-kind')]})
+  expect((await f.inbox()).added).toBe(0);expect(f.api.pullLiteRecords).toHaveBeenLastCalledWith('2',20,A);expect(f.getDocument().sets).toHaveLength(1)
+ })
+ it('never resurrects locally deleted training groups or overwrites an edited/cross-kind record',async()=>{
+  for(const kind of ['tombstone','edited','cross-kind']){
+   const f=fixture(),row=event(1,newPreset),doc=f.getDocument()
+   seeded(f,[entry(row)])
+   if(kind==='tombstone')f.setDoc({...doc,_tombstones:{[eid(1)]:{kind:'set',deleted:true,updatedAt:stamp}}})
+   if(kind==='edited')f.setDoc({...doc,sets:[{...row.payload,profileId:f.scope.profileId,weight:99}]})
+   if(kind==='cross-kind')f.setDoc({...doc,sports:[{id:eid(1),profileId:f.scope.profileId,day:payload.day}]})
+   const before=clone(f.getDocument());f.api.pullLiteRecords.mockResolvedValueOnce(page([], '1')).mockResolvedValueOnce(page([row]));await f.inbox()
+   expect(f.getDocument()).toEqual(before);expect(f.commit).not.toHaveBeenCalled()
+   expect(readFormalPartnerInbox(f.scope).entries[0]).toMatchObject({disposition:kind==='tombstone'?'deleted':'quarantined',original:row})
+  }
+ })
+ it('only retries unknown-preset-version with a now-valid original; malformed, future and other reasons stay untouched',async()=>{
+  const f=fixture(),rows=[entry(event(1,{...newPreset,reps:-1})),entry(event(2,{...newPreset,movementId:'preset:future-unknown'})),entry(event(3,newPreset),'record-id-conflict')]
+  seeded(f,rows);const stored=f.scope.getItem(ACCOUNT_SYNC_KEY);await f.inbox()
+  expect(f.scope.getItem(ACCOUNT_SYNC_KEY)).toBe(stored);expect(f.getDocument().sets).toHaveLength(0)
+  expect(f.api.pullLiteRecords).toHaveBeenCalledExactlyOnceWith('3',20,A)
+ })
+ it('requires authenticated right-owner exact immutable re-fetch before importing any quarantine',async()=>{
+  for(const response of [page([event(1,newPreset)],'0',C),page([event(1,{...newPreset,weight:999})]),page([], '0')]){
+   const f=fixture(),row=event(1,newPreset);seeded(f,[entry(row)]);const stored=f.scope.getItem(ACCOUNT_SYNC_KEY)
+   f.api.pullLiteRecords.mockResolvedValueOnce(page([], '1')).mockResolvedValueOnce(response);await expect(f.inbox()).rejects.toThrow()
+   expect(f.scope.getItem(ACCOUNT_SYNC_KEY)).toBe(stored);expect(f.commit).not.toHaveBeenCalled();expect(f.getDocument().sets).toHaveLength(0)
+  }
+ })
+ it('stale finalized quarantine cannot starve new authorized incoming records',async()=>{
+  const f=fixture(),row=event(1,newPreset),next=event(2);seeded(f,[entry(row)])
+  f.api.pullLiteRecords.mockImplementation(async(after)=>page([],after))
+  await expect(f.inbox()).rejects.toThrow();expect(f.getDocument().sets).toHaveLength(0)
+  f.api.pullLiteRecords.mockImplementation(async(after)=>after==='1'?page([next]):page([],after))
+  expect(await f.inbox()).toMatchObject({added:1,cursor:'2'})
+  expect(f.getDocument().sets.map(x=>x.id)).toEqual([next.entry_id])
+  expect(readFormalPartnerInbox(f.scope).entries[0]).toMatchObject({disposition:'quarantined',reason:'unknown-preset-version',original:row})
+ })
+ it('journal write failure after document commit keeps raw original and retry is exact and idempotent',async()=>{
+   const f=fixture(),row=event(1,newPreset);seeded(f,[entry(row)]);const stored=f.scope.getItem(ACCOUNT_SYNC_KEY)
+   f.api.pullLiteRecords.mockImplementation(async(after)=>after==='0'?page([row]):page([],after));f.setFail(k=>k.endsWith(ACCOUNT_SYNC_KEY))
+   await expect(f.inbox()).rejects.toThrow();expect(f.scope.getItem(ACCOUNT_SYNC_KEY)).toBe(stored);expect(f.getDocument().sets).toHaveLength(1)
+   f.setFail(()=>false);expect(await f.inbox()).toMatchObject({added:0,retained:1,cursor:'1'})
+   expect(f.getDocument().sets).toHaveLength(1);expect(readFormalPartnerInbox(f.scope).entries[0]).toMatchObject({disposition:'retained-local',original:row})
+ })
+ it('re-fetch cannot write after an owner changes or restoration pause activates',async()=>{
+  for(const stop of ['owner','pause']){
+   const f=fixture(),row=event(1,newPreset);seeded(f,[entry(row)]);const stored=f.scope.getItem(ACCOUNT_SYNC_KEY)
+   const wait=defer(),entered=defer();f.api.pullLiteRecords.mockResolvedValueOnce(page([], '1')).mockImplementationOnce(async()=>{entered.resolve();return wait.promise})
+   const running=f.inbox();const settled=running.then(v=>({ok:true,v}),e=>({ok:false,e}));await entered.promise
+   if(stop==='owner')f.setIdentity(C);else f.scope.setItem(DEVICE_KEY,JSON.stringify({accountSyncPaused:true}))
+   wait.resolve(page([row]));const outcome=await settled
+   if(stop==='owner')expect(outcome.ok).toBe(false);else expect(outcome.v).toMatchObject({paused:true,cursor:'1'})
+   expect(f.commit).not.toHaveBeenCalled();expect(f.getDocument().sets).toHaveLength(0);expect(f.scope.getItem(ACCOUNT_SYNC_KEY)).toBe(stored)
+  }
+ })
+})

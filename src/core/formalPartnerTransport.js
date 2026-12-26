@@ -326,7 +326,50 @@ export function syncFormalPartnerInbox({scope,api,getDocument,commit,limit=100}=
     const {before,raw}=ownerDocument(scope,getDocument)
     const decoded=decodeLitePartnerPull({expectedOwnerId:scope.ownerId,verifiedProfileId:scope.profileId,after:cursor,response,ownerMovements:before.movements,limit})
     if(!decoded.ok)fail('接收回执账号或序号无法核对，原记录未改变。','PARTNER_INBOX_INVALID')
-    if(!response.records.length)return result()
+    if(!response.records.length){
+      // Prioritize new arrivals. A stale historic quarantine must not starve newer authorized receipts.
+      // An older catalogue may have preserved a newer preset's exact original
+      // and already advanced its inbox cursor. Only that specific finalized
+      // incompatibility can be retried after an upgrade. Re-fetch from the
+      // current verified owner's immutable server archive before any local write.
+      const recoverable=loaded.journal.entries.find(entry=>entry.state==='final'&&
+        entry.disposition==='quarantined'&&entry.reason==='unknown-preset-version'&&
+        !entry.compacted&&decodeLitePartnerRecord({expectedOwnerId:scope.ownerId,verifiedProfileId:scope.profileId,
+          row:entry.original,ownerMovements:before.movements}).ok)
+      if(recoverable){
+        const after=(BigInt(recoverable.original.cursor)-1n).toString()
+        const response=await api.pullLiteRecords(after,1,scope.ownerId)
+        guard(scope,api)
+        if(paused(scope))return result({paused:true})
+        if(scope.getItem(ACCOUNT_SYNC_KEY)!==loaded.raw)stale()
+        const {before,raw}=ownerDocument(scope,getDocument)
+        const decoded=decodeLitePartnerPull({expectedOwnerId:scope.ownerId,verifiedProfileId:scope.profileId,after,response,
+          ownerMovements:before.movements,limit:1})
+        if(!decoded.ok||response.records.length!==1||decoded.accepted.length!==1||!same(response.records[0],recoverable.original))
+          fail('搭子历史原件无法重新核对，原记录未改变。','PARTNER_INBOX_INVALID')
+        // Reuse the existing ownership, tombstone, duplicate and cross-kind
+        // protections. This virtual staging state is never written: the exact
+        // old final quarantine is already durable evidence. Do not change its
+        // original bytes or move, rewind or invent the current inbox cursor.
+        const retryJournal={...loaded.journal,entries:loaded.journal.entries.map(entry=>entry===recoverable?{...entry,state:'staged'}:entry)}
+        const plan=planPage({before,decoded,response,journal:retryJournal,scope})
+        const final={...plan.staged,entries:plan.staged.entries.map(entry=>entry.original.entry_id===recoverable.original.entry_id?{...entry,state:'final'}:entry)}
+        guard(scope,api)
+        if(paused(scope))return result({paused:true})
+        if(scope.getItem(ACCOUNT_SYNC_KEY)!==loaded.raw||scope.getItem(STORE_KEY)!==raw||getDocument()!==before)stale()
+        if(size(JSON.stringify(final))>MAX_INBOX_BYTES)quota()
+        if(plan.document!==before&&commit?.(plan.document,{fromSync:true,expectedDocument:before})!==true)
+          fail('训练记录未完整保存，接收进度未改变。','PARTNER_DOCUMENT_SAVE')
+        guard(scope,api)
+        if(scope.getItem(STORE_KEY)!==JSON.stringify(plan.document))fail('训练记录落盘无法核对，接收进度未改变。','PARTNER_DOCUMENT_SAVE')
+        if(paused(scope))return result({added:plan.added,retained:plan.retained,quarantined:plan.quarantined,paused:true})
+        // A crash between document save and journal finalization simply leaves
+        // the existing quarantine for exact idempotent recovery on re-open.
+        writeCAS(scope,ACCOUNT_SYNC_KEY,loaded.raw,final,MAX_INBOX_BYTES)
+        return result({added:plan.added,retained:plan.retained,quarantined:plan.quarantined})
+      }
+      return result()
+    }
     const plan=planPage({before,decoded,response,journal:loaded.journal,scope})
     guard(scope,api)
     if(paused(scope))return result({paused:true})

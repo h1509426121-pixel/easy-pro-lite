@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [first-launch, training, recovery, capacity]
+        group: [first-launch, training, recovery, capacity, buddy]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -74,3 +74,23 @@ jobs:
       - name: Real browser storage capacity gate
         if: matrix.group == 'capacity'
         run: python3 tests/ux-browser-restore-capacity.py
+      - name: Authenticated buddy alternating and user isolation
+        if: matrix.group == 'buddy'
+        run: python3 tests/ux-buddy-alternating-flow.py
+  database-fixtures:
+    if: github.ref == 'refs/heads/feat/general-training-next-dot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Test isolated SQL authorization and snapshots with synthetic data
+        run: |
+          npm ci --prefix tests/lite-v2-db
+          node tests/lite-v2-db/permissions.mjs
+          node tests/lite-v2-db/backup-permissions.mjs
+          PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/lite-v3-name-db/permissions.mjs
+          PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/lite-v3-pair-db/permissions.mjs
