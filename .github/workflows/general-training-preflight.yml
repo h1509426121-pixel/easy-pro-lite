@@ -59,6 +59,7 @@ jobs:
           python3 tests/ux-first-launch-matrix.py
           python3 tests/ux-fresh-onboarding.py
           python3 tests/ux-experience-feedback.py
+          python3 tests/ux-sync-privacy-ui.py
       - name: Training, native navigation and keyboard
         if: matrix.group == 'training'
         run: |
@@ -77,7 +78,9 @@ jobs:
         run: python3 tests/ux-browser-restore-capacity.py
       - name: Authenticated buddy alternating and user isolation
         if: matrix.group == 'buddy'
-        run: python3 tests/ux-buddy-alternating-flow.py
+        run: |
+          python3 tests/ux-buddy-alternating-flow.py
+          python3 tests/ux-protected-pair-browser.py
   database-fixtures:
     if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54'
     runs-on: ubuntu-latest

@@ -335,15 +335,14 @@ describe('地图页', () => {
     expect(html).not.toContain('切换到示意图')
   })
 
-  it('定位放大：平面图落在可读比例，示意图沿用 260 单位窗口', () => {
+  it('定位放大：唯一竖版示意图沿用 260 单位窗口，并夹紧到可读上下限', () => {
     const size = { width: 360, height: 553 }
-    // 平面图：360 宽下一屏约 440 单位（字高 10px 以上），周边几台器械还在画面里
-    expect(readableScale('real', size, 0.188, 2.5)).toBeCloseTo(360 / 440, 3)
-    // 视口太窄时不低于全览比例
-    expect(readableScale('real', { width: 100, height: 553 }, 0.4, 2.5)).toBe(0.4)
-    // 示意图：一屏 260 单位宽，且不超过上限
-    expect(readableScale('portrait', size, 0.923, 5.5)).toBeCloseTo(360 / 260, 3)
-    expect(readableScale('portrait', size, 0.923, 1)).toBe(1)
+    // 示意图：一屏 260 单位宽，且不超过上限；视口太窄时不低于全览比例。
+    expect(readableScale(size, 0.923, 5.5)).toBeCloseTo(360 / 260, 3)
+    expect(readableScale(size, 0.923, 1)).toBe(1)
+    expect(readableScale({ width: 100, height: 553 }, 0.4, 2.5)).toBe(0.4)
+    expect(readableScale({ width: 840, height: 390 }, 0.9, 5.5)).toBeCloseTo(390 / 260, 3)
+    expect(readableScale({ width: 1200, height: 1200 }, 2, 5.5)).toBe(3)
   })
 
   it('器械卡关掉后视图按整个视口夹紧：全览下回到居中，放大时不露空白', () => {
@@ -1590,8 +1589,10 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(rule('.map-results .record')).toContain('justify-content: flex-start')
     expect(rule('.map-results .record')).toContain('gap: 10px')
     expect(css).toContain('.option-main strong, .day summary strong { font-weight: 400; }')
-    expect(rule('.day-line1-right')).toContain('min-width: 0')
-    expect(rule('.day-line1-right .tag')).toContain('max-width: 11em')
+    // 当前今日训练标题允许收缩并截断，进度数字维持原宽；旧标签栏已不渲染。
+    expect(rule('.day-line2 .t-head')).toContain('min-width: 0')
+    expect(rule('.day-line2 .t-head')).toContain('text-overflow: ellipsis')
+    expect(rule('.day-count')).toContain('flex: none')
     // 主标题原地渐显；训练导航固定于轨道外，不能改变全局页头高度。
     const chrome = readFileSync(join(SRC_DIR, 'components/Chrome.jsx'), 'utf8')
     expect(chrome).toContain('<h1 className="t-title motion-title" aria-label={title}>')

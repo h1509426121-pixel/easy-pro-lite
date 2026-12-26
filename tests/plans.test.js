@@ -4,9 +4,7 @@ import { defaultEquipmentForDay, resolveEquipmentForMove } from '../src/core/equ
 import { TEMPLATES } from '../src/data/planTemplates.js'
 import { rolloverDay } from '../src/core/date.js'
 import { newDeviceDocument, withSet, makeSet } from '../src/core/schema.js'
-import { activateScheme, addScheme, dayOfWeek, dayPlan, deleteScheme, moveProgress, planCompletion, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../src/core/plans.js'
-
-const profileId = () => newDeviceDocument().profiles[0].id
+import { activateScheme, addScheme, dayOfWeek, dayPlan, deleteScheme, planCompletion, renameScheme, saveSchemeDay, schemesOf, targetSets } from '../src/core/plans.js'
 
 describe('多套周计划方案', () => {
   it('新档案默认带一套当前方案', () => {
@@ -73,13 +71,27 @@ describe('目标组数与完成度', () => {
   })
 
   it('完成组数按归一化动作计，替代动作同样计入', () => {
-    const id = profileId()
-    const move = { id: 'preset:bench-press', altId: 'preset:machine-chest-press', target: '3 组 × 8–12 次' }
     let doc = newDeviceDocument()
-    doc = withSet(doc, makeSet({ profileId: id, day: '2026-12-14', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'plates', weight: 20, reps: 12 }))
-    doc = withSet(doc, makeSet({ profileId: id, day: '2026-12-14', movementId: 'preset:machine-chest-press', movementName: '坐姿器械推胸', equipmentId: 'eq-43', mode: 'total', weight: 30, reps: 12 }))
-    doc = withSet(doc, makeSet({ profileId: id, day: '2026-12-13', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'plates', weight: 20, reps: 12 }))
-    expect(moveProgress(doc.sets, { profileId: id, day: '2026-12-14', move })).toEqual({ done: 2, target: 3 })
+    const id = doc.profiles[0].id
+    const day = '2026-12-14'
+    const move = { id: 'preset:bench-press', altId: 'preset:machine-chest-press', target: '3 组 × 8–12 次' }
+    doc = saveSchemeDay(doc, doc.plans[0].id, 1, { isFreeDay: false, moves: [move], title: '测试' })
+    const add = overrides => {
+      const record = makeSet({profileId: id, day, movementId: 'equipment:eq-29', equipmentId: 'eq-29', mode: 'plates', weight: 20, reps: 12, ...overrides})
+      doc = withSet(doc, record)
+      return record.id
+    }
+    const main = add()
+    const alt = add({movementId: move.altId, equipmentId: 'eq-43', mode: 'total', weight: 30})
+    add({day:'2026-12-13'})
+    add({profileId:'other'})
+    add({movementId:'preset:machine-lateral-raise'})
+    const plan = dayPlan(doc, id, day)
+    expect(plan.moves).toHaveLength(1)
+    const [entry] = plan.moves
+    expect(entry).toMatchObject({done:2, target:3, canAlt:true})
+    expect(entry.rows.map(row=>row.id)).toEqual([main,alt])
+    expect(planCompletion(plan.moves)).toMatchObject({done:2,total:3,allDone:false})
   })
 
   it('今日计划按星期取对应日', () => {

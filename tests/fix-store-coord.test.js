@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StoreProvider, useStore } from '../src/state/StoreContext.jsx'
 import { newDeviceDocument, exportBackup } from '../src/core/schema.js'
 import { STORE_KEY, DEVICE_KEY } from '../src/core/store.js'
-import { CLOUD_KEY, loadCloudState, roomKeyFromPassphrase, saveCloudState } from '../src/core/cloudSync.js'
+import { CLOUD_KEY, loadCloudState, saveCloudState } from '../src/core/cloudSync.js'
 
 const config = { endpoint: 'https://old.invalid', anonKey: 'fake-old', roomKey: 'synthetic-room', cursor: 9, lastPushAt: '2025-01-01T00:00:00Z', stamps: { 'profile:old': 'old' } }
 const storage = () => {
@@ -77,21 +77,10 @@ describe('store coordination without a network or production tenant', () => {
     b.disconnectCloud(); await a.syncNow()
     expect(fetch).not.toHaveBeenCalled(); expect(loadCloudState(s).roomKey).toBe('')
   })
-  it('requires affirmative consent even with the same passphrase at a different endpoint', async () => {
-    const s=storage(), passphrase='fake example';const roomKey=await roomKeyFromPassphrase(passphrase)
-    const initial={...config,roomKey}; saveCloudState(s,initial); const {api}=mount(s)
-    const target={endpoint:'https://new.invalid',anonKey:'fake-new',passphrase}
-    expect(await api.connectCloud(target)).toBe(false)
-    expect(loadCloudState(s)).toMatchObject(initial); expect(fetch).not.toHaveBeenCalled()
-    expect(await api.connectCloud({...target,confirmMigration:true})).toBe(true)
-    expect(loadCloudState(s)).toMatchObject({endpoint:target.endpoint,roomKey,cursor:0,lastPushAt:''})
-  })
-  it('uses the built-in target instead of inheriting a custom URL/key when explicitly rejoining', async () => {
-    const s=storage(); saveCloudState(s,config); const {api}=mount(s)
-    const defaults=mount(storage()).api.cloud
-    expect(await api.enableDefaultCloud()).toBe(false);expect(fetch).not.toHaveBeenCalled()
-    expect(await api.enableDefaultCloud({confirmMigration:true})).toBe(true)
-    expect(loadCloudState(s)).toMatchObject({endpoint:defaults.endpoint,anonKey:defaults.anonKey,cursor:0,lastPushAt:''})
-    await settled()
+  it('existing configured room remains usable but no legacy activation or rejoin action remains', async()=>{
+    const s=storage();saveCloudState(s,config);const {api}=mount(s)
+    expect(api).not.toHaveProperty('connectCloud');expect(api).not.toHaveProperty('enableDefaultCloud')
+    expect(loadCloudState(s)).toMatchObject(config);expect(fetch).not.toHaveBeenCalled()
+    await api.syncNow();expect(fetch).toHaveBeenCalled();expect(loadCloudState(s).roomKey).toBe(config.roomKey)
   })
 })

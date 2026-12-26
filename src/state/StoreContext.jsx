@@ -1,8 +1,7 @@
 import { bindDocumentLegacyMovements } from '../core/movements.js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-import { safeCloudEndpoint, validateCloudConfig } from '../core/cloudConfig.js'
-import { CLOUD_KEY, createSyncRunner, loadCloudState, prepareLocalCommit, roomKeyFromPassphrase, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
+import { CLOUD_KEY, createSyncRunner, loadCloudState, prepareLocalCommit, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
 import { createSyncWakeups } from '../core/syncWakeups.js'
 import { STORE_KEY, DEVICE_KEY, preserveRecoveryRaw } from '../core/store.js'
 import { parseBackup } from '../core/schema.js'
@@ -14,10 +13,10 @@ import { commitDevice, commitDocument, openSession, replaceDocument, resolveProf
 const StoreContext = createContext(null)
 const ENV = import.meta.env || {}
 
-// 公开连接默认值：预置后安装即可用、双机自动同步；同步设置仍支持在高级设置里切回纯本机或换自定义口令。
+// Public endpoint defaults support existing persisted legacy room configuration only.
+// No built-in legacy room identifier or join action; fresh users remain local.
 const PUBLIC_ENDPOINT = 'https://imamiqvdqyhhxbzabnao.supabase.co'
 const PUBLIC_ANON_KEY = 'sb_publishable_fHXqlbBUM2WFbl2mHdja6w_AqmoT0bW'
-const PUBLIC_ROOM_KEY = 'b8e4f1a9c3d7e2064f9a1b5c8d3e7a24'
 
 const withEnvDefaults = (cloud) => ({
   ...cloud,
@@ -25,8 +24,6 @@ const withEnvDefaults = (cloud) => ({
   anonKey: cloud.anonKey || ENV.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY,
   roomKey: cloud.offline ? '' : cloud.roomKey || '',
 })
-
-const sameCloudScope = (left, right) => ['roomKey', 'endpoint', 'anonKey', 'offline'].every(key => left[key] === right[key])
 
 const keepProfile = (document, { profileId, device }) =>
   document.profiles.some((profile) => profile.id === profileId) ? profileId : resolveProfileId(document, device)
@@ -260,65 +257,6 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive })
   }, [wakeups])
   schedule.current = scheduleSync
 
-  const assertCloudConsent = useCallback(({ expectedDocument, expectedCloud } = {}) => {
-    if ((expectedDocument !== undefined && documentRef.current !== expectedDocument)
-      || (expectedCloud && !sameCloudScope(expectedCloud, cloudRef.current))) {
-      throw new Error('同步设置或本机数据已变更，请重新确认')
-    }
-  }, [])
-  const activateCloud = useCallback((target, confirmMigration, expected) => {
-    assertCurrent()
-    assertCloudConsent(expected)
-    const current = cloudRef.current
-    if(!store.ownerId&&store.getItem(GUEST_ORIGIN_KEY)!==null&&!current.roomKey)throw new Error('新档案不加入旧共享空间。')
-    if (!target.endpoint || !target.anonKey || !target.roomKey) throw new Error('请先填写同步地址、密钥及口令')
-    const error = validateCloudConfig(target)
-    if (error) throw new Error(error)
-    const sameRoom = !current.offline && current.roomKey === target.roomKey &&
-      current.endpoint === target.endpoint && current.anonKey === target.anonKey
-    // 连回原空间也可能上传本机新建或恢复的数据；不依赖 UI 的确认检查，默认阻止。
-    if (!sameRoom && confirmMigration !== true) {
-      setNotice('连接新空间会合并本机数据，请先导出备份并明确确认。')
-      return false
-    }
-    invalidateGuestOrigin()
-    persistCloud({ ...current, ...target, offline: false,
-      cursor: sameRoom ? current.cursor : 0, lastPushAt: sameRoom ? current.lastPushAt : '',
-      stamps: sameRoom ? current.stamps : {},
-    })
-    if (!sameRoom) stopPending()
-    setNotice('')
-    syncNow()
-    return true
-  }, [assertCurrent, assertCloudConsent, persistCloud, stopPending, syncNow])
-
-  const connectCloud = useCallback(async ({ endpoint, anonKey, passphrase, keep = false, confirmMigration = false, expectedDocument, expectedCloud }) => {
-    try {
-      assertCloudConsent({ expectedDocument, expectedCloud })
-      const before = cloudRef.current, doc = documentRef.current
-      const roomKey = passphrase.trim() ? await roomKeyFromPassphrase(passphrase) : keep ? before.roomKey : ''
-      // Rebind after asynchronous hashing. Ordinary cursor/receipt updates in
-      // the same scope are not a change to what the person approved.
-      return activateCloud({ endpoint: endpoint.trim(), anonKey: anonKey.trim(), roomKey }, confirmMigration, { expectedDocument: doc, expectedCloud: before })
-    } catch (error) {
-      setNotice(storageErrorText(error))
-      return false
-    }
-  }, [activateCloud, assertCloudConsent])
-
-  const enableDefaultCloud = useCallback(({ confirmMigration = false, expectedDocument, expectedCloud } = {}) => {
-    try {
-      return activateCloud({
-        endpoint: ENV.VITE_SUPABASE_URL || PUBLIC_ENDPOINT,
-        anonKey: ENV.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY,
-        roomKey: ENV.VITE_SYNC_ROOM_KEY || PUBLIC_ROOM_KEY,
-      }, confirmMigration, { expectedDocument, expectedCloud })
-    } catch (error) {
-      setNotice(storageErrorText(error))
-      return false
-    }
-  }, [activateCloud])
-
   /** 档案 / 自定义动作自身没有时间戳：改动后在这里记一笔，云同步才知道要推。 */
   const touch = useCallback(
     (kind, id) => {
@@ -376,18 +314,12 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive })
       importText,
       runWhileCloudPaused,
       cloud,
-      // Only the legacy built-in room is known to be shared with other installations.
-      // An environment-configured private room must not get this label just for using defaults.
-      isDefaultShared: cloud.roomKey === PUBLIC_ROOM_KEY && Boolean(safeCloudEndpoint(cloud.endpoint))
-        && new URL(cloud.endpoint).href.replace(/\/+$/, '') === PUBLIC_ENDPOINT,
       sync,
       syncNow,
-      connectCloud,
-      enableDefaultCloud,
       disconnectCloud,
       touch,
     }
-  }, [session, notice, dismissWarning, commit, updateDevice, switchProfile, importText, runWhileCloudPaused, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud, touch])
+  }, [session, notice, dismissWarning, commit, updateDevice, switchProfile, importText, runWhileCloudPaused, cloud, sync, syncNow, disconnectCloud, touch])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

@@ -1,12 +1,12 @@
 # Easy Pro 安卓壳（线上域 + 本地秒开 + 后台原子热更新）
 
-全新包名 `io.github.h1509426121pixel.easypro.lite`，应用名 `Easy Pro`。壳里没有业务代码，只做这几件事：
+包名固定为 `io.github.h1509426121pixel.easypro.lite`，应用名 `Easy Pro`；品牌显示名的调整不改变原有应用身份。壳里没有业务代码，只做这几件事：
 
 1. **永远跑在统一的线上域**：入口是 `config.xml` 的 `<content src="__PAGES_URL__" />`（构建时换成本仓库的 GitHub Pages 地址，同时生成原生版本），
    与网页版同源，`localStorage` 永远不会换域。
 2. **首帧本地优先**：`MainActivity` 的 `shouldInterceptRequest` 把同源、同路径前缀的 GET 请求直接从本机返回——
    先看已激活的热更目录 `filesDir/ota/active/`，没有就用 APK 内置的 `assets/www/`。首次安装、无 VPN、断网、地下室都直接吐资源，不等网络。
-   `*.supabase.co` 等外部请求一律不拦截，照常走网络（云同步才需要联网）。
+   `*.supabase.co` 等外部请求一律不拦截，照常走网络（云同步、账号与训练搭子、个人云备份、反馈及已启用的体验汇总需要联网；本机训练不依赖网络）。
 3. **有网连得上 GitHub 时后台静默热更**：启动 / 回到前台时（60 秒节流）后台线程拉 `<launchUrl>manifest-ota.json`，
    版本不同且不比当前旧，就把清单里的文件整包下到 `filesDir/ota/staging/<version>/`，**逐个校验 SHA-256 且非空，全部通过后才原子保存到 `ota/pending/`，冷启动或明确点击立即更新时再切换到 `ota/active/`**；
    中途任何失败直接删掉 staging，当前运行的版本不受影响。**下次打开就是新版网页界面，不用重装 APK。**

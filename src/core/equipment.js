@@ -1,6 +1,6 @@
 // 器械检索、部位归类、动作要点、📍 目标解析与「器材被占」替代候选。
 
-import { CATEGORY_NAMES, CATEGORY_ORDER, BODY_CATEGORY_ORDER, GROUPS, MOVEMENT_HINTS, STATION_HINTS } from '../data/catalog.js'
+import { CATEGORY_NAMES, BODY_CATEGORY_ORDER, GROUPS, MOVEMENT_HINTS, STATION_HINTS } from '../data/catalog.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, canonicalMovementId, equipmentMoves, movementForEquipment, isTrainingStation } from './movements.js'
 import { exactMovementForEquipment, isArchivedMovement } from './movementPresentation.js'
 import { movementAliases, movementKeywords } from './movementAliases.js'
@@ -34,13 +34,6 @@ for (const [category, codes] of Object.entries(GROUPS)) {
 
 export const categoryOf = (item) => CATEGORY_BY_CODE[item.displayCode] || '待核'
 export const categoryLabel = (category) => CATEGORY_NAMES[category] || category
-
-export const equipmentCategories = () =>
-  CATEGORY_ORDER.map((key) => ({
-    key,
-    label: categoryLabel(key),
-    count: EQUIPMENT.filter((item) => categoryOf(item) === key).length,
-  }))
 
 /** 地图部位按器械本身及其已确认支持的动作归类；设施不参与训练筛选。 */
 export function equipmentBodyParts(item) {

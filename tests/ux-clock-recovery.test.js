@@ -123,7 +123,7 @@ describe('durable pending records across a wall-clock rollback and return',()=>{
     expect(persisted(s)._syncPending?.['set:reject-me']).toBe(true)
     expect(loadCloudState(s).lastPushAt).toBe(progress.lastPushAt)
   })
-  it('room disconnection prevents queued contents reaching the old room; explicitly confirmed new room gets the local record',async()=>{
+  it('room disconnection prevents queued contents reaching the old room; reload preserves local record without a rejoin path',async()=>{
     const server=roomServer(),s=setup(server)
     await restart(s).syncNow()
     at(T0);const a=restart(s)
@@ -131,16 +131,11 @@ describe('durable pending records across a wall-clock rollback and return',()=>{
     expect(a.disconnectCloud()).toBe(true)
     at(T2);await restart(s).syncNow()
     expect(server.rows().has('set:private-local')).toBe(false)
-    let b=restart(s)
-    expect(await b.connectCloud({endpoint:config.endpoint,anonKey:'fixture',passphrase:'different synthetic room'})).toBe(false)
-    expect(server.rows().has('set:private-local')).toBe(false)
-    expect(await b.connectCloud({endpoint:config.endpoint,anonKey:'fixture',passphrase:'different synthetic room',confirmMigration:true})).toBe(true)
-    // New config starts sync immediately. Use a fresh request after settling microtasks.
-    for(let i=0;i<80;i++) await Promise.resolve()
-    const target=loadCloudState(s).roomKey
-    expect(target).not.toBe(config.roomKey)
-    expect(server.rows(target).get('set:private-local')?.payload.reps).toBe(8)
-    expect(server.rows().has('set:private-local')).toBe(false)
+    const b=restart(s)
+    expect(b).not.toHaveProperty('connectCloud');expect(b).not.toHaveProperty('enableDefaultCloud')
+    expect(loadCloudState(s).roomKey).toBe('')
+    expect(b.document.sets.find(row=>row.id==='private-local')?.reps).toBe(8)
+    await b.syncNow();expect(server.rows().has('set:private-local')).toBe(false)
   })
   it('cannot silently overwrite a differing concurrent cloud version while the local edit remains pending',async()=>{
     const server=roomServer(), s=setup(server,{...local(),sets:[set('collision',3)]})

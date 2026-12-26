@@ -60,4 +60,33 @@ describe('品牌图标只使用现有小人 IP', () => {
       expect(read(path)).toContain('public/icons/app-icon.png')
     }
   })
+
+  it('网页、PWA、关于页统一显示 Easy Pro，安卓身份不变', () => {
+    expect(read('index.html')).toContain('<title>Easy Pro</title>')
+    expect(read('index.html')).toContain('name="apple-mobile-web-app-title" content="Easy Pro"')
+    const manifest = JSON.parse(read('public/manifest.webmanifest'))
+    expect(manifest.name).toBe('Easy Pro')
+    expect(manifest.short_name).toBe('Easy Pro')
+    const settings = read('src/pages/SettingsDrawer.jsx')
+    expect(settings).toContain("about: '关于 Easy Pro'")
+    expect(settings).toContain("row('关于 Easy Pro'")
+    expect(settings).toContain('<strong className="t-head">Easy Pro</strong>')
+    expect(settings).not.toContain('Easy Pro Lite')
+    expect(read('android-shell/config.xml')).toContain('id="io.github.h1509426121pixel.easypro.lite"')
+    expect(read('android-shell/config.xml')).toContain('<name>Easy Pro</name>')
+    expect(JSON.parse(read('package.json')).name).toBe('easy-pro')
+  })
+
+  it('历史开发提示明确不再有效，当前产品规则聚合到根目录 README', () => {
+    for (const path of ['OVERNIGHT_PROMPT.md', 'SPEC_AND_PROMPT.md']) {
+      const preamble = read(path).split('\n').slice(0, 9).join('\n')
+      expect(preamble).toContain('历史档案')
+      expect(preamble).toContain('已被取代')
+      expect(preamble).toContain('README.md')
+    }
+    const current = read('README.md')
+    for (const rule of ['地图 / 训练 / 数据', '昵称', '通用健身房', '旧共享通道', '训练搭子', '个人云备份', '应用体验统计', 'public/icons/app-icon.png']) {
+      expect(current).toContain(rule)
+    }
+  })
 })

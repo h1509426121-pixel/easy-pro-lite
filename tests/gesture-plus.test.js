@@ -3,7 +3,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { nearestChip2D, chipPlacement2D } from '../src/components/chipRail.js'
 import { monthSwipeTarget } from '../src/components/MonthCalendar.jsx'
-import { chartPointIndex } from '../src/components/LineChart.jsx'
+import { chartCoordinates, nearestChartPoint } from '../src/components/LineChart.jsx'
 import { sheetShade } from '../src/components/Sheet.jsx'
 import { useStepHold, stepRepeatDelay } from '../src/hooks/useStepHold.js'
 
@@ -38,12 +38,17 @@ describe('日历、图表、遮罩边界', () => {
     expect(monthSwipeTarget(m, -100, 200, '2026-01', m)).toBe(m)
     expect(monthSwipeTarget(m, 100, 200, m, '2027-01')).toBe(m)
   })
-  it('图表用真实数据索引并夹紧，零条/一条数据安全', () => {
-    expect(chartPointIndex(-50, 5)).toBe(0)
-    expect(chartPointIndex(172, 5)).toBe(2)
-    expect(chartPointIndex(900, 5)).toBe(4)
-    expect(chartPointIndex(172, 1)).toBe(0)
-    expect(chartPointIndex(172, 0)).toBe(-1)
+  it('图表按真实日期间距和同日点位置选择记录，边界与空数据安全', () => {
+    const xs = chartCoordinates([{day:'2026-12-01'}, {day:'2026-12-02'}, {day:'2026-12-02'}, {day:'2026-12-20'}])
+    const ys = [42, 30, 80, 60]
+    expect(xs[1]).toBeCloseTo(xs[0] + (xs[3] - xs[0]) / 19)
+    expect(xs[2]).toBe(xs[1])
+    expect(nearestChartPoint(-50, xs, 0, ys)).toBe(0)
+    expect(nearestChartPoint(xs[1], xs, 30, ys)).toBe(1)
+    expect(nearestChartPoint(xs[2], xs, 80, ys)).toBe(2)
+    expect(nearestChartPoint(900, xs, 60, ys)).toBe(3)
+    expect(nearestChartPoint(172, chartCoordinates([{day:'2026-12-01'}]))).toBe(0)
+    expect(nearestChartPoint(172, chartCoordinates([]))).toBe(-1)
   })
   it('遮罩平滑减淡，不改变抽屉本身透明度', () => {
     expect(sheetShade(0, 400)).toBe(1)

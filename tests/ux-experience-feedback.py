@@ -67,7 +67,7 @@ def main():
                         expect(page.get_by_role('button', name='切换训练人，当前：玉')).to_be_visible()
                         assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None
                         page.get_by_role('button', name='设置', exact=True).click()
-                        page.get_by_role('button', name='关于 Easy Pro Lite', exact=False).click()
+                        page.get_by_role('button', name='关于 Easy Pro', exact=False).click()
                         notice = page.get_by_text('应用体验统计：默认按周向软件维护者发送', exact=False)
                         notice.scroll_into_view_if_needed()
                         expect(notice).to_have_attribute('data-usage-notice-visible', 'true')
@@ -106,7 +106,7 @@ def main():
                     expect(page.get_by_text('应用体验统计：已关闭', exact=True)).to_be_visible()
                     page.get_by_role('button', name='返回', exact=True).click()
                     expect(page.get_by_role('heading', name='设置')).to_be_visible()
-                    page.get_by_role('button', name='关于 Easy Pro Lite', exact=False).click()
+                    page.get_by_role('button', name='关于 Easy Pro', exact=False).click()
                     notice = page.get_by_text('应用体验统计：默认按周向软件维护者发送', exact=False)
                     notice.scroll_into_view_if_needed()
                     expect(notice).to_have_attribute('data-usage-notice-visible', 'true')

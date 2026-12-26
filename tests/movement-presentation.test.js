@@ -1,8 +1,9 @@
+import { filterEquipment } from '../src/core/equipment.js'
 import { buildPlanPrompt } from '../src/core/planExchange.js'
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MOVEMENT_FAMILIES, ADDITIONAL_MOVEMENTS, compactPreviewLimit, enabledArchiveIds, isMovementVariant, visibleMovementChoice, previewFamilies, equipmentStations, exactMovementForEquipment, movementFamilies, physicalEquipmentChoices } from '../src/core/movementPresentation.js'
+import { MOVEMENT_FAMILIES, ADDITIONAL_MOVEMENTS, compactPreviewLimit, enabledArchiveIds, isMovementVariant, visibleMovementChoice, previewFamilies, exactMovementForEquipment, movementFamilies, physicalEquipmentChoices } from '../src/core/movementPresentation.js'
 import { EQUIPMENT, PRESET_BY_ID, equipmentMoves, movementOptions, movementName, canonicalMovementId, defaultMode, isTimed, isDistance, isPerSide } from '../src/core/movements.js'
 import { movementPickerOptions, markPlannedItems, recentMovementItems } from '../src/components/movementPicker.js'
 import PickerSheet, { createCandidate } from '../src/components/PickerSheet.jsx'
@@ -66,15 +67,14 @@ describe('统一动作展示层（不改变记录身份）', () => {
     expect(isPerSide('preset:one-cable-row')).toBe(true)
   })
   it('综合训练器的四个训练站覆盖全部实际动作，精确搜索直接选中真实动作', () => {
-    const children = equipmentStations('eq-03')
-    expect(children).toHaveLength(4)
+    const children = physicalEquipmentChoices(filterEquipment({query:'综合训练器', bodyFilter:true, trainingOnly:true}))
+    expect(children.map(e=>e.id).sort()).toEqual(['eq-03a-1','eq-03a-2','eq-03b','eq-03d'])
     expect([...new Set(children.flatMap(c => equipmentMoves(c.id)))].sort()).toEqual(equipmentMoves('eq-03').sort())
     expect(exactMovementForEquipment('eq-03d','悬垂直腿举腿')).toBe('preset:hanging-straight')
     expect(exactMovementForEquipment('eq-20','悬垂举腿')).toBe('')
     expect(exactMovementForEquipment('eq-03d','绳索')).toBe('')
     const all = [EQUIPMENT.find(e => e.id === 'eq-03'), ...children]
     expect(physicalEquipmentChoices(all)).toEqual(children)
-    expect(physicalEquipmentChoices(all,'综合训练器')).toEqual(children)
   })
   it('替换候选在同一物理器械内分组，绝不跨器械吞掉候选', () => {
     const rows = ['eq-03d','eq-20'].flatMap(equipmentId => ids(['cable-fly','low-fly']).map(id => ({ value: equipmentId + ':' + id, equipmentId, movementId:id })))

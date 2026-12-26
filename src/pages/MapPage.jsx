@@ -18,11 +18,10 @@ const stationClass = (id, visibleIds, selectedId) => ['station', visibleIds.has(
 
 /**
  * 定位 / 搜索点选时的放大比例。
- * 平面图全览只有 0.19 倍、字高不到 5px；放大到一屏约 440 单位宽时字高 10px 以上，周边几台器械也还在画面里。
- * 示意图沿用原来的 260 单位窗口（器械块本身就大，再大就只剩一台）。
+ * 竖版示意图按 260 单位窗口定位（器械块本身就大，再大就只剩一台）。
  */
-export function readableScale(mode, size, fitScale, maxScale) {
-  const target = mode === 'real' ? size.width / 440 : Math.min(3, Math.min(size.width, size.height) / 260)
+export function readableScale(size, fitScale, maxScale) {
+  const target = Math.min(3, Math.min(size.width, size.height) / 260)
   return Math.min(maxScale, Math.max(fitScale, target))
 }
 
@@ -165,7 +164,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   const visibleIds = useMemo(() => new Set(matches.map((item) => item.id)), [matches])
   const fitScale = Math.min(size.width / content.width, size.height / content.height)
   const maxScale = Math.max(fitScale * 6, 2.5)
-  const zoomScale = readableScale('portrait', size, fitScale, maxScale)
+  const zoomScale = readableScale(size, fitScale, maxScale)
   const zoomed = transform.scale > fitScale * 1.02
   // 手势期间实时缩放已经领先 state：阈值对不上时才补一次 setTransform，让 data-zoomed 跟着变。
   const zoomedRef = useRef(zoomed)

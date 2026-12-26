@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
+import equipmentData from '../src/data/equipment.json'
 import { movementPickerOptions } from '../src/components/movementPicker.js'
 import { alternatives, categoryOf, displayName, equipmentLabel, equipmentSupports, filterEquipment, hintsFor, lastRecordOn, resolveEquipmentForMove, targetMusclesText } from '../src/core/equipment.js'
 import { growthKey } from '../src/core/growth.js'
@@ -15,9 +16,16 @@ const fly = EQUIPMENT_BY_ID['eq-44']
 const rowMove = 'preset:chest-supported-row'
 const flyMove = 'preset:lower-chest-fly'
 const overlap = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
-const svg = readFileSync(new URL('../src/assets/floorplan.svg', import.meta.url), 'utf8')
+// 旧横版图不再进入生产地图；保留修订后的物理坐标夹具及原始参考。
+const svg = readFileSync(new URL('./fixtures/legacy-horizontal-floorplan.svg', import.meta.url), 'utf8')
 
 describe('A 区器械调整：保留原训练身份，新增独立下胸飞鸟', () => {
+  it('旧平面图的原始坐标仍保存在参考数据中，当前运行使用独立竖屏尺寸', () => {
+    expect(equipmentData.viewBox).toEqual([0,0,1920,1145])
+    expect(svg).toContain('viewBox="0 0 1920 1145"')
+    expect(PORTRAIT_FLOOR).toEqual({width:390,height:592})
+  })
+
   it('器械 ID 与编号均不重复，竖版地图对每台器械都有坐标', () => {
     expect(new Set(EQUIPMENT.map(e => e.id)).size).toBe(EQUIPMENT.length)
     expect(new Set(EQUIPMENT.map(e => e.displayCode)).size).toBe(EQUIPMENT.length)
@@ -44,7 +52,7 @@ describe('A 区器械调整：保留原训练身份，新增独立下胸飞鸟',
     }
   })
 
-  it('原始平面图与可点击坐标一致，新增与移动的位置无重叠', () => {
+  it('修订后的横版坐标夹具与器械元数据一致，新增与移动的位置无重叠', () => {
     expect(fly.bounds).toEqual({ x: 257.5, y: 450, width: 105, height: 115 })
     expect(row.bounds.y).toBe(EQUIPMENT_BY_ID['eq-11'].bounds.y)
     expect(row.bounds.x).toBeGreaterThan(EQUIPMENT_BY_ID['eq-11'].bounds.x + EQUIPMENT_BY_ID['eq-11'].bounds.width)

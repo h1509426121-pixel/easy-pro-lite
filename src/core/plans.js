@@ -80,13 +80,6 @@ export function targetSets(move) {
   return matched && Number(matched[1]) > 0 && Number(matched[1]) <= 99 ? Number(matched[1]) : null
 }
 
-/** 今日完成组数：按归一化动作计，不限器械；替代动作同样计入。 */
-export function moveProgress(sets, { profileId, day, move }) {
-  const ids = new Set([canonicalMovementId(move.id), move.altId ? canonicalMovementId(move.altId) : ''])
-  const done = sets.filter((set) => set.profileId === profileId && set.day === day && ids.has(canonicalMovementId(set.movementId))).length
-  return { done, target: targetSets(move) }
-}
-
 /** 新用户明确完成计划设置，不能在以后真正安排休息时重新显示首次引导。 */
 export function completePlanSetup(document, profileId) {
   if (!document.profiles?.some(profile => profile.id === profileId && profile.planSetupEligible === true)) return document

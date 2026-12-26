@@ -93,7 +93,7 @@ describe('反馈与体验改进', () => {
   it('只从其他设置里的反馈入口进入，沿用抽屉的统一导航', () => {
     const source = readFileSync(new URL('../src/pages/SettingsDrawer.jsx', import.meta.url), 'utf8')
     expect(source.match(/row\('反馈建议'/g)).toHaveLength(1)
-    expect(source).toMatch(/其他<\/h3>[\s\S]*row\('反馈建议'[\s\S]*row\('关于 Easy Pro Lite'/)
+    expect(source).toMatch(/其他<\/h3>[\s\S]*row\('反馈建议'[\s\S]*row\('关于 Easy Pro'/)
     expect(source).toContain("view === 'feedback' &&")
   })
 })

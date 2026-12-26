@@ -30,8 +30,6 @@ export const CATEGORY_NAMES = {
 
 // 上半身（胸背肩臂）→ 腹部 → 下半身（臀腿）。只统一呈现顺序，不改变器械、动作的实际归属。
 export const BODY_CATEGORY_ORDER = ['胸', '背', '肩', '臂', '腹', '臀', '腿']
-// 用户部位筛选排除器械类型、设施；原始完整分类仍可搜索。
-export const CATEGORY_ORDER = [...BODY_CATEGORY_ORDER, '综合', '自由', '收纳']
 export const bodyCategoryShortLabel = (label) =>
   BODY_CATEGORY_ORDER.find((key) => key === label || CATEGORY_NAMES[key] === label) || label
 

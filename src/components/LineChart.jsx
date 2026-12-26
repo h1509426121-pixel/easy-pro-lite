@@ -40,12 +40,6 @@ export function labelBaseline(xs, ys, text) {
   return [yLast - 8, yLast + 16, Math.max(15, top - 16), bottom + 18].find(clear) ?? 15
 }
 
-/** 绘图区的横向位置映射到真实数据项，不产生虚构的插值记录。 */
-export function chartPointIndex(x, count) {
-  if (count <= 0) return -1
-  return Math.max(0, Math.min(count - 1, Math.round((x - PAD.left) / (WIDTH - PAD.left - PAD.right) * (count - 1))))
-}
-
 /** 真正的日历间隔（UTC 仅作为天数坐标）；无有效日期的旧调用继续按索引展示。 */
 export function chartCoordinates(points) {
   const times = points.map(point => /^\d{4}-\d{2}-\d{2}$/.test(point.day || '') ? Date.parse(point.day + 'T00:00:00Z') : NaN)

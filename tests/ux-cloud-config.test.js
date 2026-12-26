@@ -46,13 +46,10 @@ describe('cloud endpoint and credential safety', () => {
   beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => ({ok: true, json: async () => []}))))
   afterEach(() => vi.unstubAllGlobals())
 
-  it.each(unsafe)('rejects %s before replacing the current local settings', async (_label, patch) => {
-    const s = storage()
-    const api = mount(s)
-    const before = s.getItem(CLOUD_KEY)
-    expect(await api.connectCloud({ ...config, ...patch, passphrase: 'synthetic passphrase', confirmMigration: true })).toBe(false)
-    expect(s.getItem(CLOUD_KEY)).toBe(before)
-    expect(fetch).not.toHaveBeenCalled()
+  it.each(unsafe)('stored unsafe %s cannot issue a request or silently change the local config', async (_label, patch) => {
+    const s=storage({...config,...patch}); const api=mount(s); const before=s.getItem(CLOUD_KEY)
+    expect(api).not.toHaveProperty('connectCloud')
+    await api.syncNow(); expect(fetch).not.toHaveBeenCalled();expect(s.getItem(CLOUD_KEY)).toBe(before)
   })
 
   it.each(unsafe)('does not make an RPC with %s even from legacy stored config', async (_label, patch) => {

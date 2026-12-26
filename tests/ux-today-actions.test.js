@@ -21,6 +21,28 @@ describe('today action safety',()=>{
   sport=makeSport({profileId:'p',day,sportName:'快走',duration:20})
   env.store={document:{...emptyDocument(),profiles:[{id:'p',name:'我'}],sports:[sport]},profile:{id:'p'},device:{},commit:vi.fn(()=>true)}
  })
+ it('header date and shift are explicit independent controls; blank header has no long press action',()=>{
+  const onDay=vi.fn()
+  env.store.updateDevice=vi.fn()
+  const header=find(render({onDay}),n=>n.type==='header'&&n.props.className==='card day-head')
+  expect(header).toBeTruthy()
+  for(const prop of ['onClick','onPointerDown','onTouchStart','onMouseDown']) expect(header.props[prop]).toBeUndefined()
+  const date=find(header,n=>n.props?.className==='day-date')
+  const shift=find(header,n=>n.props?.['aria-label']==='调休换天')
+  expect(date.type).toBe('button'); expect(shift.type).toBe('button')
+  date.props.onClick()
+  const datePicker=env.picker.mock.calls.at(-1)[0]
+  expect(datePicker).toMatchObject({value:day,onPick:onDay})
+  datePicker.onPick(addDays(day,-1)); expect(onDay).toHaveBeenCalledWith(addDays(day,-1))
+  expect(env.store.updateDevice).not.toHaveBeenCalled()
+  shift.props.onClick()
+  const shiftPicker=env.picker.mock.calls.at(-1)[0]
+  expect(shiftPicker).toMatchObject({title:'调休换天'})
+  expect(shiftPicker.options.map(option=>option.value)).toEqual([1,2,3,4,5,6,7])
+  shiftPicker.onPick(weekdayNumber(day)===1?2:1)
+  expect(env.store.updateDevice).toHaveBeenCalledOnce()
+  expect(onDay).toHaveBeenCalledTimes(1)
+ })
  it('requires a fresh confirmation after remote change',()=>{
   deleteSport(); env.store.document={...env.store.document,sports:[{...sport,duration:35}]}
   deleteSport();expect(env.store.commit).not.toHaveBeenCalled();expect(env.toast).toHaveBeenCalled()

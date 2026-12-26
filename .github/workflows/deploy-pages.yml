@@ -29,7 +29,7 @@ jobs:
       - run: npm test -- --maxWorkers=2
       - run: npm run build
         env:
-          # 可选：仓库变量里配了就把 Supabase 地址与 anon key 打进前端；不配就在 App 设置里填。
+          # 可选：仓库变量里配了就把 Supabase 地址与 anon key 打进前端；已有配置仍然按原记录同步；新用户不提供旧同步配置入口。
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           # Release candidate uses the exact enabled artifact; only main may deploy.

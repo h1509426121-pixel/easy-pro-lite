@@ -27,7 +27,7 @@ const THEMES = [
   ['light', '浅色'],
   ['dark', '深色'],
 ]
-const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '备份与恢复', feedback: '反馈建议', about: '关于 Easy Pro Lite' }
+const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '备份与恢复', feedback: '反馈建议', about: '关于 Easy Pro' }
 
 const exportFile = (document) => {
   const url = URL.createObjectURL(new Blob([exportBackup(document)], { type: 'application/json' }))
@@ -47,7 +47,7 @@ const cloudScopeChanged = (before, current) => ['roomKey', 'endpoint', 'anonKey'
 
 /** 设置抽屉：主列表只放单行入口与状态摘要，低频操作进二级子视图；系统返回键先退回主列表。 */
 export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup, buddyService }) {
-  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, isDefaultShared, sync, syncNow, disconnectCloud } = useStore()
+  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, syncNow, disconnectCloud } = useStore()
   // Old local/shared use stays exactly the same; this status is descriptive,
   // not a remote grant or an account binding.
   const legacyCollaboration = Boolean(buddyService?.enabled && !buddyService.account && document.profiles.length > 1)
@@ -123,8 +123,8 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           : cloud.roomKey
             ? '自动同步已开启'
             : '本机模式，仅保存在本机'
-  const syncModeTitle = buddyService?.protectedPair ? '双人训练同步' : legacyUnknown ? '旧同步待核对' : isDefaultShared ? '旧共享空间' : legacyConfigured ? '原有同步空间' : '仅本机'
-  const syncLabel = buddyService?.protectedPair ? (sync.status==='ok'?'已同步':'双人空间') : legacyUnknown ? '待核对' : isDefaultShared ? '旧共享空间' : syncSummary(sync.status, cloud.roomKey)
+  const syncModeTitle = buddyService?.protectedPair ? '双人训练同步' : legacyUnknown ? '旧同步待核对' : legacyConfigured ? '旧共享空间' : '仅本机'
+  const syncLabel = buddyService?.protectedPair ? (sync.status==='ok'?'已同步':'双人空间') : legacyUnknown ? '待核对' : legacyConfigured ? '旧共享空间' : syncSummary(sync.status, cloud.roomKey)
   const stopLegacySync = () => {
     if (disconnectCloud()) buddyService?.onLegacyScopeChanged?.()
   }
@@ -314,7 +314,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               </section>
               <section className="group">
                 <h3 className="t-sub group-title">其他</h3>
-                <ul className="list-group">{row('反馈建议', '', 'feedback')}{row('关于 Easy Pro Lite', `v${version}`, 'about')}</ul>
+                <ul className="list-group">{row('反馈建议', '', 'feedback')}{row('关于 Easy Pro', `v${version}`, 'about')}</ul>
               </section>
             </>
           )}
@@ -404,14 +404,11 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                     </li>
                   )}
                 </ul>
-                {isDefaultShared && !buddyService?.protectedPair && (
-                  <p className="t-sub sync-settings-note">当前使用旧共享空间，不是个人账号。其他使用者可能读取或修改你的全部训练和身体数据。</p>
+                {legacyConfigured && !legacyUnknown && !buddyService?.protectedPair && (
+                  <p className="t-sub sync-settings-note">当前使用旧共享空间，不是个人账号。知道原共享标识的人可能读取或修改此空间的训练和身体数据。</p>
                 )}
               </section>
 
-              {legacyConfigured && !isDefaultShared && !legacyUnknown && !buddyService?.protectedPair && (
-                <p className="t-sub sync-settings-note">正在保留原有同步。此空间不是独立账号，知道原口令的人可能读写其中数据。</p>
-              )}
               {(legacyConfigured || legacyUnknown) && (
                 <section className="group">
                   <ul className="list-group">
@@ -487,7 +484,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
             <section className="group">
               <div className="card about">
                 <img className="about-icon" src="./icons/app-icon.png" alt="" />
-                <strong className="t-head">Easy Pro Lite</strong>
+                <strong className="t-head">Easy Pro</strong>
                 <p className="t-sub">{`v${version}`}</p>
               </div>
               <UsageNotice active={open} onShown={markUsageNoticeShown} />
