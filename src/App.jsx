@@ -328,7 +328,7 @@ function TrainingApp({buddyService}) {
   const openSet = (ctx) => {
     const pinned = pinOwner(ctx)
     if (!pinned) return
-    const record = pinned.editId ? document.sets.find(row => row.id === pinned.editId && row.profileId === pinned.profileId) : null
+    const record = pinned.editId ? trainingDocument.sets.find(row => row.id === pinned.editId && row.profileId === pinned.profileId) : null
     const movementId = pinned.editId ? record?.movementId : pinned.movementId
     if ((!pinned.editId || record) && (typeof movementId !== 'string' || !movementId.trim())) {
       showToast('原记录缺少动作信息，请先导出备份核对。')

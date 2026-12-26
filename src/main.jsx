@@ -1,10 +1,8 @@
 import { Component, StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 
-import App from './App.jsx'
 import FreshOnboarding from './components/FreshOnboarding.jsx'
 import { isFreshInstall, persistFreshProfile, restoreFreshBackup } from './core/freshOnboarding.js'
-import { StoreProvider } from './state/StoreContext.jsx'
 import FormalBuddyHost from './components/FormalBuddyHost.jsx'
 import {ACCOUNT_PARTNER_V2_ENABLED} from './core/accountPartnerV2.js'
 import './styles.css'
@@ -70,7 +68,7 @@ const gate = singleWriterPage({
     const renderApp = () => root.render(
       <StorageAccessBoundary>
         <StrictMode>
-          {ACCOUNT_PARTNER_V2_ENABLED ? <FormalBuddyHost storage={storage}/> : <StoreProvider storage={storage}><App /></StoreProvider>}
+          <FormalBuddyHost storage={storage} enabled={ACCOUNT_PARTNER_V2_ENABLED}/>
         </StrictMode>
       </StorageAccessBoundary>,
     )

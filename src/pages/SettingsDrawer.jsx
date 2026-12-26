@@ -119,8 +119,8 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           : cloud.roomKey
             ? '自动同步已开启'
             : '本机模式，仅保存在本机'
-  const syncModeTitle = legacyUnknown ? '旧同步待核对' : isDefaultShared ? '旧共享空间' : legacyConfigured ? '原有同步空间' : '仅本机'
-  const syncLabel = legacyUnknown ? '待核对' : isDefaultShared ? '旧共享空间' : syncSummary(sync.status, cloud.roomKey)
+  const syncModeTitle = buddyService?.protectedPair ? '双人训练同步' : legacyUnknown ? '旧同步待核对' : isDefaultShared ? '旧共享空间' : legacyConfigured ? '原有同步空间' : '仅本机'
+  const syncLabel = buddyService?.protectedPair ? (sync.status==='ok'?'已同步':'双人空间') : legacyUnknown ? '待核对' : isDefaultShared ? '旧共享空间' : syncSummary(sync.status, cloud.roomKey)
   const stopLegacySync = () => {
     if (disconnectCloud()) buddyService?.onLegacyScopeChanged?.()
   }
@@ -137,7 +137,9 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
     }
   }
 
-  const rename = (entry) => {
+  const renaming=useRef(false)
+  const rename = async (entry) => {
+    if(renaming.current)return
     setProfileError('')
     if (renameTarget?.id !== entry.id || renameTarget.baseline !== JSON.stringify(entry)) {
       setRenameTarget(null); setNameDraft('')
@@ -145,9 +147,21 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
       return
     }
     const name = nameDraft.trim()
-    if (!name) { setProfileError('请输入训练人姓名。'); return }
+    const invalid=nicknameError(nameDraft);if(invalid){setProfileError(invalid);return}
     if (name === entry.name) { setRenameTarget(null); setNameDraft(''); return }
-    if (commit(withProfile(document, { ...entry, name }), { expectedDocument: document, onError: setProfileError })) {
+    let source=document,target=entry
+    if(formalAccount){
+      if(!buddyService?.onRenameAccount){setProfileError('账号昵称需联网核验。');return}
+      renaming.current=true
+      try{
+        await buddyService.onRenameAccount(name)
+        source=latest.current.document
+        target=source.profiles.find(row=>row.id===entry.id)
+        if(!target||target.name!==entry.name){setProfileError('账号昵称已修改，本机档案刚刚变化，请重新打开确认。');return}
+      }catch(error){setProfileError(error.message);return}
+      finally{renaming.current=false}
+    }
+    if (commit(withProfile(source, { ...target, name }), { expectedDocument: source, onError: setProfileError })) {
       touch('profile', entry.id)
       setRenameTarget(null); setNameDraft('')
     }
@@ -337,6 +351,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                           ) : (
                             <>
                               {entry.id !== profile.id && <button type="button" className="text-btn" onClick={() => switchProfile(entry.id)}>切换</button>}
+                              {formalAccount&&buddyService?.onRenameAccount&&<button type="button" className="text-btn" onClick={()=>{setRenameTarget({id:entry.id,baseline:JSON.stringify(entry)});setNameDraft(entry.name)}}>改名</button>}
                               {!formalAccount && <button type="button" className="icon-btn is-quiet" onClick={() => openMenu(entry, isDefault)} aria-label={`${entry.name} 更多操作`}><Icon name="more" size={18} /></button>}
                             </>
                           )}
@@ -349,7 +364,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   )
                 })}
               </ul>
-              {!formalAccount && (document.profiles.length>1||profile.gymMode!=='generic') && <div className="row">
+              {!formalAccount && !buddyService?.protectedPair && (document.profiles.length>1||profile.gymMode!=='generic') && <div className="row">
                 <input className="input" value={newName} placeholder="训练人姓名" aria-label="训练人姓名" onChange={(event) => setNewName(event.target.value)} />
                 <button type="button" className="btn btn-ghost" disabled={!newName.trim()} onClick={add}>添加训练人</button>
               </div>}
@@ -385,12 +400,12 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                     </li>
                   )}
                 </ul>
-                {isDefaultShared && (
+                {isDefaultShared && !buddyService?.protectedPair && (
                   <p className="t-sub sync-settings-note">当前使用旧共享空间，不是个人账号。其他使用者可能读取或修改你的全部训练和身体数据。</p>
                 )}
               </section>
 
-              {legacyConfigured && !isDefaultShared && !legacyUnknown && (
+              {legacyConfigured && !isDefaultShared && !legacyUnknown && !buddyService?.protectedPair && (
                 <p className="t-sub sync-settings-note">正在保留原有同步。此空间不是独立账号，知道原口令的人可能读写其中数据。</p>
               )}
               {(legacyConfigured || legacyUnknown) && (
@@ -402,14 +417,14 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                         <Icon name="chevron" size={16} />
                       </button>
                     </li>
-                    <li>
+                    {!buddyService?.protectedPair&&<li>
                       <button type="button" className="list-row" onClick={stopLegacySync}>
                         <span className="list-main"><span className="list-title">关闭同步</span></span>
                         <span className="list-side">保留本机数据</span>
                       </button>
-                    </li>
+                    </li>}
                   </ul>
-                  <p className="t-sub sync-settings-note">关闭后仍可训练和导出本机记录，旧同步空间将不会再从设置内重新连接。</p>
+                  {!buddyService?.protectedPair&&<p className="t-sub sync-settings-note">关闭后仍可训练和导出本机记录，旧同步空间将不会再从设置内重新连接。</p>}
                 </section>
               )}
             </div>

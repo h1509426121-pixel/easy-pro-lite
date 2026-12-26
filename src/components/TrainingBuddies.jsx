@@ -34,6 +34,10 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
     finally{working.current=false;setBusy(false)}
   }
   if(!service?.enabled)return null
+  if(service.protectedPair)return <section className="group stack">
+    {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
+    <p className="t-sub">{service.protectedPairStatus==='blocked'?'双人同步身份待核对，本机训练照常。':'原有双人档案保留，右上角照常直接切换。远程同步必须经过账号和成员验证。'}</p>
+  </section>
   const legacyPanel = service.blocked ? 'legacy-optin' : 'login'
   const legacyExpanded = service.blocked ? panel==='legacy-optin' : panel==='login'||panel==='register'
   const legacyStateText = service.legacyUnknown

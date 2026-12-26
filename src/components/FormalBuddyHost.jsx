@@ -1,5 +1,7 @@
 import { useCallback,useEffect,useRef,useState,useSyncExternalStore } from 'react'
 import App from '../App.jsx'
+import ProtectedPairHost from './ProtectedPairHost.jsx'
+import {readProtectedPairConfig} from '../core/protectedPairConfig.js'
 import {StoreProvider} from '../state/StoreContext.jsx'
 import {GUEST_ORIGIN_KEY} from '../core/freshOnboarding.js'
 import {STORE_KEY} from '../core/store.js'
@@ -14,6 +16,10 @@ import {createFormalPartnerDraftAdapter,syncFormalPartnerInbox} from '../core/fo
 // Only mounted behind the formal account release gate. The legacy guest store
 // and the verified account store are never mounted at the same time.
 export default function FormalBuddyHost({storage,enabled=ACCOUNT_PARTNER_V2_ENABLED,api:injected}){
+ // An existing protected marker, including malformed/unreadable marker, must
+ // never fall through to the public room path, even when a flag is disabled.
+ const [protectedPair]=useState(()=>readProtectedPairConfig(storage).status!=='absent')
+ if(protectedPair)return <ProtectedPairHost storage={storage} api={injected}/>
  if(!enabled)return <StoreProvider storage={storage}><App/></StoreProvider>
  return <OfflineAwareHost storage={storage} api={injected}/>
 }
@@ -53,6 +59,7 @@ function EnabledHost({storage,api:injected}){
  const [loading,setLoading]=useState(()=>Boolean(api.localIdentity?.()))
  const [error,setError]=useState('')
  const [locked,setLocked]=useState('')
+ const [weakNetworkScope,setWeakNetworkScope]=useState(null)
  const [loggingOut,setLoggingOut]=useState(false)
  const [restoreText,setRestoreText]=useState(null)
  const [deviceScopeChanged,setDeviceScopeChanged]=useState(0)
@@ -63,7 +70,14 @@ function EnabledHost({storage,api:injected}){
   let cancelled=false
   if(!api.localIdentity?.()) {setLoading(false);return}
   if(safeLegacyCloud(storage)?.roomKey!==''){setLocked('保存的账号与旧共享同步状态冲突。为防止误传，已暂停。');setLoading(false);return}
-  controller.restore().then(value=>{if(!cancelled&&!value)setLocked('账号登录已失效。请重新登录，个人档案不会被删除。')}).catch(e=>{if(!cancelled){setError(e.message);setLocked('暂时无法核对账号，个人档案已保护。')}}).finally(()=>{if(!cancelled)setLoading(false)})
+  controller.restore().then(value=>{if(!cancelled&&!value)setLocked('账号登录已失效。请重新登录，个人档案不会被删除。')}).catch(e=>{if(!cancelled){
+    // Auth denial and identity mismatch are NOT network failures. Only after
+    // a transport outage may same-device verified local data continue offline.
+    if(PRIVATE_BACKUP_V3_ENABLED&&(['NETWORK','TIMEOUT'].includes(e?.code)||e?.code==='SERVICE_UNAVAILABLE'&&e.status>=500)){
+      try{setWeakNetworkScope(openOfflineOwnerStorage({storage,isOffline:()=>true}));return}catch{}
+    }
+    setError(e.message);setLocked('暂时无法核对账号，个人档案已保护。')
+  }}).finally(()=>{if(!cancelled)setLoading(false)})
   return()=>{cancelled=true;controller.stop()}
  },[controller,api,storage])
  // Real private scope only. If old route is switched over a second context,
@@ -138,6 +152,7 @@ function EnabledHost({storage,api:injected}){
    return()=>{cancelled=true;previewRequested.current=null}
  },[backupAvailable,state.account?.userId,state.bindingRequired,state.backupExists,controller])
  const logout=async()=>{setLoggingOut(true);setRestoreText(null);try{await controller.logout();setLocked('');setError('')}catch(e){setLocked('无法确认退出，请重新检查。');setError(e.message)}finally{setLoggingOut(false)}}
+ if(weakNetworkScope)return <OfflineOwnerApp scope={weakNetworkScope}/>
  if(loggingOut||locked)return <main className="page-inner stack"><h1 className="t-title">{loggingOut?'正在退出账户':'个人档案已暂停'}</h1><p className="t-sub">{locked||'原本记录不会被删除。'}</p>{!loggingOut&&<><button type="button" className="btn btn-primary" onClick={()=>location.reload()}>重新检查</button><button type="button" className="text-btn" onClick={logout}>退出账号，返回之前的本机模式</button></>}{error&&<p role="alert" className="error">{error}</p>}</main>
  if(loading)return <main className="boot"><h2 className="t-head">正在确认账户</h2><p className="t-sub">不会改动本机记录。</p></main>
  if(state.account&&state.bindingRequired){
@@ -168,6 +183,7 @@ function EnabledHost({storage,api:injected}){
  const legacyState=safeLegacyCloud(storage)
  const blocked=legacyState?.roomKey!==''
  const service={enabled:true,blocked,legacyUnknown:legacyState===null,account:state.account,partners:state.partners,links:state.links,bindingRequired:state.bindingRequired,
+   onRenameAccount:backupAvailable&&scoped?name=>controller.renameAccount(name):undefined,
    onLogin:(a,p)=>controller.login(a,p),onRegister:typeof api.register==='function'?(a,p)=>controller.register(a,p):undefined,onInvite:n=>controller.invite(n),onUpgrade:p=>controller.upgrade(p),onRespond:(l,a)=>controller.respond(l,a),onCancel:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
    recordClient:scoped?recordClient:null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>{try{const url=URL.createObjectURL(new Blob([exportAccountBackup({scope:scoped})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-personal-training-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e.message)}}:undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
    backupV3Available:backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,

@@ -114,6 +114,12 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
     recoverSnapshot(expectedBackupRaw,consent){if(!identity||!scope||!scope.active||!state.bindingRequired)throw new Error(NO_SCOPE);if(scope.getItem(PRIVATE_BACKUP_PREFERENCE_KEY)==='true')scope.setItem(PRIVATE_BACKUP_PREFERENCE_KEY,'false');recoverVerifiedAccountSnapshot(scope,{consent,expectedBackupRaw});publish({bindingRequired:false,scope,backupExists:false});return scope},
     restoreBackup(text,consent){if(!identity||!scope||!scope.active||!state.bindingRequired)throw new Error(NO_SCOPE);if(scope.getItem(PRIVATE_BACKUP_PREFERENCE_KEY)==='true')scope.setItem(PRIVATE_BACKUP_PREFERENCE_KEY,'false');restoreAccountBackup({scope,text,consent,expectedRaw:scope.getItem(STORE_KEY)});publish({bindingRequired:false,scope,backupExists:false});return scope},
     refresh,
+    async renameAccount(name){
+      if(typeof api.setLiteName!=='function')throw new Error('账号昵称暂不可修改。')
+      const result=await mutate(owner=>api.setLiteName(name,owner))
+      publish({account:{...state.account,displayName:result.display_name}})
+      return result
+    },
     async invite(account){const r=requireInvitation(await mutate(owner=>api.requestMutual(account,owner)));await refresh();return r},
     async upgrade(partner){if(!lookup(state.partners,partner?.id))throw new Error(STALE);const r=requireInvitation(await mutate(owner=>api.upgradeMutual(partner.id,owner)));await refresh();return r},
     async respond(link,accept){const known=lookup(state.links,link?.id);if(!known||known.incoming!==true||known.mutual!==link.mutual)throw new Error(STALE);const r=await mutate(owner=>known.mutual?api.respondMutual(known.id,accept,owner):api.respondLink(known.id,accept,owner));if(r.status!==(accept?'accepted':'declined'))throw new Error('邀请已失效，请重新发起。');await refresh();return r},
