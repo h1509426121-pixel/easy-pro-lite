@@ -41,8 +41,9 @@ for tag in list(root.findall('uses-permission')):
 ET.SubElement(root,'uses-permission',{'{'+a+'}name':'android.permission.INTERNET','{'+t+'}node':'remove'})
 tree.write(p,encoding='utf-8',xml_declaration=True)
 PY
-# Build prepared platform directly; cordova build would re-prepare the manifest.
-(cd platforms/android && ./gradlew :app:assembleDebug)
+# Compile the already prepared platform: Cordova compile initializes the
+# Gradle wrapper without running prepare again or resetting the manifest.
+cordova compile android --debug
 apk=platforms/android/app/build/outputs/apk/debug/app-debug.apk
 tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
 "$tools/apksigner" verify --verbose "$apk"
