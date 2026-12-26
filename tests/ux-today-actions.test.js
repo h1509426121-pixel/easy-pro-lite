@@ -112,4 +112,45 @@ describe('generic new training actions',()=>{
    expect(onOpenSet.mock.calls.at(-1)[0]).not.toHaveProperty('planSlotId')
  })
 
+ it('generic mapped free group uses its own last equipment, not the matching plan substitution, and expands independently',()=>{
+   const m={id:'preset:machine-curl',name:'器械弯举',pointId:'eq-07',targetSets:3}
+   const scheme=env.store.document.plans[0]
+   scheme.days[weekdayNumber(day)]={moves:[m],isFreeDay:false}
+   const slot=planSlotId(scheme,weekdayNumber(day),m)
+   env.store.document.sets=[
+     {id:'planned',profileId:'p',day,movementId:m.id,equipmentId:'eq-36',mode:'total',weight:20,reps:8,planSlotId:slot},
+     {id:'freed',profileId:'p',day,movementId:m.id,equipmentId:'eq-07',mode:'total',weight:18,reps:8,planSlotId:null},
+   ]
+   env.store.device.gymModeByProfile={p:'mapped'}
+   env.store.device.subs={p:{[day]:{[m.id]:'eq-36'}}}
+   const free=node=>find(node,n=>n.props?.['aria-label']==='今日自由加练')
+   const planDetail=node=>find(node,n=>n.props?.className==='move-detail')
+   let node=render()
+   const add=find(free(node),n=>n.props?.['aria-label']?.endsWith('，记一组'))
+   add.props.onClick()
+   expect(onOpenSet).toHaveBeenCalledWith({movementId:m.id,equipmentId:'eq-07',day})
+   planDetail(node).props.onClick()
+   node=render()
+   expect(planDetail(node).props['aria-expanded']).toBe(true)
+   expect(planDetail(free(node)).props['aria-expanded']).toBe(false)
+   const actions=find(free(node),n=>n.type===MoveActions)
+   expect(actions.props.substituted).toBe(false)
+   actions.props.onReset()
+   expect(env.store.updateDevice).not.toHaveBeenCalled()
+ })
+
+ it('a stale free custom action picker cannot overwrite a newer record or day decision',()=>{
+   const current=env.store.document
+   const node=render()
+   find(node,n=>n.props?.['aria-label']==='选择自由加练动作').props.onClick()
+   const picker=env.picker.mock.calls.at(-1)[0]
+   const newer={...current,sets:[{id:'received',profileId:'p',day,movementId:'preset:machine-curl',reps:8,mode:'total',weight:15}]}
+   env.store.document=newer
+   env.store.touch=vi.fn()
+   picker.onCreate('自定义动作-测试')
+   expect(env.store.document).toBe(newer)
+   expect(env.store.document.sets[0].id).toBe('received')
+   expect(onOpenSet).not.toHaveBeenCalled()
+ })
+
 })

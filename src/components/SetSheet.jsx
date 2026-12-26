@@ -142,9 +142,10 @@ export function planEquipmentSubs({ document, device, profileId, set }) {
   const {plan} = dayDecisionProjection(document, device, profileId, set.day)
   const entries = plan.moves
   const intentBased = usesExplicitPlanIntent(document.profiles?.find(p => p.id === profileId))
+  const owner = intentBased ? null : ownerForMovement(entries.map(({ move }) => move), set.movementId)
   const entry = intentBased
     ? entries.find(({ move }) => planSlotId(plan.scheme, plan.weekday, move) === set.planSlotId)
-    : entries.find(({ move }) => move === ownerForMovement(entries.map(({ move }) => move), set.movementId))
+    : entries.find(({ move }) => move === owner)
   if (!entry) return null
   // 备选动作可以计入主动作的目标组数，但不能把备选器械写给主动作。
   // 真正同动作的器械别名仍然允许反哺。

@@ -203,6 +203,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     return updateDevice({ planAlternatives: rememberDayAlternative(device, profile.id, day, slotFor(move), value) })
   }
   const clearSub = (move, free = false) => {
+    if (free && usesExplicitPlanIntent(profile)) return
     if (generic) { if (!free) setAlternative(move, ''); return }
     const equipmentId = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free, gymMode })
     // 固定回当天默认；直接删除覆盖值会再选中刚用过的替换器械。
@@ -296,7 +297,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       },
       // 新建自定义动作：写进档案并给云同步记一笔，然后直接进记组弹层。
       onCreate: (name) => {
-        const created = createCustomMovement({ document, name, commit, touch })
+        const created = createCustomMovement({ document, name, commit: next => commit(next, { expectedDocument: document }), touch })
         if (!created) return
         const equipmentId = resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: created.id }, gymMode })
         onOpenSet({ movementId: created.id, equipmentId, day })
@@ -522,10 +523,15 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                 const movementId = last.movementId
                 const knownMovement = typeof movementId === 'string' && Boolean(movementId.trim())
                 const name = knownMovement ? movementName(movementId, document.movements) : '未识别动作'
-                const equipmentId = !knownMovement ? '' : recordView ? last.equipmentId : generic ? '' : equipmentSupports(subs[movementId], movementId) ? subs[movementId] : equipmentSupports(last.equipmentId, movementId) ? last.equipmentId : resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: movementId }, gymMode })
+                const explicit = usesExplicitPlanIntent(profile)
+                const freeMoveKey = explicit ? `free:${knownMovement ? canonicalMovementId(movementId) : last.id}` : movementId
+                // For explicit-intent profiles, a same-name free group cannot
+                // inherit or reset the unrelated planned row's device override.
+                const freeEquipmentOverride = explicit ? undefined : subs[movementId]
+                const equipmentId = !knownMovement ? '' : recordView ? last.equipmentId : generic ? '' : equipmentSupports(freeEquipmentOverride, movementId) ? freeEquipmentOverride : equipmentSupports(last.equipmentId, movementId) ? last.equipmentId : resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: movementId }, gymMode })
                 const item = EQUIPMENT_BY_ID[equipmentId]
                 const move = { id: movementId, name }
-                const substituted = knownMovement && !recordView && subs[movementId] != null && subs[movementId] !== defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true, gymMode })
+                const substituted = knownMovement && !recordView && freeEquipmentOverride != null && freeEquipmentOverride !== defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true, gymMode })
                 return (
                   <article className="move" key={knownMovement ? canonicalMovementId(movementId) : `incomplete:${last.id}`}>
                     <div className="move-line">
@@ -534,14 +540,14 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                           <button
                             type="button"
                             className="move-title"
-                            aria-expanded={item && !recordView ? undefined : openMoves.has(movementId)}
+                            aria-expanded={item && !recordView ? undefined : openMoves.has(freeMoveKey)}
                             aria-label={item && !recordView ? `定位 ${name}` : `${name}，查看已记录组`}
-                            onClick={() => item && !recordView ? onLocate(equipmentId, movementId) : toggleMove(movementId)}
+                            onClick={() => item && !recordView ? onLocate(equipmentId, movementId) : toggleMove(freeMoveKey)}
                           >
                             <h3 className="move-name">{name}</h3>
                           </button>
                         </div>
-                        <button type="button" className="move-detail" aria-expanded={openMoves.has(movementId)} aria-label={`${name}，查看已记录组`} onClick={() => toggleMove(movementId)}>
+                        <button type="button" className="move-detail" aria-expanded={openMoves.has(freeMoveKey)} aria-label={`${name}，查看已记录组`} onClick={() => toggleMove(freeMoveKey)}>
                           <MoveMeta text={describeSet(last)} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
                           <SetProgress done={rows.length} target={0} feedback={rowFeedback} />
                           {substituted && <span className="tag move-sub">已替换</span>}
@@ -553,7 +559,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                         </button>}
                       </div>
                     </div>
-                    <MotionCollapse key={`rows:${profile.id}:${day}`} open={openMoves.has(movementId)}>
+                    <MotionCollapse key={`rows:${profile.id}:${day}`} open={openMoves.has(freeMoveKey)}>
                       <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={knownMovement ? (id) => onOpenSet({ editId: id }) : undefined} onRemove={(id) => remove('set', id)} />
                     </MotionCollapse>
                     {knownMovement && <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions generic={generic} move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId, false)} onReset={() => clearSub(move, true)} /></MotionCollapse>}
