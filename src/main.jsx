@@ -4,7 +4,9 @@ import { createRoot } from 'react-dom/client'
 import FreshOnboarding from './components/FreshOnboarding.jsx'
 import { isFreshInstall, persistFreshProfile, restoreFreshBackup } from './core/freshOnboarding.js'
 import FormalBuddyHost from './components/FormalBuddyHost.jsx'
-import {ACCOUNT_PARTNER_V2_ENABLED} from './core/accountPartnerV2.js'
+import {ACCOUNT_PARTNER_V2_ENABLED,ACCOUNT_USERNAME_V4_ENABLED} from './core/accountPartnerV2.js'
+import {ACCOUNT_AUTO_SYNC_ENABLED} from './core/accountAutoSync.js'
+import {accountEntryV4} from './core/accountEntryV4.js'
 import './styles.css'
 import { singleWriterPage, guardStorage, StorageAccessError } from './core/singleWriter.js'
 import { STORE_KEY, BACKUP_KEY, DEVICE_KEY, CORRUPT_KEY } from './core/store.js'
@@ -65,14 +67,17 @@ const gate = singleWriterPage({
       root.render(<StorageAccessGate />)
       return
     }
-    const renderApp = initialPlanIntent => root.render(
+    const renderApp = (initialPlanIntent, accountEntry = false) => root.render(
       <StorageAccessBoundary>
         <StrictMode>
-          <FormalBuddyHost storage={storage} enabled={ACCOUNT_PARTNER_V2_ENABLED} initialPlanIntent={initialPlanIntent}/>
+          <FormalBuddyHost storage={storage} enabled={ACCOUNT_PARTNER_V2_ENABLED} initialPlanIntent={initialPlanIntent} accountEntry={accountEntry}
+            onLegacyRestore={fresh ? text=>{restoreFreshBackup(storage,text,listKeys,true);renderApp()} : undefined}/>
         </StrictMode>
       </StorageAccessBoundary>,
     )
-    if (fresh) {
+    if (accountEntryV4(storage,fresh,ACCOUNT_PARTNER_V2_ENABLED&&ACCOUNT_USERNAME_V4_ENABLED&&ACCOUNT_AUTO_SYNC_ENABLED)) {
+      renderApp(undefined,true)
+    } else if (fresh) {
       root.render(<StorageAccessBoundary><StrictMode><FreshOnboarding onSubmit={(name,intent) => {
         persistFreshProfile(storage, name, listKeys)
         renderApp(intent)

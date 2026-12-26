@@ -53,7 +53,7 @@ def main():
                     if doc is None:
                         # The first screen is clean. No disclosure marker or
                         # analytics starts until the settings notice actually paints.
-                        notice = page.get_by_text('应用体验统计：默认按周向软件维护者发送', exact=False)
+                        notice = page.get_by_text('默认每周向维护者发送本设备', exact=False)
                         expect(notice).to_have_count(0)
                         assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None
                         page.get_by_role('button', name='开始使用', exact=True).click()
@@ -71,10 +71,9 @@ def main():
                         assert not usage_calls
                         page.get_by_role('button', name='设置', exact=True).click()
                         page.get_by_role('button', name='关于 Easy Pro', exact=False).click()
-                        notice = page.get_by_text('应用体验统计：默认按周向软件维护者发送', exact=False)
-                        notice.scroll_into_view_if_needed()
-                        expect(notice).to_have_attribute('data-usage-notice-visible', 'true')
-                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')"), 'notice not initialized in settings'
+                        notice = page.get_by_text('默认每周向维护者发送本设备', exact=False)
+                        expect(notice).to_have_count(0)
+                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None, 'About must not initialize metrics'
                         page.get_by_role('button', name='返回', exact=True).click()
                         page.get_by_role('button', name='关闭', exact=True).click()
 
@@ -84,10 +83,9 @@ def main():
                         assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None
                         page.get_by_role('button', name='设置', exact=True).click()
                         page.get_by_role('button', name='关于 Easy Pro', exact=False).click()
-                        notice = page.get_by_text('应用体验统计：默认按周向软件维护者发送', exact=False)
-                        notice.scroll_into_view_if_needed()
-                        expect(notice).to_have_attribute('data-usage-notice-visible', 'true')
-                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')"), 'visible About notice did not initialize'
+                        notice = page.get_by_text('默认每周向维护者发送本设备', exact=False)
+                        expect(notice).to_have_count(0)
+                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None, 'About must not initialize metrics'
                         page.get_by_role('button', name='返回', exact=True).click()
                         page.get_by_role('button', name='关闭', exact=True).click()
                     original = page.evaluate("localStorage.getItem('easy-pro-store-v1')")
@@ -95,12 +93,22 @@ def main():
                     page.get_by_role('button', name='设置', exact=True).click()
                     page.get_by_role('button', name='反馈建议', exact=True).click()
                     expect(page.get_by_role('heading', name='反馈建议')).to_be_visible()
-                    expect(page.get_by_role('button', name='停止发送', exact=True)).to_be_visible()
-                    expect(page.get_by_text('应用体验统计：已开启', exact=True)).to_be_visible()
-                    submit = page.get_by_role('button', name='提交反馈', exact=True)
+                    notice = page.get_by_text('默认每周向维护者发送本设备', exact=False)
+                    notice.scroll_into_view_if_needed()
+                    expect(notice).to_have_attribute('data-usage-notice-visible', 'true')
+                    assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')"), 'visible Feedback notice did not initialize'
+                    toggle=page.get_by_role('switch', name='帮助改进体验', exact=True)
+                    expect(toggle).to_have_attribute('aria-checked', 'true')
+                    details=page.locator('.experience-details')
+                    assert not details.evaluate('(e)=>e.open')
+                    details.locator('summary').click()
+                    expect(details).to_have_attribute('open', '')
+                    expect(details.get_by_text('不能保证绝对匿名', exact=False)).to_be_visible()
+                    details.locator('summary').click()
+                    assert not details.evaluate('(e)=>e.open')
+                    submit = page.get_by_role('button', name='发送', exact=True)
                     expect(submit).to_be_disabled()
-                    textbox = page.get_by_role('textbox', name='想告诉我们什么？')
-                    page.get_by_role('button', name='遇到问题', exact=True).click()
+                    textbox = page.get_by_role('textbox', name='有什么想改的？')
                     textbox.fill('合成测试：保存按钮太小')
                     assert len(calls) == 0
                     submit.click()
@@ -111,25 +119,25 @@ def main():
                     expect(textbox).to_have_value('')
                     assert len(calls) == 2 and calls[0] == calls[1], calls
                     assert set(calls[0]) == {'report_id', 'app_version', 'category', 'message'}, calls
-                    assert calls[0]['category'] == 'issue' and calls[0]['message'] == '合成测试：保存按钮太小'
-                    expect(page.get_by_role('button', name='停止发送', exact=True)).to_be_visible()
+                    assert calls[0]['category'] == 'other' and calls[0]['message'] == '合成测试：保存按钮太小'
+                    expect(page.get_by_role('switch', name='帮助改进体验', exact=True)).to_have_attribute('aria-checked', 'true')
                     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                     page.reload()
                     page.get_by_role('button', name='设置', exact=True).click()
                     page.get_by_role('button', name='反馈建议', exact=True).click()
-                    page.get_by_role('button', name='停止发送', exact=True).click()
-                    expect(page.get_by_role('button', name='开启发送', exact=True)).to_be_visible()
-                    expect(page.get_by_text('应用体验统计：已关闭', exact=True)).to_be_visible()
+                    toggle=page.get_by_role('switch', name='帮助改进体验', exact=True)
+                    expect(toggle).to_have_attribute('aria-checked', 'true')
+                    toggle.click()
+                    expect(toggle).to_have_attribute('aria-checked', 'false')
                     page.get_by_role('button', name='返回', exact=True).click()
                     expect(page.get_by_role('heading', name='设置')).to_be_visible()
                     page.get_by_role('button', name='关于 Easy Pro', exact=False).click()
-                    notice = page.get_by_text('应用体验统计：默认按周向软件维护者发送', exact=False)
-                    notice.scroll_into_view_if_needed()
-                    expect(notice).to_have_attribute('data-usage-notice-visible', 'true')
+                    notice = page.get_by_text('默认每周向维护者发送本设备', exact=False)
+                    expect(notice).to_have_count(0)
                     assert page.evaluate("localStorage.getItem('easypro.experience.consent.v1')") == 'off'
                     page.get_by_role('button', name='返回', exact=True).click()
                     page.get_by_role('button', name='反馈建议', exact=True).click()
-                    expect(page.get_by_role('button', name='开启发送', exact=True)).to_be_visible()
+                    expect(page.get_by_role('switch', name='帮助改进体验', exact=True)).to_have_attribute('aria-checked', 'false')
                     page.get_by_role('button', name='返回', exact=True).click()
                     page.get_by_role('button', name='关闭', exact=True).click()
                     assert page.evaluate("localStorage.getItem('easy-pro-store-v1')") == original

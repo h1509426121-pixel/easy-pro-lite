@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { nicknameError, previewFreshBackup } from '../core/freshOnboarding.js'
 import Icon from './Icon.jsx'
+import { normalizeAccountName } from '../core/accountName.js'
 
-export function TrainingModeChoice({ screenRef, busy = false, error = '', onBack, onRestore, onChoose, onSkip }) {
+export function TrainingModeChoice({ screenRef, busy = false, error = '', onBack, onRestore, onChoose, onSkip, backLabel = '返回修改昵称' }) {
   return <main ref={screenRef} className="welcome-screen welcome-plan">
     <nav className="welcome-plan-nav" aria-label="建档导航">
-      <button className="welcome-back" type="button" aria-label="返回修改昵称" disabled={busy} onClick={onBack}><Icon name="back" size={22}/></button>
+      <button className="welcome-back" type="button" aria-label={backLabel} disabled={busy} onClick={onBack}><Icon name="back" size={22}/></button>
       {onRestore && <button className="welcome-restore" type="button" disabled={busy} onClick={onRestore}>恢复已有记录</button>}
     </nav>
     <div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>
@@ -24,8 +25,14 @@ export function TrainingModeChoice({ screenRef, busy = false, error = '', onBack
   </main>
 }
 
-export default function FreshOnboarding({ onSubmit, onRestore }) {
-  const [nickname, setNickname] = useState('')
+export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLogin, initialLogin = false, defaultAccountName }) {
+  // An account submission is not a nickname and must never fall back to local creation.
+  const accountMode = typeof onRegister === 'function' || typeof onLogin === 'function'
+  const startInLogin = typeof onLogin === 'function' && (initialLogin === true || typeof onRegister !== 'function')
+  const [login, setLogin] = useState(startInLogin)
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [nickname, setNickname] = useState(() => startInLogin ? normalizeAccountName(defaultAccountName) || '' : '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [restoring, setRestoring] = useState(false)
@@ -72,13 +79,72 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
   const start = event => {
     event.preventDefault()
     if (saving.current || composing.current) return
+    if (accountMode) {
+      if (login) {
+        if (!nickname.trim()) { setError('请输入账号名'); return }
+        if (!password) { setError('请输入密码'); return }
+        if (typeof onLogin !== 'function') { setError('登录暂不可用，请稍后重试'); return }
+        void authenticate(() => onLogin(nickname.trim(), password), '登录未完成，请重试')
+        return
+      }
+      const name = normalizeAccountName(nickname)
+      if (!name) { setError('账号名需 2–20 个汉字或字母，可加数字'); return }
+      if (Array.from(password).length < 8) { setError('密码至少 8 位'); return }
+      setNickname(name)
+      setError('')
+      setShowPassword(false)
+      setPlanning(true)
+      return
+    }
     const invalid = nicknameError(nickname)
     if (invalid) { setError(invalid); return }
     setError('')
     setPlanning(true)
   }
+  // Only the host can establish/restore a verified account. The credential is
+  // kept in memory during these two screens and discarded on success or exit.
+  const authenticate = async (action, fallback, returnToCredentials = false) => {
+    if (saving.current) return
+    saving.current = true
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+      setPassword('')
+      setShowPassword(false)
+      setPlanning(false)
+    } catch (err) {
+      // Never keep a failed submission's password in the input or expose it in
+      // a diagnostic message returned by a transport.
+      const message = typeof err?.message === 'string' && err.message ? err.message : fallback
+      setError(password && message.includes(password) ? fallback : message)
+      setPassword('')
+      setShowPassword(false)
+      if (returnToCredentials) setPlanning(false)
+    } finally {
+      saving.current = false
+      setBusy(false)
+    }
+  }
+  const switchAccountMode = next => {
+    if (saving.current) return
+    setLogin(next)
+    setPassword('')
+    setShowPassword(false)
+    setError('')
+  }
   const finishNickname = intent => {
     if (saving.current || !planning) return
+    if (accountMode) {
+      const name = normalizeAccountName(nickname)
+      if (!name || Array.from(password).length < 8 || typeof onRegister !== 'function') {
+        setPlanning(false)
+        setError('请检查账号名和密码')
+        return
+      }
+      void authenticate(() => onRegister(name, password, intent), '账号未能创建，请重试', true)
+      return
+    }
     const invalid = nicknameError(nickname)
     if (invalid) { setError(invalid); return }
     saving.current = true
@@ -97,7 +163,11 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
     setPreview(null)
     setError('')
     setRestoring(value)
-    setPlanning(!value)
+    if (accountMode) {
+      setPassword('')
+      setShowPassword(false)
+      setPlanning(false)
+    } else setPlanning(!value)
   }
   const readBackup = async event => {
     if (saving.current) return
@@ -117,17 +187,40 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
       if (epoch === readEpoch.current) setError(err?.message || '无法读取此备份')
     }
   }
-  const confirmRestore = () => {
+  const confirmRestore = async () => {
     if (saving.current || !preview || preview.epoch !== readEpoch.current) return
     saving.current = true
     setBusy(true)
-    try { onRestore(preview.text) }
+    try { await onRestore(preview.text) }
     catch(err) {
       saving.current=false
       setBusy(false)
       setError(err?.message || '恢复未完成，请重试')
     }
   }
+  if (!planning && !restoring && accountMode) return <main ref={welcome} className="welcome-screen welcome-account">
+    <div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>
+    {onRestore && <button type="button" className="welcome-file" disabled={busy} onClick={()=>switchRestore(true)}>恢复已有记录</button>}
+    <form className="welcome-form" onSubmit={start} noValidate>
+      <h1 className="t-title">{login ? '登录账号' : '创建你的账号'}</h1>
+      <input className="input" name="username" aria-label="账号名" autoComplete="username" enterKeyHint="next"
+        autoCapitalize="none" spellCheck={false} placeholder="输入账号名" value={nickname}
+        disabled={busy} aria-describedby={error ? 'account-error' : undefined}
+        onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}}
+        onChange={event=>{setNickname(event.target.value);setError('')}}/>
+      <div className="welcome-password">
+        <input className="input" type={showPassword ? 'text' : 'password'} name="password" aria-label="密码"
+          autoComplete={login ? 'current-password' : 'new-password'} enterKeyHint="go" placeholder={login ? '输入密码' : '设置密码（至少 8 位）'}
+          value={password} disabled={busy} onChange={event=>{setPassword(event.target.value);setError('')}}/>
+        <button type="button" className="text-btn" disabled={busy} aria-label={showPassword ? '隐藏密码' : '显示密码'} onClick={()=>setShowPassword(value=>!value)}>{showPassword ? '隐藏' : '显示'}</button>
+      </div>
+      {error && <p id="account-error" role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
+      <button type="submit" disabled={busy || (login ? !onLogin : !onRegister)} className="btn btn-primary btn-lg block">{busy ? '请稍候…' : login ? '登录' : '开始使用'}</button>
+      {!login && onLogin && <button type="button" className="text-btn welcome-account-switch" disabled={busy} onClick={()=>switchAccountMode(true)}>已有账号？登录</button>}
+      {login && onRegister && <button type="button" className="text-btn welcome-account-switch" disabled={busy} onClick={()=>switchAccountMode(false)}>没有账号？开始使用</button>}
+      <p className="t-sub welcome-sync-note">训练记录联网后自动同步</p>
+    </form>
+  </main>
   if (!planning && !restoring) return <main ref={welcome} className="welcome-screen">
     <div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>
     <form className="welcome-form" onSubmit={start} noValidate>
@@ -145,7 +238,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
   // No report initialization in onboarding. The existing settings notice
   // enables reporting only after disclosure is actually visible.
   if (!restoring) return <TrainingModeChoice screenRef={welcome} busy={busy} error={error}
-    onBack={()=>{setPlanning(false);setError('')}} onRestore={onRestore ? ()=>switchRestore(true) : undefined}
+    backLabel={accountMode?'返回修改账号名':'返回修改昵称'} onBack={()=>{setPlanning(false);setError('')}} onRestore={onRestore && !accountMode ? ()=>switchRestore(true) : undefined}
     onChoose={()=>finishNickname('choose')} onSkip={()=>finishNickname('skip')}/>
   return <main className="page-inner stack"
     style={{ maxWidth: 480, margin: 'clamp(16px, 8vh, 64px) auto 0', paddingTop: 'var(--safe-top)', paddingBottom: 'max(24px, var(--safe-bottom))' }}>
@@ -167,7 +260,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
         <button type="button" className="btn btn-primary btn-lg block" disabled={busy} onClick={confirmRestore}>{busy?'正在恢复…':'确认恢复备份'}</button>
       </div>}
       {error&&<p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
-      <button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(false)}>返回训练计划选择</button>
+      <button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(false)}>{accountMode?'返回账号页面':'返回训练计划选择'}</button>
     </section>
   </main>
 }

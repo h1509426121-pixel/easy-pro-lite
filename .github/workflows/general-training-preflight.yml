@@ -1,7 +1,7 @@
 name: General training candidate (no deployment)
 on:
   push:
-    branches: [feat/general-training-next-dot, candidate/logic-1.0.52, candidate/feedback-1.0.53, candidate/brand-1.0.54, candidate/welcome-1.0.55, candidate/plan-choice-1.0.56]
+    branches: [feat/general-training-next-dot, candidate/logic-1.0.52, candidate/feedback-1.0.53, candidate/brand-1.0.54, candidate/welcome-1.0.55, candidate/plan-choice-1.0.56, candidate/account-1.0.57]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ env:
   CHROME_BIN: google-chrome
 jobs:
   unit:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56' || github.ref == 'refs/heads/candidate/account-1.0.57'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,11 +36,11 @@ jobs:
           test -f dist/manifest-ota.json
           test -z "$(find dist -type f \( -name 'training-schema1*' -o -name '*backup*.json' \))"
   browser:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56' || github.ref == 'refs/heads/candidate/account-1.0.57'
     strategy:
       fail-fast: false
       matrix:
-        group: [first-launch, training, recovery, capacity, buddy]
+        group: [first-launch, training, recovery, capacity, buddy, account-v4]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -51,7 +51,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_EASY_ACCOUNT_USERNAME_V4: ${{ matrix.group == 'account-v4' && 'true' || 'false' }}
+          VITE_EASY_ACCOUNT_SYNC_V4: ${{ matrix.group == 'account-v4' && 'true' || 'false' }}
       - run: python3 -m pip install playwright==1.62.0
+      - name: Verified username and automatic multi-device account
+        if: matrix.group == 'account-v4'
+        run: |
+          python3 tests/ux-account-welcome-157.py
+          python3 tests/ux-account-sync-v4-browser.py
       - name: Mobile first launch and browser smoke
         if: matrix.group == 'first-launch'
         run: |
@@ -82,7 +90,7 @@ jobs:
           python3 tests/ux-buddy-alternating-flow.py
           python3 tests/ux-protected-pair-browser.py
   database-fixtures:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56' || github.ref == 'refs/heads/candidate/account-1.0.57'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

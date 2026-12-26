@@ -41,7 +41,7 @@ def main():
                 assert p.evaluate('diskWrites')==0 and not external
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 expect(p.locator('.welcome-screen')).to_be_visible()
-                expect(p.get_by_text('应用体验统计：',exact=False)).to_have_count(0)
+                expect(p.get_by_text('默认每周向维护者发送本设备',exact=False)).to_have_count(0)
                 expect(p.get_by_role('button',name='恢复已有记录')).to_have_count(0)
                 # Shrinking the available viewport imitates a keyboard. At a
                 # short usable height the button stays in reach without overlap.

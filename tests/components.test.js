@@ -877,7 +877,7 @@ describe('设置抽屉与折线图', () => {
 
   it('正式账号继续显示独立备份，不出现旧同步入口', () => {
     const html = render(h(SettingsDrawer, { onClose: noop, formalAccount: true, onAccountBackup: noop }), seeded())
-    expect(html).toContain('导出个人训练备份')
+    expect(html).toContain('导出备份')
     expect(html).not.toContain('数据与同步')
   })
 
@@ -1477,7 +1477,7 @@ describe('强迫症级 UI 精修', () => {
     // 外观、个人资料、同步状态、正式档案和离线说明行的父容器均不可点击。
     expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(5)
     expect(settings).toContain('{buddyService?.offlineOwner&&<li><div className="list-row list-row--passive">')
-    expect(settings).toContain('{formalAccount && <li><div className="list-row list-row--passive">')
+    expect(settings).toContain('{formalAccount && !autoSync && <li><div className="list-row list-row--passive">')
     expect(css).toContain('transition-duration: 70ms')
   })
 

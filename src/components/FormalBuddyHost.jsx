@@ -1,5 +1,9 @@
 import { useCallback,useEffect,useRef,useState,useSyncExternalStore } from 'react'
 import App from '../App.jsx'
+import FreshOnboarding from './FreshOnboarding.jsx'
+import AccountCloudBridge from './AccountCloudBridge.jsx'
+import { ACCOUNT_AUTO_SYNC_ENABLED } from '../core/accountAutoSync.js'
+import { markAccountEntryV4, ACCOUNT_ENTRY_V4_KEY, rememberAccountNameV4, lastAccountNameV4 } from '../core/accountEntryV4.js'
 import ProtectedPairHost from './ProtectedPairHost.jsx'
 import {readProtectedPairConfig} from '../core/protectedPairConfig.js'
 import {enrollProtectedPair,protectedPairEnrollmentAvailable} from '../core/protectedPairEnrollment.js'
@@ -7,7 +11,7 @@ import {StoreProvider} from '../state/StoreContext.jsx'
 import {GUEST_ORIGIN_KEY} from '../core/freshOnboarding.js'
 import {STORE_KEY} from '../core/store.js'
 import {CLOUD_KEY,loadCloudState} from '../core/cloudSync.js'
-import {ACCOUNT_PARTNER_V2_ENABLED,ACCOUNT_PARTNER_SESSION_KEY,ACCOUNT_PARTNER_LEASE_KEY,createAccountPartnerV2} from '../core/accountPartnerV2.js'
+import {ACCOUNT_PARTNER_V2_ENABLED,ACCOUNT_USERNAME_V4_ENABLED,ACCOUNT_PARTNER_SESSION_KEY,ACCOUNT_PARTNER_LEASE_KEY,createAccountPartnerV2} from '../core/accountPartnerV2.js'
 import {exportAccountBackup} from '../core/accountScope.js'
 import {createPrivateBackup,PRIVATE_BACKUP_V3_ENABLED,PRIVATE_BACKUP_PREFERENCE_KEY} from '../core/privateBackupV3.js'
 import {cacheVerifiedOfflineOwner,openOfflineOwnerStorage} from '../core/offlineOwnerCache.js'
@@ -16,25 +20,26 @@ import {createFormalPartnerDraftAdapter,syncFormalPartnerInbox} from '../core/fo
 
 // Only mounted behind the formal account release gate. The legacy guest store
 // and the verified account store are never mounted at the same time.
-export default function FormalBuddyHost({storage,enabled=ACCOUNT_PARTNER_V2_ENABLED,api:injected,initialPlanIntent}){
+export default function FormalBuddyHost({storage,enabled=ACCOUNT_PARTNER_V2_ENABLED,api:injected,initialPlanIntent,accountEntry=false,onLegacyRestore}){
  // An existing protected marker, including malformed/unreadable marker, must
  // never fall through to the public room path, even when a flag is disabled.
  const [protectedPair]=useState(()=>readProtectedPairConfig(storage).status!=='absent')
  if(protectedPair)return <ProtectedPairHost storage={storage} api={injected}/>
+ if(accountEntry&&!enabled)return <main className="boot"><h2 className="t-head">账号暂不可用</h2><p className="t-sub">原记录保留，请更新后重新打开。</p></main>
  if(!enabled)return <StoreProvider storage={storage}><App initialPlanIntent={initialPlanIntent}/></StoreProvider>
- return <OfflineAwareHost storage={storage} api={injected} initialPlanIntent={initialPlanIntent}/>
+ return <OfflineAwareHost storage={storage} api={injected} initialPlanIntent={initialPlanIntent} accountEntry={accountEntry} onLegacyRestore={onLegacyRestore}/>
 }
 // A cached private document is merely local data on this same device, not
 // remote authentication. Never mount enabled buddy or backup transport here.
-function OfflineAwareHost({storage,api,initialPlanIntent}){
+function OfflineAwareHost({storage,api,initialPlanIntent,accountEntry,onLegacyRestore}){
  const [offline]=useState(()=>{
    if(!PRIVATE_BACKUP_V3_ENABLED||navigator.onLine!==false)return null
    try{return openOfflineOwnerStorage({storage,isOffline:()=>navigator.onLine===false})}catch{return null}
  })
- if(!offline)return <EnabledHost storage={storage} api={api} initialPlanIntent={initialPlanIntent}/>
- return <OfflineOwnerApp scope={offline}/>
+ if(!offline)return <EnabledHost storage={storage} api={api} initialPlanIntent={initialPlanIntent} accountEntry={accountEntry} onLegacyRestore={onLegacyRestore}/>
+ return <OfflineOwnerApp scope={offline} offlineStartup/>
 }
-function OfflineOwnerApp({scope}){
+function OfflineOwnerApp({scope,offlineStartup=false}){
  const [online,setOnline]=useState(()=>navigator.onLine!==false)
  useEffect(()=>{
    const refresh=()=>setOnline(navigator.onLine!==false)
@@ -42,7 +47,28 @@ function OfflineOwnerApp({scope}){
    return()=>{window.removeEventListener('online',refresh);window.removeEventListener('offline',refresh)}
  },[])
  const reconnect=()=>{if(navigator.onLine!==false){scope.freeze();location.reload()}}
- const service={enabled:false,account:{userId:scope.ownerId},bindingRequired:false,offlineOwner:true,online,onReconnect:reconnect}
+ useEffect(()=>{
+   // Only new username owners get automatic handoff. Existing offline owners
+   // and the old pair retain their exact preexisting behavior.
+   if(!scope.accountName)return
+   let wanted=offlineStartup, quietSince=0
+   const online=()=>{wanted=true;quietSince=0}
+   const tick=()=>{
+     if(!wanted||navigator.onLine===false||document.visibilityState==='hidden'){quietSince=0;return}
+     const focus=document.activeElement
+     const editing=focus?.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('[role=dialog],[data-editing=true]')
+     if(editing){quietSince=0;return}
+     if(!quietSince){quietSince=Date.now();return}
+     if(Date.now()-quietSince<2000)return
+     wanted=false
+     scope.freeze();location.reload()
+   }
+   window.addEventListener('online',online)
+   const timer=setInterval(tick,900)
+   return()=>{window.removeEventListener('online',online);clearInterval(timer)}
+ },[scope,offlineStartup])
+
+ const service={enabled:false,account:{userId:scope.ownerId,...(scope.accountName?{accountName:scope.accountName,loginName:scope.accountName}:{})},bindingRequired:false,offlineOwner:true,online,onReconnect:reconnect,...(scope.accountName?{autoSync:true,autoSyncStatus:'等待联网'}:{})}
  return <StoreProvider storage={scope}><App buddyService={service}/></StoreProvider>
 }
 function safeLegacyCloud(storage){
@@ -51,7 +77,7 @@ function safeLegacyCloud(storage){
  const cfg=loadCloudState(storage);return cfg.roomKey?{roomKey:cfg.roomKey}:{roomKey:''}}catch{return null}
 }
 export const shouldPollBuddy=(visibility,online)=>visibility!=='hidden'&&online!==false
-function EnabledHost({storage,api:injected,initialPlanIntent}){
+function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLegacyRestore}){
  // The first-launch choice is consumed by the initial local App instance;
  // a later login or profile-scope remount must not replay onboarding.
  const firstPlanIntent=useRef(initialPlanIntent)
@@ -68,6 +94,31 @@ function EnabledHost({storage,api:injected,initialPlanIntent}){
  const [loggingOut,setLoggingOut]=useState(false)
  const [restoreText,setRestoreText]=useState(null)
  const [deviceScopeChanged,setDeviceScopeChanged]=useState(0)
+ const [entryPlanIntent,setEntryPlanIntent]=useState(undefined)
+ const [bootstrapError,setBootstrapError]=useState('')
+ const [bootstrapRetry,setBootstrapRetry]=useState(0)
+ const usernameAccount=Boolean(state.account?.accountName)
+ const usernameEnabled=ACCOUNT_USERNAME_V4_ENABLED&&ACCOUNT_AUTO_SYNC_ENABLED
+ const autoSyncAvailable=usernameEnabled&&typeof api.getAccountSyncPage==='function'&&typeof api.pushAccountSyncBatch==='function'
+ const submitEntry=async(name,password,mode,intent)=>{
+   if(!usernameEnabled||!autoSyncAvailable)throw Error('账号服务暂不可用，请稍后重试。')
+   markAccountEntryV4(storage)
+   setEntryPlanIntent(mode==='register'?intent:undefined)
+   setBootstrapError('')
+   try {
+     const verified=await (mode==='register'?controller.register(name,password):controller.login(name,password))
+     rememberAccountNameV4(storage,verified)
+     setLocked('');setError('')
+   } catch(error){setEntryPlanIntent(undefined);throw error}
+ }
+ useEffect(()=>{
+   if(!usernameAccount||!state.bindingRequired||!autoSyncAvailable||!accountEntry)return
+   let cancelled=false
+   setBootstrapError('')
+   controller.bootstrapUsername().catch(error=>{if(!cancelled)setBootstrapError(error?.message||'暂时无法核对云端记录。')})
+   return()=>{cancelled=true}
+ },[usernameAccount,state.bindingRequired,state.account?.userId,autoSyncAvailable,accountEntry,bootstrapRetry,controller])
+
  // Confirmation, locked, and explicit restore screens are deliberately safe
  // first frames. Their network checks can outlast the APK's OTA watchdog;
  // readiness means a committed UI, not a verified account or writable store.
@@ -109,8 +160,8 @@ function EnabledHost({storage,api:injected,initialPlanIntent}){
    // Only a real verified account scope can mark that a bound private local
    // archive may later be opened in offline-only mode.
    if(PRIVATE_BACKUP_V3_ENABLED&&state.scope&&navigator.onLine!==false)
-     try{cacheVerifiedOfflineOwner({storage,scope:state.scope})}catch{}
- },[state.scope,storage])
+     try{cacheVerifiedOfflineOwner({storage,scope:state.scope,accountName:state.account?.accountName})}catch{}
+ },[state.scope,storage,state.account?.accountName])
  const [backupStatus,setBackupStatus]=useState('')
  const [backupEnabled,setBackupEnabled]=useState(false)
  const [cloudPreview,setCloudPreview]=useState(null)
@@ -135,7 +186,7 @@ function EnabledHost({storage,api:injected,initialPlanIntent}){
    holder.flight=promise;return promise
  },[])
  useEffect(()=>{
-   if(!backupAvailable||!state.scope){backupRef.current=null;setBackupEnabled(false);setBackupStatus('');return}
+   if(usernameAccount||!backupAvailable||!state.scope){backupRef.current=null;setBackupEnabled(false);setBackupStatus('');return}
    const scope=state.scope,holder={scope,enabled:false,completedRaw:null,flight:null}
    holder.client=createPrivateBackup({scope,api,isEnabled:()=>backupRef.current===holder&&holder.enabled})
    try{holder.enabled=scope.getItem(PRIVATE_BACKUP_PREFERENCE_KEY)==='true'}catch{}
@@ -147,7 +198,7 @@ function EnabledHost({storage,api:injected,initialPlanIntent}){
    check();const timer=setInterval(check,15000)
    window.addEventListener('online',check);document.addEventListener('visibilitychange',check)
    return()=>{clearInterval(timer);window.removeEventListener('online',check);document.removeEventListener('visibilitychange',check);if(backupRef.current===holder)backupRef.current=null}
- },[backupAvailable,state.scope,api,runBackup])
+ },[backupAvailable,state.scope,api,runBackup,usernameAccount])
  const toggleBackup=async enabled=>{
    const holder=backupRef.current
    if(!holder||!holder.scope.active)throw Error('账户暂未核验。')
@@ -159,19 +210,34 @@ function EnabledHost({storage,api:injected,initialPlanIntent}){
  useEffect(()=>{
    // Existing identity, missing local account archive. Only a verified account
    // session can preview the same owner's cloud copy. Never auto-restore.
-   if(!backupAvailable||!state.account||!state.bindingRequired||state.backupExists){previewRequested.current=null;setCloudPreview(null);return}
+   if(usernameAccount||!backupAvailable||!state.account||!state.bindingRequired||state.backupExists){previewRequested.current=null;setCloudPreview(null);return}
    const owner=state.account.userId
    if(previewRequested.current===owner)return
    previewRequested.current=owner;setCloudPreview({status:'loading'})
    let cancelled=false
    controller.previewCloudBackup().then(value=>{if(!cancelled)setCloudPreview({status:'ready',value})}).catch(()=>{if(!cancelled)setCloudPreview({status:'error'})})
    return()=>{cancelled=true;previewRequested.current=null}
- },[backupAvailable,state.account?.userId,state.bindingRequired,state.backupExists,controller])
+ },[backupAvailable,state.account?.userId,state.bindingRequired,state.backupExists,controller,usernameAccount])
  const logout=async()=>{setLoggingOut(true);setRestoreText(null);try{await controller.logout();setLocked('');setError('')}catch(e){setLocked('无法确认退出，请重新检查。');setError(e.message)}finally{setLoggingOut(false)}}
  if(weakNetworkScope)return <OfflineOwnerApp scope={weakNetworkScope}/>
+ if(accountEntry&&!loading&&!loggingOut&&(!state.account||locked)){
+   if(!usernameEnabled||!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号暂不可用</h1><p className="t-sub">本机已有记录保留。请稍后重新打开。</p></main>
+   const retry=Boolean(locked||storage.getItem(ACCOUNT_ENTRY_V4_KEY))
+   return <FreshOnboarding initialLogin={retry} defaultAccountName={lastAccountNameV4(storage)} onRegister={(name,password,intent)=>submitEntry(name,password,'register',intent)}
+     onLogin={(name,password)=>submitEntry(name,password,'login')}
+     onRestore={!retry?onLegacyRestore:undefined}/>
+ }
+
  if(loggingOut||locked)return <main className="page-inner stack"><h1 className="t-title">{loggingOut?'正在退出账户':'个人档案已暂停'}</h1><p className="t-sub">{locked||'原本记录不会被删除。'}</p>{!loggingOut&&<><button type="button" className="btn btn-primary" onClick={()=>location.reload()}>重新检查</button><button type="button" className="text-btn" onClick={logout}>退出账号，返回之前的本机模式</button></>}{error&&<p role="alert" className="error">{error}</p>}</main>
  if(loading)return <main className="boot"><h2 className="t-head">正在确认账户</h2><p className="t-sub">不会改动本机记录。</p></main>
  if(state.account&&state.bindingRequired){
+   if(usernameAccount){
+     if(!autoSyncAvailable||!accountEntry)return <main className="page-inner stack"><h1 className="t-title">账号档案待核对</h1><p className="t-sub">原有本机记录保留，不会自动转入或覆盖。</p><button className="text-btn" onClick={logout}>返回本机训练</button></main>
+     return <main className="page-inner stack"><h1 className="t-title">{bootstrapError?'未能恢复训练记录':'正在准备训练'}</h1>
+       {bootstrapError&&<><p className="t-sub" role="alert">{bootstrapError}</p><button className="btn btn-primary" onClick={()=>setBootstrapRetry(x=>x+1)}>重试</button><button className="text-btn" onClick={logout}>返回登录</button></>}
+     </main>
+   }
+
    const raw=storage.getItem(STORE_KEY)
    let exact=null,sets=0
    try{const d=JSON.parse(raw);exact=d.profiles.find(p=>p.id===state.account.legacyProfileId);sets=d.sets.filter(s=>s.profileId===exact?.id).length}catch{}
@@ -202,9 +268,12 @@ function EnabledHost({storage,api:injected,initialPlanIntent}){
    onRenameAccount:backupAvailable&&scoped?name=>controller.renameAccount(name):undefined,
    onLogin:(a,p)=>controller.login(a,p),onRegister:typeof api.register==='function'?(a,p)=>controller.register(a,p):undefined,onInvite:n=>controller.invite(n),onUpgrade:p=>controller.upgrade(p),onRespond:(l,a)=>controller.respond(l,a),onCancel:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
    recordClient:scoped?recordClient:null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>{try{const url=URL.createObjectURL(new Blob([exportAccountBackup({scope:scoped})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-personal-training-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e.message)}}:undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
-   backupV3Available:backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,
+   usernameEnabled:usernameAccount&&usernameEnabled,backupV3Available:!usernameAccount&&backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,
    onEnrollPair:!state.account&&protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
    guestArchive:!state.account&&storage.getItem('easy-pro-lite-v3-guest-adopted-owner')!==null,
    warning:error, _deviceScopeChanged:deviceScopeChanged}
- return <StoreProvider key={scoped?.ownerId||'legacy-local'} storage={scoped||storage}><App buddyService={service} initialPlanIntent={scoped?undefined:firstPlanIntent.current}/></StoreProvider>
+ if(usernameAccount&&!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号暂不可用</h1><p className="t-sub">原记录保留，自动同步服务暂未验证。</p></main>
+ return <StoreProvider key={scoped?.ownerId||'legacy-local'} storage={scoped||storage}>{scoped&&usernameAccount?
+   <AccountCloudBridge scope={scoped} api={api} service={service} initialPlanIntent={entryPlanIntent}/>:
+   <App buddyService={service} initialPlanIntent={scoped?undefined:firstPlanIntent.current}/>}</StoreProvider>
 }

@@ -530,7 +530,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   }
 
   return (
-    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyService.partners?.some(isRecordBuddy) ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
+    <Chrome accountName={buddyService?.account?.accountName} accountOwnerId={buddyService?.account?.userId} accountSyncWarning={buddyService?.autoSyncWarning} tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyService.partners?.some(isRecordBuddy) ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
       <TrainingTabs active={screen} onScreen={goScreen} navRef={trainingNav} />
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <section className="panel" data-screen="map" inert={screen !== SCREEN.MAP} aria-hidden={screen !== SCREEN.MAP}>

@@ -1115,3 +1115,36 @@ button.day-count:focus-visible { outline: 2px solid var(--accent); outline-offse
 .movement-family-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .movement-variants { display: flex; flex-direction: column; gap: 4px; padding-left: 12px; border-left: 2px solid var(--line); margin: 0 0 6px 12px; }
 .movement-picker-body, .movement-replace-body { touch-action: pan-y; }
+/* Minimal feedback controls follow the same surface, type and touch targets. */
+.experience-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.experience-toggle { width: 52px; min-height: 44px; padding: 6px 0; position: relative; flex: none; border: 0; background: none; touch-action: manipulation; }
+.experience-toggle::before { content: ''; position: absolute; inset: 7px 0; background: var(--surface-3); border: 1px solid var(--ink-3); border-radius: 999px; transition: background 160ms var(--ease-out); }
+.experience-toggle > span { position: absolute; z-index: 1; top: 10px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); box-sizing: border-box; box-shadow: var(--shadow-card); transition: transform 160ms var(--ease-out); }
+.experience-toggle[aria-checked="true"]::before { background: var(--accent); border-color: var(--accent); }
+.experience-toggle[aria-checked="true"] > span { transform: translateX(22px); }
+.experience-toggle:disabled { cursor: default; }
+.experience-toggle:disabled::before { background: var(--disabled-bg); border-color: var(--disabled-ink); }
+.experience-details summary { cursor: pointer; padding-block: 3px; min-height: var(--tap); display: list-item; touch-action: manipulation; }
+.experience-details p { margin-top: 5px; }
+
+.backup-controls { padding: 0 var(--pad) var(--pad); }
+
+.account-name { overflow-wrap: anywhere; }
+
+/* 账号入口保留欢迎页的字体、间距和可滚动布局。 */
+.welcome-account { position: relative; padding-top: max(calc(var(--safe-top) + 64px), clamp(24px, calc(var(--welcome-view-height) * .18), 152px)); }
+.welcome-file { position: absolute; top: calc(var(--safe-top) + 12px); right: 24px; min-height: var(--tap); border: 0; background: transparent; color: var(--accent-text); font-size: var(--fs-sub); }
+.welcome-password { display: flex; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-btn); }
+.welcome-password > .input { min-width: 0; flex: 1; border: 0; }
+.welcome-password > .text-btn { min-width: var(--tap); min-height: var(--tap); flex: none; }
+.welcome-account-switch { align-self: center; min-height: var(--tap); }
+.welcome-sync-note { text-align: center; color: var(--ink-3); }
+.account-pill { flex: 0 1 auto; min-width: 44px; max-width: min(200px, 100%); }
+.account-pill .profile-pill-name { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.account-pill .icon { flex: none; }
+@media (max-width: 350px) { .welcome-file { right: 20px; } }
+/* 即使键盘占据大部分屏幕，两项输入和提交依然保持自然滚动。 */
+@media (max-height: 480px) {
+  .welcome-account { padding-top: max(calc(var(--safe-top) + 54px), 54px); }
+  .welcome-account .welcome-form { margin-top: 18px; }
+}

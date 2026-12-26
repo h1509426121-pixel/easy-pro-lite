@@ -13,20 +13,18 @@ describe('反馈与体验改进', () => {
 
   it('反馈字段极简、明确收件人、没有自动附带训练信息，状态与关闭选项清晰', () => {
     const html = render()
-    expect(html).toContain('仅发送给软件维护者')
+    expect(html).toContain('仅发给维护者，不附训练记录')
     expect(html).toMatch(/maxlength="1000"/i)
-    expect(html).toContain('不要填写训练详情')
-    expect(html).toContain('应用体验统计：已关闭')
-    expect(html).toContain('开启发送')
-    expect(html).not.toMatch(/>停止发送<\/button>/)
+    expect(html).toContain('请勿填写私人信息')
+    expect(html).toContain('role="switch"')
+    expect(html).toContain('aria-checked="false"')
     expect(html).not.toContain('type="file"')
     expect(html).toMatch(/<button[^>]+type="submit"[^>]+disabled/)
   })
 
   it('已开启的用户能在同一页随时停止上传', () => {
-    expect(render(true)).toContain('停止发送')
-    expect(render(true)).not.toMatch(/>开启发送<\/button>/)
-    expect(render(true)).toContain('应用体验统计：已开启')
+    expect(render(true)).toContain('role="switch"')
+    expect(render(true)).toContain('aria-checked="true"')
   })
 
   it('全屏欢迎页只有品牌、昵称和开始使用，分析说明和恢复入口延后', () => {
@@ -38,6 +36,7 @@ describe('反馈与体验改进', () => {
     expect(html).toContain('输入昵称')
     expect(html).toContain('开始使用')
     expect(html).not.toContain('应用体验统计')
+    expect(html).not.toContain('默认每周向维护者')
     expect(html).not.toContain('恢复数据')
     expect(html).not.toContain('只需一个昵称')
     expect(html).not.toContain('同意发送')
@@ -57,7 +56,7 @@ describe('反馈与体验改进', () => {
     expect(usageNoticeCanBeSeen({ ...node, getBoundingClientRect: () => ({ ...rect, bottom: 800 }) }, doc, win)).toBe(false)
     expect(usageNoticeCanBeSeen(node, doc, { ...win, getComputedStyle: () => ({ visibility: 'hidden' }) })).toBe(false)
     expect(usageNoticeCanBeSeen({ ...node, closest: () => ({}) }, doc, win)).toBe(false)
-    expect(renderToStaticMarkup(h(UsageNotice))).toContain('设置 → 反馈建议')
+    expect(renderToStaticMarkup(h(UsageNotice))).toContain('默认每周向维护者发送本设备的使用次数、耗时和报错汇总')
     expect(render()).toContain('不能保证绝对匿名')
     expect(render()).toContain('已发送的汇总不会自动撤回')
   })

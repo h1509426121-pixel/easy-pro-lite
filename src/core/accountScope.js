@@ -3,6 +3,7 @@
 // from a backup, cached display name or decoded/unverified token.
 import { emptyDocument, importBackup, TRAINING_ARRAYS, validateDocument } from './schema.js'
 import { PRIVATE_BACKUP_KEY,PRIVATE_BACKUP_PREFERENCE_KEY } from './privateBackupV3.js'
+import { ACCOUNT_AUTO_SYNC_KEY } from './accountAutoSync.js'
 import { CLOUD_KEY } from './cloudSync.js'
 import { STORE_KEY, BACKUP_KEY, CORRUPT_KEY, DEVICE_KEY } from './store.js'
 
@@ -121,7 +122,7 @@ export function planOwnedDocument({identity,document,binding}={}) {
 }
 
 function scopeState(scope){return scopes.get(scope)??fail('账户存储尚未核验。')}
-const fixedKeys=new Set([STORE_KEY,BACKUP_KEY,DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,PRIVATE_BACKUP_KEY,PRIVATE_BACKUP_PREFERENCE_KEY,CORRUPT_KEY])
+const fixedKeys=new Set([STORE_KEY,BACKUP_KEY,DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,ACCOUNT_AUTO_SYNC_KEY,PRIVATE_BACKUP_KEY,PRIVATE_BACKUP_PREFERENCE_KEY,CORRUPT_KEY])
 const recoveryKey=key=>typeof key==='string'&&key.startsWith(CORRUPT_KEY+'.')&&/^[1-9]\d{0,8}$/.test(key.slice(CORRUPT_KEY.length+1))
 
 /** Factory accepts only verified identity and live getters. The host must freeze
@@ -137,7 +138,7 @@ export function createAccountScopedStorage({identity,storage,getIdentity,getLega
   // credentials ever enter physical account storage.
   let virtualCloud=blankCloud()
   const checkedTransport=new Map()
-  const transportKey=key=>key===ACCOUNT_SYNC_KEY||key===ACCOUNT_DRAFT_KEY
+  const transportKey=key=>key===ACCOUNT_SYNC_KEY||key===ACCOUNT_DRAFT_KEY||key===ACCOUNT_AUTO_SYNC_KEY
   const guard=()=>{
     if(!active)fail('账户已经变化，本机旧作用域已停用。')
     try {
@@ -250,11 +251,11 @@ function containsCredentialField(value){
 }
 function checkScopedValue(logical,raw,profileId,strict){
   if(logical===PRIVATE_BACKUP_PREFERENCE_KEY){if(raw!=='true'&&raw!=='false')fail('备份偏好格式异常。');return}
-  if(![STORE_KEY,BACKUP_KEY,DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,PRIVATE_BACKUP_KEY].includes(logical))return
+  if(![STORE_KEY,BACKUP_KEY,DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,ACCOUNT_AUTO_SYNC_KEY,PRIVATE_BACKUP_KEY].includes(logical))return
   // Common journals contain no escaped keys or credential-shaped names;
   // avoid re-parsing large histories merely to establish that negative. The
   // transport reader separately validates its entire JSON structure.
-  if((logical===ACCOUNT_SYNC_KEY||logical===ACCOUNT_DRAFT_KEY)&&!raw.includes('\\')&&!credentialFieldHint.test(raw))return
+  if((logical===ACCOUNT_SYNC_KEY||logical===ACCOUNT_DRAFT_KEY||logical===ACCOUNT_AUTO_SYNC_KEY)&&!raw.includes('\\')&&!credentialFieldHint.test(raw))return
   let parsed
   try{parsed=JSON.parse(raw)}catch{
     // Invalid JSON is read back only to let the recovery UI preserve original
@@ -262,9 +263,9 @@ function checkScopedValue(logical,raw,profileId,strict){
     if(strict)fail('账户数据不是可读取的 JSON。')
     return
   }
-  if([DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,PRIVATE_BACKUP_KEY].includes(logical)&&containsCredentialField(parsed))
+  if([DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,ACCOUNT_AUTO_SYNC_KEY,PRIVATE_BACKUP_KEY].includes(logical)&&containsCredentialField(parsed))
     fail('账户业务数据含有凭据字段，请保留原件并核对。')
-  if(logical===ACCOUNT_SYNC_KEY||logical===ACCOUNT_DRAFT_KEY||logical===PRIVATE_BACKUP_KEY)return
+  if(logical===ACCOUNT_SYNC_KEY||logical===ACCOUNT_DRAFT_KEY||logical===ACCOUNT_AUTO_SYNC_KEY||logical===PRIVATE_BACKUP_KEY)return
   if(logical===DEVICE_KEY){
     if(!object(parsed)||['defaultProfileId','lastProfileId'].some(key=>parsed[key]&&parsed[key]!==profileId)
       ||['subs','skipped','dayOverrides'].some(key=>parsed[key]!==undefined&&(!object(parsed[key])||Object.keys(parsed[key]).some(id=>id!==profileId))))fail('账户本机设置含有其他档案，请核对原件。')

@@ -4,13 +4,15 @@ import { verifiedAccountIdentity,createAccountScopedStorage,persistLegacyBinding
 import { GUEST_ORIGIN_KEY, planNeverSharedGuestAdoption, adoptNeverSharedGuestDocument } from './guestAdoption.js'
 import { createPrivateBackup, PRIVATE_BACKUP_KEY, PRIVATE_BACKUP_PREFERENCE_KEY, validatePrivateSnapshot } from './privateBackupV3.js'
 import { STORE_KEY,BACKUP_KEY } from './store.js'
+import { initializeAccountSyncBootstrap } from './accountAutoSync.js'
+import { newAccountDocumentV4 } from './accountEntryV4.js'
 
 const GUEST_ADOPTION_FENCE='easy-pro-lite-v3-guest-adopted-owner'
 const NO_SCOPE='请先登录并确认自己的训练档案。'
 const PRIVATE_ONLY='先关闭旧共享或个人口令同步；原有训练记录会保留。'
 const STALE='训练搭子或登录状态刚刚变化，请重试。'
 export function createFormalBuddyController({enabled=false,api,storage,getLegacyCloud}={}){
-  let identity=null,scope=null,epoch=0,refreshId=0
+  let identity=null,scope=null,epoch=0,refreshId=0,bootstrapFlight=null
   let state={enabled,account:null,bindingRequired:false,scope:null,partners:[],links:[],error:''}
   const listeners=new Set()
   const publish=patch=>{state={...state,...patch};for(const listener of listeners)listener()}
@@ -32,7 +34,7 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
     scope=createAccountScopedStorage({identity,storage,getIdentity:()=>api.localIdentity?.()===identity?.ownerId?identity:null,getLegacyCloud})
     let hasExisting
     try{const raw=scope.getItem(STORE_KEY);hasExisting=raw!==null; if(hasExisting){const doc=JSON.parse(raw);if(doc.profiles?.length!==1||doc.profiles[0].id!==scope.profileId)throw new Error('本机账户档案无法核对，请保留原件。')}}catch(e){reset();throw e}
-    const account={userId:identity.ownerId,legacyProfileId:identity.legacyProfileId||identity.ownerId,displayName:String(me.display_name??me.name??'')}
+    const account={userId:identity.ownerId,legacyProfileId:identity.legacyProfileId||identity.ownerId,displayName:String(me.display_name??me.name??''),...(typeof me.account_name==='string'&&me.account_name?{accountName:me.account_name,loginName:me.account_name}:{})}
     publish({account,bindingRequired:!hasExisting,scope:hasExisting?scope:null,backupExists:!hasExisting&&scope.readRecoveryOriginal(BACKUP_KEY)!==null,partners:[],links:[]})
     return account
   }
@@ -89,6 +91,27 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
       // roll back the successfully copied local document. No remote backup yet.
       try{if(typeof api.setLiteName==='function'){const result=await api.setLiteName(planned.sourceName,identity.ownerId);same(c);publish({account:{...state.account,displayName:result.display_name}})}}catch{}
       return scope
+    },
+    async bootstrapUsername(){
+      checkPrivate()
+      if(!identity||!scope||!scope.active||!state.bindingRequired||!state.account?.accountName||
+          scope.profileId!==identity.ownerId||storage.getItem(STORE_KEY)!==null||
+          scope.getItem(STORE_KEY)!==null||scope.getItem(BACKUP_KEY)!==null)throw Error('原记录保留，请先核对账号档案。')
+      const c={epoch,identity,scope}
+      if(bootstrapFlight?.scope===scope)return bootstrapFlight.promise
+      const proposed=newAccountDocumentV4(identity.ownerId,state.account.accountName)
+      const flight={scope,promise:null}
+      flight.promise=(async()=>{
+        // First verify the authoritative row head, create only on revision zero
+        // and adopt a concurrent winner. Never infer ownership from typed name.
+        const result=await initializeAccountSyncBootstrap({scope:c.scope,api,document:proposed})
+        same(c)
+        if(!c.scope.getItem(STORE_KEY))throw Error('云端档案未能恢复，请重试。')
+        publish({bindingRequired:false,scope:c.scope,backupExists:false})
+        return result
+      })().finally(()=>{if(bootstrapFlight===flight)bootstrapFlight=null})
+      bootstrapFlight=flight
+      return flight.promise
     },
     async previewCloudBackup(){
       if(!identity||!scope||!scope.active||!state.bindingRequired||typeof api.getPrivateBackup!=='function')throw new Error(NO_SCOPE)

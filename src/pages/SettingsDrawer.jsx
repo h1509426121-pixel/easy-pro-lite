@@ -9,7 +9,6 @@ import UpdateCard from '../components/UpdateCard.jsx'
 import TrainingBuddies, { buddyRows } from '../components/TrainingBuddies.jsx'
 import PrivateBackupPanel from '../components/PrivateBackupPanel.jsx'
 import ExperiencePanel from '../components/ExperiencePanel.jsx'
-import UsageNotice from '../components/UsageNotice.jsx'
 import { sendFeedback } from '../core/experienceTransport.js'
 import { readUsageSharing, setUsageSharing, markUsageNoticeShown } from '../core/experienceMetrics.js'
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
@@ -60,8 +59,10 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const showLegacySync = !formalAccount && (legacyConfigured || legacyUnknown)
   // Keep the independent backup flow out of legacy rooms; migration must
   // establish the account scope before any data can be sent there.
-  const showPrivateBackup = Boolean(buddyService?.backupV3Available && !showLegacySync)
-  const privateBackupLabel = buddyService?.backupV3Enabled ? '云备份已开启' : '仅本机'
+  const autoSync = Boolean(formalAccount && buddyService?.autoSync === true && buddyService?.account && !showLegacySync)
+  const accountName = autoSync ? buddyService?.account?.accountName : ''
+  const showPrivateBackup = Boolean((autoSync || buddyService?.backupV3Available) && !showLegacySync)
+  const privateBackupLabel = autoSync ? (buddyService.autoSyncStatus || '等待同步') : buddyService?.backupV3Enabled ? '云备份已开启' : '仅本机'
   const [view, setView] = useState('main')
   // 初次打开抽屉保持静止，只有真正切进子页或从子页返回时才播方向动画（避免停稳瞬间再闪第二下）。
   const [nav, setNav] = useState('')
@@ -288,6 +289,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <span className="avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
                 <span className="list-main">
                   <span className="list-title">{profile.name}</span>
+                  {accountName && accountName !== profile.name && <span className="t-sub account-name">账号：{accountName}</span>}
                   <span className="t-sub">{`当前训练人${document.profiles.length > 1 ? ` · 共 ${document.profiles.length} 人` : ''}`}</span>
                 </span>
                 <Icon name="chevron" size={16} />
@@ -299,7 +301,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   {buddyService?.offlineOwner&&<li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">离线记录</span><span className="t-sub">本机训练照常保存；远程功能暂未核验</span></span>{buddyService.online&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li>}
                   {showLegacySync && row('数据与同步', syncLabel, 'sync', syncTone)}
                   {buddyService?.enabled && row('训练搭子', buddyStatus, 'buddies')}
-                  {formalAccount && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">{showPrivateBackup && buddyService?.backupV3Enabled ? '搭子记录单独接收，云备份状态见备份与恢复' : '搭子记录单独接收，本机训练数据留在此设备'}</span></span></div></li>}
+                  {formalAccount && !autoSync && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">{showPrivateBackup && buddyService?.backupV3Enabled ? '搭子记录单独接收，云备份状态见备份与恢复' : '搭子记录单独接收，本机训练数据留在此设备'}</span></span></div></li>}
                   {/* 外观整行仅排版；只有内部浮片是交互控件，按压或滑动不高亮父行。 */}
                   <li>
                     <div className="list-row list-row--passive">
@@ -309,7 +311,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                     </div>
                   </li>
                   {(!formalAccount || showPrivateBackup) && row('备份与恢复', showLegacySync ? '' : privateBackupLabel, 'backup')}
-                  {formalAccount && !showPrivateBackup && onAccountBackup && <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出个人训练备份</span></span><Icon name="chevron" size={16}/></button></li>}
+                  {formalAccount && !showPrivateBackup && onAccountBackup && <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出备份</span></span><Icon name="chevron" size={16}/></button></li>}
                 </ul>
               </section>
               <section className="group">
@@ -431,32 +433,30 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
             </div>
           )}
 
-          {view === 'backup' && showPrivateBackup && <PrivateBackupPanel service={buddyService} />}
-          {view === 'backup' && formalAccount && showPrivateBackup && onAccountBackup && (
+          {view === 'backup' && (!formalAccount || showPrivateBackup) && (
             <section className="group">
+              {!formalAccount && !showLegacySync && !showPrivateBackup && <p className="t-sub">仅本机：训练记录保存在此设备。换设备前请导出备份。</p>}
               <ul className="list-group">
-                <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出个人训练备份</span></span><Icon name="chevron" size={16}/></button></li>
-              </ul>
-            </section>
-          )}
-          {view === 'backup' && !formalAccount && (
-            <section className="group">
-              {!showLegacySync && !showPrivateBackup && <p className="t-sub">仅本机：训练记录保存在此设备。换设备前请导出备份。</p>}
-              <ul className="list-group">
+                {showPrivateBackup && <PrivateBackupPanel service={buddyService} />}
+                {formalAccount ? (onAccountBackup && <li>
+                  <button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出备份</span></span><Icon name="chevron" size={16}/></button>
+                </li>) : <>
                 <li>
                   <button type="button" className="list-row" onClick={() => exportFile(document)}>
-                    <span className="list-main"><span className="list-title">导出全量备份（JSON）</span></span>
+                    <span className="list-main"><span className="list-title">导出备份</span></span>
                     <span className="list-side"><Icon name="chevron" size={16} /></span>
                   </button>
                 </li>
                 <li>
                   <label className="list-row file-btn">
-                    <span className="list-main"><span className="list-title">导入备份文件…</span></span>
+                    <span className="list-main"><span className="list-title">从文件恢复</span></span>
                     <span className="list-side"><Icon name="chevron" size={16} /></span>
                     <input type="file" accept="application/json,.json" onChange={onFile} />
                   </label>
                 </li>
+                </>}
               </ul>
+              {!formalAccount && <>
               {orphanRecoveryMessage(document) && <p className="hint" role="status">{orphanRecoveryMessage(document)}</p>}
               <RecoveryHistoryButton />
               {importError && <p className="error">{importError}</p>}
@@ -473,6 +473,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   </div>
                 </div>
               )}
+              </>}
             </section>
           )}
 
@@ -487,7 +488,6 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <strong className="t-head">Easy Pro</strong>
                 <p className="t-sub">{`v${version}`}</p>
               </div>
-              <UsageNotice active={open} onShown={markUsageNoticeShown} />
               <UpdateCard canApply={() => sync.status !== 'syncing' && !window.document.querySelector('[data-editing="true"]')} />
             </section>
           )}

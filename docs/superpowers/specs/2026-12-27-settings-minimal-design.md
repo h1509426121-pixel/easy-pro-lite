@@ -1,0 +1,4 @@
+# Three settings pages
+Approved: feedback one input/send, no category (wire category other), no persistent count, concise recipient/private info note. Experience switch with visible explicit weekly aggregate purpose, recipient, data exclusions and default; collapsed short details on small audience and stop. No automatic enable from About, only actual visible disclosure in Feedback; existing opt-out wins. About retains brand/icon/version and native update control when supported. Backup uses native single list: 云备份 with truthful state and collapsed controls; 导出备份, 从文件恢复; only show compatible actions, preserve legacy and formal account boundaries, safe import preview and confirmation, recovery history. No backend/schema changes.
+
+For verified username accounts, autoSync mode has no opt-in/opt-out or duplicate account form; the host supplies a truthful status and optional manual sync. The profile card shows stable account name when distinct from nickname.

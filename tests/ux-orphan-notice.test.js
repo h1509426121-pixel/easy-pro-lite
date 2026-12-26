@@ -17,7 +17,7 @@ function render(View,{active=true,recovered=true}={}){
 it('normal training shell tells the person how to export isolated raw record without exposing record contents',()=>{
   const html=render(Chrome)
   expect(html).toContain('有 1 条同步冲突原件已保留')
-  expect(html).toContain('设置 → 备份与恢复 → 导出全量备份')
+  expect(html).toContain('设置 → 备份与恢复 → 导出备份')
   expect(render(Chrome,{recovered:false})).not.toContain('同步冲突原件')
 })
 it('empty owner state offers export and explicit isolation notice without creating new profile',()=>{

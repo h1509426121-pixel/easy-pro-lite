@@ -5,6 +5,7 @@ import { exportAccountBackup, ACCOUNT_SCOPE_PREFIX } from './accountScope.js'
 import { ACCOUNT_PARTNER_SESSION_KEY, ACCOUNT_PARTNER_LEASE_KEY } from './accountPartnerV2.js'
 import { STORE_KEY, BACKUP_KEY, DEVICE_KEY, CORRUPT_KEY } from './store.js'
 import { CLOUD_KEY } from './cloudSync.js'
+import { normalizeAccountName } from './accountName.js'
 import { TRAINING_ARRAYS, validateDocument } from './schema.js'
 
 export const OFFLINE_OWNER_KEY = 'easy-pro-lite-v3-offline-owner-v1'
@@ -78,7 +79,7 @@ function assertLocalFields(storage, ownerId, profileId) {
  * personal binding/restore. exportAccountBackup checks the existing module's
  * private WeakMap brand and live verified scope; a plain cache or caller-made
  * object is rejected. Marker is same-device routing evidence, never auth. */
-export function cacheVerifiedOfflineOwner({storage,scope} = {}) {
+export function cacheVerifiedOfflineOwner({storage,scope,accountName} = {}) {
   const current = sessionSnapshot(storage)
   const legacyRaw = assertNoLegacy(storage)
   const proof = JSON.parse(exportAccountBackup({scope}))
@@ -90,7 +91,8 @@ export function cacheVerifiedOfflineOwner({storage,scope} = {}) {
   if (storage.getItem(ACCOUNT_PARTNER_SESSION_KEY) !== current.raw ||
       storage.getItem(ACCOUNT_PARTNER_LEASE_KEY) !== current.lease ||
       assertNoLegacy(storage) !== legacyRaw) fail()
-  const marker = JSON.stringify({format:FORMAT,ownerId,profileId,lease:current.lease})
+  const display=typeof accountName==='string'&&normalizeAccountName(accountName)===accountName?accountName:null
+  const marker = JSON.stringify({format:FORMAT,ownerId,profileId,lease:current.lease,...(display?{accountName:display}:{})})
   storage.setItem(OFFLINE_OWNER_KEY,marker)
   if (storage.getItem(OFFLINE_OWNER_KEY) !== marker ||
       storage.getItem(ACCOUNT_PARTNER_SESSION_KEY) !== current.raw ||
@@ -108,7 +110,7 @@ export function openOfflineOwnerStorage({storage,isOffline} = {}) {
   const legacyRaw = assertNoLegacy(storage)
   const markerRaw = storage.getItem(OFFLINE_OWNER_KEY)
   const marker = parse(markerRaw)
-  if (!object(marker) || Object.keys(marker).length !== 4 || marker.format !== FORMAT ||
+  if (!object(marker) || ![4,5].includes(Object.keys(marker).length) || (Object.keys(marker).length===5&&(!Object.hasOwn(marker,'accountName')||normalizeAccountName(marker.accountName)!==marker.accountName)) || marker.format !== FORMAT ||
       marker.ownerId !== current.ownerId || marker.lease !== current.lease || !safeId(marker.profileId)) fail()
   const {ownerId,profileId} = marker
   assertLocalFields(storage,ownerId,profileId)
@@ -136,7 +138,7 @@ export function openOfflineOwnerStorage({storage,isOffline} = {}) {
   const validate = (key,raw) => key === DEVICE_KEY ? checkDevice(raw,profileId) : checkDocument(raw,profileId)
   guard()
   return Object.freeze({
-    ownerId,profileId,remoteAuthorized:false,
+    ownerId,profileId,remoteAuthorized:false,...(marker.accountName?{accountName:marker.accountName}:{}),
     getItem(key) {
       if (key === CLOUD_KEY) { guard(); return virtualCloud }
       // Recovery artifacts are not training data; do not expose or modify them

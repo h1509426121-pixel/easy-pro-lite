@@ -1,11 +1,14 @@
 // Formal Easy account transport only. It never reuses passphrase-room credentials,
 // creates accounts, writes an account document, or merges received sets into Lite.
 // All methods are opt-in behind the build flag; adoption requires a separate review.
+import { normalizeAccountName } from './accountName.js'
+
 const ORIGIN = 'https://imamiqvdqyhhxbzabnao.supabase.co'
 const PUBLIC_KEY = 'sb_publishable_fHXqlbBUM2WFbl2mHdja6w_AqmoT0bW'
 export const ACCOUNT_PARTNER_SESSION_KEY = 'easy-pro-v2-account-auth-v1'
 export const ACCOUNT_PARTNER_LEASE_KEY = 'easy-pro-v2-account-lease-v1'
 export const ACCOUNT_PARTNER_V2_ENABLED = import.meta.env?.VITE_EASY_ACCOUNT_PARTNER_V2 === 'true'
+export const ACCOUNT_USERNAME_V4_ENABLED = import.meta.env?.VITE_EASY_ACCOUNT_USERNAME_V4 === 'true'
 
 const MAP = x => x !== null && typeof x === 'object' && !Array.isArray(x) && Object.getPrototypeOf(x) === Object.prototype
 const UID = x => typeof x === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)
@@ -25,9 +28,9 @@ const ERROR = Object.freeze({
   SESSION_REQUIRED:'请先登录正式账户。', SESSION_CHANGED:'登录状态发生变化，请重新确认当前账号。',
   STORAGE_DENIED:'本机无法安全保存登录状态，请检查存储权限。',
   TIMEOUT:'网络较慢，操作超时，请重试。', NETWORK:'网络连接失败，请稍后重试。',
-  SERVICE_UNAVAILABLE:'账户服务暂时不可用，请稍后重试。', RPC_UNAVAILABLE:'账户服务接口暂不可用。',
+  SERVICE_UNAVAILABLE:'账户服务暂时不可用，请稍后重试。', SYNC_HEAD_CHANGED:'另一台设备有新记录，正在重新同步。', RPC_UNAVAILABLE:'账户服务接口暂不可用。',
   INVALID_CREDENTIALS:'账号或密码不正确。', ACCOUNT_REQUIRED:'账户尚未激活或需要更换密码。',
-  ACCOUNT_NOT_FOUND:'没有找到这个账号。', INVALID_TARGET:'不能邀请自己。',
+  ACCOUNT_NOT_FOUND:'没有找到这个账号。', ACCOUNT_NAME_TAKEN:'这个账号名已经使用，请换一个名字或前往登录。', WEAK_PASSWORD:'密码至少 8 个字符。', INVALID_TARGET:'不能邀请自己。',
   ALREADY_LINKED:'你们已经是搭子了。', TOO_MANY_REQUESTS:'邀请过多，请稍后重试。',
   INVALID_REQUEST:'邀请已失效或已处理。', PARTNER_NOT_AUTHORIZED:'对方还没有授权你代记。',
   RATE_LIMITED:'操作过于频繁，请稍后重试。',
@@ -47,7 +50,7 @@ function errorFrom(status,body) {
   if(reported.includes('ACCOUNT_NOT_FOUND'))return fail('ACCOUNT_NOT_FOUND',status)
   if(status===404)return fail('RPC_UNAVAILABLE',status)
   if(status===429)return fail('RATE_LIMITED',status)
-  for(const code of ['ACCOUNT_REQUIRED','ACCOUNT_NOT_FOUND','INVALID_TARGET','ALREADY_LINKED','TOO_MANY_REQUESTS','INVALID_REQUEST','PARTNER_NOT_AUTHORIZED']) {
+  for(const code of ['ACCOUNT_REQUIRED','ACCOUNT_NOT_FOUND','ACCOUNT_NAME_TAKEN','WEAK_PASSWORD','INVALID_INPUT','SYNC_HEAD_CHANGED','INVALID_TARGET','ALREADY_LINKED','TOO_MANY_REQUESTS','INVALID_REQUEST','PARTNER_NOT_AUTHORIZED']) {
     if(reported.includes(code))return fail(code,status)
   }
   if(reported.includes('invalid_credentials')||reported.includes('Invalid login credentials'))return fail('INVALID_CREDENTIALS',status)
@@ -107,7 +110,11 @@ function mutualAck(data,owner) {
   return {owner_id:id(data.owner_id),request_id:data.request_id===null?null:id(data.request_id),status:data.status,direction:data.direction,expires_at:data.expires_at,reused:data.reused}
 }
 
-export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNER_V2_ENABLED,now=Date.now,timeoutMs=25000}={}) {
+const SYNC_KINDS=['profile','movement','set','activity','sport','body','scheme','correction']
+const validSyncItem=row=>MAP(row)&&SYNC_KINDS.includes(row.kind)&&safeString(row.id,1024)&&noControls(row.id)&&MAP(row.value)&&typeof row.deleted==='boolean'
+const validAccountSyncRow=row=>only(row,['kind','id','revision','value','deleted'])&&validSyncItem(row)&&validCursor(row.revision)&&row.revision!=='0'
+const validAccountSyncChange=row=>only(row,['kind','id','expected','value','deleted'])&&validSyncItem(row)&&validCursor(row.expected)
+export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNER_V2_ENABLED,usernameEnabled=ACCOUNT_USERNAME_V4_ENABLED,now=Date.now,timeoutMs=25000}={}) {
   const getStorage=()=>storage??globalThis.localStorage
   const doFetch=fetchImpl??globalThis.fetch?.bind(globalThis)
   let epoch=0, transitioning=false, storageBlocked=false, refreshFlight=null, readyFlight=null
@@ -211,7 +218,8 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     assert(safeString(me.display_name??me.name??'',200,true),'INVALID_RESPONSE')
     assert(me.legacy_profile_id==null||safeString(me.legacy_profile_id,250),'INVALID_RESPONSE')
     assert(me.role==null||safeString(me.role,80),'INVALID_RESPONSE')
-    return {user_id:session.user_id,display_name:me.display_name??me.name??'',legacy_profile_id:me.legacy_profile_id??null,role:me.role??null,active:true,must_change_password:false,activation_expired:false}
+    if(me.account_name!==undefined)assert(typeof me.account_name==='string'&&normalizeAccountName(me.account_name)===me.account_name,'IDENTITY_MISMATCH')
+    return {user_id:session.user_id,display_name:me.display_name??me.name??'',legacy_profile_id:me.legacy_profile_id??null,role:me.role??null,active:true,must_change_password:false,activation_expired:false,...(me.account_name!==undefined?{account_name:me.account_name}:{})}
   }
   async function authContext(c) {
     guard(c)
@@ -278,9 +286,12 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     const input=String(value??'').trim()
     if(input.includes('@')){const resolved=email(input);assert(resolved,'INVALID_INPUT');return resolved}
     const phone=input.replace(/[\s-]/g,'')
-    assert(/^\d{11}$/.test(phone),'INVALID_INPUT')
+    const username=usernameEnabled?normalizeAccountName(value):null
+    assert(/^\d{11}$/.test(phone)||username!==null,'INVALID_INPUT')
     guard(c)
-    const data=await raw('/functions/v1/easy-phone-auth',{method:'POST',body:{action:'resolve',phone},token})
+    const data=await raw(username!==null?'/functions/v1/easy-username-auth':'/functions/v1/easy-phone-auth',{
+      method:'POST',body:username!==null?{action:'resolve',username}:{action:'resolve',phone},token,
+    })
     guard(c)
     const resolved=email(data?.email)
     assert(resolved,'ACCOUNT_NOT_FOUND')
@@ -303,18 +314,22 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
   // a fresh password grant and verified formal identity may persist a session.
   async function authenticate(account,password,register) {
     assertEnabled();assert(typeof password==='string'&&password.length>0,'INVALID_INPUT')
+    const username=usernameEnabled?normalizeAccountName(account):null
     if(register){
       assert(typeof account==='string','INVALID_INPUT')
-      account=account.trim().replace(/[\s-]/g,'')
-      assert(/^\d{11}$/.test(account)&&Array.from(password).length>=8,'INVALID_INPUT')
-    }
+      account=username??account.trim().replace(/[\s-]/g,'')
+      assert((username!==null||/^\d{11}$/.test(account))&&Array.from(password).length>=8,'INVALID_INPUT')
+      if(username!==null)assert(new TextEncoder().encode(password).length<=72,'INVALID_INPUT')
+    } else if(username!==null) account=username
     const e=++epoch;transitioning=true;storageBlocked=false
     try {
       const lease=replaceLease()
       writeRaw(null,lease)
       const c={raw:null,epoch:e,lease}
       if(register){
-        const data=await raw('/functions/v1/easy-phone-auth',{method:'POST',body:{action:'register',phone:account,password}})
+        const data=await raw(username!==null?'/functions/v1/easy-username-auth':'/functions/v1/easy-phone-auth',{
+          method:'POST',body:username!==null?{action:'register',username,password}:{action:'register',phone:account,password},
+        })
         guard(c)
         assert(MAP(data)&&data.ok===true&&data.status===200,'INVALID_RESPONSE')
       }
@@ -324,11 +339,13 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
       guard(c)
       const s=grant(data)
       const me=await formalMe(c,s);guard(c)
+      if(username!==null)assert(me.account_name===username,'IDENTITY_MISMATCH')
       writeRaw(JSON.stringify({...s,lease:c.lease,must_change_password:false}),c.lease)
       return me
     } finally {if(epoch===e)transitioning=false}
   }
   return Object.freeze({
+    usernameAccountsEnabled:usernameEnabled===true,
     localIdentity() {
       if(!enabled||transitioning||storageBlocked)return null
       try{return decode(readRaw(),readLease())?.user_id??null}catch{return null}
@@ -384,6 +401,41 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
       const c=capture(expectedOwner)
       assert(validCursor(revision)&&UID(operation)&&MAP(document),'INVALID_INPUT')
       const data=owned(take(await rpc(c,'easy_v3_lite_backup_put',{p_expected_revision:revision,p_operation_id:operation,p_document:document})),c.session.user_id)
+      return data
+    },
+    async getAccountSyncPage(after='0',head=null,expectedOwner) {
+      const c=capture(expectedOwner)
+      assert(validCursor(after)&&(head===null||validCursor(head)&&BigInt(head)>=BigInt(after)),'INVALID_INPUT')
+      const data=owned(take(await rpc(c,'easy_v4_lite_sync_pull',{p_after:after,p_head:head})),c.session.user_id)
+      assert(safeString(data.profile_id,250)&&noControls(data.profile_id)&&validCursor(data.revision)&&validCursor(data.next)
+        &&BigInt(data.revision)>=BigInt(after)&&BigInt(data.next)>=BigInt(after)&&BigInt(data.next)<=BigInt(data.revision)
+        &&(head===null||data.revision===head)&&typeof data.legacy_backup==='boolean'&&Array.isArray(data.rows)&&data.rows.length<=100,'INVALID_RESPONSE')
+      const seen=new Set()
+      for(const row of data.rows){
+        assert(validAccountSyncRow(row)&&BigInt(row.revision)>BigInt(after)&&BigInt(row.revision)<=BigInt(data.next),'INVALID_RESPONSE')
+        const key=row.kind+':'+row.id;assert(!seen.has(key),'INVALID_RESPONSE');seen.add(key)
+      }
+      assert(data.next===data.revision||BigInt(data.next)>BigInt(after),'INVALID_RESPONSE')
+      return data
+    },
+    async pushAccountSyncBatch(operation,changes,expectedOwner) {
+      const c=capture(expectedOwner)
+      assert(UID(operation)&&Array.isArray(changes)&&changes.length>=1&&changes.length<=100&&changes.every(validAccountSyncChange),'INVALID_INPUT')
+      const snapshot=JSON.parse(JSON.stringify(changes))
+      assert(new TextEncoder().encode(JSON.stringify(snapshot)).length<=256*1024,'INVALID_INPUT')
+      const keys=new Set(snapshot.map(row=>row.kind+':'+row.id));assert(keys.size===snapshot.length,'INVALID_INPUT')
+      const data=owned(take(await rpc(c,'easy_v4_lite_sync_push',{p_operation_id:operation,p_changes:snapshot})),c.session.user_id)
+      assert(safeString(data.profile_id,250)&&noControls(data.profile_id)&&sameID(data.operation_id,operation)&&['applied','already','conflict'].includes(data.status)&&Array.isArray(data.rows),'INVALID_RESPONSE')
+      if(data.status==='conflict')assert(data.rows.length===0,'INVALID_RESPONSE')
+      else {
+        assert(data.rows.length===snapshot.length,'INVALID_RESPONSE')
+        const returned=new Set()
+        for(const row of data.rows){
+          const key=row?.kind+':'+row?.id
+          assert(validAccountSyncRow(row)&&keys.has(key)&&!returned.has(key),'INVALID_RESPONSE')
+          returned.add(key)
+        }
+      }
       return data
     },
     async setLiteName(name,expectedOwner) {

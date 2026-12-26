@@ -55,7 +55,7 @@ class TestSyncPrivacy(unittest.TestCase):
         expect(p.get_by_role('button',name='数据与同步',exact=False)).to_have_count(0)
         p.get_by_role('button',name='备份与恢复',exact=False).click()
         expect(p.get_by_role('heading',name='备份与恢复')).to_be_visible()
-        expect(p.get_by_role('button',name='导出全量备份（JSON）')).to_be_visible()
+        expect(p.get_by_role('button',name='导出备份')).to_be_visible()
         self.retired_controls_absent();self.no_rpc()
         self.assertTrue(p.evaluate("!JSON.parse(localStorage.getItem('easy-pro-cloud-v1')||'{}').roomKey"))
     def test_active_legacy_retains_sync_until_explicit_stop(self):

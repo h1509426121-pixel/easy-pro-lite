@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { useStore } from '../state/StoreContext.jsx'
 import { orphanRecoveryCount, orphanRecoveryMessage } from '../core/orphanRecovery.js'
@@ -26,23 +26,34 @@ export const pillText = (profiles, id) => {
 }
 
 /** 全局壳：页面大标题 + 极简切人胶囊 + 设置入口；底部固定 3 个主 Tab；只在同步失败或存储告警时弹提示条。 */
-export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelector, children }) {
+export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelector, accountName, accountOwnerId, accountSyncWarning = '', children }) {
   const { sync, warning, notice, setNotice, dismissWarning, document, profile, switchProfile } = useStore()
   const [hiddenSyncError, setHiddenSyncError] = useState('')
+  const [hiddenAccountSyncWarning, setHiddenAccountSyncWarning] = useState('')
+  const accountWarning = typeof accountSyncWarning === 'string' ? accountSyncWarning.trim() : ''
+  // Acknowledging a warning does not hide a later occurrence, even when the
+  // message is the same. Switching verified owners also resets the dismissal.
+  useEffect(() => { setHiddenAccountSyncWarning('') }, [accountWarning, accountOwnerId])
+  const visibleAccountSyncWarning = accountWarning && accountWarning !== hiddenAccountSyncWarning ? accountWarning : ''
   const [hiddenRecoveryCount, setHiddenRecoveryCount] = useState(0)
   const syncError = sync.status === 'error' ? syncErrorText(sync.message) : ''
   const visibleSyncError = syncError && syncError !== hiddenSyncError ? syncError : ''
   const recoveryCount = orphanRecoveryCount(document)
   const recoveryMessage = recoveryCount > hiddenRecoveryCount
-    ? orphanRecoveryMessage(document) + ' 设置 → 备份与恢复 → 导出全量备份。' : ''
-  const message = notice || warning || visibleSyncError || recoveryMessage
+    ? orphanRecoveryMessage(document) + ' 设置 → 备份与恢复 → 导出备份。' : ''
+  const message = notice || warning || visibleSyncError || visibleAccountSyncWarning || recoveryMessage
   const title = TABS.find((item) => item.id === tab)?.label || ''
   const next = nextProfile(document.profiles, profile.id)
+  // A verified login name is stable even if the profile nickname changes.
+  // Never make the login name look like the recording target of a shared pair.
+  const ownAccount = !next && typeof accountName === 'string' && accountName.trim() && (!accountOwnerId || accountOwnerId === profile.id)
+  const accountAction = onOpenTrainingSelector || onOpenSettings
 
   const dismiss = () => {
     if (notice) setNotice('')
     else if (warning) dismissWarning()
     else if (visibleSyncError) setHiddenSyncError(syncError)
+    else if (visibleAccountSyncWarning) setHiddenAccountSyncWarning(accountWarning)
     else setHiddenRecoveryCount(recoveryCount)
   }
 
@@ -56,7 +67,11 @@ export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelec
             ))}
           </h1>
           <div className="head-actions">
-            {(next || onOpenTrainingSelector) && (
+            {ownAccount ? (
+              <button type="button" className="switch-pill account-pill" onClick={accountAction} aria-label={`我的账号：${accountName}`} title={accountName}>
+                <span className="profile-pill-name">{accountName}</span><Icon name="chevronDown" size={14}/>
+              </button>
+            ) : (next || onOpenTrainingSelector) && (
               <button type="button" className="switch-pill" onClick={next ? (() => switchProfile(next.id)) : onOpenTrainingSelector} aria-label={`切换训练人，当前：${profile.name}`}>
                 <span key={profile.id} className="profile-pill-name">{pillText(document.profiles, profile.id)}</span><Icon name="chevronDown" size={14} />
               </button>

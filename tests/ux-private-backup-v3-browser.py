@@ -217,6 +217,11 @@ def open_backup(page):
     page.get_by_role('button', name='设置', exact=True).click()
     page.get_by_role('button', name='备份与恢复', exact=False).click()
     expect(page.get_by_role('heading', name='备份与恢复', exact=True)).to_be_visible()
+    cloud = page.get_by_role('button', name='云备份', exact=True)
+    expect(cloud).to_have_attribute('aria-expanded', 'false')
+    expect(page.get_by_role('button', name='立即备份', exact=True)).to_have_count(0)
+    cloud.click()
+    expect(cloud).to_have_attribute('aria-expanded', 'true')
 
 
 def close_backup(page):
@@ -229,7 +234,6 @@ def close_backup(page):
 def log_in(page, phone, register=False):
     count = len(calls)
     open_backup(page)
-    page.get_by_role('button', name='开启云备份', exact=True).click()
     if register:
         page.get_by_role('button', name='没有账号？创建').click()
         page.get_by_label('设置数字账号').fill(phone)

@@ -38,6 +38,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive })
 
   bindDocumentLegacyMovements(session.document)
   const documentRef = useRef(session.document)
+  const getCurrentDocument = useCallback(() => documentRef.current, [])
   const deviceRef = useRef(session.device)
   const cloudRef = useRef(cloud)
   const timer = useRef(0)
@@ -309,6 +310,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive })
       setNotice,
       dismissWarning,
       commit,
+      getCurrentDocument,
       updateDevice,
       switchProfile,
       importText,
@@ -319,7 +321,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive })
       disconnectCloud,
       touch,
     }
-  }, [session, notice, dismissWarning, commit, updateDevice, switchProfile, importText, runWhileCloudPaused, cloud, sync, syncNow, disconnectCloud, touch])
+  }, [session, notice, dismissWarning, commit, getCurrentDocument, updateDevice, switchProfile, importText, runWhileCloudPaused, cloud, sync, syncNow, disconnectCloud, touch])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

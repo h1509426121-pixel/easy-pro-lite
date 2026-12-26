@@ -22,7 +22,7 @@ export function usageNoticeCanBeSeen(node, doc, win, entry) {
 }
 
 /** One unobtrusive notice, never a prompt or extra step. A caller chooses when to initialize. */
-export default function UsageNotice({ onShown, active = true }) {
+export default function UsageNotice({ onShown, active = true, id }) {
   const ref = useRef(null)
   const callback = useRef(onShown)
   callback.current = onShown
@@ -59,5 +59,5 @@ export default function UsageNotice({ onShown, active = true }) {
       document.removeEventListener('visibilitychange', schedule)
     }
   }, [active, Boolean(onShown)])
-  return <p ref={ref} className="t-sub">应用体验统计：默认按周向软件维护者发送此设备的操作次数、耗时和错误汇总，不发送训练内容、昵称或身体数据。可在设置 → 反馈建议关闭。</p>
+  return <p id={id} ref={ref} className="t-sub">默认每周向维护者发送本设备的使用次数、耗时和报错汇总，不含训练、昵称或身体数据。</p>
 }

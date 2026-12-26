@@ -37,7 +37,7 @@ class SyncSettingsLayout(unittest.TestCase):
         self.start_local();self.open_settings();p=self.page
         expect(p.get_by_role('button',name='数据与同步',exact=False)).to_have_count(0)
         p.get_by_role('button',name='备份与恢复',exact=False).click()
-        self.layout_matrix('local',[p.get_by_role('button',name='导出全量备份（JSON）')]);self.no_rpc()
+        self.layout_matrix('local',[p.get_by_role('button',name='导出备份')]);self.no_rpc()
     def test_six_mobile_size_modes_existing_legacy_status_can_export_and_stop(self):
         self.start_legacy();self.open_sync();p=self.page
         self.layout_matrix('legacy',[p.get_by_role('button',name='导出当前备份'),p.get_by_role('button',name='关闭同步',exact=False)])

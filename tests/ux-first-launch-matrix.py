@@ -68,7 +68,7 @@ def fresh(browser,width,theme):
         expect(p.get_by_role('heading',name='如何开始训练？')).to_be_visible()
         second_style=p.locator('.welcome-brand').evaluate("(e)=>[getComputedStyle(e).fontFamily,getComputedStyle(e).fontSize,e.getBoundingClientRect().x,e.getBoundingClientRect().y]")
         assert first_style == second_style,(first_style,second_style)
-        expect(p.get_by_text('应用体验统计：',exact=False)).to_have_count(0)
+        expect(p.get_by_text('默认每周向维护者发送本设备',exact=False)).to_have_count(0)
         expect(p.get_by_role('button',name='恢复已有记录')).to_be_visible()
         expect(p.get_by_role('button',name='返回修改昵称')).to_be_visible()
         expect(p.get_by_role('button',name='建立训练计划',exact=True)).to_be_visible()
