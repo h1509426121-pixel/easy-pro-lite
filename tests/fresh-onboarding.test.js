@@ -40,7 +40,7 @@ describe('fresh onboarding under the writer gate', () => {
   it('persists exactly one profile with the entered display name, default plan ownership, stable ID and no credentials', () => {
     const s = fixture()
     const d = persistFreshProfile(s,'  小王 🏋️  ',s.listKeys)
-    expect(d.profiles).toEqual([{id:expect.any(String),name:'小王 🏋️',gymMode:'generic'}])
+    expect(d.profiles).toEqual([{id:expect.any(String),name:'小王 🏋️',gymMode:'generic',planSetupEligible:true}])
     expect(d.plans.every(p=>p.profileId===d.profiles[0].id)).toBe(true)
     expect(d.plans[0].source).toBe('blank')
     expect(Object.values(d.plans[0].days).every(day=>day.moves.length===0)).toBe(true)

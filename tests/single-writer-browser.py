@@ -19,7 +19,7 @@ async def run():
             await ctx.add_init_script("""window.testDiskWrites=0;const save=Storage.prototype.setItem;Storage.prototype.setItem=function(...a){window.testDiskWrites++;return save.apply(this,a)}""")
             a,b=await ctx.new_page(),await ctx.new_page()
             await asyncio.gather(a.goto(base),b.goto(base))
-            app='button[aria-label="选择自由加练动作"]'
+            app='button[aria-label="选择自由加练动作"], section[aria-label="首次训练"] button:text-is("开始训练")'
             first="text=怎么称呼你？"
             blocked='text=已在另一个页面打开'
             for page in (a,b):
@@ -30,7 +30,8 @@ async def run():
             await b.bring_to_front(); await b.get_by_role('button',name='重新检查').click()
             await b.locator(blocked).wait_for();assert not await b.locator(first).count()
             await a.get_by_label('昵称',exact=True).fill('合成写入测试')
-            await a.get_by_role('button',name='开始训练',exact=True).click()
+            await a.get_by_role('button',name='继续',exact=True).click()
+            await a.get_by_role('button',name='暂时跳过',exact=True).click()
             await a.locator(app).wait_for()
             async def record(page,weight,reps):
                 await page.locator(app).click()

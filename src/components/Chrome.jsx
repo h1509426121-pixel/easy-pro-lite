@@ -6,8 +6,8 @@ import Icon from './Icon.jsx'
 import { syncErrorText } from './syncText.js'
 
 const TABS = [
-  { id: 'training', label: '训练', icon: 'dumbbell' },
   { id: 'map', label: '地图', icon: 'pin' },
+  { id: 'training', label: '训练', icon: 'dumbbell' },
   { id: 'data', label: '数据', icon: 'chart' },
 ]
 

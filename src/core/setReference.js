@@ -2,11 +2,11 @@
 // 对齐范围：同人 + 同动作（归一化后）+ 同器械 + 同计重方式 + 同 perSide；组序 = 数组顺序。
 
 import { canonicalMovementId } from './movements.js'
+import { comparableLoad, equipmentContextKey } from './loadContext.js'
 
-const keyOf = (profileId, movementId, equipmentId, mode, perSide) =>
-  JSON.stringify([profileId, canonicalMovementId(movementId), equipmentId || '', mode, Boolean(perSide)])
+const keyOf = (record) => JSON.stringify([record.profileId, canonicalMovementId(record.movementId), equipmentContextKey(record), record.mode, Boolean(record.perSide)])
 
-const setKey = (set) => keyOf(set.profileId, set.movementId, set.equipmentId, set.mode, set.perSide)
+const setKey = keyOf
 
 /** 新组按不可变的创建时间排序，旧备份保持原始数组顺序。 */
 export function orderedSets(sets) {
@@ -29,6 +29,9 @@ const rowsOfDay = (rows, day) => (day ? orderedSets(rows.filter((set) => set.day
  * 记组页用它做一键沿用：重量、次数留空、步进从 0 起算，单手要点十几次。
  */
 export function fallbackReference(sets, ctx) {
+  // A generic load must never be inherited from a different or unknown station.
+  // Keep explicitly labelled cross-station legacy references in mapped mode only.
+  if (ctx.generic) return null
   const { profileId, movementId, equipmentId = '', mode, perSide = false, day, excludeId = '' } = ctx
   const target = canonicalMovementId(movementId)
   const rows = sets.filter(
@@ -54,10 +57,11 @@ export function fallbackReference(sets, ctx) {
  */
 export function setReference(sets, ctx) {
   const { profileId, movementId, equipmentId = '', mode, perSide = false, day, excludeId = '' } = ctx
-  const key = keyOf(profileId, movementId, equipmentId, mode, perSide)
+  const key = keyOf(ctx)
+  const unconfirmed = Boolean(ctx.generic && !comparableLoad(ctx))
   const scoped = sets.filter((set) => setKey(set) === key && set.id !== excludeId)
   const today = rowsOfDay(scoped, day)
-  const prior = scoped.filter((set) => set.day < day)
+  const prior = unconfirmed ? [] : scoped.filter((set) => set.day < day)
   const lastDay = latestDay(prior)
   const rows = rowsOfDay(prior, lastDay)
   // 修改已有的一组：组序按它在当天同条件记录里的位置算，不能因为排除了自身就顺延，
@@ -75,6 +79,7 @@ export function setReference(sets, ctx) {
     rows,
     aligned,
     exact: Boolean(rows[ordinal - 1]),
+    ...(unconfirmed ? { unconfirmed: true } : {}),
   }
 }
 
@@ -89,11 +94,15 @@ export function ordinalOnDay(sets, set) {
 }
 
 /** 该人该动作该器械最近用过的计重方式（记录日之前或当天），用于记组页默认方式。 */
-export function preferredSet(sets, { profileId, movementId, equipmentId = '', day = '', mode = '' }) {
-  const key = JSON.stringify([profileId, canonicalMovementId(movementId), equipmentId || ''])
+export function preferredSet(sets, ctx) {
+  const { profileId, movementId, day = '', mode = '' } = ctx
+  // Initial selection may carry a known default mode with context. The caller
+  // may still ask for the latest mode; never infer settings from unknown machines.
+  if (ctx.generic && !comparableLoad(ctx)) return null
+  const key = JSON.stringify([profileId, canonicalMovementId(movementId), equipmentContextKey(ctx)])
   let best = null
   for (const set of orderedSets(sets)) {
-    if (JSON.stringify([set.profileId, canonicalMovementId(set.movementId), set.equipmentId || '']) !== key) continue
+    if (JSON.stringify([set.profileId, canonicalMovementId(set.movementId), equipmentContextKey(set)]) !== key) continue
     if (day && set.day > day) continue
     if (mode && set.mode !== mode) continue
     if (!best || set.day >= best.day) best = set

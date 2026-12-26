@@ -3,6 +3,7 @@ import { isDistance } from "./movements.js"
 // 且重量与次数都是有效数值；对比键 = 人 + 动作（归一化）+ 器械 + 计重方式 + perSide。
 
 import { canonicalMovementId } from './movements.js'
+import { comparableLoad, equipmentContextKey, loadContextOf } from './loadContext.js'
 
 const NOTE_BLOCK = /估计|回忆为|待确认|待核|重量待补/
 const WEIGHTED = ['total', 'plates', 'dumbbell', 'assisted']
@@ -12,7 +13,7 @@ export function growthEligible(set, { timed = false } = {}) {
   return Boolean(
     set?.profileId && !isDistance(set.movementId) &&
       set.movementId &&
-      (set.equipmentId || set.mode === 'body') &&
+      comparableLoad(set) &&
       set.setType !== 'warmup' &&
       !NOTE_BLOCK.test(set.note || '') &&
       Number.isInteger(set.reps) &&
@@ -23,7 +24,7 @@ export function growthEligible(set, { timed = false } = {}) {
 }
 
 export const growthKey = (set) =>
-  JSON.stringify([set.profileId, canonicalMovementId(set.movementId), set.equipmentId || null, set.mode, Boolean(set.perSide)])
+  JSON.stringify([set.profileId, canonicalMovementId(set.movementId), equipmentContextKey(set) || null, set.mode, Boolean(set.perSide)])
 
 export function growthDimensions(set, timed = false) {
   if (timed) return [{ type: 'duration', metric: 'reps', basis: null, unit: ' 秒', lower: false }]
@@ -121,7 +122,7 @@ export function growthSummary(rows, { start, end, isTimed = () => false } = {}) 
  * 同一天的几组全画出来，折线会在一天之内上下锯齿，完全看不出趋势。
  * metric: 'weight' | 'reps'；助力（assisted）模式下重量越小越好。
  */
-export function movementSeries(sets, { profileId, movementId, mode = '', metric = 'weight', equipmentId, perSide, basis = null, eligibleOnly = false, timed = false, end = '' }) {
+export function movementSeries(sets, { profileId, movementId, mode = '', metric = 'weight', equipmentId, loadContext, perSide, basis = null, eligibleOnly = false, timed = false, end = '' }) {
   const target = canonicalMovementId(movementId)
   const byDay = new Map()
   sets.forEach((set, index) => {
@@ -129,13 +130,14 @@ export function movementSeries(sets, { profileId, movementId, mode = '', metric 
     if (set.profileId !== profileId || canonicalMovementId(set.movementId) !== target) return
     if (mode && set.mode !== mode) return
     if (equipmentId !== undefined && (set.equipmentId || '') !== equipmentId) return
+    if (loadContext !== undefined && loadContextOf(set) !== loadContext) return
     if (perSide !== undefined && Boolean(set.perSide) !== perSide) return
     if (basis !== null && (metric === 'reps' ? set.weight : set.reps) !== basis) return
     if (eligibleOnly && !growthEligible(set, { timed })) return
     const value = metric === 'weight' ? set.weight : set.reps
     const usable = metric === 'weight' ? Number.isFinite(value) : Number.isInteger(value) && value > 0
     if (!usable) return
-    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !set.equipmentId && set.mode !== 'body', setId: set.id }
+    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !comparableLoad(set), setId: set.id }
     const current = byDay.get(set.day)
     if (!current) {
       byDay.set(set.day, point)
@@ -145,4 +147,15 @@ export function movementSeries(sets, { profileId, movementId, mode = '', metric 
     if (better) byDay.set(set.day, point)
   })
   return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day) || a.index - b.index)
+}
+
+/** Independent history entry, including groups without a new record. */
+export function movementHistoryGroups(sets, profileId, today = '') {
+  const byContext = new Map()
+  for (const row of sets) {
+    if (row.profileId !== profileId || !row.day || (today && row.day > today) || !row.movementId || (!Number.isFinite(row.weight) && !Number.isInteger(row.reps))) continue
+    const key = growthKey(row), prior = byContext.get(key)
+    if (!prior || row.day > prior.day || row.day === prior.day && (row.createdAt || '') >= (prior.createdAt || '')) byContext.set(key, row)
+  }
+  return [...byContext.values()].sort((a,b)=>b.day.localeCompare(a.day))
 }

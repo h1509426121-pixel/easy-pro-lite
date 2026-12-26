@@ -40,10 +40,12 @@ def main():
                 p.wait_for_function('readyCount===1')
                 assert p.evaluate('diskWrites')==0 and not external
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
-                p.get_by_role('button',name='开始训练').click()
+                p.get_by_role('button',name='继续').click()
                 expect(p.get_by_role('alert')).to_have_text('请输入昵称')
                 p.get_by_role('textbox',name='昵称').fill('同名朋友')
-                p.get_by_role('button',name='开始训练').click()
+                p.get_by_role('button',name='继续').click()
+                assert p.evaluate(f"localStorage.getItem('{STORE}')") is None
+                p.get_by_role('button',name='暂时跳过').click()
                 expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible()
                 d=p.evaluate(f"JSON.parse(localStorage.getItem('{STORE}'))")
                 assert len(d['profiles'])==1
@@ -95,11 +97,12 @@ def main():
             c.add_init_script("""window.blockFirst=true;const write=Storage.prototype.setItem;
               Storage.prototype.setItem=function(k,v){if(blockFirst&&k==='easy-pro-store-v1')throw new Error('quota');return write.call(this,k,v)}""")
             p=c.new_page();p.goto(base);p.get_by_role('textbox',name='昵称').fill('离线朋友')
-            p.get_by_role('button',name='开始训练').click()
+            p.get_by_role('button',name='继续').click()
+            p.get_by_role('button',name='暂时跳过').click()
             expect(p.get_by_role('alert')).to_contain_text('未能保存')
             assert p.evaluate(f"localStorage.getItem('{STORE}')") is None
             p.evaluate('blockFirst=false')
-            p.get_by_role('button',name='开始训练').click()
+            p.get_by_role('button',name='暂时跳过').click()
             expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible()
             assert not external
             c.close()

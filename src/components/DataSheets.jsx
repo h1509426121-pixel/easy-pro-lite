@@ -6,6 +6,7 @@ import { datedProfileRows } from '../core/dataDates.js'
 import { sameEntry } from '../core/entryDraft.js'
 import { equipmentLabel } from '../core/equipment.js'
 import { movementSeries } from '../core/growth.js'
+import { comparableLoad, equipmentContextKey, loadContextLabel, loadContextOf } from '../core/loadContext.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, isDistance, isTimed, isWeightedMode, modeLabel, movementName } from '../core/movements.js'
 import { withoutRecord } from '../core/schema.js'
 import { historyDays } from '../core/stats.js'
@@ -199,9 +200,11 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const chartMode = chart?.set.mode || ''
   // 从进步卡进入时先显示与卡片相同的可比口径；切换指标仍可查看普通趋势。
   const comparison = chart?.type && chartKey === chartDefaultMetric(chart)
+  const unknownLoad = Boolean(chart && profile.gymMode === 'generic' && !comparableLoad(chart.set))
+  const displayChartName = chart ? (['自定义动作','未命名动作',''].includes(movementName(chart.set.movementId, document.movements)) ? chart.set.movementName || movementName(chart.set.movementId, document.movements) : movementName(chart.set.movementId, document.movements)) : ''
   const comparisonBasis = comparison ? chart.basis ?? null : null
   const chartPoints = chartShown
-    ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey, equipmentId: chart.set.equipmentId || '', perSide: Boolean(chart.set.perSide), basis: comparisonBasis, eligibleOnly: Boolean(comparison), end: chart.type ? today : '', timed }).map((point) => ({
+    ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey, equipmentId: chart.set.equipmentId || '', loadContext: loadContextOf(chart.set), perSide: Boolean(chart.set.perSide), basis: comparisonBasis, eligibleOnly: Boolean(comparison), end: chart.type ? today : '', timed }).map((point) => ({
         day: point.day,
         label: listDate(point.day, today),
         value: point.value,
@@ -209,7 +212,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
       }))
     : []
   const otherModeCount = chartShown
-    ? sets.filter((set) => (!chart.type || set.day <= today) && canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && (set.mode !== chartMode || (set.equipmentId || '') !== (chart.set.equipmentId || '') || Boolean(set.perSide) !== Boolean(chart.set.perSide))).length
+    ? sets.filter((set) => (!chart.type || set.day <= today) && canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && (set.mode !== chartMode || equipmentContextKey(set) !== equipmentContextKey(chart.set) || Boolean(set.perSide) !== Boolean(chart.set.perSide))).length
     : 0
 
   const removeBody = (id) => {
@@ -321,7 +324,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                             <li key={set.id}>
                               <button type="button" className="record" disabled={!knownMovement} onClick={knownMovement ? () => onOpenSet({ editId: set.id }) : undefined}>
                                 {/* 带上器械名称：同一个动作在两台器械上练过，行长得一模一样就分不出是哪台。 */}
-                                <span className="equipment-record-title">{knownMovement ? movementName(set.movementId, document.movements) : '未识别动作'}{item && <span className="tag">{equipmentLabel(item)}</span>}</span>
+                                <span className="equipment-record-title">{knownMovement ? (['自定义动作','未命名动作',''].includes(movementName(set.movementId, document.movements)) ? set.movementName || movementName(set.movementId, document.movements) : movementName(set.movementId, document.movements)) : '未识别动作'}{item && <span className="tag">{equipmentLabel(item)}</span>}</span>
                                 <span className="t-sub">{describeSet(set)}</span>
                               </button>
                             </li>
@@ -364,20 +367,21 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
       )}
 
       {chartShown && (
-        <Sheet open={isOpen('chart')} onClose={onCloseChart} label={`${movementName(chart.set.movementId, document.movements)} 趋势`}>
+        <Sheet open={isOpen('chart')} onClose={onCloseChart} label={`${displayChartName} 趋势`}>
           <header className="sheet-head">
-            <h2 className="t-head">{movementName(chart.set.movementId, document.movements)}</h2>
+            <h2 className="t-head">{displayChartName}</h2>
             <button type="button" className="icon-btn" onClick={onCloseChart} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
           <div className="sheet-body">
             {chart.set.equipmentId && EQUIPMENT_BY_ID[chart.set.equipmentId] && <p className="t-sub">{equipmentLabel(EQUIPMENT_BY_ID[chart.set.equipmentId])}</p>}
+            {loadContextLabel(chart.set) && <p className="t-sub">{loadContextLabel(chart.set)}</p>}
             {canChartWeight && (
               <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
                 items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: isDistance(chart.set.movementId) ? '距离' : '次数' }]} />
             )}
-            <LineChart points={chartPoints} unit={chartKey === 'weight' ? weightUnit(chartMode) : isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : chart.set.perSide ? ' 次/侧' : ' 次'} emptyText="没有可画的记录" />
+            <LineChart points={chartPoints} connectPoints={!unknownLoad} unit={chartKey === 'weight' ? weightUnit(chartMode) : isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : chart.set.perSide ? ' 次/侧' : ' 次'} emptyText="没有可画的记录" />
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
-            {chartPoints.some((point) => point.unmarked) && <p className="t-sub">空心点是未标器械的历史记录，只作参考，不参与进步对比。</p>}
+            {chartPoints.some((point) => point.unmarked) && <p className="t-sub">{unknownLoad ? '未区分机器的记录点只供查找历史，不连接成趋势或用于进步判断。' : '空心点是未标器械的历史记录，只作参考，不参与进步对比。'}</p>}
             {comparisonBasis !== null && <p className="t-sub">{chartKey === 'reps' ? `同重量 ${comparisonBasis}${weightUnit(chartMode)}` : `同次数 ${comparisonBasis}${chart.set.perSide ? ' 次/侧' : ' 次'}`} · 进步对比口径</p>}
             {otherModeCount > 0 && <p className="t-sub">仅显示同器械、同计重方式的记录，另有 {otherModeCount} 组未合并。</p>}
           </div>

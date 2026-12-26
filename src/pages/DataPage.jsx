@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { BODY_FIELDS } from '../components/BodySheet.jsx'
 import GrowthList, { GROWTH_PREVIEW, recentGrowth } from '../components/GrowthList.jsx'
@@ -6,6 +6,10 @@ import Icon from '../components/Icon.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
 import { listDate, localDate } from '../core/date.js'
 import { datedProfileRows } from '../core/dataDates.js'
+import { movementHistoryGroups } from '../core/growth.js'
+import { equipmentLabel } from '../core/equipment.js'
+import { EQUIPMENT_BY_ID, modeLabel, movementName } from '../core/movements.js'
+import { loadContextLabel } from '../core/loadContext.js'
 import { totalStats, weekStats } from '../core/stats.js'
 import { useStore } from '../state/StoreContext.jsx'
 
@@ -43,6 +47,8 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
   const dates = new Set(bodyCells.map(cell => cell.stat?.day).filter(Boolean))
   const sharedDate = dates.size === 1 && bodyCells.filter(cell => cell.stat).length > 1 ? [...dates][0] : ''
   const formatDate = day => day === today ? '今天' : listDate(day, today)
+  const [historyExpanded, setHistoryExpanded] = useState(false)
+  const movementHistory = useMemo(() => historyExpanded && profile.gymMode === 'generic' ? movementHistoryGroups(datedSets.valid, profile.id, today) : [], [historyExpanded, datedSets, profile.id, profile.gymMode, today])
 
   return (
     <div className="page-inner stack data-page">
@@ -106,6 +112,20 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
           <span>训练历史</span>
           <Icon name="chevron" size={16} />
         </button>
+        {profile.gymMode === 'generic' && <details className="more" onToggle={event => setHistoryExpanded(event.currentTarget.open)}>
+          <summary><span>动作趋势</span><Icon name="chevronDown" size={16} /></summary>
+          {historyExpanded && (movementHistory.length ? <ul className="record-list">
+            {movementHistory.map(set => {
+              const currentName = movementName(set.movementId, document.movements)
+              const display = ['自定义动作','未命名动作',''].includes(currentName) ? set.movementName || currentName : currentName
+              const station = EQUIPMENT_BY_ID[set.equipmentId] ? equipmentLabel(EQUIPMENT_BY_ID[set.equipmentId]) : loadContextLabel(set) || (set.mode === 'body' ? '自重' : '未区分器械')
+              return <li key={set.id}><button type="button" className="record" onClick={() => onOpenChart?.({ set })}>
+                <span className="list-main"><span className="list-title">{display}</span><span className="t-sub">{station} · {modeLabel(set.mode)}</span></span>
+                <Icon name="chevron" size={16} />
+              </button></li>
+            })}
+          </ul> : <p className="t-sub">还没有动作记录</p>)}
+        </details>}
       </section>
     </div>
   )

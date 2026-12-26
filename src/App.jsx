@@ -3,7 +3,8 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 're
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
 import TrainingBuddySelector, {TRAINING_BUDDY_SELECTOR_LAYER} from './components/TrainingBuddySelector.jsx'
-import PartnerRecordSheet, { isRecordBuddy, singleRecordBuddy, partnerMovementContext, partnerRecordSession } from './components/PartnerRecordSheet.jsx'
+import PartnerRecordSheet, { isRecordBuddy, singleRecordBuddy, partnerAlternationContext, partnerRecordSession } from './components/PartnerRecordSheet.jsx'
+import { buddyDisplayLabel } from './core/buddyDisplay.js'
 import RecoveryExport, { ReadableBackupButton, RecoveryHistoryButton } from './components/RecoveryExport.jsx'
 import MapErrorBoundary from './components/MapErrorBoundary.jsx'
 import DataSheets from './components/DataSheets.jsx'
@@ -19,6 +20,7 @@ import { sameEntry } from './core/entryDraft.js'
 import { formalInboxPaused } from './core/formalPartnerTransport.js'
 import { trainingHaptic } from './core/trainingFeedback.js'
 import { localDate, rolloverDay } from './core/date.js'
+import { SCREEN, TAB_SCREEN, SCREEN_TAB, trainingTabProgress, eligiblePlanSetup, showInitialPlanSetup, initialTrainingScreen } from './core/navigation.js'
 import { orphanRecoveryMessage } from './core/orphanRecovery.js'
 import { useLayerStack } from './hooks/useLayerStack.js'
 import { useSwipeTrack } from './hooks/useSwipeTrack.js'
@@ -32,8 +34,6 @@ import { useStore } from './state/StoreContext.jsx'
 const MapPage = lazy(() => import('./pages/MapPage.jsx'))
 
 const THEME_COLORS = { light: '#F6F4EF', dark: '#151311' }
-const TAB_SCREEN = { training: 0, map: 2, data: 3 }
-const SCREEN_TAB = ['training', 'training', 'map', 'data']
 
 /** 从地图开始记组：带上训练页正在看的那一天——补录历史时不能悄悄记到系统今天。 */
 export const startSetFromMap = (day, equipmentId, movementId) => ({ movementId, equipmentId, day: day || localDate() })
@@ -107,7 +107,7 @@ function EmptyProfiles() {
   )
 }
 
-export default function App({buddyService} = {}) {
+export default function App({buddyService, initialPlanIntent} = {}) {
   const { profile, device, recoveryRaw, document: trainingDocument } = useStore()
   // 网页首帧挂载完就告诉原生：带小人的系统开屏可以退场了（原生另有 1.5s 超时兜底，弱网也不会卡死）。
   useEffect(() => {
@@ -132,10 +132,10 @@ export default function App({buddyService} = {}) {
 
   // Empty documents are valid (e.g. the last profile was deleted on another device).
   // Never render profile-dependent children or create records simply by viewing them.
-  return profile ? <TrainingApp buddyService={buddyService} /> : <EmptyProfiles />
+  return profile ? <TrainingApp buddyService={buddyService} initialPlanIntent={initialPlanIntent} /> : <EmptyProfiles />
 }
 
-function TrainingApp({buddyService}) {
+function TrainingApp({buddyService, initialPlanIntent}) {
   const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit, disconnectCloud, runWhileCloudPaused } = useStore()
   const layers = useLayerStack()
   useEffect(()=>{buddyService?.onLegacyScopeChanged?.()},[cloud.roomKey,buddyService?.onLegacyScopeChanged])
@@ -162,7 +162,8 @@ function TrainingApp({buddyService}) {
     void receive();const interval=setInterval(receive,5000);document.addEventListener('visibilitychange',receive);window.addEventListener('online',receive)
     return()=>{inboxActive.current=false;clearInterval(interval);document.removeEventListener('visibilitychange',receive);window.removeEventListener('online',receive)}
   },[buddyService?.onInbox,device.partnerInboxPaused,device.accountSyncPaused,commit])
-  const liveRecordBuddy=recordBuddy?(buddyService?.partners?.find(p=>p.id===recordBuddy.id)||{...recordBuddy,allow:false}):null
+  const livePeer=recordBuddy?(buddyService?.partners?.find(p=>p.id===recordBuddy.id)||{...recordBuddy,allow:false}):null
+  const liveRecordBuddy=livePeer?{...livePeer,displayName:buddyDisplayLabel(livePeer,buddyService?.partners)}:null
   const quickBuddy=singleRecordBuddy(buddyService)
   const startBuddyRecord=(p, context=null, replacingLayer=null)=>{
     const live=liveBuddyService.current
@@ -181,9 +182,14 @@ function TrainingApp({buddyService}) {
     onEnrollPair:buddyService.onEnrollPair?args=>runWhileCloudPaused(()=>buddyService.onEnrollPair(args)):undefined,
     onRecord:buddyService.recordClient ? p=>startBuddyRecord(p) : buddyService.onRecord,
     onResolveLegacy:()=>{if(buddyService.legacyUnknown){close(TRAINING_BUDDY_SELECTOR_LAYER);open('settings');return true}return disconnectCloud()}}:null
-  const [screen, setScreen] = useState(0)
+  const [screen, setScreen] = useState(() => initialTrainingScreen(trainingDocument,profile,initialPlanIntent))
+  const [planIntent, setPlanIntent] = useState(() => initialTrainingScreen(trainingDocument,profile,initialPlanIntent)===SCREEN.WEEK
+    ? {profileId:profile.id,intent:initialPlanIntent} : null)
+  const planSetupEligible=eligiblePlanSetup(trainingDocument,profile)
+  const showPlanSetup=showInitialPlanSetup(trainingDocument,profile)
+  const clearPlanIntent=()=>setPlanIntent(null)
   const [mapVisited, setMapVisited] = useState(false)
-  useEffect(() => { if (screen === 2) setMapVisited(true) }, [screen])
+  useEffect(() => { if (screen === SCREEN.MAP) setMapVisited(true) }, [screen])
   const [day, setDay] = useState(() => localDate())
   const [mapFocus, setMapFocus] = useState(null)
   // 换器械弹窗里点「去地图自选」后的选择态：地图顶部挂一行提示，选中器械即记住替换并直接进记组。
@@ -224,7 +230,12 @@ function TrainingApp({buddyService}) {
     activeMapPick.current = null
     setMapPick(null)
     setMapFocus(null)
-    setScreen(nextScreen ?? 0)
+    const destination=nextScreen??SCREEN.TODAY
+    // The swipe hook optimistically sets --screen before a map-pick cancel
+    // decides where the pinned draft returns. Explicitly settle the actual
+    // target even when React's screen value was already the same.
+    swipe.ref.current?.style.setProperty('--screen',String(destination))
+    setScreen(destination)
     if (nextCtx) {
       const history = pending.returnHistory && pending.profileId === currentOwner.current
       setTrainingFeedback(null)
@@ -260,15 +271,16 @@ function TrainingApp({buddyService}) {
   useLayoutEffect(() => registerBackGuard('map-pick', () => mapBack.current()), [registerBackGuard])
 
   const goScreen = (next) => {
-    if (next !== 2 && screen === 2 && mapPick) {
+    if (next !== SCREEN.MAP && screen === SCREEN.MAP && mapPick) {
       cancelMapPick(mapPick, next)
       return
     }
-    if (next !== 2 && screen === 2) close('equipment')
-    if (next !== 2) {
+    if (next !== SCREEN.MAP && screen === SCREEN.MAP) close('equipment')
+    if (next !== SCREEN.MAP) {
       setMapFocus(null)
       setMapPick(null)
     }
+    if (next!==SCREEN.WEEK) clearPlanIntent()
     setScreen(next)
   }
   const trainingNav = useRef(null)
@@ -276,9 +288,21 @@ function TrainingApp({buddyService}) {
     const node = trainingNav.current
     if (!node) return
     node.dataset.following = String(following)
-    node.style.setProperty('--tab-progress', String(Math.max(0, Math.min(1, progress))))
+    node.style.setProperty('--tab-progress', String(trainingTabProgress(progress)))
   }
   const swipe = useSwipeTrack({ count: 4, index: screen, onIndex: goScreen, locked: anyOpen && topId !== 'map-pick', onProgress: updateNavProgress })
+
+  // A keyboard/focus target in an inactive panel must not survive a swipe.
+  // Keep main tab and toolbar focus untouched; only blur the displaced panel.
+  useLayoutEffect(()=>{
+    const track=swipe.ref.current, focused=document.activeElement
+    if(track?.contains(focused)&&!track.children[screen]?.contains(focused)) focused?.blur?.()
+  },[screen,swipe.ref])
+  const choosePlan=()=>{
+    if(!showPlanSetup)return
+    setPlanIntent({profileId:profile.id,intent:'choose'})
+    goScreen(SCREEN.WEEK)
+  }
 
   const initialToday = useRef(day)
   useEffect(() => watchLocalDay(initialToday.current, (previous, now) => {
@@ -291,6 +315,7 @@ function TrainingApp({buddyService}) {
   useLayoutEffect(() => {
     if (priorOwner.current === profile.id) return
     priorOwner.current = profile.id
+    clearPlanIntent()
     // Leave existing entry contexts pinned to their owner. Their forms will
     // refuse cross-owner writes. Never hand a stale chooser callback to B.
     // A normal map entry may have its equipment card underneath. Keep that
@@ -322,7 +347,7 @@ function TrainingApp({buddyService}) {
       return
     }
     trainingHaptic(event)
-    if (screen === 0 && day === event.day && event.rowVisible) setTrainingFeedback(event)
+    if (screen === SCREEN.TODAY && day === event.day && event.rowVisible) setTrainingFeedback(event)
     else showToast(event.label || ordinaryMessage)
   }
 
@@ -344,18 +369,18 @@ function TrainingApp({buddyService}) {
   const startBuddyAfterOwn = (fields) => {
     const live=liveBuddyService.current
     const eligible=singleRecordBuddy(live)
-    const context=partnerMovementContext(fields)
+    const context=partnerAlternationContext(fields)
     if(!eligible||eligible.id!==quickBuddy?.id||!context||!isOpen('set')||topId!=='set'||(setCtx?.profileId||profile.id)!==currentOwner.current)return false
     return startBuddyRecord(eligible, {...context, localProfileId:currentOwner.current, actorId:live.account.userId}, 'set')
   }
   const nextOwnAfterBuddy = () => {
     const live=liveBuddyService.current
     const context=recordContext
-    if(!context || context.localProfileId!==currentOwner.current || context.actorId!==live?.account?.userId || context.day!==localDate() || !isOpen('partner-record') || topId!=='partner-record') return
+    if(!context || context.localProfileId!==currentOwner.current || context.actorId!==live?.account?.userId || context.own?.day!==localDate() || !isOpen('partner-record') || topId!=='partner-record') return
     if(!replaceTail('partner-record',['set']))return
     // Reuse the normal local prefill, which reads only this local profile's sets.
     setTrainingFeedback(null)
-    setSetCtx({ movementId:context.movementId,equipmentId:context.equipmentId,day:context.day,profileId:context.localProfileId,nonce:++setSequence.current })
+    setSetCtx({ ...context.own,profileId:context.localProfileId,nonce:++setSequence.current })
   }
   const openReplace = (ctx) => {
     const pinned = pinOwner(ctx)
@@ -407,7 +432,7 @@ function TrainingApp({buddyService}) {
   const locate = (equipmentId, moveId = '') => {
     if (profile.id !== currentOwner.current) return
     setMapFocus({ equipmentId, moveId, day, profileId: profile.id, nonce: Date.now() })
-    setScreen(2)
+    setScreen(SCREEN.MAP)
   }
 
   const useAsReplacement = (equipmentId) => {
@@ -417,7 +442,7 @@ function TrainingApp({buddyService}) {
     updateDevice({ subs: rememberSubstitution(device, profile.id, mapFocus.day || localDate(), moveId, equipmentId) })
     setMapFocus(null)
     close('equipment')
-    setScreen(0)
+    setScreen(SCREEN.TODAY)
   }
 
   const pickReplacement = (equipmentId, movementId) => {
@@ -440,7 +465,7 @@ function TrainingApp({buddyService}) {
     activeMapPick.current = pick
     setMapPick(pick)
     setMapFocus(null)
-    setScreen(2)
+    setScreen(SCREEN.MAP)
   }
 
   // 选择态下在地图确认使用这台器械：记住为当日替换，并直接进记组（用正在看的那一天）。
@@ -465,9 +490,8 @@ function TrainingApp({buddyService}) {
     <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyService.partners?.some(isRecordBuddy) ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
       <TrainingTabs active={screen} onScreen={goScreen} navRef={trainingNav} />
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
-        <TrainingPage feedback={screen === 0 ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
-        <section className="panel" data-screen="map" inert={screen !== 2} aria-hidden={screen !== 2}>
-          {(mapVisited || screen === 2) && <MapErrorBoundary hasDraft={Boolean(mapPick?.draft)} onReturn={() => mapPick ? cancelMapPick(mapPick) : goScreen(0)}>
+        <section className="panel" data-screen="map" inert={screen !== SCREEN.MAP} aria-hidden={screen !== SCREEN.MAP}>
+          {(mapVisited || screen === SCREEN.MAP) && <MapErrorBoundary hasDraft={Boolean(mapPick?.draft)} onReturn={() => mapPick ? cancelMapPick(mapPick) : goScreen(SCREEN.TODAY)}>
             <Suspense fallback={<div className="map-page map-loading" role="status">正在加载地图…</div>}>
               <MapPage
                 day={day}
@@ -481,9 +505,12 @@ function TrainingApp({buddyService}) {
             </Suspense>
           </MapErrorBoundary>}
         </section>
-        <section className="panel" data-screen="data" inert={screen !== 3} aria-hidden={screen !== 3}>
+        <TrainingPage feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
+          showPlanSetup={showPlanSetup} planSetupEligible={planSetupEligible} onChoosePlan={choosePlan} onOpenWeek={choosePlan}
+          initialPlanIntent={planIntent?.profileId===profile.id&&planSetupEligible?planIntent.intent:undefined} onPlanIntentConsumed={clearPlanIntent} />
+        <section className="panel" data-screen="data" inert={screen !== SCREEN.DATA} aria-hidden={screen !== SCREEN.DATA}>
           <DataPage
-            active={screen >= 2}
+            active={screen === SCREEN.DATA}
             onOpenBody={openBody}
             onOpenBodyDetail={() => open('bodyDetail')}
             onOpenHistory={() => open('history')}
@@ -505,7 +532,7 @@ function TrainingApp({buddyService}) {
       {/* 弹层用 isMounted 挂载：关掉后还会多留一小会儿播退场动画，open 则告诉它现在该不该退场。 */}
       {buddyService?.enabled && isMounted(TRAINING_BUDDY_SELECTOR_LAYER) && <TrainingBuddySelector profiles={trainingDocument.profiles} currentId={profile.id} onSelect={switchProfile} service={selectorService} layers={layers} />}
       {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} buddyService={selectorService || (buddyService?.offlineOwner ? buddyService : null)} />}
-      {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id+':'+recordNonce} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')} initialContext={recordContext} onNextOwnSet={recordContext ? nextOwnAfterBuddy : undefined}/> }
+      {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id+':'+recordNonce} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')} initialContext={recordContext?.target} onNextOwnSet={recordContext ? nextOwnAfterBuddy : undefined}/> }
       {isMounted('set') && setCtx && (
         <SetSheet
           key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}:${setCtx.nonce}`}
@@ -516,7 +543,7 @@ function TrainingApp({buddyService}) {
           onClose={() => close('set')}
           onReplace={openReplace}
           onTrainingSaved={onTrainingSaved}
-          quickBuddyName={quickBuddy?.name || (quickBuddy ? '搭子' : '')}
+          quickBuddyName={quickBuddy ? buddyDisplayLabel(quickBuddy,buddyService?.partners) : ''}
           onSaveThenBuddy={quickBuddy ? startBuddyAfterOwn : undefined}
         />
       )}

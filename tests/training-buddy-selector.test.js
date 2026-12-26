@@ -40,6 +40,14 @@ describe('training-person selector', () => {
     expect(off).not.toContain('训练搭子')
     expect(action).not.toHaveBeenCalled()
   })
+  it('shows a short stable identifier only for duplicate visible buddy names', () => {
+    const same=[{...service.partners[0],id:'11000000-0000-4000-8000-000000123456',name:'王'},{...service.partners[0],id:'11000000-0000-4000-8000-000000654321',name:'王'}]
+    const html=render({service:{...service,partners:same}})
+    expect(html).toContain('王（编号 123456）')
+    expect(html).toContain('王（编号 654321）')
+    expect(html).not.toContain(same[0].id)
+    expect(render({})).not.toContain('编号')
+  })
   it('still supports one local profile and no buddy without inventing any people', () => {
     const html=render({profiles:[profiles[0]],service:{enabled:true,account:{userId:'account-a'},partners:[],links:[]}})
     expect(html).toContain('aria-label="切换训练人：甲"')

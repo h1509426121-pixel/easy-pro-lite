@@ -4,7 +4,7 @@ import { localDate } from '../core/date.js'
 import EquipmentCard from '../components/EquipmentCard.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import Icon from '../components/Icon.jsx'
-import { categoryOf, equipmentLabel, gymModeFor, mapBodyCategories, filterEquipment } from '../core/equipment.js'
+import { categoryOf, equipmentLabel, gymModeFor, gymModePatchFor, mapBodyCategories, filterEquipment } from '../core/equipment.js'
 import { suppressGestureClick } from '../core/gestureClick.js'
 import { exactMovementForEquipment, physicalEquipmentChoices } from '../core/movementPresentation.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, isTrainingStation } from '../core/movements.js'
@@ -114,16 +114,20 @@ export default function MapPage(props) {
     <div className="page-inner stack">
       <section className="card stack">
         <h2 className="t-head">健身房地图</h2>
-        <p className="t-sub">这份地图只适用于已配置的健身房。其他健身房可以直接记组，不需要地图。</p>
+        <p className="t-sub">这份地图只适用于已配置的健身房。如果在其他健身房训练，可直接使用训练页，不必启用。</p>
         {props.pick && <button type="button" className="btn btn-ghost" onClick={props.onCancelPick}>返回训练</button>}
-        <button type="button" className="btn btn-ghost" onClick={() => updateDevice({gymMode:'mapped'})}>启用这份地图</button>
+        <button type="button" className="btn btn-ghost" onClick={() => updateDevice(gymModePatchFor(device, profile, 'mapped'))}>启用这份地图</button>
       </section>
     </div>
   )
-  return <MappedGymPage {...props} />
+  const optional = profile?.gymMode === 'generic' || Object.hasOwn(device.gymModeByProfile || {}, profile?.id)
+  const disableMap = optional ? () => {
+    if (updateDevice(gymModePatchFor(device, profile, 'generic'))) props.layers?.close?.('equipment')
+  } : undefined
+  return <MappedGymPage {...props} onDisableMap={disableMap} />
 }
 
-export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement }) {
+export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement, onDisableMap }) {
   const { profile } = useStore()
   const { open, close, isOpen } = layers
   const content = PORTRAIT_FLOOR
@@ -430,7 +434,10 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
             <input className="input" type="search" value={query} placeholder="搜器械或动作" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
             {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
           </div>
-          {(zoomed || Math.abs(transform.y - settle(transform).y) > 2) && <div className="map-buttons"><button type="button" className="text-btn map-reset" aria-label="恢复地图全览" onClick={() => { close('equipment'); commit(settle({ scale: fitScale, x: 0, y: 0 })) }}>全览</button></div>}
+          {(zoomed || Math.abs(transform.y - settle(transform).y) > 2 || (onDisableMap && !pick)) && <div className="map-buttons">
+            {(zoomed || Math.abs(transform.y - settle(transform).y) > 2) && <button type="button" className="text-btn map-reset" aria-label="恢复地图全览" onClick={() => { close('equipment'); commit(settle({ scale: fitScale, x: 0, y: 0 })) }}>全览</button>}
+            {onDisableMap && !pick && <button type="button" className="text-btn" aria-label="关闭这份地图" onClick={onDisableMap}>关闭地图</button>}
+          </div>}
         </div>
         <ChipGroup label="器械训练部位" variant="parts" value={category} onPick={(key) => setCategory(category === key ? '' : key)}
           items={[{ value: '', label: '全部' }, ...mapBodyCategories().map(({ key, label }) => ({ value: key, label, shortLabel: key }))]} />

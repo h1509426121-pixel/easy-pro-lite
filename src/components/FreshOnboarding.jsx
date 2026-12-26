@@ -6,6 +6,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [restoring, setRestoring] = useState(false)
+  const [planning, setPlanning] = useState(false)
   const [preview, setPreview] = useState(null)
   const readEpoch = useRef(0)
   const saving = useRef(false)
@@ -28,10 +29,17 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
     if (saving.current || composing.current) return
     const invalid = nicknameError(nickname)
     if (invalid) { setError(invalid); return }
+    setError('')
+    setPlanning(true)
+  }
+  const finishNickname = intent => {
+    if (saving.current || !planning) return
+    const invalid = nicknameError(nickname)
+    if (invalid) { setError(invalid); return }
     saving.current = true
     setBusy(true)
     try {
-      onSubmit(nickname)
+      onSubmit(nickname,intent)
     } catch (err) {
       saving.current = false
       setBusy(false)
@@ -78,10 +86,15 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
     style={{ maxWidth: 480, margin: 'clamp(24px, 12vh, 96px) auto 0', paddingTop: 'var(--safe-top)', paddingBottom: 'max(24px, var(--safe-bottom))' }}>
     <div className="stack">
       <span className="t-sub">Easy Pro</span>
-      <h1 className="t-title">{restoring?'恢复本机备份':'怎么称呼你？'}</h1>
-      <p className="t-sub">{restoring?'选择以前导出的训练 JSON 备份，仅恢复到本机。':'只需一个昵称，直接开始记录训练。'}</p>
+      <h1 className="t-title">{restoring?'恢复本机备份':planning?'建立你的训练计划？':'怎么称呼你？'}</h1>
+      <p className="t-sub">{restoring?'选择以前导出的训练 JSON 备份，仅恢复到本机。':planning?'可以选用现成计划或自己制定；也可以不设计划，直接自由记录。':'只需一个昵称，直接开始记录训练。'}</p>
     </div>
-    {!restoring ? <form className="stack" onSubmit={start} noValidate>
+    {planning ? <section className="stack">
+      {error&&<p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
+      <button type="button" className="btn btn-primary btn-lg block" disabled={busy} onClick={()=>finishNickname('choose')}>{busy?'正在保存…':'建立训练计划'}</button>
+      <button type="button" className="btn btn-ghost btn-lg block" disabled={busy} onClick={()=>finishNickname('skip')}>暂时跳过</button>
+      <button type="button" className="text-btn" disabled={busy} onClick={()=>{setPlanning(false);setError('')}}>返回修改昵称</button>
+    </section> : !restoring ? <form className="stack" onSubmit={start} noValidate>
       <label className="field">
         <span>昵称</span>
         <input className="input" name="nickname" autoComplete="nickname" enterKeyHint="go"
@@ -92,7 +105,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
           onChange={event=>{setNickname(event.target.value);setError('')}} />
       </label>
       {error&&<p id="nickname-error" role="alert" className="t-sub" style={{ color: 'var(--danger)' }}>{error}</p>}
-      <button type="submit" disabled={busy} className="btn btn-primary btn-lg block">{busy ? '正在保存…' : '开始训练'}</button>
+      <button type="submit" disabled={busy} className="btn btn-primary btn-lg block">继续</button>
       <p className="t-sub">不需要账号，昵称之后也可以修改。</p>
       {onRestore&&<button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(true)}>已有备份，恢复数据</button>}
     </form> : <section className="stack">

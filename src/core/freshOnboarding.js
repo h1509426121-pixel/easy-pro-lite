@@ -38,7 +38,7 @@ export function persistFreshProfile(storage, nickname, listKeys) {
   const document = newDeviceDocument()
   // Use the same unique ID and default plan schema as the original first-run
   // document. Nickname is display-only, never a proof of remote ownership.
-  document.profiles[0] = { ...document.profiles[0], name: nickname.trim(), gymMode: 'generic' }
+  document.profiles[0] = { ...document.profiles[0], name: nickname.trim(), gymMode: 'generic', planSetupEligible: true }
   // A friend may train anywhere; do not preload the existing gym's stations.
   document.plans[0] = { ...document.plans[0], source: 'blank', name: TEMPLATES.blank.name, days: cloneTemplateDays('blank') }
   const raw = JSON.stringify(document)
@@ -96,7 +96,8 @@ export function restoreFreshBackup(storage, text, listKeys, confirmed) {
   if (confirmed !== true) throw new Error('请先核对并确认这份备份。')
   previewFreshBackup(text)
   if (!isFreshInstall(storage,listKeys)) throw new Error('本机已有训练数据，请重新打开软件后在设置中核对恢复，不会覆盖原档案。')
-  // Existing transactional import and snapshot rollback are reused. No
-  // account claim or never-shared marker is inferred from imported files.
-  return replaceDocument(storage,text)
+  // Existing transactional import is reused. Only first-launch restore may
+  // retain a verified main document when its duplicate snapshot hits quota.
+  // No account claim or never-shared marker is inferred from imported files.
+  return replaceDocument(storage,text,{allowSingleCopyOnFreshQuota:true})
 }

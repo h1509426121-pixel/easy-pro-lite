@@ -4,6 +4,7 @@ import { localDate } from './date.js'
 import { growthDelta, growthEligible, growthKey } from './growth.js'
 import { isTimed, isWeightedMode } from './movements.js'
 import { dayPlan } from './plans.js'
+import { comparableLoad } from './loadContext.js'
 
 const uncertain = /估计|回忆为|待确认|待核|重量待补/
 const validReps = (set) => Number.isInteger(set?.reps) && set.reps > 0 && set.reps <= 999
@@ -19,7 +20,7 @@ export function alignedGain(set, reference) {
   if (!reference?.exact || !old || old.day >= set.day || growthKey(old) !== growthKey(set) || !usable(old) || !usable(set)) return ''
   const timed = isTimed(set.movementId)
   // 非计时动作未标器械时无法保证阻力一致；自重/空杆同样要求明确的计重条件。
-  if (!timed && !set.equipmentId && isWeightedMode(set.mode)) return ''
+  if (!timed && !comparableLoad(set) && isWeightedMode(set.mode)) return ''
   const reps = set.reps - old.reps
   const weighted = isWeightedMode(set.mode) && !timed
   const weight = weighted ? amount(set.weight - old.weight) : 0

@@ -3,7 +3,7 @@
 
 import { FREE_DAY, TEMPLATES, cloneTemplateDays } from '../data/planTemplates.js'
 import { DAY_NAMES, isoNow, weekdayNumber } from './date.js'
-import { canonicalMovementId } from './movements.js'
+import { canonicalMovementId, MODE_ORDER, isWeightedMode } from './movements.js'
 import { makeScheme } from './schema.js'
 import { orderedSets } from './setReference.js'
 
@@ -87,6 +87,47 @@ export function moveProgress(sets, { profileId, day, move }) {
   return { done, target: targetSets(move) }
 }
 
+/** 新用户明确完成计划设置，不能在以后真正安排休息时重新显示首次引导。 */
+export function completePlanSetup(document, profileId) {
+  if (!document.profiles?.some(profile => profile.id === profileId && profile.planSetupEligible === true)) return document
+  return { ...document, profiles: document.profiles.map(profile => profile.id === profileId ? { ...profile, planSetupEligible: false } : profile) }
+}
+
+/** 明确记录所属的方案与计划日槽位，实际动作/器械独立，普通自由加练不会被事后归入临时替代。 */
+export const planSlotId = (scheme, weekday, move) => JSON.stringify([scheme?.id, weekday, move.id])
+
+/** 通用档案的计划完成度只统计有效正式组，待补信息仍保留在明细中。 */
+export const isCountablePlanSet = (set) => Number.isInteger(set?.reps) && set.reps > 0 && MODE_ORDER.includes(set.mode) && set.setType !== 'warmup'
+  && (!isWeightedMode(set.mode) || (Number.isFinite(set.weight) && set.weight >= 0))
+
+/** 仅复用最近一次训练的动作 ID，不复制组数、成绩或历史记录。 */
+export function lastSessionMovements(sets, profileId, day) {
+  const prior = sets.filter(set => set.profileId === profileId && typeof set.day === 'string' && set.day < day
+    && typeof set.movementId === 'string' && set.movementId.trim())
+  const lastDay = prior.reduce((latest, set) => set.day > latest ? set.day : latest, '')
+  const seen = new Set()
+  return orderedSets(prior.filter(set => set.day === lastDay)).flatMap(set => {
+    const id = canonicalMovementId(set.movementId)
+    if (seen.has(id)) return []
+    seen.add(id)
+    return [id]
+  })
+}
+
+/** 今日临时替代只保存选项。已完成组自身持有真实动作及计划槽位。 */
+export function dayAlternative(device, profileId, day, slotId) {
+  const value = device.planAlternatives?.[profileId]?.[day]?.[slotId]
+  return typeof value === 'string' && value.trim() ? value : ''
+}
+export function rememberDayAlternative(device, profileId, day, slotId, movementId) {
+  const mine = device.planAlternatives?.[profileId] || {}
+  const choices = { ...(mine[day] || {}) }
+  if (movementId) choices[slotId] = movementId
+  else delete choices[slotId]
+  // 日期变化时不复用旧选项；保留其他当天方案的设置，不触及档案。
+  return { ...device.planAlternatives, [profileId]: { [day]: choices } }
+}
+
 /**
  * 某天的计划：默认按日历星期几取；overrideWeekday（1–7）有效时按它取——调休顺延用。
  * 覆盖值只决定「查方案里的哪一天」，记录与完成度仍然按 dayIso 本身统计。
@@ -125,12 +166,15 @@ export function dayPlan(document, profileId, dayIso, overrideWeekday) {
   const distinct = day.isFreeDay ? [] : uniqueDayMoves(day.moves)
   const rows = orderedSets(document.sets.filter((set) => set.profileId === profileId && set.day === dayIso))
   const byMove = new Map(distinct.map((move) => [move.id, []]))
+  const bySlot = new Map(distinct.map(move => [planSlotId(scheme, weekday, move), move]))
+  const generic = document.profiles?.find(profile => profile.id === profileId)?.gymMode === 'generic'
   for (const set of rows) {
-    const owner = ownerForMovement(distinct, set.movementId)
+    const owner = typeof set.planSlotId === 'string' && set.planSlotId
+      ? bySlot.get(set.planSlotId) : ownerForMovement(distinct, set.movementId)
     if (owner) byMove.get(owner.id).push(set)
   }
   const moves = distinct.map((move) => ({
-    move, done: byMove.get(move.id).length, target: targetSets(move), rows: byMove.get(move.id),
+    move, done: generic ? byMove.get(move.id).filter(isCountablePlanSet).length : byMove.get(move.id).length, target: targetSets(move), rows: byMove.get(move.id),
     canAlt: Boolean(move.altId && ownerForMovement(distinct, move.altId) === move),
   }))
   return { weekday, naturalWeekday: natural, dayName: DAY_NAMES[weekday], scheme, day, moves }

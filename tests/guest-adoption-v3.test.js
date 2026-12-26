@@ -49,6 +49,29 @@ describe('fresh, exclusively local guest adoption',()=>{
   expect(s.getItem(BACKUP_KEY)).toBe('previous guest bytes')
   expect(s.getItem(GUEST_ORIGIN_KEY)).toBe(origin)
  })
+ it('rewrites verified owner-derived plan slots without changing the actual movement or source bytes',()=>{
+  const doc=source()
+  doc.plans[0].days[1].moves=[{id:'preset:bench-press'}]
+  doc.sets[0].planSlotId=JSON.stringify([d0,1,'preset:bench-press'])
+  const {args,scope,s,sourceRaw}=setup(doc)
+  const result=adoptNeverSharedGuestDocument(args).document
+  expect(result.sets[0]).toEqual({...doc.sets[0],profileId:owner,planSlotId:JSON.stringify([d1,1,'preset:bench-press'])})
+  expect(result.plans[0].id).toBe(d1)
+  expect(s.getItem(STORE_KEY)).toBe(sourceRaw)
+  expect(JSON.parse(scope.getItem(STORE_KEY))).toEqual(result)
+ })
+ it.each([
+  'opaque historic slot',JSON.stringify([guest,1,'custom:owned']),
+  JSON.stringify([body0,1,'custom:owned']),JSON.stringify([d0,0,'custom:owned']),
+  JSON.stringify([d0,1,'']),JSON.stringify([d0,1,'custom:owned','extra']),
+  JSON.stringify(['unknown-scheme',1,'custom:owned']),JSON.stringify(['derived-history',1,'custom:owned']),
+ ])('preserves unrecognized, malformed or already stable slot %s byte-for-byte',planSlotId=>{
+  const doc=source()
+  doc.sets[0].planSlotId=planSlotId
+  const {args,s,sourceRaw}=setup(doc)
+  expect(adoptNeverSharedGuestDocument(args).document.sets[0].planSlotId).toBe(planSlotId)
+  expect(s.getItem(STORE_KEY)).toBe(sourceRaw)
+ })
  it('allows explicit local copy to a verified existing formal identity with no Lite backup',()=>{
   const {args,scope}=setup()
   expect(adoptNeverSharedGuestDocument({...args,freshAccount:false,emptyLiteBackupVerified:true}).sourceName).toBe('悠悠')

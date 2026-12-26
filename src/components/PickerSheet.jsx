@@ -17,6 +17,19 @@ export function createCandidate(query, options = []) {
   return clash ? '' : name
 }
 
+/** 通用目录可按部位/模糊词发现额外动作，旧地图的精确搜索规则保持不变。 */
+export function filterPickerOptions(options, { query = '', filter = '', movementList = false, enabledArchives, value } = {}) {
+  const text = query.trim().toLowerCase()
+  const matches = options.filter(option => {
+    const discovering = option.genericDiscovery && Boolean(text || filter)
+    return (!movementList || discovering || visibleMovementChoice(option, query, enabledArchives, value))
+      && (!filter || option.category === filter || (movementList && exactChoice(option, text)))
+      && (!text || [option.label, option.sub, ...(option.aliases || []), ...(option.searchTerms || [])].filter(Boolean).join(' ').toLowerCase().includes(text))
+  })
+  if (!text || !movementList) return matches
+  return matches.sort((a, b) => Number(exactChoice(b, text)) - Number(exactChoice(a, text)))
+}
+
 /**
  * 通用底部选择器：全站不再用原生 <select>。
  * options: [{ value, label, sub?, badge?, category? }]；选项超过 8 条自动出搜索框；
@@ -32,12 +45,10 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   // 能新建时搜索框必须一直在：它就是新动作名字的输入框。
   const showSearch = onCreate ? true : (search ?? options.length > 8)
   const candidate = onCreate ? createCandidate(query, options) : ''
-  const visible = useMemo(() => {
-    const text = query.trim().toLowerCase()
-    const matches = options.filter((option) => (!movementList || visibleMovementChoice(option, query, enabledArchives, value)) && (!filter || option.category === filter || (movementList && exactChoice(option, text))) && (!text || [option.label, option.sub, ...(option.aliases || []), ...(option.searchTerms || [])].filter(Boolean).join(' ').toLowerCase().includes(text)))
-    if (!text || !movementList) return matches
-    return matches.sort((a, b) => Number(exactChoice(b, text)) - Number(exactChoice(a, text)))
-  }, [options, query, filter, movementList, enabledArchives, value])
+  const visible = useMemo(
+    () => filterPickerOptions(options, {query, filter, movementList, enabledArchives, value}),
+    [options, query, filter, movementList, enabledArchives, value],
+  )
   const groups = useMemo(() => {
     if (filters.length) return [['', visible]]
     const map = new Map()
@@ -75,7 +86,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
     <p className="empty">没有匹配的选项</p>
   ) : (
     groups.map(([category, items]) => {
-      const grouped = movementList && !query.trim()
+      const grouped = movementList && !query.trim() && !(filter && items.some(option => option.genericDiscovery))
       const families = grouped ? movementFamilies(items, { preferred: value, enabled: enabledArchives }) : items.map(primary => ({ key: primary.value, primary, variants: [] }))
       const main = families.filter(family => !family.additional)
       const renderFamily = family => {

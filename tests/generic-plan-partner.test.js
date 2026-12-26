@@ -35,11 +35,11 @@ describe('generic plans and independent partner recording do not guess a gym',()
     })
     expect(partner.standalonePartnerMovement?.('equipment:eq-16')).toBeNull()
   })
-  it('explicit same-session context and previously sent pending payload retain identical station data',()=>{
+  it('target shortcut drops station but exact previously sent pending payload retains original station data',()=>{
     const source={movementId:'preset:bench-press',equipmentId:'eq-29',day:'2026-12-25'}
     const hint=partner.partnerMovementContext(source,'2026-12-25')
-    expect(hint.equipmentId).toBe('eq-29')
-    const payload={...hint,mode:'total',weight:20,reps:10,perSide:false,note:''}
+    expect(hint.equipmentId).toBe('')
+    const payload={...hint,equipmentId:'eq-29',mode:'total',weight:20,reps:10,perSide:false,note:''}
     expect(partner.partnerInitialDraft({pending:{payload}},null,'2026-12-25')).toMatchObject(payload)
   })
 })

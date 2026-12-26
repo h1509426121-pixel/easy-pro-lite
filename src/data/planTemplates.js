@@ -150,9 +150,10 @@ const BALANCED_DAYS = {
 const GENERIC_BALANCED_DAYS = Object.fromEntries(Object.entries(BALANCED_DAYS).map(([day, plan]) => [
   day, {
     ...plan,
-    moves: plan.moves.map(move => move.id === 'equipment:eq-16'
+    note: '',
+    moves: plan.moves.map(({ group, pointId, ...move }) => move.id === 'equipment:eq-16'
       ? { ...move, id: 'preset:dumbbell-romanian-deadlift', name: '哑铃罗马尼亚硬拉', target: '3 组 × 10–12 次' }
-      : { ...move }),
+      : move),
   },
 ]))
 

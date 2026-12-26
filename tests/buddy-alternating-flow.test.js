@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { singleRecordBuddy, partnerInitialDraft, partnerMovementContext, createPartnerRecordSession, partnerRecordSession } from '../src/components/PartnerRecordSheet.jsx'
+import { singleRecordBuddy, partnerInitialDraft, partnerMovementContext, createPartnerRecordSession, partnerRecordSession, partnerAlternationContext } from '../src/components/PartnerRecordSheet.jsx'
 const TODAY='2026-12-25'
 const actor='11000000-0000-4000-8000-000000000002'
 const owner='11000000-0000-4000-8000-000000000001'
@@ -13,18 +13,46 @@ describe('alternating training group shortcuts',()=>{
   expect(singleRecordBuddy(service)).toEqual(buddy)
   for (const change of [{blocked:true},{bindingRequired:true},{account:null},{recordClient:null},{enabled:false},{partners:[{...buddy,id:actor}]},{partners:[buddy,{...buddy,id:other}]},{partners:[{...buddy,allow:false}]}]) expect(singleRecordBuddy({...service,...change})).toBeNull()
  })
- it('same action hint only contains movement, station and day; own metrics and note not copied',()=>{
-  expect(partnerMovementContext(hint,TODAY)).toEqual({day:TODAY,movementId:'preset:bench-press',movementName:'平板杠铃卧推',equipmentId:'eq-29'})
-  const initial=partnerInitialDraft({},hint,TODAY)
-  expect(initial).toMatchObject({movementId:hint.movementId,equipmentId:hint.equipmentId,weight:'',reps:'',note:''})
+ it('cross-gym hint contains only generic movement; station stays in own return context',()=>{
+  expect(partnerMovementContext(hint,TODAY)).toEqual({day:TODAY,movementId:'preset:bench-press',movementName:'平板杠铃卧推',equipmentId:''})
+  const context=partnerAlternationContext(hint,TODAY)
+  expect(context).toEqual({target:{day:TODAY,movementId:hint.movementId,movementName:hint.movementName,equipmentId:''},own:{day:TODAY,movementId:hint.movementId,equipmentId:'eq-29'}})
+  const initial=partnerInitialDraft({},context.target,TODAY)
+  expect(initial).toMatchObject({movementId:hint.movementId,equipmentId:'',mode:'total',weight:'',reps:'',note:''})
   expect(partnerMovementContext({...hint,day:'2026-12-24'},TODAY)).toBeNull()
  })
- it('reuse only acknowledged same-day exact action+station template, no duplicated note or wrong target',()=>{
-  const same=partnerInitialDraft({lastConfirmed:acked},hint,TODAY)
-  expect(same).toMatchObject({mode:'total',weight:30,reps:12,note:''})
-  expect(partnerInitialDraft({lastConfirmed:acked},{...hint,equipmentId:''},TODAY)).toMatchObject({weight:'',reps:'',note:''})
+ it('only acknowledged matching generic target context may reuse values; old map station requires fresh values',()=>{
+  const generic={...acked,equipmentId:'',mode:'plates'}
+  const same=partnerInitialDraft({lastConfirmed:generic},hint,TODAY)
+  expect(same).toMatchObject({mode:'plates',weight:30,reps:12,note:''})
+  for(const input of [hint,{...hint,equipmentId:''},null])expect(partnerInitialDraft({lastConfirmed:acked},input,TODAY)).toMatchObject({equipmentId:'',mode:'total',weight:'',reps:'',note:''})
   expect(partnerInitialDraft({lastConfirmed:acked},hint,'2026-12-26')).toMatchObject({movementId:'',weight:'',reps:''})
-  expect(partnerInitialDraft({lastConfirmed:acked},null,TODAY)).toMatchObject({movementId:hint.movementId,weight:30,reps:12,note:''})
+  expect(partnerInitialDraft({lastConfirmed:generic},null,TODAY)).toMatchObject({movementId:hint.movementId,weight:30,reps:12,note:''})
+ })
+ it('uses a stable preset alias without changing the exact original movement ID on local return',()=>{
+  const old={...hint,movementId:'equipment:eq-29'}
+  const context=partnerAlternationContext(old,TODAY)
+  expect(context.target).toMatchObject({movementId:'preset:bench-press',equipmentId:''})
+  expect(context.own).toMatchObject({movementId:'equipment:eq-29',equipmentId:'eq-29'})
+ })
+ it('fixed-only action has no safe generic match: choose target action without guessing, while preserving own return',()=>{
+  const source={...hint,movementId:'equipment:eq-16',movementName:'器械臀桥',equipmentId:'eq-16'}
+  const context=partnerAlternationContext(source,TODAY)
+  expect(context.own).toMatchObject({movementId:source.movementId,equipmentId:'eq-16'})
+  expect(partnerInitialDraft({lastConfirmed:{...acked,equipmentId:''}},context.target,TODAY)).toMatchObject({movementId:'',equipmentId:'',weight:'',reps:''})
+  expect(partnerMovementContext(source,TODAY)).toBeNull()
+ })
+ it('keeps plan slot and local load context only for own next group',()=>{
+  const planSlotId=JSON.stringify(['weekly-plan',2,hint.movementId])
+  const loadContext='machine:三号推胸机'
+  const context=partnerAlternationContext({...hint,equipmentId:'',planSlotId,loadContext},TODAY)
+  expect(context.own).toMatchObject({planSlotId,loadContext})
+  expect(context.target).not.toHaveProperty('planSlotId')
+  expect(context.target).not.toHaveProperty('loadContext')
+  const initial=partnerInitialDraft({},context.target,TODAY)
+  expect(initial).not.toHaveProperty('planSlotId');expect(initial).not.toHaveProperty('loadContext')
+  const invalid=partnerAlternationContext({...hint,planSlotId:'x'.repeat(1025),loadContext:'machine:'},TODAY)
+  expect(invalid.own).not.toHaveProperty('planSlotId');expect(invalid.own).not.toHaveProperty('loadContext')
  })
  it('always restores exact pending payload before any shortcut or acknowledged defaults',()=>{
   const pending={...acked,day:'2026-12-24',weight:42,reps:9,note:'pending unchanged'}

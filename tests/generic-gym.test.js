@@ -33,10 +33,11 @@ const move = {id:'preset:leg-press',pointId:'eq-26'}
 const prior = {id:'rec-1',profileId:'p',day:'2026-12-10',movementId:move.id,equipmentId:'eq-26',mode:'total',weight:30,reps:12}
 const today = {...prior,id:'rec-today',day}
 describe('gym mode keeps legacy map behavior and makes new generic records independent',()=>{
-  it('resolves an explicit device setting first, profile setting next, and legacy mapped default',()=>{
+  it('resolves an explicit per-profile choice, explicit profile default, and legacy mapped default',()=>{
     expect(equipment.gymModeFor?.({},{})).toBe('mapped')
     expect(equipment.gymModeFor?.({},{gymMode:'generic'})).toBe('generic')
-    expect(equipment.gymModeFor?.({gymMode:'mapped'},{gymMode:'generic'})).toBe('mapped')
+    expect(equipment.gymModeFor?.({gymMode:'mapped'},{gymMode:'generic'})).toBe('generic')
+    expect(equipment.gymModeFor?.({gymModeByProfile:{a:'mapped'}},{id:'a',gymMode:'generic'})).toBe('mapped')
     expect(equipment.gymModeFor?.({gymMode:'bad'},{gymMode:'generic'})).toBe('generic')
   })
   it('generic mode never guesses a physical station even from a mapped past record, template point or equipment-only ID',()=>{
@@ -73,8 +74,13 @@ describe('gym mode keeps legacy map behavior and makes new generic records indep
     const generic=render(node,seeded('generic'))
     expect(generic).toContain('启用这份地图')
     expect(generic).not.toContain('class="map-viewport"')
-    expect(render(node,seeded('generic'),{gymMode:'mapped'})).toContain('class="map-viewport"')
-    expect(render(node,seeded())).toContain('class="map-viewport"')
+    const optIn = seeded('generic')
+    const html = render(node,optIn,{gymModeByProfile:{[optIn.profiles[0].id]:'mapped'}})
+    expect(html).toContain('class="map-viewport"')
+    expect(html).toContain('关闭这份地图')
+    const existing = render(node,seeded())
+    expect(existing).toContain('class="map-viewport"')
+    expect(existing).not.toContain('关闭这份地图')
   })
   it('generic day keeps training entry and grouping but does not link movements to gym stations',()=>{
     const node=h(TodayView,{day,onDay:noop,onLocate:noop,onOpenSet:noop,onOpenReplace:noop,onOpenSport:noop})

@@ -631,5 +631,135 @@
       "distance": true,
       "muscles": "前臂、核心稳定肌群"
     }
+  ],
+  "genericPresets": [
+    {
+      "id": "preset:barbell-squat",
+      "name": "杠铃深蹲",
+      "mode": "total",
+      "part": "腿",
+      "aliases": [
+        "杠铃后蹲",
+        "杠铃后背深蹲"
+      ],
+      "muscles": "股四头肌、臀大肌"
+    },
+    {
+      "id": "preset:barbell-incline-press",
+      "name": "上斜杠铃卧推",
+      "mode": "total",
+      "part": "胸",
+      "aliases": [
+        "杠铃上斜卧推",
+        "上斜杠铃推胸"
+      ],
+      "muscles": "胸大肌锁骨部"
+    },
+    {
+      "id": "preset:barbell-hip-thrust",
+      "name": "杠铃臀推",
+      "mode": "total",
+      "part": "臀",
+      "aliases": [
+        "杠铃臀桥"
+      ],
+      "muscles": "臀大肌"
+    },
+    {
+      "id": "preset:barbell-romanian-deadlift",
+      "name": "杠铃罗马尼亚硬拉",
+      "mode": "total",
+      "part": "臀",
+      "aliases": [
+        "杠铃RDL"
+      ],
+      "muscles": "腘绳肌、臀大肌"
+    },
+    {
+      "id": "preset:machine-hip-thrust",
+      "name": "器械臀桥",
+      "mode": "total",
+      "part": "臀",
+      "aliases": [
+        "臀桥机",
+        "臀推机",
+        "器械臀推"
+      ],
+      "muscles": "臀大肌"
+    },
+    {
+      "id": "preset:hack-squat",
+      "name": "哈克深蹲",
+      "mode": "total",
+      "part": "腿",
+      "aliases": [
+        "哈克机深蹲",
+        "哈克蹲"
+      ],
+      "muscles": "股四头肌、臀大肌"
+    },
+    {
+      "id": "preset:lying-leg-curl",
+      "name": "俯卧腿弯举",
+      "mode": "total",
+      "part": "腿",
+      "aliases": [
+        "卧式腿弯举"
+      ],
+      "muscles": "腘绳肌"
+    },
+    {
+      "id": "preset:machine-calf-raise",
+      "name": "器械提踵",
+      "mode": "total",
+      "part": "腿",
+      "aliases": [
+        "提踵机",
+        "小腿提踵机"
+      ],
+      "muscles": "小腿三头肌"
+    },
+    {
+      "id": "preset:machine-shoulder-press",
+      "name": "器械推肩",
+      "mode": "total",
+      "part": "肩",
+      "aliases": [
+        "坐姿器械推肩",
+        "器械肩推"
+      ],
+      "muscles": "三角肌、肱三头肌"
+    },
+    {
+      "id": "preset:dumbbell-fly",
+      "name": "哑铃飞鸟",
+      "mode": "dumbbell",
+      "part": "胸",
+      "aliases": [
+        "平板哑铃飞鸟"
+      ],
+      "muscles": "胸大肌"
+    },
+    {
+      "id": "preset:dumbbell-bulgarian-split-squat",
+      "name": "哑铃保加利亚分腿蹲",
+      "mode": "dumbbell",
+      "part": "腿",
+      "aliases": [
+        "保加利亚哑铃分腿蹲"
+      ],
+      "muscles": "股四头肌、臀大肌",
+      "perSide": true
+    },
+    {
+      "id": "preset:dips",
+      "name": "双杠臂屈伸",
+      "mode": "body",
+      "part": "胸",
+      "aliases": [
+        "自重双杠臂屈伸"
+      ],
+      "muscles": "胸大肌、肱三头肌"
+    }
   ]
 }

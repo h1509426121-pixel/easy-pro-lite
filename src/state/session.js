@@ -43,13 +43,25 @@ export function commitDevice(storage, device, patch) {
 }
 
 /** 导入全量备份并替换本机数据；没有任何档案的备份补一个空白档案，保证界面始终有当前训练人。 */
-export function replaceDocument(storage, text) {
+export function replaceDocument(storage, text, { allowSingleCopyOnFreshQuota = false } = {}) {
   let next = importBackup(text)
   if (!next.profiles.length) next = addProfile(next, '我').document
   const previous = [STORE_KEY, BACKUP_KEY].map(key => [key, storage.getItem(key)])
   try {
-    saveDocument(storage, next)
-    snapshotDocument(storage)
+    const raw = saveDocument(storage, next)
+    try {
+      snapshotDocument(storage)
+    } catch (error) {
+      // A verified first-launch import from an external file can fit as one
+      // copy even when a second, identical local snapshot exceeds the quota.
+      // Do not use this exception for existing archives, generic write
+      // failures, partial writes, or a failed primary. On reopen the usual
+      // maintenance warning reports that no snapshot could be created.
+      if (allowSingleCopyOnFreshQuota && previous.every(([, old]) => old === null)
+          && error?.name === 'QuotaExceededError'
+          && storage.getItem(STORE_KEY) === raw && storage.getItem(BACKUP_KEY) === null) return next
+      throw error
+    }
   } catch (error) {
     // localStorage 单次写是原子的，主键和快照合在一起不是；恢复已改动的键。
     let restored = true

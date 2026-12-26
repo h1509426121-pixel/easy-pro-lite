@@ -11,7 +11,7 @@ import { showToast } from '../components/toast.js'
 import { DAY_NAMES, fullDate, listDate, localDate, weekDates, weekMonthLabel, weekdayNumber } from '../core/date.js'
 import { gymModeFor } from '../core/equipment.js'
 import { canonicalMovementId, movementOptions } from '../core/movements.js'
-import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
+import { activeScheme, addScheme, completePlanSetup, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
 import { planDraftDirty, planDraftMatches, planEditorReps, planGroupTotal, startPlanDraft } from '../core/planEditor.js'
 import { displayPlanNote, templateList } from '../data/planTemplates.js'
 import { usePicker } from '../hooks/usePicker.js'
@@ -160,14 +160,16 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
 }
 
 /** 每周计划：轻量方案头 + 7 天日历条 + 单日计划卡；点铅笔进入该日编辑（编辑时锁定横向切页）。 */
-export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
+export default function WeekPlanView({ layers, openPicker, openPlanImport, planSetupEligible, initialPlanIntent, onPlanIntentConsumed, planViewActive = true }) {
   const { document, profile, device, commit, touch } = useStore()
   const gymMode = gymModeFor(device, profile)
   const picker = usePicker(openPicker)
   const schemes = schemesOf(document, profile.id)
   const scheme = activeScheme(document, profile.id)
+  const isFirstPlan = gymMode === 'generic' && (planSetupEligible ?? profile.planSetupEligible) === true
+    && scheme?.source === 'blank' && Object.values(scheme.days || {}).every(day => day.isFreeDay === true && !(day.moves || []).length)
   const moveOptions = useMemo(() => movementOptions(document.movements, { gymMode }), [document.movements, gymMode])
-  const addOptions = useMemo(() => movementPickerOptions(moveOptions), [moveOptions])
+  const addOptions = useMemo(() => movementPickerOptions(moveOptions, { gymMode }), [moveOptions, gymMode])
   const today = localDate()
   const weekDate = scheme?.weekStart && today < scheme.weekStart ? scheme.weekStart : today
   const week = useMemo(() => weekDates(weekDate), [weekDate])
@@ -195,8 +197,8 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
     else setEditing(null)
   }
 
-  const editDate = (index, sourceScheme = scheme) => {
-    const draft = startPlanDraft(sourceScheme, index, profile.id)
+  const editDate = (index, sourceScheme = scheme, startTraining = false) => {
+    const draft = startPlanDraft(sourceScheme, index, profile.id, { startTraining })
     if (!draft) return
     setEditing(draft)
     setWeekday(index)
@@ -259,7 +261,10 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
 
   const saveDraft = () => {
     if (!editing || !editorOpen) return null
-    if (!dirty) return document
+    if (!dirty) {
+      const next = completePlanSetup(document, profile.id)
+      return next === document || commit(next, { expectedDocument: document }) ? next : null
+    }
     if (!planDraftMatches(editing, scheme, profile.id)) {
       showToast('这一天的计划已在其他设备更新，请退出后重新编辑')
       return null
@@ -271,7 +276,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
     }
     if (shortName(day.manualTitle)) day.manualTitle = shortName(day.manualTitle)
     else delete day.manualTitle
-    const next = saveSchemeDay(document, editing.schemeId, editing.weekday, day)
+    const next = completePlanSetup(saveSchemeDay(document, editing.schemeId, editing.weekday, day), profile.id)
     return commit(next, { expectedDocument: document }) ? next : null
   }
 
@@ -292,11 +297,15 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
       if (next !== document) commit(next, { expectedDocument: document })
       return
     }
+    if (isFirstPlan && action.key === 'blank') {
+      editDate(weekday, scheme, true)
+      return
+    }
     const { document: next, scheme: created } = addScheme(document, profile.id, action.key)
     const name = uniqueSchemeName(schemes, created.name)
     const named = name === created.name ? next : { ...next, plans: next.plans.map((plan) => (plan.id === created.id ? { ...plan, name } : plan)) }
     reset()
-    commit(switchScheme(named, created.id), { expectedDocument: document })
+    commit(completePlanSetup(switchScheme(named, created.id), profile.id), { expectedDocument: document })
   }
 
   const leave = (action) => {
@@ -364,7 +373,8 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
   const pickTemplate = () =>
     picker.open({
       title: '从模板新建方案',
-      options: templateList(gymMode).map((template) => ({ value: template.key, label: template.name, sub: template.description })),
+      options: templateList(gymMode).map((template) => ({ value: template.key,
+        label: isFirstPlan && template.key === 'blank' ? '自定义周计划' : template.name, sub: template.description })),
       onPick: create,
     })
   const pickMove = () =>
@@ -407,9 +417,26 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
     })
   }
 
+  // 初次选择建计划，只在周计划已经可见时消费一次；取消不会替用户创建或保存方案。
+  const handledInitial = useRef(false)
+  useEffect(() => {
+    if (!initialPlanIntent) { handledInitial.current = false; return }
+    if (!planViewActive || handledInitial.current || !isFirstPlan) return
+    handledInitial.current = true
+    if (initialPlanIntent === 'custom') editDate(weekday, scheme, true)
+    else if (initialPlanIntent === 'choose' || initialPlanIntent === 'template') pickTemplate()
+    onPlanIntentConsumed?.()
+  }, [initialPlanIntent, planViewActive, profile.id, isFirstPlan])
+
   return (
     <div className="stack" data-editing={editorOpen ? 'true' : undefined}>
       <div className="stack" inert={editorOpen}>
+          {isFirstPlan && <section className="card stack" aria-label="建立周计划">
+            <h2 className="t-head">建立周计划</h2>
+            <p className="t-sub">可以选现成方案，或从今天开始自己安排每周训练。</p>
+            <button type="button" className="btn btn-primary block" onClick={pickTemplate}>选择现成计划</button>
+            <button type="button" className="btn btn-ghost block" onClick={() => editDate(weekday, scheme, true)}>自定义周计划</button>
+          </section>}
           <section className="card week-calendar" aria-label="周计划日历">
             <div className="week-calendar-head">
               <h2 className="t-head week-month">{weekMonthLabel(week)}</h2>

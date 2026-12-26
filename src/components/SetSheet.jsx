@@ -22,6 +22,7 @@ import {
 import { dayPlan, ownerForMovement } from '../core/plans.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, fallbackReference, preferredMode, preferredPerSide, setReference } from '../core/setReference.js'
+import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, knownMachineContexts, equipmentContextKey, comparableLoad } from '../core/loadContext.js'
 import { createTrainingFeedback } from '../core/trainingFeedback.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { rememberSubstitution } from '../state/session.js'
@@ -109,7 +110,7 @@ export { skipClickAfterHold } from '../hooks/useStepHold.js'
 export const prefillFor = (ref, timed) => {
   if (ref.aligned) return { weight: ref.aligned.weight ?? '', reps: ref.aligned.reps ?? '' }
   const last = ref.today.at(-1)
-  if (last) return { weight: last.weight ?? '', reps: last.reps ?? '' }
+  if (last && !ref.unconfirmed) return { weight: last.weight ?? '', reps: last.reps ?? '' }
   return { weight: '', reps: timed ? '' : '12' }
 }
 
@@ -179,7 +180,10 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const editing = ctx.editId ? document.sets.find((set) => set.id === ctx.editId && set.profileId === ownerId) : null
   const [baseline] = useState(() => ctx.editBaseline ?? editing)
   const movementId = editing?.movementId ?? baseline?.movementId ?? ctx.movementId
-  const name = movementName(movementId, document.movements)
+  const currentName = movementName(movementId, document.movements)
+  // When an old custom/mapped action is no longer in the catalogue, do not
+  // overwrite the historical snapshot with a placeholder while editing it.
+  const name = editing?.movementName && (!currentName || ['自定义动作', '未命名动作'].includes(currentName)) ? editing.movementName : currentName
   const timed = isTimed(movementId)
   const distance = isDistance(movementId)
 
@@ -188,6 +192,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       profileId: ownerId,
       movementId,
       equipmentId: state.equipmentId,
+      generic,
+      loadContext: state.loadContext,
       mode: state.mode,
       perSide: state.perSide,
       day: state.day,
@@ -203,6 +209,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         // ctx.day 来自「去地图自选器械」：弹层重建时要把用户在记组里改过的日期还原回来。
         day: ctx.day || editing.day,
         equipmentId: target,
+        loadContext: editing.loadContext || '',
         mode,
         perSide: editing.perSide,
         weight: mode === editing.mode ? editing.weight ?? '' : '',
@@ -211,9 +218,20 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       }, ctx.draft)
     }
     const equipmentId = generic ? '' : ctx.equipmentId || ''
-    const mode = preferredMode(document.sets, { profileId: ownerId, movementId, equipmentId, day: ctx.day }) || defaultMode(movementId, equipmentId)
-    const perSide = timed ? false : preferredPerSide(document.sets, { profileId: ownerId, movementId, equipmentId, mode, day: ctx.day }, isPerSide(movementId))
-    const state = { day: ctx.day, equipmentId, mode, perSide, note: '' }
+    const defaultCount = defaultMode(movementId, equipmentId)
+    // Proven standardized free weights are comparable. A machine label from a
+    // previous date is never an automatic selection; same-day explicit label
+    // remains visibly selected for fast repeated sets in that session.
+    const returnedContext = generic ? loadContextOf({ movementId, mode: defaultCount, loadContext: ctx.loadContext }) : ''
+    let loadContext = returnedContext || (generic && standardFreeWeight(movementId, defaultCount) ? FREE_WEIGHT_CONTEXT : '')
+    if (generic && !loadContext && defaultCount !== 'body') {
+      const latest = document.sets.filter(row => row.profileId === ownerId && row.day === ctx.day && canonicalMovementId(row.movementId) === canonicalMovementId(movementId)).at(-1)
+      if (loadContextOf(latest).startsWith('machine:')) loadContext = loadContextOf(latest)
+    }
+    const pref = { profileId: ownerId, movementId, equipmentId, day: ctx.day, generic, loadContext }
+    const mode = (generic ? (loadContext === FREE_WEIGHT_CONTEXT ? defaultCount : preferredMode(document.sets, pref)) : preferredMode(document.sets, pref)) || defaultCount
+    const perSide = timed ? false : preferredPerSide(document.sets, { ...pref, mode }, isPerSide(movementId))
+    const state = { day: ctx.day, equipmentId, loadContext, mode, perSide, note: '' }
     return restoreMapDraft({ ...state, ...prefillFor(reference(state), timed || distance) }, ctx.draft)
   })
   const [error, setError] = useState('')
@@ -247,7 +265,19 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
           ? current.perSide
           : !timed && !distance && preferredPerSide(document.sets, { ...ctx, mode: next.mode }, isPerSide(movementId))
       }
-      const weightCompatible = next.mode === current.mode
+      if (generic && !editing && next.loadContext === FREE_WEIGHT_CONTEXT && !standardFreeWeight(movementId, next.mode)) next.loadContext = ''
+      if (generic && !editing && !next.loadContext && standardFreeWeight(movementId, next.mode)) next.loadContext = FREE_WEIGHT_CONTEXT
+      if (generic && next.mode === 'body') next.loadContext = ''
+      // Comparing numbers implies comparing the same load. Never carry a
+      // typed or auto-filled weight into a different generic machine context.
+      const contextChanged = generic && (Object.hasOwn(fields, 'loadContext') || next.loadContext !== current.loadContext) &&
+        equipmentContextKey({ ...next, movementId }) !== equipmentContextKey({ ...current, movementId })
+      // Naming an unmarked machine is a classification of the measured set,
+      // not an instruction to throw away a number the person just entered.
+      // In edit mode, context changes also relabel the historical record;
+      // physical station and counting-mode changes retain previous semantics.
+      const labelledCurrent = contextChanged && !comparableLoad({ ...current, movementId }) && Boolean(loadContextOf({ ...next, movementId }))
+      const weightCompatible = next.mode === current.mode && (!contextChanged || editing || labelledCurrent)
       const repsCompatible = next.perSide === current.perSide
       if (editing) return {
         ...next,
@@ -255,7 +285,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         reps: repsCompatible ? current.reps : '',
       }
       const fill = prefillFor(reference(next), timed || distance)
-      if (typed.weight) fill.weight = weightCompatible ? current.weight : ''
+      if (typed.weight && (!contextChanged || labelledCurrent)) fill.weight = weightCompatible ? current.weight : ''
+      if (contextChanged && !loadContextOf({ ...next, movementId })) fill.weight = ''
       if (typed.reps) fill.reps = repsCompatible ? current.reps : ''
       return { ...next, ...fill }
     })
@@ -269,8 +300,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     () =>
       ref.aligned
         ? null
-        : fallbackReference(document.sets, { profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, perSide: draft.perSide, day: draft.day, excludeId: editing?.id || '' }),
-    [document.sets, ownerId, movementId, draft.equipmentId, draft.mode, draft.perSide, draft.day, editing?.id, ref.aligned],
+        : fallbackReference(document.sets, { profileId: ownerId, movementId, equipmentId: draft.equipmentId, generic, loadContext: draft.loadContext, mode: draft.mode, perSide: draft.perSide, day: draft.day, excludeId: editing?.id || '' }),
+    [document.sets, ownerId, movementId, draft.equipmentId, draft.loadContext, generic, draft.mode, draft.perSide, draft.day, editing?.id, ref.aligned],
   )
   const weighted = isWeightedMode(draft.mode)
   const weight = weighted ? parseEntryNumber(draft.weight) : null
@@ -306,6 +337,19 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       onPick: (mode) => retarget({ mode }),
     })
 
+  const contextLabel = loadContextLabel({ ...draft, movementId })
+  const chooseContext = () => picker.open({
+    title: '器械标记（选填）',
+    value: draft.loadContext || '',
+    options: [{ value: '', label: '不指定；只记训练' }, ...knownMachineContexts(document.sets, { profileId: ownerId, movementId, day: draft.day })],
+    searchPlaceholder: '搜索或输入本台器械的简称',
+    onPick: loadContext => retarget({ loadContext }),
+    onCreate: label => {
+      const loadContext = machineContext(label)
+      if (loadContext) retarget({ loadContext })
+      else setError('器械简称需在 40 个字以内')
+    },
+  })
   const quickBuddyAvailable = !ctx.editId && Boolean(quickBuddyName && onSaveThenBuddy) && draft.day === localDate()
   const save = (thenBuddy = false) => {
     if (saved.current || open === false || ownerMismatch) return
@@ -325,13 +369,18 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       profileId: ownerId,
       day: draft.day,
       movementId,
-      movementName: name,
+      movementName: editing?.movementName || name,
       equipmentId: draft.equipmentId,
       mode: draft.mode,
       weight,
       reps,
       perSide: draft.perSide,
       note: draft.note.trim(),
+      // Do not retrofit an old unknown record. Editing may explicitly change its
+      // context; clear the old marker if changing the associated counting mode.
+      ...(draft.loadContext || editing?.loadContext ? { loadContext: loadContextOf({ ...draft, movementId }) || null } : {}),
+      ...(editing && editing.planSlotId && draft.day !== editing.day ? { planSlotId: null } : {}),
+      ...(!editing && generic && ctx.planSlotId && ctx.day === draft.day ? { planSlotId: ctx.planSlotId } : {}),
     }
     const record = editing ? null : makeSet(fields)
     const next = editing ? patchSet(document, editing.id, fields) : withSet(document, record)
@@ -349,7 +398,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       const event = record ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
       if (onTrainingSaved) onTrainingSaved(event, message)
       else showToast(message)
-      if (thenBuddy && quickBuddyAvailable && record) transitioned = onSaveThenBuddy({ day: fields.day, movementId, movementName: name, equipmentId: fields.equipmentId }) === true
+      if (thenBuddy && quickBuddyAvailable && record) transitioned = onSaveThenBuddy({ day: fields.day, movementId, movementName: name, equipmentId: fields.equipmentId, ...(fields.planSlotId ? { planSlotId: fields.planSlotId } : {}), ...(fields.loadContext ? { loadContext: fields.loadContext } : {}) }) === true
     } catch {
       // 不重试写入，不将可选反馈异常误报成保存失败。
     } finally {
@@ -448,6 +497,14 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，同时带走草稿及编辑基线。 */}
             {!generic && <button type="button" className="text-btn set-equipment-change" disabled={ownerMismatch} onClick={() => onReplace({ profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', draft: { ...draft, manual: { ...manual.current } }, ...(baseline ? { editBaseline: baseline } : {}), onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>}
           </div>}
+          {generic && !draft.equipmentId && draft.mode !== 'body' && !standardFreeWeight(movementId, draft.mode) && (
+            <div className="set-context-row">
+              <button type="button" className="text-btn" disabled={ownerMismatch} onClick={chooseContext} aria-label="器械标记（选填）">
+                {contextLabel ? `器械：${contextLabel} · 更换` : '标记本次器械（选填）'}
+              </button>
+              {!contextLabel && <p className="t-cap">未区分机器，重量不自动沿用。</p>}
+            </div>
+          )}
           <details className="more more-options">
             <summary><span>更多选项</span><Icon name="chevronDown" size={16} /></summary>
             <div className="field">

@@ -12,7 +12,10 @@ export const FLOORPLAN_VIEWBOX = equipmentData.viewBox // 旧备份与地图核�
 export const isTrainingStation = id => Boolean(EQUIPMENT_BY_ID[id]) && !GROUPS['收纳'].includes(EQUIPMENT_BY_ID[id].displayCode) && !EQUIPMENT.some(item => item.parentId === id)
 
 export const PRESETS = presetsData.presets
-export const PRESET_BY_ID = Object.fromEntries(PRESETS.map((preset) => [preset.id, preset]))
+// Extra ordinary-gym movements have their own immutable preset IDs. Do not
+// map these by name onto a legacy physical station or change its identity.
+export const GENERIC_PRESETS = presetsData.genericPresets || []
+export const PRESET_BY_ID = Object.fromEntries([...PRESETS, ...GENERIC_PRESETS].map((preset) => [preset.id, preset]))
 export const PRESET_ID_BY_NAME = Object.fromEntries(PRESETS.map((preset) => [preset.name, preset.id]))
 
 export const WEIGHT_TYPES = presetsData.weightTypes
@@ -75,6 +78,14 @@ export function bindLegacyMovements(movements) {
   legacy.clear()
   const matched = movements.filter(m => m.name === '悬垂举腿' && m.id.startsWith('custom:'))
   if (matched.length === 1) legacy.set(matched[0].id, 'preset:hanging-leg-raise')
+}
+
+/** Only legacy mapped documents retain the old name-based compatibility.
+ * A name is not a movement identity for independent or mixed generic users. */
+export function bindDocumentLegacyMovements(document) {
+  const profiles = Array.isArray(document?.profiles) ? document.profiles : []
+  const oldMapped = profiles.length > 0 && profiles.every(profile => profile?.gymMode !== 'generic')
+  bindLegacyMovements(oldMapped && Array.isArray(document?.movements) ? document.movements : [])
 }
 
 /** equipment:eq-XX → preset:*（唯一对应时），其余原样返回。 */
@@ -149,7 +160,7 @@ export function describeSet(set) {
 /** 周计划动作选择器的全部可选项。 */
 export function movementOptions(customMovements = [], { gymMode } = {}) {
   return [
-    ...PRESETS.map((preset) => ({ id: preset.id, name: preset.name })),
+    ...(gymMode === 'generic' ? [...PRESETS, ...GENERIC_PRESETS] : PRESETS).map((preset) => ({ id: preset.id, name: preset.name })),
     ...(gymMode === 'generic' ? [] : equipmentOnlyMovements()),
     ...customMovements.filter(m => canonicalMovementId(m.id) === m.id).map((m) => ({ id: m.id, name: m.name })),
   ]

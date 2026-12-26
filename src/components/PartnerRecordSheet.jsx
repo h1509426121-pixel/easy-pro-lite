@@ -3,10 +3,11 @@ import { listDate, localDate } from '../core/date.js'
 import { displayedInput, inputDraftValue, parseEntryNumber } from '../core/entryDraft.js'
 import { equipmentLabel, equipmentSupports } from '../core/equipment.js'
 import {
-  EQUIPMENT, MODE_ORDER, defaultMode, isDistance, isPerSide, isTimed, isWeightedMode,
+  EQUIPMENT, MODE_ORDER, defaultMode, equipmentAlias, isDistance, isPerSide, isTimed, isWeightedMode,
   modeLabel, movementOptions, weightFieldLabel, weightIncrement,
 } from '../core/movements.js'
 import { newId, validCalendarDay } from '../core/schema.js'
+import { FREE_WEIGHT_CONTEXT, machineContext } from '../core/loadContext.js'
 import { assertLitePartnerSet, validateLitePartnerAck } from '../core/partnerNativeCodec.js'
 import { useStepHold } from '../hooks/useStepHold.js'
 import Icon from './Icon.jsx'
@@ -21,7 +22,7 @@ const options = movementOptions([]) // Only the public static catalogue; never t
 const movements = new Map(options.map(move => [move.id, move]))
 const standaloneOptions = movementOptions([], {gymMode:'generic'})
 const standaloneMovements = new Map(standaloneOptions.map(move => [move.id, move]))
-const catalogue = movementPickerOptions(standaloneOptions)
+const catalogue = movementPickerOptions(standaloneOptions, {gymMode:'generic'})
 
 /** A newly selected remote action never implies a specific gym or station.
  * The full catalog remains available to validate explicitly passed context and
@@ -184,27 +185,46 @@ export function singleRecordBuddy(service) {
   const allowed = (Array.isArray(service.partners) ? service.partners : []).filter(p => isRecordBuddy(p) && p.id !== service.account.userId)
   return allowed.length === 1 ? allowed[0] : null
 }
-// The only context transferred after a user's own group is an action and station
-// they explicitly chose to share. Never transfer weight, reps, note or profile ID.
+// The target and local return are separate. The helper's fixed station and
+// its default counting mode say nothing about a different gym or athlete.
+const hintMove = source => resolveDraftMove({ ...source, movementId: equipmentAlias(source?.movementId) || source?.movementId })
 export function partnerMovementContext(source, today = localDate()) {
-  const move = resolveDraftMove(source || {})
+  if (!source || source.day !== today) return null
+  const move = hintMove(source)
+  if (!move || move.id.startsWith('equipment:')) return null
+  return { day: today, movementId: move.id, movementName: move.name, equipmentId: '' }
+}
+export function partnerAlternationContext(source, today = localDate()) {
+  const move = source && hintMove(source)
   if (!move || source.day !== today) return null
   const equipmentId = source.equipmentId || ''
-  if (equipmentId && !equipmentSupports(equipmentId, move.id)) return null
-  return { day: today, movementId: move.id, movementName: move.name, equipmentId }
+  if (equipmentId && !equipmentSupports(equipmentId, source.movementId)) return null
+  const planSlotId = typeof source.planSlotId === 'string' && source.planSlotId.trim() && source.planSlotId.length <= 1024 ? source.planSlotId : ''
+  const load = source.loadContext
+  const loadContext = load === FREE_WEIGHT_CONTEXT || (typeof load === 'string' && load.startsWith('machine:') && machineContext(load.slice(8)) === load) ? load : ''
+  return {
+    // An unmapped station-only move requires explicit target action selection.
+    target: partnerMovementContext(source, today) || { day: today, movementId: '' },
+    own: { day: today, movementId: source.movementId, equipmentId, ...(planSlotId ? { planSlotId } : {}), ...(loadContext ? { loadContext } : {}) },
+  }
+}
+const neutralPartnerDraft = (source, day) => {
+  const context = partnerMovementContext({ ...source, day }, day)
+  if (!context) return { ...freshDraft(), day }
+  return { ...freshDraft(), ...context, mode: defaultMode(context.movementId),
+    perSide: !isTimed(context.movementId) && !isDistance(context.movementId) && isPerSide(context.movementId) }
 }
 export function partnerInitialDraft(state, initialContext, today = localDate()) {
   if (state.pending) return fromPending(state.pending.payload)
   const context = initialContext ? partnerMovementContext(initialContext, today) : null
   const previous = state.lastConfirmed
-  const recent = previous?.day === today && resolveDraftMove(previous) &&
-    (!previous.equipmentId || equipmentSupports(previous.equipmentId, previous.movementId)) ? previous : null
-  // Reuse only the exact target's already ACKed payload, preserving its original
-  // counting mode and resetting notes. A new action/station starts blank.
-  if (recent && (!initialContext || (context && recent.movementId === context.movementId && recent.equipmentId === context.equipmentId))) return { ...fromPending(recent), note: '' }
-  if (!context) return { ...freshDraft(), day: today }
-  const mode=defaultMode(context.movementId, context.equipmentId)
-  return { ...freshDraft(), ...context, mode, perSide: !isTimed(context.movementId) && !isDistance(context.movementId) && isPerSide(context.movementId) }
+  const recent = previous?.day === today && resolveDraftMove(previous) ? previous : null
+  // Reuse only the exact target's already ACKed generic action. Historical
+  // station-bound receipts remain intact but aren't assumptions for a new group.
+  if (recent && !recent.equipmentId && !recent.movementId.startsWith('equipment:') &&
+      (!initialContext || context?.movementId === recent.movementId)) return { ...fromPending(recent), note: '' }
+  if (!initialContext && recent) return neutralPartnerDraft(recent, today)
+  return context ? neutralPartnerDraft(context, today) : { ...freshDraft(), day: today }
 }
 const stepped = (value, delta) => String(Math.max(0, Math.round(((Number(value) || 0) + delta) * 100) / 100))
 
@@ -280,7 +300,7 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
   const distance = isDistance(draft.movementId), timed = isTimed(draft.movementId)
   const move = resolveDraftMove(draft) || (state.pending ? {id:draft.movementId,name:draft.movementName || '原动作'} : null)
   const equipment = EQUIPMENT.find(item => item.id === draft.equipmentId)
-  const name = text(buddy.name) || '已授权的搭子'
+  const name = text(buddy.displayName) || text(buddy.name) || '已授权的搭子'
   const canDismiss = () => {
     if (session.getSnapshot().busy) { setMessage('正在提交，请等待确认。'); return false }
     return true
@@ -322,9 +342,13 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
       if (selected) patch(selected)
     },
   })
-  // An explicit alternating context may carry the same station. The user may
-  // release that association, but there is no guessed remote station picker.
-  const clearEquipment = () => patch({equipmentId:''})
+  // Only an exact pending historical receipt may still show a mapped station.
+  // Once its retry is confirmed, a new group must start with neutral target data.
+  useEffect(() => {
+    if (savedInThisForm && !state.pending) setDraft(current => current.equipmentId || current.movementId.startsWith('equipment:')
+      ? neutralPartnerDraft(current, current.day) : current)
+  }, [state.saved, state.pending, savedInThisForm])
+  const clearEquipment = () => patch(neutralPartnerDraft(draft, draft.day))
   const chooseDate = () => showPicker({ kind: 'date', value: draft.day, onPick: day => patch({ day }) })
   const chooseMode = () => showPicker({ title: '计重方式', value: draft.mode, options: MODE_ORDER.map(mode => ({ value: mode, label: modeLabel(mode) })),
     onPick: mode => { if (mode !== draft.mode) patch({ mode, weight: '' }) },

@@ -6,11 +6,25 @@ import { exactMovementForEquipment, isArchivedMovement } from './movementPresent
 import { movementAliases, movementKeywords } from './movementAliases.js'
 import { orderedSets } from './setReference.js'
 
-// Existing devices have no preference and must keep their configured-gym behavior.
-// An explicit device choice overrides the onboarding preference on the profile.
+const validGymMode = value => value === 'generic' || value === 'mapped'
+const profileGymModes = device => {
+  const modes = device?.gymModeByProfile
+  return modes && typeof modes === 'object' && !Array.isArray(modes) ? modes : {}
+}
+
+// A generic profile must never inherit an ambiguous old device-wide map opt-in.
+// Existing profiles without an explicit mode retain their configured-map default.
 export function gymModeFor(device, profile) {
-  const valid = value => value === 'generic' || value === 'mapped'
-  return valid(device?.gymMode) ? device.gymMode : valid(profile?.gymMode) ? profile.gymMode : 'mapped'
+  const choices = profileGymModes(device)
+  const own = typeof profile?.id === 'string' && Object.hasOwn(choices, profile.id) ? choices[profile.id] : ''
+  return validGymMode(own) ? own : validGymMode(profile?.gymMode) ? profile.gymMode : validGymMode(device?.gymMode) ? device.gymMode : 'mapped'
+}
+
+// Settings are device-local and profile-scoped; toggling the optional map has
+// no effect on the profile, training history, plan or another person's choice.
+export function gymModePatchFor(device, profile, mode) {
+  if (typeof profile?.id !== 'string' || !profile.id || !validGymMode(mode)) return {}
+  return { gymModeByProfile: { ...profileGymModes(device), [profile.id]: mode } }
 }
 
 const CATEGORY_BY_CODE = {}

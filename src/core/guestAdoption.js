@@ -109,6 +109,23 @@ export function planNeverSharedGuestAdoption(args){
     if(kinds.has(rewritten))fail()
     kinds.set(rewritten,t.kind);ids.set(id,rewritten)
   }
+  // Generic plan records use an opaque serialized tuple (scheme ID,
+  // weekday, planned movement ID). A verified owner-derived scheme gets a
+  // new ID during guest adoption; its plan-slot links must follow it while
+  // preserving the actual movement in the set. Only the exact current codec
+  // and verified mapping can be transformed. Unknown legacy markers survive.
+  const rewritePlanSlot=value=>{
+    if(typeof value!=='string'||value.length>1024)return value
+    let slot
+    try{slot=JSON.parse(value)}catch{return value}
+    if(!Array.isArray(slot)||slot.length!==3||!safeId(slot[0])
+      ||!Number.isInteger(slot[1])||slot[1]<1||slot[1]>7
+      ||typeof slot[2]!=='string'||!slot[2].trim()||JSON.stringify(slot)!==value)return value
+    const nextScheme=ids.get(slot[0])
+    if(!nextScheme||nextScheme===slot[0]||kinds.get(nextScheme)!=='scheme')return value
+    const next=JSON.stringify([nextScheme,slot[1],slot[2]])
+    return next.length<=1024?next:value
+  }
   const transform=(value,key='')=>{
     if(Array.isArray(value))return value.map(v=>transform(v,key))
     if(!object(value)){
@@ -116,6 +133,7 @@ export function planNeverSharedGuestAdoption(args){
         if(value!==old)fail()
         return owner
       }
+      if(key==='planSlotId')return rewritePlanSlot(value)
       if(REFERENCE_FIELDS.has(key)&&typeof value==='string'&&ids.has(value))return ids.get(value)
       return value
     }

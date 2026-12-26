@@ -16,22 +16,22 @@ import {createFormalPartnerDraftAdapter,syncFormalPartnerInbox} from '../core/fo
 
 // Only mounted behind the formal account release gate. The legacy guest store
 // and the verified account store are never mounted at the same time.
-export default function FormalBuddyHost({storage,enabled=ACCOUNT_PARTNER_V2_ENABLED,api:injected}){
+export default function FormalBuddyHost({storage,enabled=ACCOUNT_PARTNER_V2_ENABLED,api:injected,initialPlanIntent}){
  // An existing protected marker, including malformed/unreadable marker, must
  // never fall through to the public room path, even when a flag is disabled.
  const [protectedPair]=useState(()=>readProtectedPairConfig(storage).status!=='absent')
  if(protectedPair)return <ProtectedPairHost storage={storage} api={injected}/>
- if(!enabled)return <StoreProvider storage={storage}><App/></StoreProvider>
- return <OfflineAwareHost storage={storage} api={injected}/>
+ if(!enabled)return <StoreProvider storage={storage}><App initialPlanIntent={initialPlanIntent}/></StoreProvider>
+ return <OfflineAwareHost storage={storage} api={injected} initialPlanIntent={initialPlanIntent}/>
 }
 // A cached private document is merely local data on this same device, not
 // remote authentication. Never mount enabled buddy or backup transport here.
-function OfflineAwareHost({storage,api}){
+function OfflineAwareHost({storage,api,initialPlanIntent}){
  const [offline]=useState(()=>{
    if(!PRIVATE_BACKUP_V3_ENABLED||navigator.onLine!==false)return null
    try{return openOfflineOwnerStorage({storage,isOffline:()=>navigator.onLine===false})}catch{return null}
  })
- if(!offline)return <EnabledHost storage={storage} api={api}/>
+ if(!offline)return <EnabledHost storage={storage} api={api} initialPlanIntent={initialPlanIntent}/>
  return <OfflineOwnerApp scope={offline}/>
 }
 function OfflineOwnerApp({scope}){
@@ -51,7 +51,11 @@ function safeLegacyCloud(storage){
  const cfg=loadCloudState(storage);return cfg.roomKey?{roomKey:cfg.roomKey}:{roomKey:''}}catch{return null}
 }
 export const shouldPollBuddy=(visibility,online)=>visibility!=='hidden'&&online!==false
-function EnabledHost({storage,api:injected}){
+function EnabledHost({storage,api:injected,initialPlanIntent}){
+ // The first-launch choice is consumed by the initial local App instance;
+ // a later login or profile-scope remount must not replay onboarding.
+ const firstPlanIntent=useRef(initialPlanIntent)
+ useEffect(()=>{firstPlanIntent.current=undefined},[])
  const [api]=useState(()=>injected||createAccountPartnerV2({storage,enabled:true}))
  const [controller]=useState(()=>createFormalBuddyController({enabled:true,api,storage,getLegacyCloud:()=>safeLegacyCloud(storage)}))
  const state=useSyncExternalStore(controller.subscribe,controller.snapshot,controller.snapshot)
@@ -64,6 +68,17 @@ function EnabledHost({storage,api:injected}){
  const [loggingOut,setLoggingOut]=useState(false)
  const [restoreText,setRestoreText]=useState(null)
  const [deviceScopeChanged,setDeviceScopeChanged]=useState(0)
+ // Confirmation, locked, and explicit restore screens are deliberately safe
+ // first frames. Their network checks can outlast the APK's OTA watchdog;
+ // readiness means a committed UI, not a verified account or writable store.
+ const readyAcknowledged=useRef(false)
+ const gateVisible=!weakNetworkScope&&Boolean(loggingOut||locked||loading||(state.account&&state.bindingRequired))
+ useEffect(()=>{
+   if(gateVisible&&!readyAcknowledged.current){
+     readyAcknowledged.current=true
+     window.EasyProShell?.markReady?.()
+   }
+ },[gateVisible])
  const mounted=useRef(false)
  const notifyCloudChanged=useCallback(()=>setDeviceScopeChanged(x=>x+1),[])
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
@@ -191,5 +206,5 @@ function EnabledHost({storage,api:injected}){
    onEnrollPair:!state.account&&protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
    guestArchive:!state.account&&storage.getItem('easy-pro-lite-v3-guest-adopted-owner')!==null,
    warning:error, _deviceScopeChanged:deviceScopeChanged}
- return <StoreProvider key={scoped?.ownerId||'legacy-local'} storage={scoped||storage}><App buddyService={service}/></StoreProvider>
+ return <StoreProvider key={scoped?.ownerId||'legacy-local'} storage={scoped||storage}><App buddyService={service} initialPlanIntent={scoped?undefined:firstPlanIntent.current}/></StoreProvider>
 }

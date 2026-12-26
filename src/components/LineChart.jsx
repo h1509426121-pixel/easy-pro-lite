@@ -66,7 +66,7 @@ export function nearestChartPoint(x, xs, y, ys) {
   return best
 }
 
-export default function LineChart({ points = [], unit = '', emptyText = '暂无数据', markLast = true }) {
+export default function LineChart({ points = [], unit = '', emptyText = '暂无数据', markLast = true, connectPoints = true }) {
   const [selected, setSelected] = useState(-1)
   const gesture = useRef(null)
   useEffect(() => { setSelected(-1); gesture.current = null }, [points, unit])
@@ -130,7 +130,7 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       <line className="chart-axis" x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={PAD.top + plotH} />
       <text className="chart-label" x={PAD.left - 5} y={PAD.top + 4} textAnchor="end">{round(max)}</text>
       <text className="chart-label" x={PAD.left - 5} y={PAD.top + plotH} textAnchor="end">{round(min)}</text>
-      {last > 0 && <path className="chart-line" d={path} />}
+      {last > 0 && connectPoints && <path className="chart-line" d={path} />}
       {points.map((point, index) =>
         !dotVisible(index) ? null : (
           <circle key={`${point.label}-${index}`} className={point.unmarked ? 'chart-dot is-unmarked' : 'chart-dot'} cx={xs[index]} cy={ys[index]} r="3" />

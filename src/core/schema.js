@@ -1,3 +1,4 @@
+import { loadContextOf } from './loadContext.js'
 // Schema 1 兼容模型：文档结构、记录工厂、导入导出与文档级操作。
 // 原则：导入的 8 个数组逐对象原样保留（不排序、不补默认值、不改 updatedAt、不把 null 变 0）。
 
@@ -149,7 +150,8 @@ function setCreatedAt() {
   return new Date(lastSetCreatedAt).toISOString()
 }
 
-export function makeSet({ profileId, day, movementId, movementName, equipmentId = '', mode, weight = null, reps = null, perSide = false, note = '' }) {
+export function makeSet({ profileId, day, movementId, movementName, equipmentId = '', mode, weight = null, reps = null, perSide = false, note = '', loadContext, planSlotId }) {
+  const context = loadContextOf({ movementId, equipmentId, mode, loadContext })
   return {
     id: newId(),
     createdAt: setCreatedAt(),
@@ -163,6 +165,8 @@ export function makeSet({ profileId, day, movementId, movementName, equipmentId 
     reps: Number.isInteger(reps) ? reps : null,
     perSide: Boolean(perSide),
     note: note || '',
+    ...(context ? { loadContext: context } : {}),
+    ...(typeof planSlotId === 'string' && planSlotId.length > 0 && planSlotId.length <= 1024 ? { planSlotId } : {}),
     updatedAt: isoNow(),
   }
 }

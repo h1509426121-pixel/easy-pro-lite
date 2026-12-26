@@ -65,17 +65,17 @@ const gate = singleWriterPage({
       root.render(<StorageAccessGate />)
       return
     }
-    const renderApp = () => root.render(
+    const renderApp = initialPlanIntent => root.render(
       <StorageAccessBoundary>
         <StrictMode>
-          <FormalBuddyHost storage={storage} enabled={ACCOUNT_PARTNER_V2_ENABLED}/>
+          <FormalBuddyHost storage={storage} enabled={ACCOUNT_PARTNER_V2_ENABLED} initialPlanIntent={initialPlanIntent}/>
         </StrictMode>
       </StorageAccessBoundary>,
     )
     if (fresh) {
-      root.render(<StorageAccessBoundary><StrictMode><FreshOnboarding onSubmit={name => {
+      root.render(<StorageAccessBoundary><StrictMode><FreshOnboarding onSubmit={(name,intent) => {
         persistFreshProfile(storage, name, listKeys)
-        renderApp()
+        renderApp(intent)
       }} onRestore={text => {
         restoreFreshBackup(storage, text, listKeys, true)
         renderApp()

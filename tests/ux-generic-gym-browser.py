@@ -66,10 +66,19 @@ try:
     save(p)
     assert len(rows(p))==2 and rows(p)[-1]['equipmentId']==''
     p.get_by_role('button',name='倒蹬，记一组').click()
-    expect(p.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('25')
+    # Without proven machine context, never copy the previous machine load.
+    expect(p.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('')
     expect(p.locator('.set-equipment-row')).to_have_count(0)
+    p.get_by_role('button',name='器械标记（选填）').click()
+    p.get_by_placeholder('搜索或输入本台器械的简称').fill('常用腿举机')
+    p.get_by_role('button',name='新增并选择 “常用腿举机”').click()
     save(p,'27','9')
-    assert rows(p)[-1]['equipmentId']==''
+    assert rows(p)[-1]['equipmentId']=='' and rows(p)[-1]['loadContext']=='machine:常用腿举机'
+    # Confirmed same-day machine can reuse that load; no station map needed.
+    p.get_by_role('button',name='倒蹬，记一组').click()
+    expect(p.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('27')
+    p.get_by_role('button',name='关闭',exact=True).click()
+
     # Historical edit continues to be the historical machine; only new records omit it.
     p.locator('.move-detail').first.click()
     p.locator('.record-list .record').first.click()
@@ -90,7 +99,14 @@ try:
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
     p.get_by_role('button',name='启用这份地图').click()
     expect(p.locator('.map-viewport')).to_be_visible()
-    assert p.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).gymMode",devicekey)=='mapped'
+    assert p.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).gymModeByProfile['synthetic-profile-a']",devicekey)=='mapped'
+    p.get_by_role('button',name='关闭这份地图').click()
+    expect(p.get_by_role('button',name='启用这份地图')).to_be_visible()
+    assert p.evaluate("(key)=>JSON.parse(localStorage.getItem(key)).gymModeByProfile['synthetic-profile-a']",devicekey)=='generic'
+    expect(p.locator('.map-viewport')).to_have_count(0)
+    p.reload()
+    p.get_by_role('button',name='地图',exact=True).click()
+    expect(p.get_by_role('button',name='启用这份地图')).to_be_visible()
     assert not calls, calls
     c.close()
     print(f'PASS generic recording, re-use, historic edit, free custom, and explicit map opt-in: {width}px {theme}',flush=True)
@@ -102,6 +118,7 @@ try:
   assert rows(p)[-1]['equipmentId']=='eq-26'
   p.get_by_role('button',name='地图',exact=True).click()
   expect(p.locator('.map-viewport')).to_be_visible()
+  expect(p.get_by_role('button',name='关闭这份地图')).to_have_count(0)
   p.get_by_role('button',name='切换训练人，当前：甲').click()
   expect(p.get_by_role('button',name='切换训练人，当前：乙')).to_be_visible()
   expect(p.locator('.map-viewport')).to_be_visible()

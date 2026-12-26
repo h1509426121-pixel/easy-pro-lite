@@ -81,7 +81,7 @@ const moveOf = (move, byId, gymMode) => {
     name: byId.get(id)?.name || move.name, ...normalizeTarget(move.target, targetSets(move)),
     ...(!generic && move.pointId ? { pointId: move.pointId } : {}),
     ...(move.altId && (!generic || byId.has(canonicalMovementId(move.altId))) ? { altId: move.altId, altName: move.altName } : {}),
-    ...(move.group ? { group: move.group } : {}) }
+    ...(!generic && move.group ? { group: move.group } : {}) }
 }
 
 const daySample = (scheme, weekday, byId, gymMode) => {
@@ -108,7 +108,7 @@ export function buildPlanPrompt({ document, mode = 'week', weekday = 1, scheme, 
   const sample = mode === 'week' ? weekSample(scheme, byId, gymMode) : daySample(scheme, weekday, byId, gymMode)
   return [
     '你是我的健身教练，请按下面的要求给我一份训练计划。',
-    '要求：只输出一段 JSON，不要任何解释文字；动作优先从文末清单里选，休息日设 "isFreeDay": true；每个动作写 name 和 target（target 写成「3 组 × 10–12 次」）；保留原动作时保留 id，改换或新增动作时勿沿用旧 id；同名动作需要 id。如果保留或修改 targetSets，必须与 target 中的组数一致；也可以删除 targetSets 只写 target。' + (gymMode === 'generic' ? '可保留原有 altId、altName、group，不要绑定某家健身房的固定器械编号。' : '可保留原有 pointId、altId、altName、group。'),
+    '要求：只输出一段 JSON，不要任何解释文字；动作优先从文末清单里选，休息日设 "isFreeDay": true；每个动作写 name 和 target（target 写成「3 组 × 10–12 次」）；保留原动作时保留 id，改换或新增动作时勿沿用旧 id；同名动作需要 id。如果保留或修改 targetSets，必须与 target 中的组数一致；也可以删除 targetSets 只写 target。' + (gymMode === 'generic' ? '可保留原有 altId、altName，不要绑定某家健身房的固定器械编号。' : '可保留原有 pointId、altId、altName、group。'),
     `参考（我当前${mode === 'week' ? '在用的周计划' : `${DAY_NAMES[weekday]}的计划`}）：`,
     JSON.stringify(sample),
     '可用动作清单：',
@@ -157,7 +157,7 @@ const normalizeDay = (raw, weekday, options, newMoves, counter, rejectConflictin
         return { id: matched.id, name: matched.name, target, targetSets: sets, isNew: false,
           ...(gymMode !== 'generic' && equipmentSupports(entry?.pointId, matched.id) ? { pointId: entry.pointId } : {}),
           ...(alt ? { altId: alt.id, altName: alt.name } : {}),
-          ...(['shared','solo'].includes(entry?.group) ? { group: entry.group } : {}) }
+          ...(gymMode !== 'generic' && ['shared','solo'].includes(entry?.group) ? { group: entry.group } : {}) }
       }
       const existing = newMoves.find(move => keyOf(move.name) === keyOf(name))
       if (!existing) newMoves.push({ name, target, targetSets: sets })

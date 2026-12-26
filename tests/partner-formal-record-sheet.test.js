@@ -31,6 +31,11 @@ describe('formal account Lite native helper sheet',()=>{
   }
   expect(renderToStaticMarkup(h(PartnerRecordSheet,{buddy,client:fake().client,open:true}))).toContain('合成搭子')
  })
+ it('uses the same disambiguated nickname in the record form, without changing identity',()=>{
+  const html=renderToStaticMarkup(h(PartnerRecordSheet,{buddy:{...buddy,displayName:'合成搭子（编号 000001）'},client:fake().client,open:true}))
+  expect(html).toContain('合成搭子（编号 000001）')
+  expect(html).not.toContain(owner)
+ })
  it('requires the formal authenticated helper scope and durable queue, including never helping oneself',async()=>{
   const submit=vi.fn(async()=>validAck)
   expect(await controller({submit}).save(buddy,draft)).toBe(false)

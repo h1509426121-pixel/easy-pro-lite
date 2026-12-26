@@ -1,22 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import TodayView, { MoveActions } from '../src/pages/TodayView.jsx'
+import TodayView, { MoveActions, MoveMeta } from '../src/pages/TodayView.jsx'
 import { emptyDocument, makeSport } from '../src/core/schema.js'
 import { addDays, localDate, weekdayNumber } from '../src/core/date.js'
-const env = vi.hoisted(() => ({ slots: [], pos: 0, store: {}, toast: vi.fn() }))
+import { planSlotId } from '../src/core/plans.js'
+const env = vi.hoisted(() => ({ slots: [], pos: 0, store: {}, toast: vi.fn(), picker: vi.fn() }))
 vi.mock('react', async actual => ({
  ...await actual(), useState: init => {const i=env.pos++; if (!(i in env.slots)) env.slots[i] = typeof init==='function'?init():init; return [env.slots[i], next => {env.slots[i] = typeof next==='function'?next(env.slots[i]):next}]},
  useRef: init => {const i=env.pos++;return env.slots[i]??={current:init}}, useMemo: fn=>fn(), useEffect:()=>{}
 }))
-vi.mock('../src/hooks/usePicker.js',()=>({usePicker:()=>({})}))
+vi.mock('../src/hooks/usePicker.js',()=>({usePicker:()=>({open:env.picker})}))
 vi.mock('../src/state/StoreContext.jsx',()=>({useStore:()=>env.store}))
 vi.mock('../src/components/toast.js',()=>({showToast:env.toast}))
 function find(node,pred){if(!node||typeof node!=='object')return null;if(Array.isArray(node))return node.map(x=>find(x,pred)).find(Boolean);return pred(node)?node:find(node.props?.children,pred)}
 let day, onOpenSet, sport
-function render(){env.pos=0; return TodayView({day,onOpenSet,onOpenSport:vi.fn(),onOpenReplace:vi.fn(),onLocate:vi.fn(),onDay:vi.fn()})}
+function render(props={}){env.pos=0; return TodayView({day,onOpenSet,onOpenSport:vi.fn(),onOpenReplace:vi.fn(),onLocate:vi.fn(),onDay:vi.fn(),...props})}
 const deleteSport=()=>find(render(),n=>n.props?.['aria-label']==='删除 快走').props.onClick()
 describe('today action safety',()=>{
  beforeEach(()=>{
-  day=localDate();env.slots=[]; env.toast.mockClear(); onOpenSet=vi.fn()
+  day=localDate();env.slots=[]; env.toast.mockClear(); env.picker.mockClear(); onOpenSet=vi.fn()
   sport=makeSport({profileId:'p',day,sportName:'快走',duration:20})
   env.store={document:{...emptyDocument(),profiles:[{id:'p',name:'我'}],sports:[sport]},profile:{id:'p'},device:{},commit:vi.fn(()=>true)}
  })
@@ -41,5 +42,56 @@ describe('today action safety',()=>{
   expect(actions).toBeTruthy()
   actions.props.onAlt()
   expect(onOpenSet).toHaveBeenCalledWith(expect.objectContaining({equipmentId:'eq-07',day}))
+ })
+})
+
+describe('generic new training actions',()=>{
+ beforeEach(()=>{
+   day=localDate(); env.slots=[]; env.picker.mockClear(); onOpenSet=vi.fn()
+   const profile={id:'p',name:'访客',gymMode:'generic',planSetupEligible:true}
+   env.store={document:{...emptyDocument(),profiles:[profile],plans:[{entryType:'planScheme',source:'blank',active:true,profileId:'p',id:'s',days:{[weekdayNumber(day)]:{moves:[],isFreeDay:true}}}]},profile,device:{},commit:vi.fn(()=>true),updateDevice:vi.fn(patch=>{env.store.device={...env.store.device,...patch}})}
+ })
+ it('explicit new blank user sees plan and direct-training entries; true rest does not',()=>{
+   const onChoosePlan=vi.fn()
+   const blank=render({showPlanSetup:true,onChoosePlan})
+   const choose=find(blank,node=>node.props?.children==='建立训练计划')
+   expect(choose).toBeTruthy(); choose.props.onClick(); expect(onChoosePlan).toHaveBeenCalledOnce()
+   expect(find(blank,node=>node.props?.children==='开始训练')).toBeTruthy()
+   const existing=render({showPlanSetup:false,onChoosePlan})
+   expect(find(existing,node=>node.props?.children==='建立训练计划')).toBeFalsy()
+   expect(find(existing,node=>node.props?.mood==='rest')).toBeTruthy()
+ })
+ it('any generic planned movement can be substituted without changing plan; adding a group explicitly pins original slot',()=>{
+   const m={id:'preset:bench-press',name:'卧推',targetSets:3}
+   env.store.document.plans[0].days[weekdayNumber(day)]={moves:[m],isFreeDay:false}
+   env.store.document.sets=[{id:'old',profileId:'p',day,movementId:m.id,mode:'total',weight:95,reps:8}]
+   let node=render()
+   find(node,n=>n.props?.children==='管理').props.onClick()
+   node=render()
+   const actions=find(node,n=>n.type===MoveActions)
+   actions.props.onReplace()
+   const opts=env.picker.mock.calls.at(-1)[0]
+   expect(opts.options.some(o=>o.value==='preset:dumbbell-romanian-deadlift')).toBe(true)
+   opts.onPick('preset:dumbbell-romanian-deadlift')
+   const slot=planSlotId(env.store.document.plans[0],weekdayNumber(day),m)
+   expect(onOpenSet).toHaveBeenCalledWith(expect.objectContaining({movementId:'preset:dumbbell-romanian-deadlift',planSlotId:slot,day}))
+   node=render()
+   // 替换后的动作行不能把原动作重量伪装成当前替代动作的上一组。
+   expect(find(node,n=>n.type===MoveMeta).props.text).not.toMatch(/95/)
+   const add=find(node,n=>n.props?.['aria-label']?.endsWith('，记一组'))
+   add.props.onClick()
+   expect(onOpenSet).toHaveBeenLastCalledWith(expect.objectContaining({movementId:'preset:dumbbell-romanian-deadlift',planSlotId:slot}))
+   expect(env.store.document.plans[0].days[weekdayNumber(day)].moves).toEqual([m])
+ })
+ it('保留已跳过计划动作的实际组，未填重量可继续回填',()=>{
+   const m={id:'preset:bench-press',name:'卧推',targetSets:3}
+   env.store.document.plans[0].days[weekdayNumber(day)]={moves:[m],isFreeDay:false}
+   const set={id:'x',profileId:'p',day,movementId:m.id,mode:'total',weight:null,reps:10}
+   env.store.document.sets=[set]
+   env.store.device.skipped={p:{[day]:{[m.id]:true}}}
+   const node=render()
+   const details=find(node,n=>Array.isArray(n.props?.rows)&&n.props.rows.some(r=>r.id==='x'))
+   expect(details).toBeTruthy()
+   expect(details.props.onEdit).toBeTypeOf('function')
  })
 })

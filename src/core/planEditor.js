@@ -7,10 +7,10 @@ const normalizedDay = (scheme, weekday) => {
   return { ...day, moves: uniqueDayMoves(day.moves) }
 }
 
-export function startPlanDraft(scheme, weekday, profileId) {
+export function startPlanDraft(scheme, weekday, profileId, { startTraining = false } = {}) {
   if (!scheme || !Number.isInteger(weekday) || weekday < 1 || weekday > 7) return null
   const base = structuredClone(normalizedDay(scheme, weekday))
-  return { schemeId: scheme.id, profileId, weekday, base, day: structuredClone(base) }
+  return { schemeId: scheme.id, profileId, weekday, base, day: { ...structuredClone(base), ...(startTraining ? { isFreeDay: false } : {}) } }
 }
 
 export const planDraftDirty = (draft) => Boolean(draft && JSON.stringify(draft.day) !== JSON.stringify(draft.base))

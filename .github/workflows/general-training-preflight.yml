@@ -1,0 +1,70 @@
+name: General training candidate (no deployment)
+on:
+  push:
+    branches: [feat/general-training-next-dot]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: general-training-candidate-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
+  VITE_EASY_PRIVATE_BACKUP_V3: 'true'
+  VITE_EASY_PROTECTED_PAIR_V3: 'false'
+  CHROMIUM_PATH: /usr/bin/google-chrome
+  CHROME_BIN: google-chrome
+jobs:
+  unit:
+    if: github.ref == 'refs/heads/feat/general-training-next-dot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --maxWorkers=2
+      - run: npm run build
+      - name: Ensure build contains no private records
+        run: |
+          test -f dist/manifest-ota.json
+          test -z "$(find dist -type f \( -name 'training-schema1*' -o -name '*backup*.json' \))"
+  browser:
+    if: github.ref == 'refs/heads/feat/general-training-next-dot'
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [first-launch, training, recovery]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: python3 -m pip install playwright==1.62.0
+      - name: Mobile first launch and browser smoke
+        if: matrix.group == 'first-launch'
+        run: |
+          node scripts/smoke-dist.mjs dist
+          python3 tests/ux-first-launch-matrix.py
+          python3 tests/ux-fresh-onboarding.py
+      - name: Training, native navigation and keyboard
+        if: matrix.group == 'training'
+        run: |
+          python3 tests/ux-generic-gym-browser.py
+          python3 tests/ux-navigation-browser.py
+          python3 tests/ux-keyboard-browser.py
+          python3 tests/ux-general-training-acceptance.py
+      - name: Backup, recovery and single-device isolation
+        if: matrix.group == 'recovery'
+        run: |
+          python3 tests/ux-private-backup-v3-browser.py
+          python3 tests/android-account-ready-browser.py
+          python3 tests/single-writer-browser.py

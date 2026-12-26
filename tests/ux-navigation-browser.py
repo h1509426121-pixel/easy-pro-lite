@@ -31,6 +31,58 @@ class Navigation(unittest.TestCase):
     def back(self):
         self.p.go_back(timeout=3000)
 
+    def test_physical_panel_swipes_and_centered_training(self):
+        p=self.p
+        p.set_viewport_size({'width': 375, 'height': 812})
+        self.seed()
+        def active(page, index, tab):
+            p.clock.run_for(500)
+            current=p.locator('.track > .panel[aria-hidden="false"]')
+            expect(current).to_have_attribute('data-screen',page)
+            expect(p.locator('.tab.is-active')).to_have_text(tab)
+            assert p.locator('.track').evaluate("e=>e.style.getPropertyValue('--screen')")==str(index)
+            assert p.evaluate('!document.activeElement.closest("[inert]")')
+            if page in ('today','week'):
+                expect(p.get_by_role('tab',name='今日训练' if page=='today' else '周计划')).to_have_attribute('aria-selected','true')
+            else:
+                expect(p.locator('.training-nav')).to_have_attribute('aria-hidden','true')
+        def swipe(right):
+            start,end=(60,315) if right else (315,60)
+            y=p.evaluate("""x => {
+              const panel=document.querySelector('.track > .panel[aria-hidden="false"]');
+              const r=panel.getBoundingClientRect();
+              for(let y=Math.max(150,r.top+10);y<Math.min(innerHeight-100,r.bottom-10);y+=20) {
+                const el=document.elementFromPoint(x,y);
+                if(el && panel.contains(el) && !el.closest('.chips,.cal,.chart,.map-buttons,input,textarea,button.step-btn,[data-editing="true"],.map-viewport[data-zoomed="true"]')) return y;
+              }
+              return null;
+            }""",start)
+            assert y is not None, "no swipe-eligible surface"
+            p.mouse.move(start,y);p.mouse.down()
+            p.mouse.move(end,y,steps=12);p.clock.run_for(30);p.mouse.up()
+        active('today',1,'训练')
+        swipe(True);active('map',0,'地图')
+        swipe(False);active('today',1,'训练')
+        swipe(False);active('week',2,'训练')
+        swipe(False);active('data',3,'数据')
+        swipe(True);active('week',2,'训练')
+        p.get_by_role('button',name='训练',exact=True).click();active('today',1,'训练')
+        p.get_by_role('button',name='地图',exact=True).click();active('map',0,'地图')
+        p.get_by_role('button',name='数据',exact=True).click();active('data',3,'数据')
+
+    def test_fresh_choose_plan_enters_center_week_only_after_confirmation(self):
+        p=self.p
+        p.set_viewport_size({'width':375,'height':812})
+        p.goto(self.url)
+        p.get_by_role('textbox',name='昵称').fill('新健友')
+        p.get_by_role('button',name='继续',exact=True).click()
+        expect(p.get_by_role('heading',name='建立你的训练计划？')).to_be_visible()
+        assert p.evaluate("localStorage.getItem('easy-pro-store-v1')") is None
+        p.get_by_role('button',name='建立训练计划',exact=True).click()
+        expect(p.locator('.track > .panel[aria-hidden="false"]')).to_have_attribute('data-screen','week')
+        expect(p.locator('.tab.is-active')).to_have_text('训练')
+        assert p.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).profiles[0].planSetupEligible")
+
     def test_browser_map_pick_back_restores_draft(self):
         self.seed(); self.enter(); self.pending_numbers(); self.map()
         expect(self.p.locator('.map-pick-bar')).to_be_visible()

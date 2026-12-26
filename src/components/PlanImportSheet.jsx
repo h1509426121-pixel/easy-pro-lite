@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import { DAY_NAMES } from '../core/date.js'
 import { gymModeFor } from '../core/equipment.js'
 import { movementOptions } from '../core/movements.js'
-import { schemesOf, targetSets } from '../core/plans.js'
+import { completePlanSetup, schemesOf, targetSets } from '../core/plans.js'
 import { applyDayImport, buildImport, buildPlanPrompt, parsePlanText } from '../core/planExchange.js'
 import { switchScheme, uniqueSchemeName } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -114,6 +114,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
       // 用 switchScheme 而不是 activateScheme：同档案的旧方案也要一起拨 updatedAt，云端的 active 状态才一致。
       next = switchScheme(named, result.scheme.id)
     }
+    next = completePlanSetup(next, profile.id)
     if (!commit(next, { expectedDocument: document })) return
     // 新建的自定义动作没有时间戳：逐个记一笔，云同步才知道要推给另一台设备。
     result.created.forEach((movement) => touch('movement', movement.id))
