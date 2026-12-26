@@ -149,7 +149,9 @@ def run_case(browser,base,folder,count):
         p.goto(base)
         expect(p.get_by_role('heading',name='怎么称呼你？')).to_be_visible()
         assert document(p) is None and document(p,BACKUP) is None
-        p.get_by_role('button',name='已有备份，恢复数据').click()
+        p.get_by_role('textbox',name='昵称').fill('临时恢复草稿')
+        p.get_by_role('button',name='开始使用',exact=True).click()
+        p.get_by_role('button',name='恢复已有记录').click()
         expect(p.get_by_role('heading',name='恢复本机备份')).to_be_visible()
         restored=choose_import(p,path,count)
         if not probe['primary']:

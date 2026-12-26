@@ -51,15 +51,23 @@ def main():
                         seed_legacy(page, doc)
                     page.goto(base)
                     if doc is None:
+                        # The first screen is clean. No disclosure marker or
+                        # analytics starts until the existing choice step paints.
                         notice = page.get_by_text('应用体验统计：默认按周向软件维护者发送', exact=False)
+                        expect(notice).to_have_count(0)
+                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None
+                        page.get_by_role('button', name='开始使用', exact=True).click()
+                        expect(page.get_by_role('alert')).to_have_text('请输入昵称')
+                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None
+                        page.get_by_role('textbox',name='昵称').fill('合成新朋友')
+                        page.get_by_role('button', name='开始使用', exact=True).click()
                         expect(notice).to_be_visible()
                         notice.scroll_into_view_if_needed()
                         expect(notice).to_have_attribute('data-usage-notice-visible', 'true')
                         assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None
-                        page.get_by_role('button', name='继续', exact=True).click()
-                        expect(page.get_by_role('alert')).to_have_text('请输入昵称')
-                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None
-                        complete_first_launch(page, '合成新朋友')
+                        assert page.evaluate("localStorage.getItem('easy-pro-store-v1')") is None
+                        page.get_by_role('button',name='暂时跳过',exact=True).click()
+                        expect(page.get_by_role('button',name='设置',exact=True)).to_be_visible()
                         assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')"), 'notice not initialized after ordinary setup'
 
                     else:

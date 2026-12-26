@@ -83,7 +83,7 @@ class Navigation(unittest.TestCase):
         p.set_viewport_size({'width':375,'height':812})
         p.goto(self.url)
         p.get_by_role('textbox',name='昵称').fill('新健友')
-        p.get_by_role('button',name='继续',exact=True).click()
+        p.get_by_role('button',name='开始使用',exact=True).click()
         expect(p.get_by_role('heading',name='建立你的训练计划？')).to_be_visible()
         assert p.evaluate("localStorage.getItem('easy-pro-store-v1')") is None
         p.get_by_role('button',name='建立训练计划',exact=True).click()

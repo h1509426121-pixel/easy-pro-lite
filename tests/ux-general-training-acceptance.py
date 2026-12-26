@@ -27,7 +27,7 @@ try:
             p=ctx.new_page();p.set_default_timeout(8000);p.on('pageerror',lambda e:errors.append(str(e)))
             p.clock.set_fixed_time('2026-12-14T12:00:00+08:00');p.goto(base)
             p.get_by_role('textbox',name='昵称').fill('合成训练访客')
-            p.get_by_role('button',name='继续',exact=True).click()
+            p.get_by_role('button',name='开始使用',exact=True).click()
             p.get_by_role('button',name='建立训练计划',exact=True).click()
             expect(p.get_by_role('button',name='通用四日计划',exact=False)).to_be_visible()
             p.get_by_role('button',name='通用四日计划',exact=False).click()

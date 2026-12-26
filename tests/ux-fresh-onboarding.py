@@ -40,10 +40,22 @@ def main():
                 p.wait_for_function('readyCount===1')
                 assert p.evaluate('diskWrites')==0 and not external
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
-                p.get_by_role('button',name='继续').click()
+                expect(p.locator('.welcome-screen')).to_be_visible()
+                expect(p.get_by_text('应用体验统计：',exact=False)).to_have_count(0)
+                expect(p.get_by_role('button',name='恢复已有记录')).to_have_count(0)
+                # Shrinking the available viewport imitates a keyboard. At a
+                # short usable height the button stays in reach without overlap.
+                p.get_by_role('textbox',name='昵称').focus()
+                p.set_viewport_size({'width':width,'height':340})
+                p.wait_for_function("document.querySelector('.welcome-form .btn').getBoundingClientRect().bottom <= innerHeight + 1")
+                assert p.evaluate("document.querySelector('.welcome-form .input').getBoundingClientRect().bottom < document.querySelector('.welcome-form .btn').getBoundingClientRect().top")
+                assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                p.set_viewport_size({'width':width,'height':812})
+
+                p.get_by_role('button',name='开始使用').click()
                 expect(p.get_by_role('alert')).to_have_text('请输入昵称')
                 p.get_by_role('textbox',name='昵称').fill('同名朋友')
-                p.get_by_role('button',name='继续').click()
+                p.get_by_role('button',name='开始使用').click()
                 assert p.evaluate(f"localStorage.getItem('{STORE}')") is None
                 p.get_by_role('button',name='暂时跳过').click()
                 expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible()
@@ -72,10 +84,19 @@ def main():
             assert not p.get_by_role('heading',name='怎么称呼你？').count()
             assert p.evaluate(f"JSON.parse(localStorage.getItem('{STORE}')).profiles")==old['profiles']
             c.close()
-            # A returning user can recover a local backup before entering any nickname.
+            # A returning user can recover a local backup before writing any nickname or profile.
             c, external=context()
             p=c.new_page();p.clock.set_fixed_time('2026-12-26T12:00:00+08:00');p.goto(base)
-            p.get_by_role('button',name='已有备份，恢复数据').click()
+            p.get_by_role('textbox',name='昵称').fill('临时恢复草稿')
+            p.get_by_role('button',name='开始使用',exact=True).click()
+            p.get_by_role('button',name='恢复已有记录').click()
+            p.get_by_role('button',name='返回训练计划选择').click()
+            p.get_by_role('button',name='返回修改昵称').click()
+            expect(p.get_by_role('textbox',name='昵称')).to_have_value('临时恢复草稿')
+            assert p.evaluate(f"localStorage.getItem('{STORE}')") is None
+            p.get_by_role('button',name='开始使用',exact=True).click()
+            p.get_by_role('button',name='恢复已有记录').click()
+
             original={**old,'profiles':[{'id':'restore-existing','name':'曾经的我'}],
                       'sets':[{'id':'old-record','profileId':'restore-existing','weight':42,'day':'2026-12-26'}]}
             p.get_by_label('训练备份文件（JSON）').set_input_files({'name':'training.json','mimeType':'application/json','buffer':json.dumps(original).encode()})
@@ -97,7 +118,7 @@ def main():
             c.add_init_script("""window.blockFirst=true;const write=Storage.prototype.setItem;
               Storage.prototype.setItem=function(k,v){if(blockFirst&&k==='easy-pro-store-v1')throw new Error('quota');return write.call(this,k,v)}""")
             p=c.new_page();p.goto(base);p.get_by_role('textbox',name='昵称').fill('离线朋友')
-            p.get_by_role('button',name='继续').click()
+            p.get_by_role('button',name='开始使用').click()
             p.get_by_role('button',name='暂时跳过').click()
             expect(p.get_by_role('alert')).to_contain_text('未能保存')
             assert p.evaluate(f"localStorage.getItem('{STORE}')") is None

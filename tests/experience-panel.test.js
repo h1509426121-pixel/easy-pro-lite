@@ -29,16 +29,21 @@ describe('反馈与体验改进', () => {
     expect(render(true)).toContain('应用体验统计：已开启')
   })
 
-  it('已有昵称页简短提示收集范围、维护者和关闭入口，无须加确认按钮', () => {
-    const html = renderToStaticMarkup(h(FreshOnboarding, { onSubmit: vi.fn() }))
-    expect(html).toContain('按周向软件维护者发送')
-    expect(html).toContain('软件维护者')
-    expect(html).toContain('不发送训练内容、昵称或身体数据')
-    expect(html).not.toContain('不能保证绝对匿名')
-    expect(html).toContain('设置 → 反馈建议')
-    expect(html).toContain('继续')
+  it('全屏欢迎页只有品牌、昵称和开始使用，分析说明和恢复入口延后', () => {
+    const html = renderToStaticMarkup(h(FreshOnboarding, { onSubmit: vi.fn(), onRestore: vi.fn() }))
+    expect(html).toContain('class="welcome-screen"')
+    expect(html).toContain('Easy Pro')
+    expect(html).toContain('怎么称呼你？')
+    expect(html).toContain('aria-label="昵称"')
+    expect(html).toContain('输入昵称')
+    expect(html).toContain('开始使用')
+    expect(html).not.toContain('应用体验统计')
+    expect(html).not.toContain('恢复数据')
+    expect(html).not.toContain('只需一个昵称')
     expect(html).not.toContain('同意发送')
-    expect(html).not.toContain('开启发送')
+    const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.welcome-screen\s*\{[^}]*--welcome-view-height/s)
+    expect(css).toMatch(/\.welcome-brand\s*\{[^}]*var\(--fs-display\)/s)
   })
 
   it('提示完整且处于前台可见区域才算已显示，滚出视口或后台都不启用', () => {

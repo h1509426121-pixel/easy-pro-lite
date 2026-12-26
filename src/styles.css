@@ -176,6 +176,34 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 
 
 
+/* 首次欢迎：全屏品牌与单一表单；跟随可视视口，键盘出现时收紧留白。
+   色彩、字号、按钮及圆角全部复用全局设计令牌。 */
+.welcome-screen {
+  --welcome-view-height: 100dvh;
+  min-height: var(--welcome-view-height);
+  width: 100%;
+  max-width: 480px;
+  margin-inline: auto;
+  padding: max(var(--safe-top), clamp(24px, calc(var(--welcome-view-height) * .18), 152px)) 24px max(24px, var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.welcome-brand {
+  color: var(--ink);
+  font-size: var(--fs-display);
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.1;
+}
+.welcome-brand::after { content: ''; display: block; width: 24px; height: 3px; border-radius: 999px; background: var(--accent); margin-top: 12px; }
+.welcome-form { display: flex; flex-direction: column; gap: 12px; margin-top: clamp(24px, calc(var(--welcome-view-height) * .1), 84px); }
+.welcome-form h1 { margin-bottom: 8px; }
+.welcome-form .input { background: var(--surface); }
+.welcome-form .btn.block { margin-top: 0; }
+.welcome-form .input::placeholder { color: var(--ink-3); opacity: 1; }
+@media (max-width: 350px) { .welcome-screen { padding-inline: 20px; } }
+
 .app { display: flex; flex-direction: column; width: 100%; max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto; overflow: hidden; background: var(--bg); }
 
 /* ---------- 四屏共用固定主标题：二级导航不再改变轨道的高度 ---------- */

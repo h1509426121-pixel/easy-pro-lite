@@ -55,7 +55,7 @@ def fresh(browser,width,theme):
         assert p.evaluate("localStorage.getItem('easy-pro-store-v1')===null")
         assert p.evaluate("localStorage.getItem('easy-pro-lite-v3-guest-origin-v1')===null")
         nick=p.get_by_label('昵称',exact=True)
-        start=p.get_by_role('button',name='继续',exact=True)
+        start=p.get_by_role('button',name='开始使用',exact=True)
         start.click();expect(p.get_by_role('alert')).to_contain_text('请输入昵称')
         assert p.evaluate("localStorage.getItem('easy-pro-store-v1')===null")
         nick.fill('  ');start.click();expect(p.get_by_role('alert')).to_contain_text('请输入昵称')

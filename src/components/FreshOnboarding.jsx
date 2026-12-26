@@ -15,6 +15,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
   const ready = useRef(false)
   const composing = useRef(false)
   const noticeSeen = useRef(false)
+  const welcome = useRef(null)
   const initializeUsage = () => {
     if (noticeSeen.current) { try { markUsageNoticeShown() } catch { /* training remains available */ } }
   }
@@ -30,6 +31,27 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
     return () => media?.removeEventListener?.('change', sync)
   }, [])
   useEffect(() => () => { readEpoch.current++ }, [])
+  // Android WebView and mobile Safari may resize only the visual viewport
+  // when the keyboard opens. A fluid layout follows it; no fixed overlay,
+  // focus stealing, forced scroll, or scaling during a pinch gesture.
+  useEffect(() => {
+    const node = welcome.current
+    if (!node || planning || restoring) return
+    const viewport = window.visualViewport
+    const resize = () => {
+      if (viewport && Math.abs(viewport.scale - 1) < 0.01 && viewport.height > 0) {
+        node.style.setProperty('--welcome-view-height', `${viewport.height}px`)
+      } else node.style.removeProperty('--welcome-view-height')
+    }
+    resize()
+    viewport?.addEventListener?.('resize', resize)
+    window.addEventListener('resize', resize)
+    return () => {
+      viewport?.removeEventListener?.('resize', resize)
+      window.removeEventListener('resize', resize)
+      node.style.removeProperty('--welcome-view-height')
+    }
+  }, [planning, restoring])
   const start = event => {
     event.preventDefault()
     if (saving.current || composing.current) return
@@ -59,6 +81,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
     setPreview(null)
     setError('')
     setRestoring(value)
+    setPlanning(!value)
   }
   const readBackup = async event => {
     if (saving.current) return
@@ -89,34 +112,37 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
       setError(err?.message || '恢复未完成，请重试')
     }
   }
+  if (!planning && !restoring) return <main ref={welcome} className="welcome-screen">
+    <div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>
+    <form className="welcome-form" onSubmit={start} noValidate>
+      <h1 className="t-title">怎么称呼你？</h1>
+      <input className="input" name="nickname" aria-label="昵称" autoComplete="nickname" enterKeyHint="go"
+        placeholder="输入昵称" value={nickname}
+        disabled={busy} aria-invalid={Boolean(error)} aria-describedby={error ? 'nickname-error' : undefined}
+        onCompositionStart={()=>{composing.current=true}}
+        onCompositionEnd={()=>{composing.current=false}}
+        onChange={event=>{setNickname(event.target.value);setError('')}} />
+      {error&&<p id="nickname-error" role="alert" className="t-sub" style={{ color: 'var(--danger)' }}>{error}</p>}
+      <button type="submit" disabled={busy} className="btn btn-primary btn-lg block">开始使用</button>
+    </form>
+  </main>
+  // Recovery and transparent usage reporting remain available before the
+  // first profile is written, on the already-existing plan-choice step.
   return <main className="page-inner stack"
-    style={{ maxWidth: 480, margin: 'clamp(24px, 12vh, 96px) auto 0', paddingTop: 'var(--safe-top)', paddingBottom: 'max(24px, var(--safe-bottom))' }}>
+    style={{ maxWidth: 480, margin: 'clamp(16px, 8vh, 64px) auto 0', paddingTop: 'var(--safe-top)', paddingBottom: 'max(24px, var(--safe-bottom))' }}>
     <div className="stack">
       <span className="t-sub">Easy Pro</span>
-      <h1 className="t-title">{restoring?'恢复本机备份':planning?'建立你的训练计划？':'怎么称呼你？'}</h1>
-      <p className="t-sub">{restoring?'选择以前导出的训练 JSON 备份，仅恢复到本机。':planning?'可以选用现成计划或自己制定；也可以不设计划，直接自由记录。':'只需一个昵称，直接开始记录训练。'}</p>
+      <h1 className="t-title">{restoring?'恢复本机备份':'建立你的训练计划？'}</h1>
+      <p className="t-sub">{restoring?'选择以前导出的训练 JSON 备份，仅恢复到本机。':'可以选用现成计划或自己制定；也可以不设计划，直接自由记录。'}</p>
     </div>
     <UsageNotice onShown={() => { noticeSeen.current = true }} />
-    {planning ? <section className="stack">
+    {!restoring ? <section className="stack">
       {error&&<p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
       <button type="button" className="btn btn-primary btn-lg block" disabled={busy} onClick={()=>finishNickname('choose')}>{busy?'正在保存…':'建立训练计划'}</button>
       <button type="button" className="btn btn-ghost btn-lg block" disabled={busy} onClick={()=>finishNickname('skip')}>暂时跳过</button>
+      {onRestore&&<button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(true)}>恢复已有记录</button>}
       <button type="button" className="text-btn" disabled={busy} onClick={()=>{setPlanning(false);setError('')}}>返回修改昵称</button>
-    </section> : !restoring ? <form className="stack" onSubmit={start} noValidate>
-      <label className="field">
-        <span>昵称</span>
-        <input className="input" name="nickname" autoComplete="nickname" enterKeyHint="go"
-          placeholder="输入昵称" value={nickname}
-          disabled={busy} aria-invalid={Boolean(error)} aria-describedby={error ? 'nickname-error' : undefined}
-          onCompositionStart={()=>{composing.current=true}}
-          onCompositionEnd={()=>{composing.current=false}}
-          onChange={event=>{setNickname(event.target.value);setError('')}} />
-      </label>
-      {error&&<p id="nickname-error" role="alert" className="t-sub" style={{ color: 'var(--danger)' }}>{error}</p>}
-      <button type="submit" disabled={busy} className="btn btn-primary btn-lg block">继续</button>
-      <p className="t-sub">不需要账号，昵称之后也可以修改。</p>
-      {onRestore&&<button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(true)}>已有备份，恢复数据</button>}
-    </form> : <section className="stack">
+    </section> : <section className="stack">
       <label className="field">
         <span>训练备份文件（JSON）</span>
         <input className="input" type="file" accept=".json,application/json" disabled={busy} onChange={readBackup}/>
@@ -129,7 +155,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
         <button type="button" className="btn btn-primary btn-lg block" disabled={busy} onClick={confirmRestore}>{busy?'正在恢复…':'确认恢复备份'}</button>
       </div>}
       {error&&<p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
-      <button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(false)}>返回填写昵称</button>
+      <button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(false)}>返回训练计划选择</button>
     </section>}
   </main>
 }
