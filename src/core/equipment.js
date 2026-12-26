@@ -6,6 +6,13 @@ import { exactMovementForEquipment, isArchivedMovement } from './movementPresent
 import { movementAliases, movementKeywords } from './movementAliases.js'
 import { orderedSets } from './setReference.js'
 
+// Existing devices have no preference and must keep their configured-gym behavior.
+// An explicit device choice overrides the onboarding preference on the profile.
+export function gymModeFor(device, profile) {
+  const valid = value => value === 'generic' || value === 'mapped'
+  return valid(device?.gymMode) ? device.gymMode : valid(profile?.gymMode) ? profile.gymMode : 'mapped'
+}
+
 const CATEGORY_BY_CODE = {}
 for (const [category, codes] of Object.entries(GROUPS)) {
   for (const code of codes) CATEGORY_BY_CODE[code] = category
@@ -210,7 +217,8 @@ export function lastEquipmentForMove(sets, { profileId, movementId }) {
  * 模板 pointId 只在从没练过这个动作时兜底推荐；用顺手的机器一旦保存过记录，之后每次自动记住。
  * 单日偶发换机器仍走当天「换器械」（device.subs）临时覆盖。
  */
-export function resolveEquipmentForMove(sets, { profileId, move }) {
+export function resolveEquipmentForMove(sets, { profileId, move, gymMode }) {
+  if (gymMode === 'generic') return ''
   const last = lastEquipmentForMove(sets, { profileId, movementId: move.id })
   if (last) return last
   if (move.pointId && equipmentSupports(move.pointId, move.id)) return move.pointId
@@ -221,7 +229,8 @@ export function resolveEquipmentForMove(sets, { profileId, move }) {
 }
 
 /** 恢复当天默认，不把当天临时用过的器械变成默认。 */
-export function defaultEquipmentForDay(sets, { profileId, move, day, free = false }) {
+export function defaultEquipmentForDay(sets, { profileId, move, day, free = false, gymMode }) {
+  if (gymMode === 'generic') return ''
   const previous = sets.filter((set) => set.day < day)
   if (free) {
     const first = orderedSets(sets.filter((set) => set.profileId === profileId && set.day === day && canonicalMovementId(set.movementId) === canonicalMovementId(move.id) && set.equipmentId))[0]

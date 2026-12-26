@@ -5,6 +5,7 @@ import runpy
 import unittest
 from pathlib import Path
 from playwright.sync_api import expect
+from ux_first_launch import seed_legacy
 
 entry = runpy.run_path(str(Path(__file__).with_name('entry-integration-review.py')))['EntryIntegration']
 
@@ -44,6 +45,7 @@ class TestKeyboardEntry(unittest.TestCase):
     def test_timed_unweighted_only_field_done_does_not_save(self):
         p = self.p
         p.clock.install(time='2026-12-25T12:00:00')
+        seed_legacy(p)
         p.goto(self.url)
         p.get_by_role('button',name='选择自由加练动作').click()
         p.get_by_placeholder('搜索动作，或输入新动作名称').fill('平板支撑')

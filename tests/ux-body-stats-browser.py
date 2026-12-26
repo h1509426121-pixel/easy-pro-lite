@@ -5,6 +5,7 @@ from threading import Thread
 from pathlib import Path
 from os import environ
 from playwright.sync_api import sync_playwright, expect
+from ux_first_launch import seed_legacy
 
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(*args): pass
@@ -18,6 +19,7 @@ with sync_playwright() as pw:
   failures=[]
   page.on('pageerror', lambda error: failures.append(str(error)))
   page.clock.install(time='2026-12-25T12:00:00+08:00')
+  seed_legacy(page)
   page.goto(origin)
   page.get_by_role('button',name='设置',exact=True).wait_for()
   rejected_raw = page.evaluate("""() => {
@@ -36,7 +38,7 @@ with sync_playwright() as pw:
   assert page.evaluate("localStorage.getItem('easy-pro-store-v1.corrupt')")==rejected_raw
   assert page.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).bodyStats.map(x=>x.id)")==['body-tomorrow','body-today','body-yesterday']
   page.get_by_role('button',name='设置',exact=True).click()
-  page.get_by_role('button',name='备份与恢复',exact=True).click()
+  page.get_by_role('button',name='备份与恢复',exact=False).click()
   with page.expect_download() as download:
     page.get_by_role('button',name='导出历次异常原文',exact=True).click()
   assert download.value.path().read_bytes()==rejected_raw.encode()

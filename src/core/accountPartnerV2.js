@@ -365,6 +365,23 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
         return {remoteRevoked:true}
       }catch{return {remoteRevoked:false}}
     },
+    async getPrivateBackup(expectedOwner) {
+      const c=capture(expectedOwner)
+      return owned(take(await rpc(c,'easy_v3_lite_backup_get')),c.session.user_id)
+    },
+    async putPrivateBackup(revision,operation,document,expectedOwner) {
+      const c=capture(expectedOwner)
+      assert(validCursor(revision)&&UID(operation)&&MAP(document),'INVALID_INPUT')
+      const data=owned(take(await rpc(c,'easy_v3_lite_backup_put',{p_expected_revision:revision,p_operation_id:operation,p_document:document})),c.session.user_id)
+      return data
+    },
+    async setLiteName(name,expectedOwner) {
+      const c=capture(expectedOwner)
+      assert(safeString(name,40)&&name.trim()===name,'INVALID_INPUT')
+      const data=owned(take(await rpc(c,'easy_v3_lite_set_name',{p_name:name})),c.session.user_id)
+      assert(safeString(data.display_name,40)&&data.display_name===name,'INVALID_RESPONSE')
+      return data
+    },
     async listPartners(expectedOwner) {
       const c=capture(expectedOwner),data=take(await rpc(c,'easy_v2_partners'))
       assert(Array.isArray(data),'INVALID_RESPONSE')

@@ -825,21 +825,53 @@ describe('弹层', () => {
 })
 
 describe('设置抽屉与折线图', () => {
-  it('档案、备份、自动云同步、主题与版本', () => {
+  it('本机档案设置只显示备份恢复、主题与版本，不引导旧共享', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '数据与同步', '外观', '备份与恢复', '关于 Easy Pro', `v${appVersion}`]) {
+    for (const text of ['设置', '当前训练人', '外观', '备份与恢复', '仅本机', '关于 Easy Pro', `v${appVersion}`]) {
       expect(html).toContain(text)
     }
     // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
     expect(html).not.toContain('is-undefined')
+    expect(html).not.toContain('数据与同步')
   })
 
-  it('停用云同步时显示本机模式并可一键恢复', () => {
+  it('停用云同步时显示本机模式并可导出恢复', () => {
     const storage = memoryStorage()
     saveDocument(storage, seeded())
     storage.setItem('easy-pro-cloud-v1', JSON.stringify({ offline: true }))
     const html = renderToStaticMarkup(h(StoreProvider, { storage }, h(SettingsDrawer, { onClose: noop })))
-    expect(html).toContain('本机模式')
+    expect(html).toContain('仅本机')
+    expect(html).not.toContain('数据与同步')
+  })
+
+  it('已有同步空间保留状态入口和文件备份入口', () => {
+    const storage = memoryStorage()
+    saveDocument(storage, seeded())
+    const config = JSON.stringify({ endpoint: 'https://fixture.invalid', anonKey: 'fixture', roomKey: 'synthetic-room' })
+    storage.setItem('easy-pro-cloud-v1', config)
+    const html = renderToStaticMarkup(h(StoreProvider, { storage }, h(SettingsDrawer, { onClose: noop })))
+    expect(html).toContain('数据与同步')
+    expect(html).toContain('备份与恢复')
+    expect(html).not.toContain('仅本机')
+    expect(storage.getItem('easy-pro-cloud-v1')).toBe(config)
+  })
+
+  it('未知旧同步配置保持待核对而非假装本机或自动清除', () => {
+    const storage = memoryStorage()
+    saveDocument(storage, seeded())
+    const original = 'bad synthetic sync config'
+    storage.setItem('easy-pro-cloud-v1', original)
+    const html = renderToStaticMarkup(h(StoreProvider, { storage }, h(SettingsDrawer, { onClose: noop, buddyService: { enabled: true, legacyUnknown: true, blocked: true } })))
+    expect(html).toContain('数据与同步')
+    expect(html).toContain('待核对')
+    expect(html).not.toContain('仅本机')
+    expect(storage.getItem('easy-pro-cloud-v1')).toBe(original)
+  })
+
+  it('正式账号继续显示独立备份，不出现旧同步入口', () => {
+    const html = render(h(SettingsDrawer, { onClose: noop, formalAccount: true, onAccountBackup: noop }), seeded())
+    expect(html).toContain('导出个人训练备份')
+    expect(html).not.toContain('数据与同步')
   })
 
   it('折线图画线并标出未标器械的点', () => {
@@ -1435,8 +1467,9 @@ describe('强迫症级 UI 精修', () => {
     expect(css).toContain('.list-row:not(.list-row--passive), .option')
     expect(css).not.toMatch(/\.list-row:active/)
     const settings = readFileSync(join(SRC_DIR, 'pages/SettingsDrawer.jsx'), 'utf8')
-    // 外观、个人资料、新同步状态与正式个人档案说明行均不可点击，不应产生按压反馈。
-    expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(4)
+    // 外观、个人资料、同步状态、正式档案和离线说明行的父容器均不可点击。
+    expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(5)
+    expect(settings).toContain('{buddyService?.offlineOwner&&<li><div className="list-row list-row--passive">')
     expect(settings).toContain('{formalAccount && <li><div className="list-row list-row--passive">')
     expect(css).toContain('transition-duration: 70ms')
   })

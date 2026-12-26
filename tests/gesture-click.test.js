@@ -16,7 +16,7 @@ vi.mock('../src/state/StoreContext.jsx', () => ({ useStore: () => ({
 }) }))
 vi.mock('../src/hooks/useProfileScoped.js', () => ({ default: (_, initial) => [initial, vi.fn()] }))
 
-import MapPage from '../src/pages/MapPage.jsx'
+import { MappedGymPage as MapPage } from '../src/pages/MapPage.jsx'
 import { Sheet } from '../src/components/Sheet.jsx'
 import { useSwipeTrack } from '../src/hooks/useSwipeTrack.js'
 import ChipGroup from '../src/components/ChipGroup.jsx'

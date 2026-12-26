@@ -268,7 +268,7 @@ function ensureSchemes(document) {
     if (!isObject(profile) || typeof profile.id !== 'string') continue
     const schemes = document.plans.filter((p) => isObject(p) && p.entryType === 'planScheme' && p.profileId === profile.id)
     if (schemes.length) continue
-    const key = defaultTemplateKeyForName(profile.name)
+    const key = profile.gymMode==='generic'?'blank':defaultTemplateKeyForName(profile.name)
     document.plans.push(
       makeScheme({ id: `scheme:default:${profile.id}`, profileId: profile.id, name: TEMPLATES[key].name, days: cloneTemplateDays(key), source: key, active: true }),
     )

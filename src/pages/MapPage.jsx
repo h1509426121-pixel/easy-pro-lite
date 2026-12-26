@@ -4,7 +4,7 @@ import { localDate } from '../core/date.js'
 import EquipmentCard from '../components/EquipmentCard.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import Icon from '../components/Icon.jsx'
-import { categoryOf, equipmentLabel, mapBodyCategories, filterEquipment } from '../core/equipment.js'
+import { categoryOf, equipmentLabel, gymModeFor, mapBodyCategories, filterEquipment } from '../core/equipment.js'
 import { suppressGestureClick } from '../core/gestureClick.js'
 import { exactMovementForEquipment, physicalEquipmentChoices } from '../core/movementPresentation.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, isTrainingStation } from '../core/movements.js'
@@ -108,7 +108,22 @@ const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered
 })
 
 /** 「地图」页：视口自管单指平移 + 双指缩放（touch-action: none），不与页面滚动冲突。 */
-export default function MapPage({ day, focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement }) {
+export default function MapPage(props) {
+  const { profile, device, updateDevice } = useStore()
+  if (gymModeFor(device, profile) === 'generic') return (
+    <div className="page-inner stack">
+      <section className="card stack">
+        <h2 className="t-head">健身房地图</h2>
+        <p className="t-sub">这份地图只适用于已配置的健身房。其他健身房可以直接记组，不需要地图。</p>
+        {props.pick && <button type="button" className="btn btn-ghost" onClick={props.onCancelPick}>返回训练</button>}
+        <button type="button" className="btn btn-ghost" onClick={() => updateDevice({gymMode:'mapped'})}>启用这份地图</button>
+      </section>
+    </div>
+  )
+  return <MappedGymPage {...props} />
+}
+
+export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement }) {
   const { profile } = useStore()
   const { open, close, isOpen } = layers
   const content = PORTRAIT_FLOOR

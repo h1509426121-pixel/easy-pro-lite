@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import Thread
 import unittest
 from playwright.sync_api import sync_playwright, expect
+from ux_first_launch import complete_first_launch
 class QuietFiles(SimpleHTTPRequestHandler):
     def log_message(self, *_): pass
 class KeyboardFocus(unittest.TestCase):
@@ -19,6 +20,7 @@ class KeyboardFocus(unittest.TestCase):
                 page=browser.new_page(viewport={'width':375,'height':812})
                 page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(url) else r.abort())
                 page.goto(url)
+                complete_first_launch(page)
                 tab=page.get_by_role('button',name='设置',exact=True)
                 tab.focus()
                 page.keyboard.press('Tab')

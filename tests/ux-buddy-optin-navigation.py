@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import Thread
 from os import environ
 from playwright.sync_api import sync_playwright,expect
+from ux_first_launch import complete_first_launch, legacy_document, seed_legacy
 class Quiet(SimpleHTTPRequestHandler):
  def log_message(self,*_):pass
 root=Path(__file__).resolve().parents[1]
@@ -15,21 +16,22 @@ room={'endpoint':'https://test.invalid','anonKey':'synthetic-public','roomKey':'
 try:
  with sync_playwright() as pw:
   b=pw.chromium.launch(executable_path=environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox'])
-  def page(w=375,theme='light'):
+  def page(w=375,theme='light',legacy=False,with_room=False):
    c=b.new_context(viewport={'width':w,'height':780},color_scheme=theme);calls=[]
    def route(r):
     if r.request.url.startswith(url):r.continue_()
     else:calls.append(r.request.url);r.abort()
-   c.route('**/*',route);p=c.new_page();p.set_default_timeout(9000);p.goto(url)
+   c.route('**/*',route);p=c.new_page();p.set_default_timeout(9000)
+   if legacy:
+    d=legacy_document('甲');d['profiles'].append({'id':'synthetic-profile-yu','name':'乙'})
+    seed_legacy(p,d)
+    if with_room:
+     import json
+     p.add_init_script('if(location.hostname==="127.0.0.1" && localStorage.getItem("'+cloudkey+'")===null)localStorage.setItem("'+cloudkey+'",'+json.dumps(json.dumps(room))+')')
+   p.goto(url)
+   if not legacy:complete_first_launch(p)
    expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible()
    return c,p,calls
-  def seed_multi(p,with_room=False):
-   p.evaluate("""([db,cloud,room])=>{
-     const d=JSON.parse(localStorage.getItem(db));d.profiles[0].name='甲';
-     d.profiles.push({...d.profiles[0],id:'synthetic-profile-yu',name:'乙'});
-     localStorage.setItem(db,JSON.stringify(d));if(room)localStorage.setItem(cloud,JSON.stringify(room))
-   }""",[dbkey,cloudkey,room if with_room else None])
-   p.reload();expect(p.get_by_role('button',name='切换训练人，当前：甲')).to_be_visible()
   def no_auth(calls): assert not any('/auth/v1/' in x or 'easy-phone-auth' in x or 'easy_v2_' in x for x in calls),calls
   def settings(p):p.get_by_role('button',name='设置',exact=True).click();expect(p.get_by_role('heading',name='设置',exact=True)).to_be_visible()
   def buddies(p):p.get_by_role('button',name='训练搭子',exact=False).click();expect(p.get_by_role('heading',name='训练搭子',exact=True)).to_be_visible()
@@ -51,7 +53,7 @@ try:
    no_auth(calls);p.get_by_role('button',name='返回',exact=True).click();expect(p.get_by_role('heading',name='设置',exact=True)).to_be_visible()
    p.get_by_role('button',name='关闭',exact=True).click();expect(p.get_by_role('button',name='设置',exact=True)).to_be_focused()
    no_auth(calls);c.close();print('PASS 1 single guest unchanged, Settings opt-in and back, zero account calls',flush=True)
-   c,p,calls=page();seed_multi(p,False)
+   c,p,calls=page(legacy=True)
    p.get_by_role('button',name='切换训练人，当前：甲').click();expect(p.get_by_role('button',name='切换训练人，当前：乙')).to_be_visible()
    baseline=p.evaluate("localStorage.getItem('"+dbkey+"')")
    settings(p);expect(p.get_by_role('button',name='训练搭子 原有协作已开启')).to_be_visible();buddies(p)
@@ -65,7 +67,7 @@ try:
    c.close();print('PASS 2 offline existing pair remains enabled without remote claim or login',flush=True)
    for width in [320,375,430]:
     for theme in ['light','dark']:
-     c,p,calls=page(width,theme);seed_multi(p,True)
+     c,p,calls=page(width,theme,legacy=True,with_room=True)
      baseline=p.evaluate("localStorage.getItem('"+dbkey+"')");cloud_before=p.evaluate("localStorage.getItem('"+cloudkey+"')")
      p.get_by_role('button',name='切换训练人，当前：甲').click()
      expect(p.get_by_role('button',name='切换训练人，当前：乙')).to_be_visible()

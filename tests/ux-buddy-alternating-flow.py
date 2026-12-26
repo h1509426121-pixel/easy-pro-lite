@@ -10,6 +10,7 @@ from urllib.parse import urlparse,parse_qs
 from datetime import datetime,timezone
 import uuid,json
 from playwright.sync_api import sync_playwright,expect
+from ux_first_launch import complete_first_launch
 class Quiet(SimpleHTTPRequestHandler):
  def log_message(self,*_):pass
 root=Path(__file__).resolve().parents[1];server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(root/'dist')));Thread(target=server.serve_forever,daemon=True).start();url=f'http://127.0.0.1:{server.server_port}/'
@@ -62,7 +63,7 @@ try:
     after=body['p_after'];rs=[{k:v for k,v in r.items() if k!='owner'} for r in records if r['owner']==actor and int(r['cursor'])>int(after)][:body['p_limit']];return out({'owner_id':actor,'records':rs,'server_cursor':rs[-1]['cursor'] if rs else after})
    return out({'message':'RPC_UNAVAILABLE'},404)
   def open_login(i):
-   ctx=browser.new_context(viewport={'width':375,'height':780});ctx.route('**/*',handler);p=ctx.new_page();p.set_default_timeout(20000);p.on('pageerror',lambda e:errors.append(str(e)));p.goto(url);p.get_by_role('button',name='设置',exact=True).click();p.get_by_role('button',name='训练搭子',exact=False).click();p.get_by_role('button',name='开启训练搭子').click();p.get_by_label('已有账号').fill(phones[i]);p.get_by_label('密码').fill('synthetic-password');p.get_by_role('button',name='登录并开启').click();expect(p.get_by_role('heading',name='确认自己的训练档案')).to_be_visible();p.get_by_role('button',name='开启个人训练档案').click();expect(p.get_by_role('button',name='切换训练人，当前：'+names[i])).to_be_visible();return ctx,p
+   ctx=browser.new_context(viewport={'width':375,'height':780});ctx.route('**/*',handler);p=ctx.new_page();p.set_default_timeout(20000);p.on('pageerror',lambda e:errors.append(str(e)));p.goto(url);complete_first_launch(p);p.get_by_role('button',name='设置',exact=True).click();p.get_by_role('button',name='训练搭子',exact=False).click();p.get_by_role('button',name='开启训练搭子').click();p.get_by_label('已有账号').fill(phones[i]);p.get_by_label('密码').fill('synthetic-password');p.get_by_role('button',name='登录并开启').click();expect(p.get_by_role('heading',name='确认自己的训练档案')).to_be_visible();p.get_by_role('button',name='开启个人训练档案').click();expect(p.get_by_role('button',name='切换训练人，当前：'+names[i])).to_be_visible();return ctx,p
   def selector(p,i):p.get_by_role('button',name='切换训练人，当前：'+names[i]).click();expect(p.get_by_role('heading',name='选择训练人')).to_be_visible()
   ca,a=open_login(0);selector(a,0);a.get_by_role('button',name='添加训练搭子').click();a.get_by_label('对方账号').fill(phones[1]);a.get_by_role('button',name='发送邀请').click();expect(a.get_by_text('等待对方确认')).to_be_visible();assert not pair
   cb,b=open_login(1);selector(b,1);expect(b.get_by_role('button',name='确认互相帮记')).to_be_visible();b.get_by_role('button',name='确认互相帮记').click();expect(b.get_by_role('button',name='帮记',exact=True)).to_be_visible();expect(a.get_by_role('button',name='帮记',exact=True)).to_be_visible(timeout=20000);assert len(pair)==2

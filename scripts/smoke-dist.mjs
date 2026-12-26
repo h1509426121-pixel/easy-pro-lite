@@ -101,8 +101,30 @@ try {
   await cdp('Runtime.enable')
   await cdp('Page.enable')
   await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true })
+  // Actual new install: exercise onboarding instead of bypassing it with a fixture.
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.readyScreens=[];
+    window.EasyProShell={markReady(){window.readyScreens.push(document.querySelector('#root h1, #root h2')?.textContent||'')},setCanCloseLayer(){},setTheme(){}};` })
   await cdp('Page.navigate', { url })
+  const nickname = select('input[name=nickname]')
+  const start = "[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='开始训练')"
+  await wait('first launch nickname field', nickname)
+  await wait('native-ready onboarding', "window.readyScreens.includes('怎么称呼你？')")
+  await click('submit blank nickname for validation', start)
+  await wait('blank nickname produces validation', "document.querySelector('[role=alert]')?.textContent.includes('请输入昵称')")
+  if (await evaluate("Boolean(localStorage.getItem('easy-pro-store-v1'))")) throw Error('Fresh onboarding wrote data before consent')
+  await evaluate(`{
+    const i=${nickname};Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, '合成体验用户');
+    i.dispatchEvent(new Event('input', {bubbles:true}));
+  }`)
+  await click('start training', start)
+  await wait('nickname and unique local identity saved', "JSON.parse(localStorage.getItem('easy-pro-store-v1'))?.profiles?.[0]?.name==='合成体验用户'")
+  const pid = await evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).profiles[0].id")
+  await wait('fresh generic profile', "JSON.parse(localStorage.getItem('easy-pro-store-v1')).profiles[0].gymMode==='generic'")
+  if (!pid || await evaluate("Boolean(JSON.parse(localStorage.getItem('easy-pro-cloud-v1')||'{}').roomKey)")) throw Error('Fresh device identity missing or cloud unexpectedly active')
   await click('rendered primary navigation', tab('地图'))
+  const enableMap = "[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='启用这份地图')"
+  await wait('generic gym neutral map', enableMap)
+  await click('opt into mapped gym', enableMap)
   await wait('lazy map rendered', select('[data-screen=map][aria-hidden=false] [aria-label=搜索器械]'))
   await click('data tab', tab('数据'))
   await click('record a measurement', record)
@@ -117,11 +139,12 @@ try {
   await evaluate('window.__smokeBeforeReload = true')
   await cdp('Page.reload', { ignoreCache: true })
   await wait('fresh document after reload', 'location.href === ' + JSON.stringify(url) + ' && !window.__smokeBeforeReload && !!(' + tab('数据') + ')')
+  await wait('stable identity after reload', "JSON.parse(localStorage.getItem('easy-pro-store-v1')).profiles[0].id===" + JSON.stringify(pid))
   await click('data tab after reload', tab('数据'))
   await click('reopen measurement', record)
   await wait('saved value visible after reload', weight + "?.value === '63.7'")
   if (errors.length) throw Error(errors.join('\n'))
-  console.log('PASS: clean boot, lazy map, edit/save, reload and read back via UI (local only)')
+  console.log('PASS: nickname gate / native-ready, generic opt-in map, edit/save, stable identity on reload, read back via UI (local only)')
 } finally {
   child.kill()
   await new Promise(done => { server.close(done); server.closeAllConnections() })

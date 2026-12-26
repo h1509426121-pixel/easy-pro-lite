@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { listDate, localDate } from '../core/date.js'
 import { displayedInput, inputDraftValue, parseEntryNumber } from '../core/entryDraft.js'
-import { equipmentLabel, equipmentSupports, resolveEquipmentForMove } from '../core/equipment.js'
+import { equipmentLabel, equipmentSupports } from '../core/equipment.js'
 import {
   EQUIPMENT, MODE_ORDER, defaultMode, isDistance, isPerSide, isTimed, isWeightedMode,
   modeLabel, movementOptions, weightFieldLabel, weightIncrement,
@@ -19,7 +19,19 @@ const RECORD_LAYER = 'partner-record'
 const PICKER_LAYER = 'partner-record-picker'
 const options = movementOptions([]) // Only the public static catalogue; never the helper/owner's records.
 const movements = new Map(options.map(move => [move.id, move]))
-const catalogue = movementPickerOptions(options)
+const standaloneOptions = movementOptions([], {gymMode:'generic'})
+const standaloneMovements = new Map(standaloneOptions.map(move => [move.id, move]))
+const catalogue = movementPickerOptions(standaloneOptions)
+
+/** A newly selected remote action never implies a specific gym or station.
+ * The full catalog remains available to validate explicitly passed context and
+ * exact prior pending records. */
+export function standalonePartnerMovement(movementId) {
+  const move = standaloneMovements.get(movementId)
+  if (!move) return null
+  return { movementId:move.id, movementName:move.name, equipmentId:'', mode:defaultMode(move.id),
+    perSide:!isTimed(move.id) && !isDistance(move.id) && isPerSide(move.id), weight:'', reps:'', note:'' }
+}
 const text = (value) => typeof value === 'string' ? value.trim() : ''
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isRecordBuddy = buddy => typeof buddy?.id === 'string' && UUID.test(buddy.id) && buddy.allow === true
@@ -305,21 +317,14 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
       patch({ movementId: 'custom:'+newId(), movementName: text(name), equipmentId:'', mode:'total', perSide:false, weight:'',reps:'',note:'' })
     },
     onPick: movementId => {
-      if (movementId === draft.movementId || !movements.has(movementId)) return
-      const equipmentId = resolveEquipmentForMove([], { profileId: '', move: { id: movementId } })
-      patch({ movementId, movementName: movements.get(movementId).name, equipmentId, mode: defaultMode(movementId, equipmentId),
-        perSide: !isTimed(movementId) && !isDistance(movementId) && isPerSide(movementId), weight: '', reps: '', note: '' })
+      if (movementId === draft.movementId) return
+      const selected = standalonePartnerMovement(movementId)
+      if (selected) patch(selected)
     },
   })
-  const chooseEquipment = () => showPicker({
-    title: '选择器械', value: draft.equipmentId,
-    options: [{ value: '', label: '未指定器械' }, ...EQUIPMENT.filter(item => equipmentSupports(item.id, draft.movementId)).map(item => ({ value: item.id, label: equipmentLabel(item) }))],
-    onPick: equipmentId => {
-      if (equipmentId === draft.equipmentId) return
-      const mode = defaultMode(draft.movementId, equipmentId)
-      patch({ equipmentId, mode, weight: mode === draft.mode ? draft.weight : '' })
-    },
-  })
+  // An explicit alternating context may carry the same station. The user may
+  // release that association, but there is no guessed remote station picker.
+  const clearEquipment = () => patch({equipmentId:''})
   const chooseDate = () => showPicker({ kind: 'date', value: draft.day, onPick: day => patch({ day }) })
   const chooseMode = () => showPicker({ title: '计重方式', value: draft.mode, options: MODE_ORDER.map(mode => ({ value: mode, label: modeLabel(mode) })),
     onPick: mode => { if (mode !== draft.mode) patch({ mode, weight: '' }) },
@@ -345,8 +350,8 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
           {weighted && <Metric label={weightFieldLabel(draft.mode).replace(/（[^）]*）/g, '')} unit={kg} decimal value={draft.weight}
             step={weightIncrement(draft.mode)} disabled={locked} controls={controls} next={repsField} onChange={weight => patch({ weight })} onStep={delta => stepField('weight', delta)} />}
           <Metric label={repLabel} unit={repUnit} value={draft.reps} step={1} disabled={locked} controls={controls} inputRef={repsField} onChange={reps => patch({ reps })} onStep={delta => stepField('reps', delta)} />
-          <div className="set-equipment-row"><div className="set-equipment-info"><span className="set-equipment-name">{equipment ? equipmentLabel(equipment) : '未指定器械'}</span></div>
-            <button type="button" className="text-btn set-equipment-change" disabled={locked} onClick={chooseEquipment}>更换 <Icon name="chevron" size={14} /></button></div>
+          {draft.equipmentId && <div className="set-equipment-row"><div className="set-equipment-info"><span className="set-equipment-name">{equipment ? equipmentLabel(equipment) : '原器械'}</span></div>
+            <button type="button" className="text-btn set-equipment-change" disabled={locked} onClick={clearEquipment}>取消器械</button></div>}
           <details className="more more-options"><summary><span>更多选项</span><Icon name="chevronDown" size={16} /></summary>
             <div className="field"><span>日期</span><button type="button" className="picker-btn" aria-label="日期" disabled={locked} onClick={chooseDate}><span className="picker-label"><Icon name="calendar" size={16} /> {listDate(draft.day)}</span><Icon name="chevronDown" size={16} /></button></div>
             <div className="field"><span>计重方式</span><button type="button" className="picker-btn" aria-label="计重方式" disabled={locked} onClick={chooseMode}><span className="picker-label">{modeLabel(draft.mode)}</span><Icon name="chevronDown" size={16} /></button></div>

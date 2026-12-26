@@ -2,6 +2,7 @@
 // easy_v2_me and authenticatedUid through the server Auth user endpoint, never
 // from a backup, cached display name or decoded/unverified token.
 import { emptyDocument, importBackup, TRAINING_ARRAYS, validateDocument } from './schema.js'
+import { PRIVATE_BACKUP_KEY,PRIVATE_BACKUP_PREFERENCE_KEY } from './privateBackupV3.js'
 import { CLOUD_KEY } from './cloudSync.js'
 import { STORE_KEY, BACKUP_KEY, CORRUPT_KEY, DEVICE_KEY } from './store.js'
 
@@ -120,7 +121,7 @@ export function planOwnedDocument({identity,document,binding}={}) {
 }
 
 function scopeState(scope){return scopes.get(scope)??fail('账户存储尚未核验。')}
-const fixedKeys=new Set([STORE_KEY,BACKUP_KEY,DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,CORRUPT_KEY])
+const fixedKeys=new Set([STORE_KEY,BACKUP_KEY,DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,PRIVATE_BACKUP_KEY,PRIVATE_BACKUP_PREFERENCE_KEY,CORRUPT_KEY])
 const recoveryKey=key=>typeof key==='string'&&key.startsWith(CORRUPT_KEY+'.')&&/^[1-9]\d{0,8}$/.test(key.slice(CORRUPT_KEY.length+1))
 
 /** Factory accepts only verified identity and live getters. The host must freeze
@@ -203,7 +204,7 @@ export function createAccountScopedStorage({identity,storage,getIdentity,getLega
 
 /** Establish an empty verified training profile before StoreProvider mounts.
  * Never reuse a displayed local name to select/claim a previous profile. */
-export function initVerifiedAccountDocument(scope,displayName) {
+export function initVerifiedAccountDocument(scope,displayName,{generic=false}={}) {
   const {guard}=scopeState(scope);guard()
   const existing=scope.getItem(STORE_KEY)
   if(existing!==null)return {created:false,document:JSON.parse(existing)}
@@ -213,7 +214,7 @@ export function initVerifiedAccountDocument(scope,displayName) {
   const name=typeof displayName==='string'&&displayName.trim()?displayName.trim():'我'
   if(name.length>80||/[\u0000-\u001f\u007f]/.test(name))fail('正式账户姓名无法核对。')
   const empty=emptyDocument()
-  empty.profiles=[{id:scope.profileId,name}]
+  empty.profiles=[{id:scope.profileId,name,...(generic?{gymMode:'generic'}:{})}]
   const document=importBackup(JSON.stringify(empty))
   if(scope.getItem(STORE_KEY)!==null||scope.getItem(BACKUP_KEY)!==null)fail('账户本机数据已更新，请重新核对。')
   scope.setItem(STORE_KEY,JSON.stringify(document))
@@ -248,7 +249,8 @@ function containsCredentialField(value){
   return Object.entries(value).some(([key,child])=>CREDENTIAL_FIELDS.has(key.replace(/[_-]/g,'').toLowerCase())||containsCredentialField(child))
 }
 function checkScopedValue(logical,raw,profileId,strict){
-  if(![STORE_KEY,BACKUP_KEY,DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY].includes(logical))return
+  if(logical===PRIVATE_BACKUP_PREFERENCE_KEY){if(raw!=='true'&&raw!=='false')fail('备份偏好格式异常。');return}
+  if(![STORE_KEY,BACKUP_KEY,DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,PRIVATE_BACKUP_KEY].includes(logical))return
   // Common journals contain no escaped keys or credential-shaped names;
   // avoid re-parsing large histories merely to establish that negative. The
   // transport reader separately validates its entire JSON structure.
@@ -260,9 +262,9 @@ function checkScopedValue(logical,raw,profileId,strict){
     if(strict)fail('账户数据不是可读取的 JSON。')
     return
   }
-  if([DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY].includes(logical)&&containsCredentialField(parsed))
+  if([DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,PRIVATE_BACKUP_KEY].includes(logical)&&containsCredentialField(parsed))
     fail('账户业务数据含有凭据字段，请保留原件并核对。')
-  if(logical===ACCOUNT_SYNC_KEY||logical===ACCOUNT_DRAFT_KEY)return
+  if(logical===ACCOUNT_SYNC_KEY||logical===ACCOUNT_DRAFT_KEY||logical===PRIVATE_BACKUP_KEY)return
   if(logical===DEVICE_KEY){
     if(!object(parsed)||['defaultProfileId','lastProfileId'].some(key=>parsed[key]&&parsed[key]!==profileId)
       ||['subs','skipped','dayOverrides'].some(key=>parsed[key]!==undefined&&(!object(parsed[key])||Object.keys(parsed[key]).some(id=>id!==profileId))))fail('账户本机设置含有其他档案，请核对原件。')

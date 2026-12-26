@@ -56,8 +56,8 @@ describe('多套周计划方案', () => {
     expect(renameScheme(doc, doc.plans[0].id, '   ').plans[0].name).toBe('通用周计划')
   })
 
-  it('五套内置模板都齐备', () => {
-    expect(Object.keys(TEMPLATES).sort()).toEqual(['balanced', 'blank', 'he', 'joint', 'yu'])
+  it('六套内置模板都齐备，新增通用计划不影响原有方案', () => {
+    expect(Object.keys(TEMPLATES).sort()).toEqual(['balanced', 'blank', 'generic-balanced', 'he', 'joint', 'yu'])
     expect(TEMPLATES.joint.days[2].moves[0].pointId).toBe('eq-29')
     expect(TEMPLATES.yu.days[4].moves.some((m) => m.id === 'preset:hip-abduction')).toBe(true)
     expect(TEMPLATES.he.days[2].moves[0].altId).toBe('preset:machine-chest-press')

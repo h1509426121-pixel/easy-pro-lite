@@ -3,16 +3,25 @@ import { movementGroup } from '../core/trainingTitle.js'
 import { useState } from 'react'
 import { shortDate } from '../core/date.js'
 import Icon from './Icon.jsx'
-import { substitutes, alternatives, equipmentLabel, locationText, replacementChoice } from '../core/equipment.js'
+import { substitutes, alternatives, equipmentLabel, gymModeFor, locationText, replacementChoice } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, equipmentMoves, movementName } from '../core/movements.js'
 import { Sheet } from './Sheet.jsx'
 import { useStore } from '../state/StoreContext.jsx'
 
 /** 器材被占时的一键替换：同动作 > 同部位 > 同肌群，带名称、方位与该人上次记录；候选里没有合适的就去地图自选。 */
 export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap }) {
-  const { document, profile } = useStore()
+  const { document, profile, device } = useStore()
   const current = EQUIPMENT_BY_ID[ctx.equipmentId]
   const [expanded, setExpanded] = useState({})
+  if (gymModeFor(device, profile) === 'generic') return (
+    <Sheet open={open} onClose={onClose} label="换器械">
+      <header className="sheet-head">
+        <h2 className="t-head">换器械</h2>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={16} /></button>
+      </header>
+      <div className="sheet-body"><p className="t-sub">当前使用通用训练，无需选择固定器械。</p></div>
+    </Sheet>
+  )
   const candidates = alternatives(document.sets, { profileId: profile.id, movementId: ctx.movementId, equipmentId: ctx.equipmentId, mode: ctx.mode, day: ctx.day })
   const physical = new Set(physicalEquipmentChoices(candidates.map(entry => entry.item)).map(item => item.id))
   const list = candidates.filter(entry => physical.has(entry.item.id))

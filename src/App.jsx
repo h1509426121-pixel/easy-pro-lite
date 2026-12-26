@@ -455,7 +455,7 @@ function TrainingApp({buddyService}) {
   }
 
   return (
-    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
+    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyService.partners?.some(isRecordBuddy) ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
       <TrainingTabs active={screen} onScreen={goScreen} navRef={trainingNav} />
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <TrainingPage feedback={screen === 0 ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />

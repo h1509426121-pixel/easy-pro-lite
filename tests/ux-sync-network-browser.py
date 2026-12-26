@@ -4,6 +4,7 @@ import runpy
 import unittest
 from pathlib import Path
 from playwright.sync_api import expect
+from ux_first_launch import seed_legacy
 from browser_rpc_fixture import RPC_ENDPOINT
 
 fixture = runpy.run_path(str(Path(__file__).with_name("fix-shell-ui.test.py")))
@@ -36,6 +37,7 @@ class NetworkLifecycle(unittest.TestCase):
           };
         })()
         """.replace("RPC_FIXTURE_ENDPOINT", RPC_ENDPOINT).replace("MODE", repr(mode)))
+        seed_legacy(p)
         p.goto(self.url)
         p.get_by_role("button", name="设置", exact=True).wait_for()
         if mode != "stall":

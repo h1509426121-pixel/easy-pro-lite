@@ -2,7 +2,7 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main, release/v1.0.49-preflight]
+    branches: [main, release/v1.0.49-preflight, release/v1.0.50-preflight]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: npm test -- --maxWorkers=2
       - run: npm run build
         env:
           # 可选：仓库变量里配了就把 Supabase 地址与 anon key 打进前端；不配就在 App 设置里填。
@@ -34,6 +34,8 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           # Release candidate uses the exact enabled artifact; only main may deploy.
           VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
+          # Private backup and offline owner scope remain candidate-only until real stage acceptance.
+          VITE_EASY_PRIVATE_BACKUP_V3: ${{ github.ref == 'refs/heads/release/v1.0.50-preflight' && 'true' || 'false' }}
       # 与 APK 同口径：热更清单必须生成（壳靠它静默升级），dist 里不许混进私人数据。
       - name: Verify build output
         run: |
@@ -52,6 +54,21 @@ jobs:
         env:
           CHROME_BIN: google-chrome
         run: node scripts/smoke-dist.mjs dist
+      - name: Candidate-only mobile browser matrices
+        if: github.ref == 'refs/heads/release/v1.0.50-preflight'
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          python3 -m pip install playwright==1.62.0
+          python3 tests/ux-first-launch-matrix.py
+          python3 tests/ux-fresh-onboarding.py
+          python3 tests/ux-generic-gym-browser.py
+      - name: Candidate private backup database fixtures
+        if: github.ref == 'refs/heads/release/v1.0.50-preflight'
+        run: |
+          npm ci --prefix tests/lite-v2-db
+          node tests/lite-v2-db/backup-permissions.mjs
+          PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/lite-v3-name-db/permissions.mjs
       - name: Record OTA fingerprint
         id: ota
         run: node -e 'const m = require("./dist/manifest-ota.json"); console.log("version=" + m.version)' >> "$GITHUB_OUTPUT"

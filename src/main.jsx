@@ -2,6 +2,8 @@ import { Component, StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import App from './App.jsx'
+import FreshOnboarding from './components/FreshOnboarding.jsx'
+import { isFreshInstall, persistFreshProfile, restoreFreshBackup } from './core/freshOnboarding.js'
 import { StoreProvider } from './state/StoreContext.jsx'
 import FormalBuddyHost from './components/FormalBuddyHost.jsx'
 import {ACCOUNT_PARTNER_V2_ENABLED} from './core/accountPartnerV2.js'
@@ -48,24 +50,39 @@ class StorageAccessBoundary extends Component {
 const gate = singleWriterPage({
   locks,
   onStart: canWrite => {
-    let storage
+    let storage, fresh, listKeys
     try {
       // Read-only access check under the exclusive writer permission, before
       // StoreProvider can initialize/snapshot data or schedule a cloud request.
-      storage = guardStorage(window.localStorage, canWrite)
+      const nativeStorage = window.localStorage
+      storage = guardStorage(nativeStorage, canWrite)
+      listKeys = () => {
+        if (!canWrite()) throw new Error('本页已结束写入，请重新打开。')
+        return Array.from({ length: nativeStorage.length }, (_, index) => nativeStorage.key(index))
+      }
       for (const key of [STORE_KEY, BACKUP_KEY, DEVICE_KEY, CLOUD_KEY, CORRUPT_KEY]) storage.getItem(key)
+      fresh = isFreshInstall(storage, listKeys)
     } catch {
       // This catch covers storage acquisition/read only, never arbitrary UI.
       root.render(<StorageAccessGate />)
       return
     }
-    root.render(
+    const renderApp = () => root.render(
       <StorageAccessBoundary>
         <StrictMode>
           {ACCOUNT_PARTNER_V2_ENABLED ? <FormalBuddyHost storage={storage}/> : <StoreProvider storage={storage}><App /></StoreProvider>}
         </StrictMode>
       </StorageAccessBoundary>,
     )
+    if (fresh) {
+      root.render(<StorageAccessBoundary><StrictMode><FreshOnboarding onSubmit={name => {
+        persistFreshProfile(storage, name, listKeys)
+        renderApp()
+      }} onRestore={text => {
+        restoreFreshBackup(storage, text, listKeys, true)
+        renderApp()
+      }} /></StrictMode></StorageAccessBoundary>)
+    } else renderApp()
   },
   onState: state => {
     const unsupported = state === 'unsupported'

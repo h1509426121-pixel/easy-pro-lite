@@ -6,6 +6,7 @@ from threading import Thread
 from os import environ
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright,expect
+from ux_first_launch import complete_first_launch
 import uuid,json
 class Quiet(SimpleHTTPRequestHandler):
  def log_message(self,*_):pass
@@ -35,7 +36,7 @@ try:
    if rpc in ['easy_v2_mutual_list','easy_v2_partner_link_list']:return out({'owner_id':uid,'requests':[]})
    if rpc=='easy_v2_lite_partner_pull':return out({'owner_id':uid,'records':[],'server_cursor':'0'})
    return r.abort()
-  c.route('**/*',handler);p.goto(url);expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible();expect(p.locator('.switch-pill')).to_have_count(0);assert not calls
+  c.route('**/*',handler);p.goto(url);complete_first_launch(p);expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible();expect(p.locator('.switch-pill')).to_have_count(0);assert not calls
   p.get_by_role('button',name='设置',exact=True).click();p.get_by_role('button',name='训练搭子',exact=False).click();p.get_by_role('button',name='开启训练搭子').click();p.get_by_role('button',name='没有账号？注册新账号').click()
   expect(p.get_by_label('新数字账号')).to_be_visible();expect(p.get_by_role('button',name='注册并开启')).to_be_disabled();assert not calls
   p.get_by_label('新数字账号').fill('12345678901');p.get_by_label('密码').fill('short');expect(p.get_by_role('button',name='注册并开启')).to_be_disabled();p.get_by_label('密码').fill('synthetic-password');p.get_by_role('button',name='注册并开启').click()

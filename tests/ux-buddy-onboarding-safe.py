@@ -8,6 +8,7 @@ from threading import Thread
 from os import environ
 import json
 from playwright.sync_api import sync_playwright,expect
+from ux_first_launch import complete_first_launch, seed_legacy
 class Quiet(SimpleHTTPRequestHandler):
  def log_message(self,*_):pass
 root=Path(__file__).resolve().parents[1]
@@ -18,18 +19,22 @@ room={'endpoint':'https://test.invalid','anonKey':'synthetic-public','roomKey':'
 try:
  with sync_playwright() as pw:
   b=pw.chromium.launch(executable_path=environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox'])
-  def page(width=375):
+  def page(width=375,legacy=False):
    c=b.new_context(viewport={'width':width,'height':780}); calls=[]
    def route(r):
     if r.request.url.startswith(url):r.continue_()
     else:calls.append(r.request.url);r.abort()
-   c.route('**/*',route);p=c.new_page();p.set_default_timeout(12000);p.goto(url);expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible();return c,p,calls
+   c.route('**/*',route);p=c.new_page();p.set_default_timeout(12000)
+   if legacy:seed_legacy(p)
+   p.goto(url)
+   if not legacy:complete_first_launch(p)
+   expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible();return c,p,calls
   def seed(p,v,fail=False):
    p.evaluate('([key,v])=>localStorage.setItem(key, JSON.stringify(v))',[cloudkey,v]);p.reload();expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible()
    if fail:p.evaluate("key=>{const old=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key&&JSON.parse(v).roomKey==='')throw new Error('synthetic disk failure');return old.call(this,k,v)}}",cloudkey)
   def select(p):p.get_by_role('button',name='设置',exact=True).click();p.get_by_role('button',name='训练搭子',exact=False).click();expect(p.get_by_role('heading',name='训练搭子')).to_be_visible()
   for w in [320,375,430]:
-   c,p,calls=page(w);seed(p,room);before=p.evaluate(f"JSON.parse(localStorage.getItem('{dbkey}'))");select(p)
+   c,p,calls=page(w,legacy=True);seed(p,room);before=p.evaluate(f"JSON.parse(localStorage.getItem('{dbkey}'))");select(p)
    assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey']
    expect(p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False)).to_be_visible()
    assert p.evaluate('document.documentElement.scrollWidth===innerWidth')
@@ -39,8 +44,8 @@ try:
    assert before['profiles']==after['profiles'] and before['sets']==after['sets']
    assert not any('/auth/v1/' in x for x in calls)
    print(f'PASS ROOT-BR-{w}: explicit one-tap disconnect opens login, preserves local records, no auth on tap, no overflow'); c.close()
-  c,p,calls=page();seed(p,room,True);select(p);p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False).click();expect(p.get_by_role('alert').filter(has_text='未能关闭旧同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey'];expect(p.get_by_label('已有账号')).to_have_count(0);print('PASS ROOT-BR-04: disk failure leaves old room and blocks login');c.close()
-  c,p,calls=page();seed(p,{'roomKey':123});select(p);expect(p.get_by_role('button',name='查看旧同步设置',exact=False)).to_be_visible();p.get_by_role('button',name='查看旧同步设置',exact=False).click();expect(p.get_by_role('heading',name='数据与同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==123;print('PASS ROOT-BR-05: corrupt legacy config routes review without modifying it');c.close()
+  c,p,calls=page(legacy=True);seed(p,room,True);select(p);p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False).click();expect(p.get_by_role('alert').filter(has_text='未能关闭旧同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey'];expect(p.get_by_label('已有账号')).to_have_count(0);print('PASS ROOT-BR-04: disk failure leaves old room and blocks login');c.close()
+  c,p,calls=page(legacy=True);seed(p,{'roomKey':123});select(p);expect(p.get_by_role('button',name='查看旧同步设置',exact=False)).to_be_visible();p.get_by_role('button',name='查看旧同步设置',exact=False).click();expect(p.get_by_role('heading',name='数据与同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==123;print('PASS ROOT-BR-05: corrupt legacy config routes review without modifying it');c.close()
   c,p,calls=page();select(p);p.get_by_role('button',name='开启训练搭子').click();expect(p.get_by_label('已有账号')).to_be_visible();assert not any('/auth/v1/' in x for x in calls);print('PASS ROOT-BR-06: local-only user opens sign-in without network');c.close()
   b.close()
 finally:server.shutdown()

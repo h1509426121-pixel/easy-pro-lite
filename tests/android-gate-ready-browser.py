@@ -32,7 +32,14 @@ async def run():
             browser=await pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),args=["--no-sandbox"])
             ctx=await context(browser)
             a=await ctx.new_page();await a.goto(base)
-            await a.get_by_role("button",name="平板杠铃卧推，记一组").wait_for()
+            # A first-launch nickname page owns the writer lock and is also
+            # a valid Android readiness surface before StoreProvider mounts.
+            await a.get_by_role('heading', name='怎么称呼你？').wait_for()
+            await a.wait_for_function('readyCount>=1')
+            assert await a.evaluate('[writeCount,fetchCount]')==[0,0]
+            await a.get_by_label('昵称',exact=True).fill('合成原生测试')
+            await a.get_by_role('button',name='开始训练',exact=True).click()
+            await a.get_by_role('button',name='设置',exact=True).wait_for()
             b=await ctx.new_page();await b.goto(base)
             await test_gate(b,"已在另一个页面打开")
             await ctx.close()

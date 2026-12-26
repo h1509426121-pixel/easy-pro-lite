@@ -5,6 +5,7 @@ import runpy
 import unittest
 from pathlib import Path
 from playwright.sync_api import expect
+from ux_first_launch import seed_legacy
 from browser_rpc_fixture import RPC_ENDPOINT, mock_training_rpc
 
 fixture = runpy.run_path(str(Path(__file__).with_name("fix-shell-ui.test.py")))
@@ -18,6 +19,7 @@ class EntryIntegration(unittest.TestCase):
         p = self.page
         p.set_default_timeout(5000)
         p.clock.install(time=f"2026-12-{day}T12:00:00")
+        seed_legacy(p)
         p.goto(self.url)
         p.get_by_role("button", name="设置", exact=True).wait_for()
         p.evaluate("""([cloud, endpoint]) => {

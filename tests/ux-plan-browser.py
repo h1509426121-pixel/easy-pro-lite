@@ -5,6 +5,7 @@ import unittest
 import json
 from pathlib import Path
 from playwright.sync_api import expect
+from ux_first_launch import seed_legacy
 from browser_rpc_fixture import RPC_ENDPOINT, mock_training_rpc
 
 fixture = runpy.run_path(str(Path(__file__).with_name("fix-shell-ui.test.py")))
@@ -23,6 +24,7 @@ class PlanBrowser(unittest.TestCase):
 
     def seed(self, cloud=False):
         p=self.page
+        seed_legacy(p)
         p.goto(self.url)
         p.get_by_role('button',name='设置',exact=True).wait_for()
         p.evaluate("""([cloud, endpoint])=>{

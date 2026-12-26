@@ -4,6 +4,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 from threading import Thread
 from playwright.sync_api import sync_playwright,expect
+from ux_first_launch import seed_legacy
 import json,re,sys,traceback,os
 class Handler(SimpleHTTPRequestHandler):
  def log_message(self,*a): pass
@@ -23,7 +24,7 @@ def new(b,size,theme):
   if route.request.url.startswith(url): return route.continue_()
   ext.append(route.request.url.split('?')[0]);return route.abort()
  c.route('**/*',guard)
- p.clock.set_fixed_time('2026-12-25T10:00:00+08:00');p.goto(url);expect(tab(p,'今日训练')).to_be_visible()
+ p.clock.set_fixed_time('2026-12-25T10:00:00+08:00');seed_legacy(p);p.goto(url);expect(tab(p,'今日训练')).to_be_visible()
  return c,p
 def bounds(p,label,size,theme):
  observed=p.evaluate("""() => ({client:document.documentElement.clientWidth,outer:document.documentElement.scrollWidth,body:document.body.scrollWidth,theme:document.documentElement.dataset.theme,bg:getComputedStyle(document.body).backgroundColor})""")

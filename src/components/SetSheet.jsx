@@ -4,7 +4,7 @@ import { useStepHold } from '../hooks/useStepHold.js'
 
 import { conflictMessage, displayedInput, inputDraftValue, parseEntryNumber, sameEntry } from '../core/entryDraft.js'
 import { listDate, localDate, shortDate } from '../core/date.js'
-import { equipmentLabel, resolveEquipmentForMove, equipmentSupports } from '../core/equipment.js'
+import { equipmentLabel, gymModeFor, resolveEquipmentForMove, equipmentSupports } from '../core/equipment.js'
 import {
   EQUIPMENT_BY_ID,
   MODE_ORDER,
@@ -136,7 +136,7 @@ export const savedToast = ({ editing, ordinal, diff = null, mode = '', weightUni
  * 训练页立刻显示成今天实际在练的那台（定位目标也跟着走）。返回要写进 device.subs 的新值；不需要改返回 null。
  */
 export function planEquipmentSubs({ document, device, profileId, set }) {
-  if (!set?.equipmentId) return null
+  if (!set?.equipmentId || gymModeFor(device, document.profiles?.find(p => p.id === profileId)) === 'generic') return null
   const entries = dayPlan(document, profileId, set.day, device.dayOverrides?.[profileId]?.[set.day]).moves
   const owner = ownerForMovement(entries.map(({ move }) => move), set.movementId)
   const entry = entries.find(({ move }) => move === owner)
@@ -172,6 +172,7 @@ export default function SetSheet(props) {
 function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onTrainingSaved, quickBuddyName, onSaveThenBuddy }) {
   const { document, profile, commit, device, updateDevice } = useStore()
   const ownerId = ctx.profileId || profile.id
+  const generic = gymModeFor(device, profile) === 'generic'
   const ownerMismatch = ownerId !== profile.id
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
@@ -195,13 +196,13 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
 
   const [draft, setDraft] = useState(() => {
     if (editing) {
-      const target = ctx.equipmentId ?? editing.equipmentId
+      const target = generic ? (editing.equipmentId || '') : ctx.equipmentId ?? editing.equipmentId
       const changedEquipment = target !== editing.equipmentId
       const mode = changedEquipment ? preferredMode(document.sets, { profileId: ownerId, movementId, equipmentId: target, day: ctx.day || editing.day }) || defaultMode(movementId, target) : editing.mode
       return restoreMapDraft({
         // ctx.day 来自「去地图自选器械」：弹层重建时要把用户在记组里改过的日期还原回来。
         day: ctx.day || editing.day,
-        equipmentId: ctx.equipmentId ?? editing.equipmentId,
+        equipmentId: target,
         mode,
         perSide: editing.perSide,
         weight: mode === editing.mode ? editing.weight ?? '' : '',
@@ -209,7 +210,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         note: editing.note || '',
       }, ctx.draft)
     }
-    const equipmentId = ctx.equipmentId || ''
+    const equipmentId = generic ? '' : ctx.equipmentId || ''
     const mode = preferredMode(document.sets, { profileId: ownerId, movementId, equipmentId, day: ctx.day }) || defaultMode(movementId, equipmentId)
     const perSide = timed ? false : preferredPerSide(document.sets, { profileId: ownerId, movementId, equipmentId, mode, day: ctx.day }, isPerSide(movementId))
     const state = { day: ctx.day, equipmentId, mode, perSide, note: '' }
@@ -308,6 +309,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const quickBuddyAvailable = !ctx.editId && Boolean(quickBuddyName && onSaveThenBuddy) && draft.day === localDate()
   const save = (thenBuddy = false) => {
     if (saved.current || open === false || ownerMismatch) return
+    if (generic && draft.equipmentId !== (editing?.equipmentId || '')) { setError('训练设置已变化，请重新打开记组'); return }
     if (!sameEntry(baseline, editing)) { setError(conflictMessage); return }
     if (ctx.editId && !editing) return
     if (draft.equipmentId && !equipmentSupports(draft.equipmentId, movementId) && (!editing || draft.equipmentId !== editing.equipmentId)) {
@@ -438,14 +440,14 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             decProps={controlProps(() => stepReps(-1))}
             incProps={controlProps(() => stepReps(1))}
           />
-          <div className="set-equipment-row">
+          {(!generic || (editing && draft.equipmentId)) && <div className="set-equipment-row">
             <div className="set-equipment-info">
               <span className="set-equipment-name">{item ? equipmentLabel(item) : '未指定器械'}</span>
             </div>
             {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
             {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，同时带走草稿及编辑基线。 */}
-            <button type="button" className="text-btn set-equipment-change" disabled={ownerMismatch} onClick={() => onReplace({ profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', draft: { ...draft, manual: { ...manual.current } }, ...(baseline ? { editBaseline: baseline } : {}), onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>
-          </div>
+            {!generic && <button type="button" className="text-btn set-equipment-change" disabled={ownerMismatch} onClick={() => onReplace({ profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', draft: { ...draft, manual: { ...manual.current } }, ...(baseline ? { editBaseline: baseline } : {}), onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>}
+          </div>}
           <details className="more more-options">
             <summary><span>更多选项</span><Icon name="chevronDown" size={16} /></summary>
             <div className="field">

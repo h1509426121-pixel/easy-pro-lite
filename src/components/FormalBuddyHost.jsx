@@ -1,10 +1,13 @@
 import { useCallback,useEffect,useRef,useState,useSyncExternalStore } from 'react'
 import App from '../App.jsx'
 import {StoreProvider} from '../state/StoreContext.jsx'
+import {GUEST_ORIGIN_KEY} from '../core/freshOnboarding.js'
 import {STORE_KEY} from '../core/store.js'
 import {CLOUD_KEY,loadCloudState} from '../core/cloudSync.js'
 import {ACCOUNT_PARTNER_V2_ENABLED,ACCOUNT_PARTNER_SESSION_KEY,ACCOUNT_PARTNER_LEASE_KEY,createAccountPartnerV2} from '../core/accountPartnerV2.js'
 import {exportAccountBackup} from '../core/accountScope.js'
+import {createPrivateBackup,PRIVATE_BACKUP_V3_ENABLED,PRIVATE_BACKUP_PREFERENCE_KEY} from '../core/privateBackupV3.js'
+import {cacheVerifiedOfflineOwner,openOfflineOwnerStorage} from '../core/offlineOwnerCache.js'
 import {createFormalBuddyController} from '../core/formalBuddyController.js'
 import {createFormalPartnerDraftAdapter,syncFormalPartnerInbox} from '../core/formalPartnerTransport.js'
 
@@ -12,7 +15,28 @@ import {createFormalPartnerDraftAdapter,syncFormalPartnerInbox} from '../core/fo
 // and the verified account store are never mounted at the same time.
 export default function FormalBuddyHost({storage,enabled=ACCOUNT_PARTNER_V2_ENABLED,api:injected}){
  if(!enabled)return <StoreProvider storage={storage}><App/></StoreProvider>
- return <EnabledHost storage={storage} api={injected}/>
+ return <OfflineAwareHost storage={storage} api={injected}/>
+}
+// A cached private document is merely local data on this same device, not
+// remote authentication. Never mount enabled buddy or backup transport here.
+function OfflineAwareHost({storage,api}){
+ const [offline]=useState(()=>{
+   if(!PRIVATE_BACKUP_V3_ENABLED||navigator.onLine!==false)return null
+   try{return openOfflineOwnerStorage({storage,isOffline:()=>navigator.onLine===false})}catch{return null}
+ })
+ if(!offline)return <EnabledHost storage={storage} api={api}/>
+ return <OfflineOwnerApp scope={offline}/>
+}
+function OfflineOwnerApp({scope}){
+ const [online,setOnline]=useState(()=>navigator.onLine!==false)
+ useEffect(()=>{
+   const refresh=()=>setOnline(navigator.onLine!==false)
+   window.addEventListener('online',refresh);window.addEventListener('offline',refresh)
+   return()=>{window.removeEventListener('online',refresh);window.removeEventListener('offline',refresh)}
+ },[])
+ const reconnect=()=>{if(navigator.onLine!==false){scope.freeze();location.reload()}}
+ const service={enabled:false,account:{userId:scope.ownerId},bindingRequired:false,offlineOwner:true,online,onReconnect:reconnect}
+ return <StoreProvider storage={scope}><App buddyService={service}/></StoreProvider>
 }
 function safeLegacyCloud(storage){
  // A corrupt/unknown old config is not proof the old room is disconnected.
@@ -51,6 +75,68 @@ function EnabledHost({storage,api:injected}){
   return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh)}
  },[state.scope,controller])
  useEffect(()=>{const changed=e=>{if([ACCOUNT_PARTNER_SESSION_KEY,ACCOUNT_PARTNER_LEASE_KEY].includes(e.key)&&state.account&&api.localIdentity()!==state.account.userId){setLocked('登录状态已变化，个人训练档案已保护。');controller.stop()}};window.addEventListener('storage',changed);return()=>window.removeEventListener('storage',changed)},[state.account,controller,api])
+ useEffect(()=>{
+   // Only a real verified account scope can mark that a bound private local
+   // archive may later be opened in offline-only mode.
+   if(PRIVATE_BACKUP_V3_ENABLED&&state.scope&&navigator.onLine!==false)
+     try{cacheVerifiedOfflineOwner({storage,scope:state.scope})}catch{}
+ },[state.scope,storage])
+ const [backupStatus,setBackupStatus]=useState('')
+ const [backupEnabled,setBackupEnabled]=useState(false)
+ const [cloudPreview,setCloudPreview]=useState(null)
+ const backupRef=useRef(null)
+ const previewRequested=useRef(null)
+ const backupAvailable=PRIVATE_BACKUP_V3_ENABLED&&typeof api.getPrivateBackup==='function'&&typeof api.putPrivateBackup==='function'
+ // No cloud backup requests simply because a device has a nickname, local
+ // profiles or a logged-in buddy account. A distinct opt-in is required.
+ const runBackup=useCallback(async()=>{
+   const holder=backupRef.current
+   if(!holder||!holder.scope.active||!holder.enabled)throw Error('请先开启个人云备份。')
+   if(holder.flight)return holder.flight
+   const raw=holder.scope.getItem(STORE_KEY)
+   const promise=(async()=>{try{
+     const result=await holder.client.backup()
+     if(backupRef.current!==holder||!holder.enabled)return result
+     if(result.status==='conflict'){holder.completedRaw=raw;setBackupStatus('发现另一台设备的不同备份；两份均保留，请先核对。')}
+     else {holder.completedRaw=result.matchesCurrent?holder.scope.getItem(STORE_KEY):null;setBackupStatus(result.matchesCurrent?'已备份 · '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'有新记录等待备份')}
+     return result
+   }catch(e){if(backupRef.current===holder&&holder.enabled)setBackupStatus('备份未完成，原记录仍在本机。');throw e}
+   finally{holder.flight=null}})()
+   holder.flight=promise;return promise
+ },[])
+ useEffect(()=>{
+   if(!backupAvailable||!state.scope){backupRef.current=null;setBackupEnabled(false);setBackupStatus('');return}
+   const scope=state.scope,holder={scope,enabled:false,completedRaw:null,flight:null}
+   holder.client=createPrivateBackup({scope,api,isEnabled:()=>backupRef.current===holder&&holder.enabled})
+   try{holder.enabled=scope.getItem(PRIVATE_BACKUP_PREFERENCE_KEY)==='true'}catch{}
+   backupRef.current=holder;setBackupEnabled(holder.enabled)
+   const check=()=>{
+     if(backupRef.current!==holder||!holder.enabled||!scope.active||!shouldPollBuddy(document.visibilityState,navigator.onLine))return
+     try{if(scope.getItem(STORE_KEY)!==holder.completedRaw)void runBackup().catch(()=>{})}catch{}
+   }
+   check();const timer=setInterval(check,15000)
+   window.addEventListener('online',check);document.addEventListener('visibilitychange',check)
+   return()=>{clearInterval(timer);window.removeEventListener('online',check);document.removeEventListener('visibilitychange',check);if(backupRef.current===holder)backupRef.current=null}
+ },[backupAvailable,state.scope,api,runBackup])
+ const toggleBackup=async enabled=>{
+   const holder=backupRef.current
+   if(!holder||!holder.scope.active)throw Error('账户暂未核验。')
+   holder.scope.setItem(PRIVATE_BACKUP_PREFERENCE_KEY,enabled?'true':'false')
+   holder.enabled=enabled;setBackupEnabled(enabled)
+   if(enabled){holder.completedRaw=null;return runBackup()}
+   setBackupStatus('已暂停自动备份，本机和已有云备份保留。')
+ }
+ useEffect(()=>{
+   // Existing identity, missing local account archive. Only a verified account
+   // session can preview the same owner's cloud copy. Never auto-restore.
+   if(!backupAvailable||!state.account||!state.bindingRequired||state.backupExists){previewRequested.current=null;setCloudPreview(null);return}
+   const owner=state.account.userId
+   if(previewRequested.current===owner)return
+   previewRequested.current=owner;setCloudPreview({status:'loading'})
+   let cancelled=false
+   controller.previewCloudBackup().then(value=>{if(!cancelled)setCloudPreview({status:'ready',value})}).catch(()=>{if(!cancelled)setCloudPreview({status:'error'})})
+   return()=>{cancelled=true;previewRequested.current=null}
+ },[backupAvailable,state.account?.userId,state.bindingRequired,state.backupExists,controller])
  const logout=async()=>{setLoggingOut(true);setRestoreText(null);try{await controller.logout();setLocked('');setError('')}catch(e){setLocked('无法确认退出，请重新检查。');setError(e.message)}finally{setLoggingOut(false)}}
  if(loggingOut||locked)return <main className="page-inner stack"><h1 className="t-title">{loggingOut?'正在退出账户':'个人档案已暂停'}</h1><p className="t-sub">{locked||'原本记录不会被删除。'}</p>{!loggingOut&&<><button type="button" className="btn btn-primary" onClick={()=>location.reload()}>重新检查</button><button type="button" className="text-btn" onClick={logout}>退出账号，返回之前的本机模式</button></>}{error&&<p role="alert" className="error">{error}</p>}</main>
  if(loading)return <main className="boot"><h2 className="t-head">正在确认账户</h2><p className="t-sub">不会改动本机记录。</p></main>
@@ -60,10 +146,19 @@ function EnabledHost({storage,api:injected}){
    try{const d=JSON.parse(raw);exact=d.profiles.find(p=>p.id===state.account.legacyProfileId);sets=d.sets.filter(s=>s.profileId===exact?.id).length}catch{}
    const downloadRaw=raw=>{const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-account-recovery.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
    if(state.backupExists)return <main className="page-inner stack"><h1 className="t-title">发现本机个人备份</h1><p className="t-sub">请先恢复或保存原件。不会新建空档案覆盖备份。</p><button type="button" className="btn btn-primary" onClick={()=>{try{const raw=controller.backupOriginal();controller.recoverSnapshot(raw,true);setError('')}catch(e){setError(e.message)}}}>恢复这个个人备份</button><button type="button" className="text-btn" onClick={()=>{try{downloadRaw(controller.backupOriginal())}catch(e){setError(e.message)}}}>保存备份原件</button><button type="button" className="text-btn" onClick={logout}>返回本机模式</button>{error&&<p className="error" role="alert">{error}</p>}</main>
+   if(backupAvailable&&cloudPreview?.status==='loading')return <main className="page-inner stack"><h1 className="t-title">正在核对个人备份</h1><p className="t-sub">保留本机原件，不会自动创建或覆盖档案。</p></main>
+   if(backupAvailable&&cloudPreview?.status==='ready'&&cloudPreview.value.document)return <main className="page-inner stack"><h1 className="t-title">发现你的云备份</h1><p className="t-sub">已核对当前账号。恢复不会删除原有本机档案。</p><button className="btn btn-primary" onClick={async()=>{try{await controller.restoreCloudBackup(cloudPreview.value,true);setError('')}catch(e){setError(e.message)}}}>恢复个人云备份</button><button className="text-btn" onClick={logout}>返回原本的本机训练</button>{error&&<p role="alert" className="error">{error}</p>}</main>
+   if(backupAvailable&&(!cloudPreview||cloudPreview.status==='error'))return <main className="page-inner stack"><h1 className="t-title">暂时无法核对个人云备份</h1><p className="t-sub">为避免重复建档，先保留原有本机记录。</p><button className="btn btn-primary" onClick={()=>location.reload()}>重新检查</button><button className="text-btn" onClick={logout}>返回本机训练</button></main>
+   const originRaw=backupAvailable?storage.getItem(GUEST_ORIGIN_KEY):null
+   let guestName=''
+   if(originRaw&&cloudPreview?.value?.revision==='0'){
+     try{const d=JSON.parse(raw),marker=JSON.parse(originRaw);if(d.profiles?.length===1&&d.profiles[0].id===marker.profileId&&state.account.userId===state.account.legacyProfileId)guestName=d.profiles[0].name}catch{}
+   }
    return <main className="page-inner stack"><h1 className="t-title">确认自己的训练档案</h1><p className="t-sub">已登录 {state.account.displayName}。旧档案仍留在本机；只会导入编号一致、可核对的训练数据，不会转入他人资料。</p>
+     {guestName&&<button type="button" className="btn btn-primary" onClick={async()=>{try{await controller.adoptGuest({expectedGuestRaw:raw,expectedOriginRaw:originRaw,consent:true});setError('')}catch(e){setError(e.message)}}}>将「{guestName}」的本机训练复制到此账号</button>}
      {exact&&<button type="button" className="btn btn-primary" onClick={()=>{try{controller.bind({confirm:true,copyExactClaim:true,expectedLegacyRaw:raw});setError('')}catch(e){setError(e.message)}}}>复制已核对的 {sets} 组记录</button>}
      {!exact&&<p className="t-sub">暂未找到能按正式档案编号核对的本机记录。不会按姓名自动认领。</p>}
-     <button type="button" className={exact?'btn btn-ghost':'btn btn-primary'} onClick={()=>{try{controller.bind({confirm:true,copyExactClaim:false,expectedLegacyRaw:raw});setError('')}catch(e){setError(e.message)}}}>{exact?'先用空白个人档案（旧记录保留）':'开启个人训练档案'}</button>
+     <button type="button" className={exact?'btn btn-ghost':'btn btn-primary'} onClick={()=>{try{controller.bind({confirm:true,copyExactClaim:false,expectedLegacyRaw:raw,generic:backupAvailable});setError('')}catch(e){setError(e.message)}}}>{exact||guestName?'使用空白个人档案（原记录保留）':'开启个人训练档案'}</button>
      <label className="field"><span>或从已导出的个人备份恢复</span><input type="file" accept=".json,application/json" onChange={async e=>{try{const f=e.target.files?.[0];if(f&&f.size<20*1024*1024)setRestoreText(await f.text());else setError('请选择有效的个人备份文件。')}catch(e){setError(e.message)}}}/></label>
      {restoreText&&<button type="button" className="btn btn-ghost" onClick={()=>{try{controller.restoreBackup(restoreText,true);setRestoreText(null);setError('')}catch(e){setError(e.message)}}}>确认恢复同一账户备份</button>}
      <button type="button" className="text-btn" onClick={logout}>返回原本的本机训练</button>{error&&<p role="alert" className="error">{error}</p>}
@@ -75,6 +170,8 @@ function EnabledHost({storage,api:injected}){
  const service={enabled:true,blocked,legacyUnknown:legacyState===null,account:state.account,partners:state.partners,links:state.links,bindingRequired:state.bindingRequired,
    onLogin:(a,p)=>controller.login(a,p),onRegister:typeof api.register==='function'?(a,p)=>controller.register(a,p):undefined,onInvite:n=>controller.invite(n),onUpgrade:p=>controller.upgrade(p),onRespond:(l,a)=>controller.respond(l,a),onCancel:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
    recordClient:scoped?recordClient:null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>{try{const url=URL.createObjectURL(new Blob([exportAccountBackup({scope:scoped})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-personal-training-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e.message)}}:undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
+   backupV3Available:backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,
+   guestArchive:!state.account&&storage.getItem('easy-pro-lite-v3-guest-adopted-owner')!==null,
    warning:error, _deviceScopeChanged:deviceScopeChanged}
  return <StoreProvider key={scoped?.ownerId||'legacy-local'} storage={scoped||storage}><App buddyService={service}/></StoreProvider>
 }

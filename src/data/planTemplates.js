@@ -145,6 +145,17 @@ const BALANCED_DAYS = {
   7: { title: '自由安排', category: '休息', note: '', moves: [], isFreeDay: true },
 }
 
+// A new generic plan is a distinct template; never edit legacy plans or imply
+// that a fixed machine's previous weights are equivalent to a different movement.
+const GENERIC_BALANCED_DAYS = Object.fromEntries(Object.entries(BALANCED_DAYS).map(([day, plan]) => [
+  day, {
+    ...plan,
+    moves: plan.moves.map(move => move.id === 'equipment:eq-16'
+      ? { ...move, id: 'preset:dumbbell-romanian-deadlift', name: '哑铃罗马尼亚硬拉', target: '3 组 × 10–12 次' }
+      : { ...move }),
+  },
+]))
+
 const BLANK_DAYS = Object.fromEntries(
   [1, 2, 3, 4, 5, 6, 7].map((w) => [w, { title: '自由安排', category: '休息', note: '', moves: [], isFreeDay: true }]),
 )
@@ -233,6 +244,12 @@ const YU = (() => {
 const JOINT = Object.assign(withBenchAlt(HE_DAYS), cloneDays(JOINT_DAYS))
 
 export const TEMPLATES = {
+  'generic-balanced': {
+    key: 'generic-balanced',
+    name: '通用四日计划',
+    description: '每周四练，上下肢交替，不绑定任何健身房。',
+    days: GENERIC_BALANCED_DAYS,
+  },
   balanced: {
     key: 'balanced',
     name: '通用周计划',
@@ -267,7 +284,7 @@ export const TEMPLATES = {
 
 export const TEMPLATE_ORDER = ['balanced', 'blank']
 
-export const templateList = () => TEMPLATE_ORDER.map((key) => TEMPLATES[key])
+export const templateList = (gymMode) => (gymMode === 'generic' ? ['generic-balanced', 'blank'] : TEMPLATE_ORDER).map((key) => TEMPLATES[key])
 
 export const cloneTemplateDays = (key) => cloneDays((TEMPLATES[key] || TEMPLATES.balanced).days)
 

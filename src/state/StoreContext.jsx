@@ -7,6 +7,7 @@ import { createSyncWakeups } from '../core/syncWakeups.js'
 import { STORE_KEY, DEVICE_KEY, preserveRecoveryRaw } from '../core/store.js'
 import { parseBackup } from '../core/schema.js'
 import { isoNow } from '../core/date.js'
+import { GUEST_ORIGIN_KEY } from '../core/freshOnboarding.js'
 import { commitDevice, commitDocument, openSession, replaceDocument, resolveProfileId, storageErrorText } from './session.js'
 
 const StoreContext = createContext(null)
@@ -53,6 +54,16 @@ export function StoreProvider({ storage, children }) {
   }), [])
   const disk = useRef(null)
   if (!disk.current) disk.current = { doc: store.getItem(STORE_KEY), cloud: store.getItem(CLOUD_KEY) }
+  // Marker only controls optional local-data copying, never authenticated ownership.
+  // Any import, legacy-room activation or changed profile roster permanently
+  // retires this convenience path; no implicit recreation on restart.
+  const invalidateGuestOrigin = () => {
+    if(store.ownerId)return
+    if(store.getItem(GUEST_ORIGIN_KEY)!==null){
+      store.removeItem(GUEST_ORIGIN_KEY)
+      if(store.getItem(GUEST_ORIGIN_KEY)!==null)throw new Error('无法核对本机档案来源，请先导出备份。')
+    }
+  }
   const assertCurrent = useCallback(() => {
     if (store.getItem(STORE_KEY) !== disk.current.doc || store.getItem(CLOUD_KEY) !== disk.current.cloud) {
       throw new Error('另一个页面已更新数据或同步设置；本页操作已停止，请刷新后再试。')
@@ -108,6 +119,7 @@ export function StoreProvider({ storage, children }) {
           const prepared = prepareLocalCommit(documentRef.current, next, cloudRef.current.stamps)
           if (prepared !== next) Object.assign(next, prepared)
         }
+        if(next.profiles.length!==documentRef.current.profiles.length||next.profiles.some(p=>!documentRef.current.profiles.some(old=>old.id===p.id)))invalidateGuestOrigin()
         disk.current.doc = commitDocument(store, next)
       } catch (error) {
         return fail(storageErrorText(error))
@@ -167,6 +179,7 @@ export function StoreProvider({ storage, children }) {
         // 先拒绝无效备份，再持久停用同步，最后才写入；停用失败绝不能把新资料放进旧房间。
         parseBackup(text)
         assertDocumentSafe()
+        invalidateGuestOrigin()
         if (!disconnectCloud()) return false
         assertCurrent()
         const next = replaceDocument(store, text)
@@ -246,6 +259,7 @@ export function StoreProvider({ storage, children }) {
       setNotice('连接新空间会合并本机数据，请先导出备份并明确确认。')
       return false
     }
+    invalidateGuestOrigin()
     persistCloud({ ...current, ...target, offline: false,
       cursor: sameRoom ? current.cursor : 0, lastPushAt: sameRoom ? current.lastPushAt : '',
       stamps: sameRoom ? current.stamps : {},

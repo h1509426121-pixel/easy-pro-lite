@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Thread
 import unittest
 from playwright.sync_api import sync_playwright, expect
+from ux_first_launch import seed_legacy
 
 class QuietFiles(SimpleHTTPRequestHandler):
     def log_message(self, *_):
@@ -36,6 +37,7 @@ class TestShell(unittest.TestCase):
     def test_bad_map_chunk_does_not_take_down_training_and_reload_recovers(self):
         page = self.page
         page.route("**/assets/MapPage-*.js", lambda r: r.abort())
+        seed_legacy(page)
         page.goto(self.url)
         tab = page.get_by_role("button", name="地图", exact=True)
         tab.click(timeout=4000)
@@ -50,6 +52,7 @@ class TestShell(unittest.TestCase):
         expect(page.get_by_role("alert")).to_have_count(0)
     def test_bad_map_chunk_cannot_reload_over_an_unsaved_set(self):
         page = self.page
+        seed_legacy(page)
         page.goto(self.url)
         page.get_by_role("button", name="选择自由加练动作", exact=True).click()
         page.get_by_placeholder("搜索动作，或输入新动作名称").fill("哑铃弯举")
@@ -69,6 +72,7 @@ class TestShell(unittest.TestCase):
 
     def test_last_profile_tombstone_requires_explicit_local_recovery(self):
         page = self.page
+        seed_legacy(page)
         page.goto(self.url)
         expect(page.get_by_role("button", name="设置", exact=True)).to_be_visible()
         old_id = page.evaluate("""() => {
@@ -89,6 +93,7 @@ class TestShell(unittest.TestCase):
     def test_midnight_follows_today_but_not_history(self):
         page = self.page
         page.clock.install(time="2026-12-25T23:57:00")
+        seed_legacy(page)
         page.goto(self.url)
         date = page.locator(".day-date").first
         expect(date).to_contain_text("12月25日")
@@ -101,6 +106,7 @@ class TestShell(unittest.TestCase):
         expect(date).to_contain_text("12月24日")
     def test_nested_portals_own_focus_escape_and_restore_trigger(self):
         page = self.page
+        seed_legacy(page)
         page.goto(self.url)
         settings = page.get_by_role("button", name="设置", exact=True)
         settings.click()

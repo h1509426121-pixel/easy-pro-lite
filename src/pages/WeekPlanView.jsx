@@ -9,6 +9,7 @@ import PickerSheet from '../components/PickerSheet.jsx'
 import { Sheet } from '../components/Sheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, fullDate, listDate, localDate, weekDates, weekMonthLabel, weekdayNumber } from '../core/date.js'
+import { gymModeFor } from '../core/equipment.js'
 import { canonicalMovementId, movementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
 import { planDraftDirty, planDraftMatches, planEditorReps, planGroupTotal, startPlanDraft } from '../core/planEditor.js'
@@ -160,11 +161,12 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
 
 /** 每周计划：轻量方案头 + 7 天日历条 + 单日计划卡；点铅笔进入该日编辑（编辑时锁定横向切页）。 */
 export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
-  const { document, profile, commit, touch } = useStore()
+  const { document, profile, device, commit, touch } = useStore()
+  const gymMode = gymModeFor(device, profile)
   const picker = usePicker(openPicker)
   const schemes = schemesOf(document, profile.id)
   const scheme = activeScheme(document, profile.id)
-  const moveOptions = useMemo(() => movementOptions(document.movements), [document.movements])
+  const moveOptions = useMemo(() => movementOptions(document.movements, { gymMode }), [document.movements, gymMode])
   const addOptions = useMemo(() => movementPickerOptions(moveOptions), [moveOptions])
   const today = localDate()
   const weekDate = scheme?.weekStart && today < scheme.weekStart ? scheme.weekStart : today
@@ -362,7 +364,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport }) {
   const pickTemplate = () =>
     picker.open({
       title: '从模板新建方案',
-      options: templateList().map((template) => ({ value: template.key, label: template.name, sub: template.description })),
+      options: templateList(gymMode).map((template) => ({ value: template.key, label: template.name, sub: template.description })),
       onPick: create,
     })
   const pickMove = () =>

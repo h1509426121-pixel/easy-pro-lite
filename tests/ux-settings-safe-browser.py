@@ -5,6 +5,7 @@ import runpy
 import unittest
 from pathlib import Path
 from playwright.sync_api import expect
+from ux_first_launch import seed_legacy
 from browser_rpc_fixture import RPC_ENDPOINT, mock_training_rpc
 
 fixture=runpy.run_path(str(Path(__file__).with_name("fix-shell-ui.test.py")))
@@ -24,6 +25,7 @@ class SettingsSafety(unittest.TestCase):
 
     def seed(self, cloud=True):
         p=self.p
+        seed_legacy(p)
         p.goto(self.url)
         p.get_by_role('button',name='设置',exact=True).wait_for()
         p.evaluate("""([cloud, endpoint])=>{
@@ -80,7 +82,7 @@ class SettingsSafety(unittest.TestCase):
         self.assertEqual(self.document()['profiles'][0]['name'],'远端改名')
 
     def test_backup_cannot_overwrite_a_record_synced_after_preview(self):
-        self.seed();self.p.get_by_role('button',name='备份与恢复',exact=True).click()
+        self.seed();self.p.get_by_role('button',name='备份与恢复',exact=False).click()
         doc=self.document()
         imported={**doc,'profiles':[{'id':'restore','name':'待恢复的备份'}],'sets':[],'plans':[]}
         self.p.locator('input[type=file]').set_input_files({'name':'synthetic-restore.json','mimeType':'application/json','buffer':json.dumps(imported,ensure_ascii=False).encode()})
@@ -110,7 +112,7 @@ class SettingsSafety(unittest.TestCase):
         self.assertIn('set-a',d['_tombstones'])
 
     def test_current_backup_can_restore_without_reconfirmation_and_disconnect_cloud(self):
-        self.seed();self.p.get_by_role('button',name='备份与恢复',exact=True).click()
+        self.seed();self.p.get_by_role('button',name='备份与恢复',exact=False).click()
         doc=self.document()
         imported={**doc,'profiles':[{'id':'restore','name':'待恢复的备份'}],'sets':[],'plans':[]}
         self.p.locator('input[type=file]').set_input_files({'name':'synthetic-restore.json','mimeType':'application/json','buffer':json.dumps(imported,ensure_ascii=False).encode()})

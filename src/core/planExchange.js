@@ -72,33 +72,43 @@ export function normalizeTarget(target, explicit) {
   return { target: next, targetSets: sets }
 }
 
-const moveOf = (move, byId) => ({ id: canonicalMovementId(move.id), name: byId.get(canonicalMovementId(move.id))?.name || move.name, ...normalizeTarget(move.target, targetSets(move)), ...(move.pointId ? { pointId: move.pointId } : {}), ...(move.altId ? { altId: move.altId, altName: move.altName } : {}), ...(move.group ? { group: move.group } : {}) })
-
-const daySample = (scheme, weekday, byId) => {
-  const day = dayOfWeek(scheme, weekday)
-  return { title: planTitle(day), ...(shortName(day.manualTitle) ? { manualTitle: shortName(day.manualTitle) } : {}), isFreeDay: Boolean(day.isFreeDay), ...(day.note ? { note: day.note } : {}), moves: (day.moves || []).map(move => moveOf(move, byId)) }
+const moveOf = (move, byId, gymMode) => {
+  const id = canonicalMovementId(move.id)
+  const generic = gymMode === 'generic'
+  // An existing gym-bound scheme remains untouched. A generic AI prompt
+  // describes an unresolved historical machine movement by name only.
+  return { ...(!generic || (byId.has(id) && !id.startsWith('equipment:')) ? {id} : {}),
+    name: byId.get(id)?.name || move.name, ...normalizeTarget(move.target, targetSets(move)),
+    ...(!generic && move.pointId ? { pointId: move.pointId } : {}),
+    ...(move.altId && (!generic || byId.has(canonicalMovementId(move.altId))) ? { altId: move.altId, altName: move.altName } : {}),
+    ...(move.group ? { group: move.group } : {}) }
 }
 
-const weekSample = (scheme, byId) => {
+const daySample = (scheme, weekday, byId, gymMode) => {
+  const day = dayOfWeek(scheme, weekday)
+  return { title: planTitle(day), ...(shortName(day.manualTitle) ? { manualTitle: shortName(day.manualTitle) } : {}), isFreeDay: Boolean(day.isFreeDay), ...(day.note ? { note: day.note } : {}), moves: (day.moves || []).map(move => moveOf(move, byId, gymMode)) }
+}
+
+const weekSample = (scheme, byId, gymMode) => {
   const days = {}
-  for (let weekday = 1; weekday <= 7; weekday += 1) days[weekday] = daySample(scheme, weekday, byId)
+  for (let weekday = 1; weekday <= 7; weekday += 1) days[weekday] = daySample(scheme, weekday, byId, gymMode)
   return { name: scheme?.name || 'AI 周计划', days }
 }
 
 /** 复制给 AI 的模板：只要求输出一段 JSON，附当前方案作参考与全部可用动作清单。 */
-export function buildPlanPrompt({ document, mode = 'week', weekday = 1, scheme }) {
+export function buildPlanPrompt({ document, mode = 'week', weekday = 1, scheme, gymMode }) {
   const enabled = enabledArchiveIds(document, scheme?.profileId)
   const used = new Set((document?.sets || []).filter(set => set.profileId === scheme?.profileId).map(set => canonicalMovementId(set.movementId)))
   for (const day of Object.values(scheme?.days || {})) for (const move of day?.moves || []) used.add(canonicalMovementId(move.id))
-  const options = movementOptions(document?.movements || [])
+  const options = movementOptions(document?.movements || [], { gymMode })
   const byId = new Map(options.map(option => [canonicalMovementId(option.id), option]))
   const names = options
     .filter(option => visibleMovementChoice({ value: option.id, label: option.name }, '', enabled) && (!isMovementVariant(option.id) || used.has(option.id)))
     .map(option => option.name)
-  const sample = mode === 'week' ? weekSample(scheme, byId) : daySample(scheme, weekday, byId)
+  const sample = mode === 'week' ? weekSample(scheme, byId, gymMode) : daySample(scheme, weekday, byId, gymMode)
   return [
     '你是我的健身教练，请按下面的要求给我一份训练计划。',
-    '要求：只输出一段 JSON，不要任何解释文字；动作优先从文末清单里选，休息日设 "isFreeDay": true；每个动作写 name 和 target（target 写成「3 组 × 10–12 次」）；保留原动作时保留 id，改换或新增动作时勿沿用旧 id；同名动作需要 id。如果保留或修改 targetSets，必须与 target 中的组数一致；也可以删除 targetSets 只写 target。可保留原有 pointId、altId、altName、group。',
+    '要求：只输出一段 JSON，不要任何解释文字；动作优先从文末清单里选，休息日设 "isFreeDay": true；每个动作写 name 和 target（target 写成「3 组 × 10–12 次」）；保留原动作时保留 id，改换或新增动作时勿沿用旧 id；同名动作需要 id。如果保留或修改 targetSets，必须与 target 中的组数一致；也可以删除 targetSets 只写 target。' + (gymMode === 'generic' ? '可保留原有 altId、altName、group，不要绑定某家健身房的固定器械编号。' : '可保留原有 pointId、altId、altName、group。'),
     `参考（我当前${mode === 'week' ? '在用的周计划' : `${DAY_NAMES[weekday]}的计划`}）：`,
     JSON.stringify(sample),
     '可用动作清单：',
@@ -106,7 +116,7 @@ export function buildPlanPrompt({ document, mode = 'week', weekday = 1, scheme }
   ].join('\n')
 }
 
-const normalizeDay = (raw, weekday, options, newMoves, counter, rejectConflictingTargets) => {
+const normalizeDay = (raw, weekday, options, newMoves, counter, rejectConflictingTargets, gymMode) => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
       (raw.moves !== undefined && !Array.isArray(raw.moves)) ||
       (raw.isFreeDay !== true && raw.moves === undefined) ||
@@ -130,6 +140,7 @@ const normalizeDay = (raw, weekday, options, newMoves, counter, rejectConflictin
       const { target, targetSets: sets } = normalizeTarget(rawTarget, explicit)
       let matched
       if (entry?.id !== undefined) {
+        if (gymMode === 'generic' && String(entry.id).startsWith('equipment:')) return { error: `${DAY_NAMES[weekday]}「${name}」通用训练不绑定固定器械；请移除器械 id 后重试` }
         const id = canonicalMovementId(entry.id)
         matched = options.find(option => canonicalMovementId(option.id) === id)
         if (!matched || !movementCandidates(name, [matched]).length) {
@@ -144,7 +155,7 @@ const normalizeDay = (raw, weekday, options, newMoves, counter, rejectConflictin
         counter.matched += 1
         const alt = options.find(option => option.id === entry?.altId && canonicalMovementId(option.id) !== canonicalMovementId(matched.id))
         return { id: matched.id, name: matched.name, target, targetSets: sets, isNew: false,
-          ...(equipmentSupports(entry?.pointId, matched.id) ? { pointId: entry.pointId } : {}),
+          ...(gymMode !== 'generic' && equipmentSupports(entry?.pointId, matched.id) ? { pointId: entry.pointId } : {}),
           ...(alt ? { altId: alt.id, altName: alt.name } : {}),
           ...(['shared','solo'].includes(entry?.group) ? { group: entry.group } : {}) }
       }
@@ -168,7 +179,7 @@ const normalizeDay = (raw, weekday, options, newMoves, counter, rejectConflictin
  * 库里没有的动作不阻塞导入，记进 newMoves，确认导入时再建自定义动作。
  */
 // 保持旧调用方默认按有效 targetSets 归一的合同；实际人工导入预览与确认都采用严格冲突防护。
-export function parsePlanText(text, { existingMovements = [], weekday = 1, rejectConflictingTargets = false } = {}) {
+export function parsePlanText(text, { existingMovements = [], weekday = 1, rejectConflictingTargets = false, gymMode } = {}) {
   const json = extractJson(text)
   if (!json || typeof json !== 'object') return { error: '没有识别到 JSON 计划，请把 AI 的回复整段粘贴进来' }
   const days = {}
@@ -180,7 +191,7 @@ export function parsePlanText(text, { existingMovements = [], weekday = 1, rejec
       const day = weekdayOf(key)
       if (!day) return { error: `无法识别星期「${key}」，请使用周一至周日或 1–7` }
       if (days[day]) return { error: `${DAY_NAMES[day]}重复，请保留一份计划` }
-      days[day] = normalizeDay(raw, day, existingMovements, newMoves, counter, rejectConflictingTargets)
+      days[day] = normalizeDay(raw, day, existingMovements, newMoves, counter, rejectConflictingTargets, gymMode)
       if (days[day].error) return { error: days[day].error }
     }
     if (!Object.keys(days).length) return { error: '没有识别到任何一天的计划' }
@@ -188,7 +199,7 @@ export function parsePlanText(text, { existingMovements = [], weekday = 1, rejec
   }
   if (Array.isArray(json.moves) || json.isFreeDay !== undefined) {
     if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) return { error: '单日导入的目标星期无效' }
-    days[weekday] = normalizeDay(json, weekday, existingMovements, newMoves, counter, rejectConflictingTargets)
+    days[weekday] = normalizeDay(json, weekday, existingMovements, newMoves, counter, rejectConflictingTargets, gymMode)
     if (days[weekday].error) return { error: days[weekday].error }
     return { mode: 'day', name: '', days, newMoves, matchedCount: counter.matched, weekday }
   }

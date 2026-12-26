@@ -147,10 +147,10 @@ export function describeSet(set) {
 }
 
 /** 周计划动作选择器的全部可选项。 */
-export function movementOptions(customMovements = []) {
+export function movementOptions(customMovements = [], { gymMode } = {}) {
   return [
     ...PRESETS.map((preset) => ({ id: preset.id, name: preset.name })),
-    ...equipmentOnlyMovements(),
+    ...(gymMode === 'generic' ? [] : equipmentOnlyMovements()),
     ...customMovements.filter(m => canonicalMovementId(m.id) === m.id).map((m) => ({ id: m.id, name: m.name })),
   ]
 }

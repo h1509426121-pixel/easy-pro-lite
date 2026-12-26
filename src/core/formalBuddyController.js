@@ -1,8 +1,11 @@
 // Glue for the redesigned Lite buddy UI. No automatic account/room migration;
 // authenticated scope is separate, and a revoked/stale operation never updates UI.
 import { verifiedAccountIdentity,createAccountScopedStorage,persistLegacyBinding,planOwnedDocument,initVerifiedAccountDocument,recoverVerifiedAccountSnapshot,restoreAccountBackup } from './accountScope.js'
+import { GUEST_ORIGIN_KEY, planNeverSharedGuestAdoption, adoptNeverSharedGuestDocument } from './guestAdoption.js'
+import { createPrivateBackup, PRIVATE_BACKUP_KEY, PRIVATE_BACKUP_PREFERENCE_KEY, validatePrivateSnapshot } from './privateBackupV3.js'
 import { STORE_KEY,BACKUP_KEY } from './store.js'
 
+const GUEST_ADOPTION_FENCE='easy-pro-lite-v3-guest-adopted-owner'
 const NO_SCOPE='请先登录并确认自己的训练档案。'
 const PRIVATE_ONLY='先关闭旧共享或个人口令同步；原有训练记录会保留。'
 const STALE='训练搭子或登录状态刚刚变化，请重试。'
@@ -47,7 +50,7 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
     async login(account,password){checkPrivate();reset();const started=epoch;const me=await api.login(account,password);return attach(me,started)},
     async register(account,password){checkPrivate();if(typeof api.register!=='function')throw new Error('暂不能注册，请使用已有账号。');reset();const started=epoch;const me=await api.register(account,password);return attach(me,started)},
     async restore(){checkPrivate();reset();const started=epoch;const me=await api.restore();if(me)return attach(me,started);return null},
-    bind({confirm,copyExactClaim,expectedLegacyRaw}={}){
+    bind({confirm,copyExactClaim,expectedLegacyRaw,generic=false}={}){
       checkPrivate()
       if(!identity||!scope||!scope.active||!state.bindingRequired||confirm!==true||typeof copyExactClaim!=='boolean')throw new Error(NO_SCOPE)
       if(storage.getItem(STORE_KEY)!==expectedLegacyRaw)throw new Error('旧训练记录已变化，请重新确认。')
@@ -57,13 +60,59 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
         const {binding}=persistLegacyBinding({storage,identity,document:old,reviewedDocument:old,profileId:scope.profileId,consent:true,oldCloud:getLegacyCloud()})
         const {document}=planOwnedDocument({identity,document:old,binding})
         scope.setItem(STORE_KEY,JSON.stringify(document))
-      }else initVerifiedAccountDocument(scope,state.account.displayName)
+      }else initVerifiedAccountDocument(scope,state.account.displayName,{generic})
       if(scope.getItem(STORE_KEY)===null)throw new Error('个人档案未能完全保存。')
       publish({bindingRequired:false,scope});return scope
     },
+    async adoptGuest({expectedGuestRaw,expectedOriginRaw,consent}={}){
+      if(consent!==true||!identity||!scope||!scope.active||!state.bindingRequired||typeof api.getPrivateBackup!=='function')throw new Error(NO_SCOPE)
+      const c={epoch,identity,scope},remote=await createPrivateBackup({scope,api}).preview()
+      same(c)
+      if(remote.revision!=='0'||remote.document!==null)throw new Error('云端已存在备份，请先恢复或核对，不会覆盖。')
+      const args={scope,storage,expectedGuestRaw,expectedOriginRaw,consent:true,emptyLiteBackupVerified:true}
+      const planned=planNeverSharedGuestAdoption(args)
+      const marker=JSON.parse(expectedOriginRaw)
+      const fence=JSON.stringify({ownerId:identity.ownerId,profileId:marker.profileId})
+      const prior=storage.getItem(GUEST_ADOPTION_FENCE)
+      if(prior!==null&&prior!==fence)throw new Error('本机档案已绑定或待核对另一账号，不会重复认领。')
+      // Durable fence before copy. A crash may retry same account only; no
+      // subsequent account can claim this source via the convenience flow.
+      storage.setItem(GUEST_ADOPTION_FENCE,fence)
+      if(storage.getItem(GUEST_ADOPTION_FENCE)!==fence)throw new Error('未能安全确认档案绑定。')
+      same(c)
+      adoptNeverSharedGuestDocument(args)
+      // Preserve old source/archive. Retire convenience marker; the durable
+      // fence still prevents reuse if removal fails.
+      try { storage.removeItem(GUEST_ORIGIN_KEY) } catch {}
+      publish({bindingRequired:false,scope,backupExists:false})
+      // Name updates are user-authorized here, but a network failure must never
+      // roll back the successfully copied local document. No remote backup yet.
+      try{if(typeof api.setLiteName==='function'){const result=await api.setLiteName(planned.sourceName,identity.ownerId);same(c);publish({account:{...state.account,displayName:result.display_name}})}}catch{}
+      return scope
+    },
+    async previewCloudBackup(){
+      if(!identity||!scope||!scope.active||!state.bindingRequired||typeof api.getPrivateBackup!=='function')throw new Error(NO_SCOPE)
+      const c={epoch,identity,scope}
+      const preview=await createPrivateBackup({scope,api}).preview()
+      same(c);return preview
+    },
+    async restoreCloudBackup(preview,consent){
+      if(consent!==true||!identity||!scope||!scope.active||!state.bindingRequired||!preview?.document)throw new Error(NO_SCOPE)
+      if(scope.getItem(STORE_KEY)!==null||scope.getItem(BACKUP_KEY)!==null)throw new Error('本机已有档案或快照，不会覆盖。')
+      const c={epoch,identity,scope},current=await createPrivateBackup({scope,api}).preview()
+      same(c)
+      if(!current.document||current.revision!==preview.revision||current.owner_id!==identity.ownerId)throw new Error('云端备份刚刚变化，请重新核对。')
+      if(scope.getItem(STORE_KEY)!==null||scope.getItem(BACKUP_KEY)!==null||scope.getItem(PRIVATE_BACKUP_KEY)!==null)throw new Error('本机数据已变化，不会覆盖。')
+      if(scope.getItem(PRIVATE_BACKUP_PREFERENCE_KEY)==='true')scope.setItem(PRIVATE_BACKUP_PREFERENCE_KEY,'false')
+      scope.setItem(STORE_KEY,JSON.stringify(validatePrivateSnapshot(current.document,scope.profileId,scope.ownerId)))
+      // A missing journal is safe: subsequent backup compares the actual cloud
+      // content before writing. Do not undo an already-restored archive.
+      try{scope.setItem(PRIVATE_BACKUP_KEY,JSON.stringify({owner_id:identity.ownerId,revision:current.revision,pending:null}))}catch{}
+      publish({bindingRequired:false,scope,backupExists:false});return scope
+    },
     backupOriginal(){if(!identity||!scope||!scope.active||!state.bindingRequired)throw new Error(NO_SCOPE);return scope.readRecoveryOriginal(BACKUP_KEY)},
-    recoverSnapshot(expectedBackupRaw,consent){if(!identity||!scope||!scope.active||!state.bindingRequired)throw new Error(NO_SCOPE);recoverVerifiedAccountSnapshot(scope,{consent,expectedBackupRaw});publish({bindingRequired:false,scope,backupExists:false});return scope},
-    restoreBackup(text,consent){if(!identity||!scope||!scope.active||!state.bindingRequired)throw new Error(NO_SCOPE);restoreAccountBackup({scope,text,consent,expectedRaw:scope.getItem(STORE_KEY)});publish({bindingRequired:false,scope,backupExists:false});return scope},
+    recoverSnapshot(expectedBackupRaw,consent){if(!identity||!scope||!scope.active||!state.bindingRequired)throw new Error(NO_SCOPE);if(scope.getItem(PRIVATE_BACKUP_PREFERENCE_KEY)==='true')scope.setItem(PRIVATE_BACKUP_PREFERENCE_KEY,'false');recoverVerifiedAccountSnapshot(scope,{consent,expectedBackupRaw});publish({bindingRequired:false,scope,backupExists:false});return scope},
+    restoreBackup(text,consent){if(!identity||!scope||!scope.active||!state.bindingRequired)throw new Error(NO_SCOPE);if(scope.getItem(PRIVATE_BACKUP_PREFERENCE_KEY)==='true')scope.setItem(PRIVATE_BACKUP_PREFERENCE_KEY,'false');restoreAccountBackup({scope,text,consent,expectedRaw:scope.getItem(STORE_KEY)});publish({bindingRequired:false,scope,backupExists:false});return scope},
     refresh,
     async invite(account){const r=requireInvitation(await mutate(owner=>api.requestMutual(account,owner)));await refresh();return r},
     async upgrade(partner){if(!lookup(state.partners,partner?.id))throw new Error(STALE);const r=requireInvitation(await mutate(owner=>api.upgradeMutual(partner.id,owner)));await refresh();return r},

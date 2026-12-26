@@ -2,6 +2,7 @@ import { planTitle } from '../core/trainingTitle.js'
 import { useMemo, useRef, useState } from 'react'
 
 import { DAY_NAMES } from '../core/date.js'
+import { gymModeFor } from '../core/equipment.js'
 import { movementOptions } from '../core/movements.js'
 import { schemesOf, targetSets } from '../core/plans.js'
 import { applyDayImport, buildImport, buildPlanPrompt, parsePlanText } from '../core/planExchange.js'
@@ -17,13 +18,14 @@ import { showToast } from './toast.js'
  * 整周会新建一套方案并设为本周（旧方案随时切回）；单日只覆盖那一天的方案数据，不动其他天与历史记录。
  */
 export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, open, onClose, onImported }) {
-  const { document, profile, commit, touch } = useStore()
+  const { document, profile, device, commit, touch } = useStore()
+  const gymMode = gymModeFor(device, profile)
   const [text, setText] = useState('')
   const [parsed, setParsed] = useState(null)
   const [previewText, setPreviewText] = useState('')
   const [error, setError] = useState('')
   const previewContext = useRef(null)
-  const options = useMemo(() => movementOptions(document.movements), [document.movements])
+  const options = useMemo(() => movementOptions(document.movements, { gymMode }), [document.movements, gymMode])
   const title = mode === 'week' ? 'AI 模板导入' : `AI 模板 · ${DAY_NAMES[weekday]}`
 
   const changeText = (value) => {
@@ -33,7 +35,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
     setError('')
   }
   const preview = (value) => {
-    const result = parsePlanText(value, { existingMovements: options, weekday, rejectConflictingTargets: true })
+    const result = parsePlanText(value, { existingMovements: options, weekday, rejectConflictingTargets: true, gymMode })
     if (result.error) {
       setError(result.error)
       setParsed(null)
@@ -60,7 +62,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
   }
 
   const copy = async () => {
-    const prompt = buildPlanPrompt({ document, mode, weekday, scheme })
+    const prompt = buildPlanPrompt({ document, mode, weekday, scheme, gymMode })
     try {
       await navigator.clipboard.writeText(prompt)
       showToast('已复制计划模板')
@@ -87,7 +89,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
 
   const confirm = () => {
     if (!parsed || previewText !== text || open === false) return
-    const current = parsePlanText(text, { existingMovements: options, weekday, rejectConflictingTargets: true })
+    const current = parsePlanText(text, { existingMovements: options, weekday, rejectConflictingTargets: true, gymMode })
     if (previewContext.current?.profileId !== profile.id || (parsed.mode === 'day' && previewContext.current.schemeId !== scheme?.id) || JSON.stringify(current) !== JSON.stringify(parsed)) {
       setParsed(null)
       setError('档案、方案或动作库已变化，请重新识别预览')

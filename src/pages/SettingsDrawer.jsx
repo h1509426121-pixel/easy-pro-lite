@@ -1,3 +1,4 @@
+import { nicknameError } from '../core/freshOnboarding.js'
 import { useEffect, useRef, useState } from 'react'
 
 import { version } from '../../package.json'
@@ -6,12 +7,12 @@ import ChipGroup from '../components/ChipGroup.jsx'
 import PickerSheet from '../components/PickerSheet.jsx'
 import UpdateCard from '../components/UpdateCard.jsx'
 import TrainingBuddies, { buddyRows } from '../components/TrainingBuddies.jsx'
+import PrivateBackupPanel from '../components/PrivateBackupPanel.jsx'
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText, syncSummary } from '../components/syncText.js'
 import { localDate } from '../core/date.js'
 import { orphanRecoveryMessage } from '../core/orphanRecovery.js'
-import { safeCloudEndpoint, safePublicKey, validateCloudConfig } from '../core/cloudConfig.js'
 import { countProfileRecords, exportBackup, withProfile, withoutProfile } from '../core/schema.js'
 import { createBackupSelection } from '../core/backupSelection.js'
 import { addProfile } from '../state/session.js'
@@ -42,12 +43,21 @@ const cloudScopeChanged = (before, current) => ['roomKey', 'endpoint', 'anonKey'
 
 /** 设置抽屉：主列表只放单行入口与状态摘要，低频操作进二级子视图；系统返回键先退回主列表。 */
 export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup, buddyService }) {
-  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, isDefaultShared, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
+  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, isDefaultShared, sync, syncNow, disconnectCloud } = useStore()
   // Old local/shared use stays exactly the same; this status is descriptive,
   // not a remote grant or an account binding.
   const legacyCollaboration = Boolean(buddyService?.enabled && !buddyService.account && document.profiles.length > 1)
   const activeBuddies = Boolean(buddyService?.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyRows(buddyService.partners).length)
   const buddyStatus = legacyCollaboration ? '原有协作已开启' : activeBuddies ? '已开启' : '未开启'
+  // Local-only users never activate or create a legacy sharing space.
+  // Existing configured users retain sync status, manual sync, and an explicit stop.
+  const legacyUnknown = Boolean(buddyService?.legacyUnknown)
+  const legacyConfigured = typeof cloud.roomKey === 'string' && Boolean(cloud.roomKey)
+  const showLegacySync = !formalAccount && (legacyConfigured || legacyUnknown)
+  // Keep the independent backup flow out of legacy rooms; migration must
+  // establish the account scope before any data can be sent there.
+  const showPrivateBackup = Boolean(buddyService?.backupV3Available && !showLegacySync)
+  const privateBackupLabel = buddyService?.backupV3Enabled ? '云备份已开启' : '仅本机'
   const [view, setView] = useState('main')
   // 初次打开抽屉保持静止，只有真正切进子页或从子页返回时才播方向动画（避免停稳瞬间再闪第二下）。
   const [nav, setNav] = useState('')
@@ -86,38 +96,6 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
     if (open === false || view !== 'backup') selection.clear()
     return () => selection.invalidate()
   }, [open, view, selection])
-  const safeCloudForm = () => ({ endpoint: safeCloudEndpoint(cloud.endpoint), anonKey: safePublicKey(cloud.anonKey), passphrase: '' })
-  const [cloudForm, setCloudForm] = useState(safeCloudForm)
-  const [cloudError, setCloudError] = useState('')
-  const [pendingCloud, setPendingCloud] = useState(null)
-  const [personalSetupOpen, setPersonalSetupOpen] = useState(false)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
-  const confirmCloudRef = useRef(null)
-  const patchCloud = (fields) => {
-    setPendingCloud(null)
-    setCloudError('')
-    setCloudForm((current) => ({ ...current, ...fields }))
-  }
-  useEffect(() => { setPendingCloud(null) }, [open, view, cloud.roomKey, cloud.endpoint, cloud.anonKey, cloud.offline, document])
-  useEffect(() => {
-    if (open === false || view !== 'sync') {
-      setCloudForm(safeCloudForm())
-      setCloudError('')
-      setPersonalSetupOpen(false)
-      setAdvancedOpen(false)
-    }
-  }, [open, view, cloud])
-  useEffect(() => {
-    // A successful connection/disconnection replaces the form's target;
-    // mere progress updates must not clear an in-progress personal setup.
-    setCloudForm(safeCloudForm())
-    setCloudError('')
-    setPersonalSetupOpen(false)
-    setAdvancedOpen(false)
-  }, [cloud.endpoint, cloud.anonKey, cloud.roomKey])
-  useEffect(() => {
-    if (pendingCloud) confirmCloudRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [pendingCloud])
   const subOpen = layers ? layers.isOpen('settings-sub') : false
   useEffect(() => {
     if (layers && view !== 'main' && !subOpen) { setNav('back'); setView('main') }
@@ -141,12 +119,16 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           : cloud.roomKey
             ? '自动同步已开启'
             : '本机模式，仅保存在本机'
-  const syncModeTitle = isDefaultShared ? '旧共享空间' : cloud.roomKey ? '个人同步' : '仅本机'
-  const syncLabel = isDefaultShared ? '旧共享空间' : syncSummary(sync.status, cloud.roomKey)
+  const syncModeTitle = legacyUnknown ? '旧同步待核对' : isDefaultShared ? '旧共享空间' : legacyConfigured ? '原有同步空间' : '仅本机'
+  const syncLabel = legacyUnknown ? '待核对' : isDefaultShared ? '旧共享空间' : syncSummary(sync.status, cloud.roomKey)
+  const stopLegacySync = () => {
+    if (disconnectCloud()) buddyService?.onLegacyScopeChanged?.()
+  }
   // 状态摘要按状态着色：失败一眼可见，同步中是品牌色，已同步是成功绿。
   const syncTone = sync.status === 'error' ? 'is-error' : sync.status === 'syncing' ? 'is-syncing' : sync.status === 'ok' ? 'is-ok' : ''
 
   const add = () => {
+    const invalid=nicknameError(newName);if(invalid){setProfileError(invalid);return}
     const { document: next, profile: created } = addProfile(document, newName)
     setProfileError('')
     if (commit(next, { expectedDocument: document, onError: setProfileError })) {
@@ -262,59 +244,6 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
     }
   }
 
-  const requestCustomCloud = () => {
-    if (!cloudForm.passphrase.trim()) {
-      setCloudError('请先填写个人同步口令')
-      return
-    }
-    const form = { ...cloudForm, endpoint: cloudForm.endpoint.trim(), anonKey: cloudForm.anonKey.trim() }
-    const error = validateCloudConfig(form)
-    if (error) {
-      setPendingCloud(null)
-      setCloudError(error)
-      // Reject before confirmation and clear unsafe pasted values. Do not
-      // reflect an old secret or credential-bearing URL anywhere in the UI.
-      setCloudForm({ ...form, endpoint: safeCloudEndpoint(form.endpoint), anonKey: safePublicKey(form.anonKey) })
-      return
-    }
-    setCloudError('')
-    setPendingCloud({ kind: 'custom', form, cloud, document })
-  }
-  const requestSharedCloud = () => {
-    setCloudError('')
-    setPendingCloud({ kind: 'default', cloud, document })
-  }
-  const confirmCloud = async () => {
-    const target = pendingCloud
-    setPendingCloud(null)
-    if (!target) return
-    if (cloudScopeChanged(target.cloud, cloud) || target.document !== document) {
-      setCloudError('同步设置或本机数据刚刚更新，请重新确认')
-      return
-    }
-    const consent = { confirmMigration: true, expectedDocument: target.document, expectedCloud: target.cloud }
-    // Provider also checks its synchronously committed refs, even before the
-    // next React render has caught up with a network update.
-    const ok = target.kind === 'default' ? enableDefaultCloud(consent)
-      : await connectCloud({ ...target.form, ...consent })
-    if (ok) patchCloud({ passphrase: '' })
-    else setCloudError('未能确认连接。请重新核对本机记录和同步设置后再确认。')
-  }
-  const togglePersonalSetup = () => {
-    if (personalSetupOpen) patchCloud({ passphrase: '' })
-    setPersonalSetupOpen(!personalSetupOpen)
-  }
-  const personalCloudForm = (
-    <div className="stack sync-settings-form">
-      <p className="t-sub">另一台设备输入同一个长口令即可同步。知道口令的人也能读写全部数据，并非独立账号。</p>
-      <label className="field">
-        <span>个人同步口令</span>
-        <input className="input" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} value={cloudForm.passphrase} placeholder="推荐使用独有的长口令" onChange={(event) => patchCloud({ passphrase: event.target.value })} />
-      </label>
-      <button type="button" className="btn btn-primary" onClick={requestCustomCloud}>用个人口令同步</button>
-    </div>
-  )
-
   const row = (title, side, next, sideClass = '') => (
     <li>
       <button type="button" className="list-row" onClick={() => enter(next)}>
@@ -348,9 +277,11 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               <section className="group">
                 <h3 className="t-sub group-title">通用</h3>
                 <ul className="list-group">
-                  {!formalAccount && row('数据与同步', syncLabel, 'sync', syncTone)}
+                  {buddyService?.guestArchive&&<li><p className="t-sub">当前为以前的本机独立副本。账号内的新训练记录仍保存在该账号，登录后查看。</p></li>}
+                  {buddyService?.offlineOwner&&<li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">离线记录</span><span className="t-sub">本机训练照常保存；远程功能暂未核验</span></span>{buddyService.online&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li>}
+                  {showLegacySync && row('数据与同步', syncLabel, 'sync', syncTone)}
                   {buddyService?.enabled && row('训练搭子', buddyStatus, 'buddies')}
-                  {formalAccount && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">搭子记录单独接收，本机训练数据留在此设备</span></span></div></li>}
+                  {formalAccount && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">{showPrivateBackup && buddyService?.backupV3Enabled ? '搭子记录单独接收，云备份状态见备份与恢复' : '搭子记录单独接收，本机训练数据留在此设备'}</span></span></div></li>}
                   {/* 外观整行仅排版；只有内部浮片是交互控件，按压或滑动不高亮父行。 */}
                   <li>
                     <div className="list-row list-row--passive">
@@ -359,8 +290,8 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                         items={THEMES.map(([value, label]) => ({ value, label }))} />
                     </div>
                   </li>
-                  {!formalAccount && row('备份与恢复', '', 'backup')}
-                  {formalAccount && onAccountBackup && <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出个人训练备份</span></span><Icon name="chevron" size={16}/></button></li>}
+                  {(!formalAccount || showPrivateBackup) && row('备份与恢复', showLegacySync ? '' : privateBackupLabel, 'backup')}
+                  {formalAccount && !showPrivateBackup && onAccountBackup && <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出个人训练备份</span></span><Icon name="chevron" size={16}/></button></li>}
                 </ul>
               </section>
               <section className="group">
@@ -440,12 +371,12 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                       <span className="list-main">
                         <span className="list-title">{syncModeTitle}</span>
                         <span className={`sync-line sync-${sync.status} sync-settings-state`} role="status">
-                          <span className="sync-dot" aria-hidden="true" />{statusText}
+                          <span className="sync-dot" aria-hidden="true" />{legacyUnknown ? '原设置无法核对，训练记录保留。' : statusText}
                         </span>
                       </span>
                     </div>
                   </li>
-                  {cloud.roomKey && (
+                  {legacyConfigured && !legacyUnknown && (
                     <li>
                       <button type="button" className="list-row" disabled={sync.status === 'syncing'} onClick={syncNow}>
                         <span className="list-main"><span className="list-title">{sync.status === 'error' ? '重新同步' : sync.status === 'syncing' ? '正在同步…' : '立即同步'}</span></span>
@@ -459,62 +390,42 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 )}
               </section>
 
-              <section className="group">
-                <h3 className="t-sub group-title">同步方式</h3>
-                <ul className="list-group">
-                  {cloud.roomKey && (
+              {legacyConfigured && !isDefaultShared && !legacyUnknown && (
+                <p className="t-sub sync-settings-note">正在保留原有同步。此空间不是独立账号，知道原口令的人可能读写其中数据。</p>
+              )}
+              {(legacyConfigured || legacyUnknown) && (
+                <section className="group">
+                  <ul className="list-group">
                     <li>
-                      <button type="button" className="list-row" aria-expanded={personalSetupOpen} onClick={togglePersonalSetup}>
-                        <span className="list-main"><span className="list-title">切换个人同步</span></span>
-                        <Icon name="chevron" size={16} className={personalSetupOpen ? 'sync-settings-arrow is-expanded' : 'sync-settings-arrow'} />
+                      <button type="button" className="list-row" onClick={() => exportFile(document)}>
+                        <span className="list-main"><span className="list-title">导出当前备份</span></span>
+                        <Icon name="chevron" size={16} />
                       </button>
                     </li>
-                  )}
-                  {(!cloud.roomKey || personalSetupOpen) && <li>{personalCloudForm}</li>}
-                  {cloud.roomKey && (
                     <li>
-                      <button type="button" className="list-row" onClick={disconnectCloud}>
+                      <button type="button" className="list-row" onClick={stopLegacySync}>
                         <span className="list-main"><span className="list-title">关闭同步</span></span>
                         <span className="list-side">保留本机数据</span>
                       </button>
                     </li>
-                  )}
-                </ul>
-              </section>
-
-              <details className="more list-group sync-settings-advanced" open={advancedOpen} onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
-                <summary>高级设置<Icon name="chevron" size={16} /></summary>
-                <div className="stack sync-settings-form">
-                  <p className="t-sub">仅使用自建同步服务时需要修改以下设置。</p>
-                  <label className="field">
-                    <span>同步地址</span>
-                    <input className="input" type="url" spellCheck={false} autoCapitalize="none" value={cloudForm.endpoint} placeholder="https://xxxx.supabase.co" onChange={(event) => patchCloud({ endpoint: event.target.value })} />
-                  </label>
-                  <label className="field">
-                    <span>公开客户端密钥</span>
-                    <input className="input" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} value={cloudForm.anonKey} placeholder="匿名或 Publishable 密钥" onChange={(event) => patchCloud({ anonKey: event.target.value })} />
-                  </label>
-                  {!isDefaultShared && <button type="button" className="btn btn-ghost" onClick={requestSharedCloud}>加入原共享空间</button>}
-                </div>
-              </details>
-              {cloudError && <p className="error" role="alert">{cloudError}</p>}
-              {pendingCloud && <div ref={confirmCloudRef} className="card stack sync-settings-confirm" role="group" aria-label="确认同步范围">
-                <h3 className="t-head">确认同步范围</h3>
-                {pendingCloud.kind === 'default' ? (
-                  <p className="t-sub">目标：旧共享空间，不是个人账号。其他使用者可能读取或修改你的全部档案及训练、身体数据。请仅在确实希望使用原共享空间时继续。</p>
-                ) : (
-                  <p className="t-sub">目标：个人口令空间（服务器 {new URL(pendingCloud.form.endpoint).host}）。知道同一口令的人也可以读取或修改数据。</p>
-                )}
-                <p className="t-sub">{cloud.roomKey ? '当前已连接同步空间。' : '当前仅保存在本机。'}确认后会将本机 {document.profiles.length} 位训练人的档案、训练、身体数据及删除记录与目标空间合并，不只是下载。请先导出备份；不希望共享请取消。</p>
-                <button type="button" className="text-btn" onClick={() => exportFile(document)}>先导出当前备份</button>
-                <button type="button" className="btn btn-danger is-confirm" onClick={confirmCloud}>确认合并并同步</button>
-                <button type="button" className="btn btn-ghost" onClick={() => setPendingCloud(null)}>取消</button>
-              </div>}
+                  </ul>
+                  <p className="t-sub sync-settings-note">关闭后仍可训练和导出本机记录，旧同步空间将不会再从设置内重新连接。</p>
+                </section>
+              )}
             </div>
           )}
 
+          {view === 'backup' && showPrivateBackup && <PrivateBackupPanel service={buddyService} />}
+          {view === 'backup' && formalAccount && showPrivateBackup && onAccountBackup && (
+            <section className="group">
+              <ul className="list-group">
+                <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出个人训练备份</span></span><Icon name="chevron" size={16}/></button></li>
+              </ul>
+            </section>
+          )}
           {view === 'backup' && !formalAccount && (
             <section className="group">
+              {!showLegacySync && !showPrivateBackup && <p className="t-sub">仅本机：训练记录保存在此设备。换设备前请导出备份。</p>}
               <ul className="list-group">
                 <li>
                   <button type="button" className="list-row" onClick={() => exportFile(document)}>

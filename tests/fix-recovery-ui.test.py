@@ -5,6 +5,7 @@ from pathlib import Path
 import json
 import unittest
 from playwright.sync_api import expect
+from ux_first_launch import seed_legacy
 from browser_rpc_fixture import RPC_ENDPOINT, mock_training_rpc
 
 spec = spec_from_file_location("shell_fixture", Path(__file__).with_name("fix-shell-ui.test.py"))
@@ -21,6 +22,7 @@ class TestRecovery(unittest.TestCase):
     def seed(self, *, empty, write_fails):
         p = self.page
         p.set_viewport_size({"width": 360, "height": 800})
+        seed_legacy(p)
         p.goto(self.url)
         expect(p.get_by_role("button", name="设置", exact=True)).to_be_visible()
         raw = '{broken-测试\n { "source" : "keep exactly" '
@@ -62,6 +64,7 @@ class TestRecovery(unittest.TestCase):
 
     def test_locked_export_combines_previous_and_pending_accidents_without_writing(self):
         p=self.page
+        seed_legacy(p)
         p.goto(self.url)
         # The writer gate initializes asynchronously; seed the crash only
         # after its first writable root has mounted, like seed() does.
