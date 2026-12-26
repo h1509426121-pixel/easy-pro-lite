@@ -2,7 +2,7 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main, release/v1.0.48-ui-preflight]
+    branches: [main, release/v1.0.49-preflight]
   workflow_dispatch:
 
 permissions:
@@ -32,8 +32,8 @@ jobs:
           # 可选：仓库变量里配了就把 Supabase 地址与 anon key 打进前端；不配就在 App 设置里填。
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-          # Formal account & native Lite partner candidate: enable only after isolated server + Android acceptance.
-          VITE_EASY_ACCOUNT_PARTNER_V2: 'false'
+          # Release candidate uses the exact enabled artifact; only main may deploy.
+          VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
       # 与 APK 同口径：热更清单必须生成（壳靠它静默升级），dist 里不许混进私人数据。
       - name: Verify build output
         run: |

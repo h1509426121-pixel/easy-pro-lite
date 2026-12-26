@@ -45,6 +45,7 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
   return Object.freeze({
     snapshot:()=>state, subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},
     async login(account,password){checkPrivate();reset();const started=epoch;const me=await api.login(account,password);return attach(me,started)},
+    async register(account,password){checkPrivate();if(typeof api.register!=='function')throw new Error('暂不能注册，请使用已有账号。');reset();const started=epoch;const me=await api.register(account,password);return attach(me,started)},
     async restore(){checkPrivate();reset();const started=epoch;const me=await api.restore();if(me)return attach(me,started);return null},
     bind({confirm,copyExactClaim,expectedLegacyRaw}={}){
       checkPrivate()

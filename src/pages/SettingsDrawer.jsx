@@ -5,6 +5,7 @@ import Icon from '../components/Icon.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import PickerSheet from '../components/PickerSheet.jsx'
 import UpdateCard from '../components/UpdateCard.jsx'
+import TrainingBuddies, { buddyRows } from '../components/TrainingBuddies.jsx'
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText, syncSummary } from '../components/syncText.js'
@@ -21,7 +22,7 @@ const THEMES = [
   ['light', '浅色'],
   ['dark', '深色'],
 ]
-const VIEWS = { profiles: '训练人管理', sync: '数据与同步', backup: '备份与恢复', about: '关于 Easy Pro Lite' }
+const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '备份与恢复', about: '关于 Easy Pro Lite' }
 
 const exportFile = (document) => {
   const url = URL.createObjectURL(new Blob([exportBackup(document)], { type: 'application/json' }))
@@ -40,8 +41,13 @@ const profileDeleteSignature = (document, id) => JSON.stringify([
 const cloudScopeChanged = (before, current) => ['roomKey', 'endpoint', 'anonKey', 'offline'].some(key => before[key] !== current[key])
 
 /** 设置抽屉：主列表只放单行入口与状态摘要，低频操作进二级子视图；系统返回键先退回主列表。 */
-export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup }) {
+export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup, buddyService }) {
   const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, isDefaultShared, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud } = useStore()
+  // Old local/shared use stays exactly the same; this status is descriptive,
+  // not a remote grant or an account binding.
+  const legacyCollaboration = Boolean(buddyService?.enabled && !buddyService.account && document.profiles.length > 1)
+  const activeBuddies = Boolean(buddyService?.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyRows(buddyService.partners).length)
+  const buddyStatus = legacyCollaboration ? '原有协作已开启' : activeBuddies ? '已开启' : '未开启'
   const [view, setView] = useState('main')
   // 初次打开抽屉保持静止，只有真正切进子页或从子页返回时才播方向动画（避免停稳瞬间再闪第二下）。
   const [nav, setNav] = useState('')
@@ -343,6 +349,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <h3 className="t-sub group-title">通用</h3>
                 <ul className="list-group">
                   {!formalAccount && row('数据与同步', syncLabel, 'sync', syncTone)}
+                  {buddyService?.enabled && row('训练搭子', buddyStatus, 'buddies')}
                   {formalAccount && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">搭子记录单独接收，本机训练数据留在此设备</span></span></div></li>}
                   {/* 外观整行仅排版；只有内部浮片是交互控件，按压或滑动不高亮父行。 */}
                   <li>
@@ -416,6 +423,11 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <button type="button" className="btn btn-ghost" disabled={!newName.trim()} onClick={add}>添加训练人</button>
               </div>}
             </section>
+          )}
+
+          {view === 'buddies' && buddyService?.enabled && (
+            <TrainingBuddies service={{ ...buddyService, onResolveLegacy: buddyService.legacyUnknown ? () => { enter('sync'); return true } : buddyService.onResolveLegacy }}
+              showHeading={false} legacyCompatibility={legacyCollaboration} />
           )}
 
           {view === 'sync' && !formalAccount && (

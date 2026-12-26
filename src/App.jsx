@@ -455,7 +455,7 @@ function TrainingApp({buddyService}) {
   }
 
   return (
-    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={buddyService?.enabled ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
+    <Chrome tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
       <TrainingTabs active={screen} onScreen={goScreen} navRef={trainingNav} />
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <TrainingPage feedback={screen === 0 ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport} />
@@ -497,8 +497,8 @@ function TrainingApp({buddyService}) {
       />
       {/* 弹层用 isMounted 挂载：关掉后还会多留一小会儿播退场动画，open 则告诉它现在该不该退场。 */}
       {buddyService?.enabled && isMounted(TRAINING_BUDDY_SELECTOR_LAYER) && <TrainingBuddySelector profiles={trainingDocument.profiles} currentId={profile.id} onSelect={switchProfile} service={selectorService} layers={layers} />}
+      {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} buddyService={selectorService} />}
       {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id+':'+recordNonce} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')} initialContext={recordContext} onNextOwnSet={recordContext ? nextOwnAfterBuddy : undefined}/> }
-      {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} />}
       {isMounted('set') && setCtx && (
         <SetSheet
           key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}:${setCtx.nonce}`}

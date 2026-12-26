@@ -107,10 +107,10 @@ function mutualAck(data,owner) {
   return {owner_id:id(data.owner_id),request_id:data.request_id===null?null:id(data.request_id),status:data.status,direction:data.direction,expires_at:data.expires_at,reused:data.reused}
 }
 
-export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNER_V2_ENABLED,now=Date.now,timeoutMs=15000}={}) {
+export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNER_V2_ENABLED,now=Date.now,timeoutMs=25000}={}) {
   const getStorage=()=>storage??globalThis.localStorage
   const doFetch=fetchImpl??globalThis.fetch?.bind(globalThis)
-  let epoch=0, transitioning=false, storageBlocked=false, refreshFlight=null
+  let epoch=0, transitioning=false, storageBlocked=false, refreshFlight=null, readyFlight=null
   const assertEnabled=()=>assert(enabled===true,'FEATURE_DISABLED')
   function readRaw() {
     try{return getStorage().getItem(ACCOUNT_PARTNER_SESSION_KEY)}catch{throw fail('STORAGE_DENIED')}
@@ -178,7 +178,7 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     }
     try {
       return await Promise.race([request(),new Promise((_,reject)=>{
-        timer=setTimeout(()=>{expired=true;controller.abort();reject(fail('TIMEOUT'))},Math.max(1,Math.min(60000,Number(timeoutMs)||15000)))
+        timer=setTimeout(()=>{expired=true;controller.abort();reject(fail('TIMEOUT'))},Math.max(1,Math.min(60000,Number(timeoutMs)||25000)))
       })])
     } catch(e) {
       if(expired)throw fail('TIMEOUT')
@@ -238,8 +238,24 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     try{return await flight.promise}finally{if(refreshFlight===flight)refreshFlight=null}
   }
   async function ready(c) {
-    const next=await authContext(c)
-    await formalMe(next,next.session)
+    guard(c)
+    // Only share verification while it is actively running for the exact
+    // same durable session/epoch/lease. Never cache the resulting permission:
+    // each endpoint still performs its own server-side authorization, and
+    // every later non-overlapping call verifies the account again.
+    let flight=readyFlight
+    if(!flight||flight.raw!==c.raw||flight.epoch!==c.epoch||flight.lease!==c.lease){
+      flight={raw:c.raw,epoch:c.epoch,lease:c.lease}
+      const own=flight
+      flight.promise=Promise.resolve().then(async()=>{
+        const next=await authContext(c)
+        await formalMe(next,next.session)
+        guard(next)
+        return next
+      }).finally(()=>{if(readyFlight===own)readyFlight=null})
+      readyFlight=flight
+    }
+    const next=await flight.promise
     guard(next)
     return next
   }
@@ -282,28 +298,43 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     throw fail('INVALID_RESPONSE')
   }
   const other = (target,c)=>{const v=requireUID(target);assert(!sameID(v,c.session.user_id),'INVALID_INPUT');return v}
+  // Explicit numeric registration and login share ONE lease transition.
+  // Creating or finding an existing identifier is not authentication: only
+  // a fresh password grant and verified formal identity may persist a session.
+  async function authenticate(account,password,register) {
+    assertEnabled();assert(typeof password==='string'&&password.length>0,'INVALID_INPUT')
+    if(register){
+      assert(typeof account==='string','INVALID_INPUT')
+      account=account.trim().replace(/[\s-]/g,'')
+      assert(/^\d{11}$/.test(account)&&Array.from(password).length>=8,'INVALID_INPUT')
+    }
+    const e=++epoch;transitioning=true;storageBlocked=false
+    try {
+      const lease=replaceLease()
+      writeRaw(null,lease)
+      const c={raw:null,epoch:e,lease}
+      if(register){
+        const data=await raw('/functions/v1/easy-phone-auth',{method:'POST',body:{action:'register',phone:account,password}})
+        guard(c)
+        assert(MAP(data)&&data.ok===true&&data.status===200,'INVALID_RESPONSE')
+      }
+      const addr=await resolveAccount(account,c)
+      guard(c)
+      const data=await raw('/auth/v1/token',{method:'POST',query:{grant_type:'password'},body:{email:addr,password}})
+      guard(c)
+      const s=grant(data)
+      const me=await formalMe(c,s);guard(c)
+      writeRaw(JSON.stringify({...s,lease:c.lease,must_change_password:false}),c.lease)
+      return me
+    } finally {if(epoch===e)transitioning=false}
+  }
   return Object.freeze({
     localIdentity() {
       if(!enabled||transitioning||storageBlocked)return null
       try{return decode(readRaw(),readLease())?.user_id??null}catch{return null}
     },
-    async login(account,password) {
-      assertEnabled();assert(typeof password==='string'&&password.length>0,'INVALID_INPUT')
-      const e=++epoch;transitioning=true;storageBlocked=false
-      try {
-        const lease=replaceLease()
-        writeRaw(null,lease)
-        const c={raw:null,epoch:e,lease}
-        const addr=await resolveAccount(account,c)
-        guard(c)
-        const data=await raw('/auth/v1/token',{method:'POST',query:{grant_type:'password'},body:{email:addr,password}})
-        guard(c)
-        const s=grant(data)
-        const me=await formalMe(c,s);guard(c)
-        writeRaw(JSON.stringify({...s,lease:c.lease,must_change_password:false}),c.lease)
-        return me
-      } finally {if(epoch===e)transitioning=false}
-    },
+    login(account,password) {return authenticate(account,password,false)},
+    register(account,password) {return authenticate(account,password,true)},
     async restore() {
       assertEnabled()
       if(!readRaw())return null

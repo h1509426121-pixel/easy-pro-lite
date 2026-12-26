@@ -280,3 +280,115 @@ describe('AUTH release-review: formal identity and lease boundaries',()=>{
   expect(second.client.localIdentity()).toBe(B)
  })
 })
+
+describe('concurrent readiness verification, never permission cache',()=>{
+ it('coalesces three simultaneous same-session readiness checks but runs every endpoint and re-verifies the next call',async()=>{
+  const hold=defer(),entered=defer();let block=false
+  const {client,calls}=setup(c=>{
+   if(block&&c.path.endsWith('/user')){entered.resolve();return hold.promise}
+   if(c.path.endsWith('/easy_v2_partners'))return response([])
+   if(c.path.endsWith('/easy_v2_mutual_list'))return response({owner_id:A,requests:[]})
+   if(c.path.endsWith('/easy_v2_lite_partner_pull'))return response({owner_id:A,records:[],server_cursor:'0'})
+  })
+  await client.login('a@example.invalid','x');calls.length=0;block=true
+  const jobs=[client.listPartners(A),client.listMutual(A),client.pullLiteRecords('0',10,A)]
+  await entered.promise;block=false;hold.resolve(response({id:A}))
+  await Promise.all(jobs)
+  expect(calls.filter(c=>c.path.endsWith('/user'))).toHaveLength(1)
+  expect(calls.filter(c=>c.path.endsWith('/easy_v2_me'))).toHaveLength(1)
+  expect(calls.filter(c=>/partners|mutual_list|lite_partner_pull$/.test(c.path))).toHaveLength(3)
+  await client.listPartners(A)
+  expect(calls.filter(c=>c.path.endsWith('/user'))).toHaveLength(2)
+  expect(calls.filter(c=>c.path.endsWith('/easy_v2_me'))).toHaveLength(2)
+ })
+ it('fences all shared waiters on account switch and new account gets independent verification',async()=>{
+  const hold=defer(),entered=defer();let block=false
+  const {client,calls}=setup(c=>{
+   if(block&&c.path.endsWith('/user')&&c.token==='Bearer access-'+A){entered.resolve();return hold.promise}
+   if(c.path.endsWith('/easy_v2_partners'))return response([])
+   if(c.path.endsWith('/easy_v2_mutual_list'))return response({owner_id:c.token==='Bearer access-'+B?B:A,requests:[]})
+  })
+  await client.login('a@example.invalid','x');calls.length=0;block=true
+  const first=client.listPartners(A),second=client.listMutual(A)
+  const checks=[expect(first).rejects.toMatchObject({code:'SESSION_CHANGED'}),expect(second).rejects.toMatchObject({code:'SESSION_CHANGED'})]
+  await entered.promise
+  await client.login('b@example.invalid','x')
+  expect(await client.listPartners(B)).toEqual([])
+  hold.resolve(response({id:A}));await Promise.all(checks)
+  expect(calls.filter(c=>c.token==='Bearer access-'+A&&c.path.endsWith('/user'))).toHaveLength(1)
+  expect(calls.filter(c=>c.token==='Bearer access-'+A&&/partners|mutual_list/.test(c.path))).toHaveLength(0)
+  expect(client.localIdentity()).toBe(B)
+ })
+ it('failed shared readiness never invokes endpoint and never becomes a cached failure',async()=>{
+  const hold=defer(),entered=defer();let block=false
+  const {client,calls}=setup(c=>{
+   if(block&&c.path.endsWith('/easy_v2_me')){entered.resolve();return hold.promise}
+   if(c.path.endsWith('/easy_v2_partners'))return response([])
+  })
+  await client.login('a@example.invalid','x');calls.length=0;block=true
+  const one=client.listPartners(A),two=client.listPartners(A)
+  const checks=[expect(one).rejects.toMatchObject({code:'ACCOUNT_REQUIRED'}),expect(two).rejects.toMatchObject({code:'ACCOUNT_REQUIRED'})]
+  await entered.promise;block=false;hold.resolve(response({user_id:A,must_change_password:true}));await Promise.all(checks)
+  expect(calls.filter(c=>c.path.endsWith('/easy_v2_me'))).toHaveLength(1)
+  expect(calls.filter(c=>c.path.endsWith('/easy_v2_partners'))).toHaveLength(0)
+  expect(await client.listPartners(A)).toEqual([])
+  expect(calls.filter(c=>c.path.endsWith('/easy_v2_me'))).toHaveLength(2)
+ })
+})
+
+describe('explicit numeric account registration',()=>{
+ const numeric='123 4567-8910', phone='12345678910',password='synthetic密码123'
+ const ack=response({ok:true,status:200})
+ it('registers normalized numeric ID through official action then exact login and identity verification; no password persisted',async()=>{
+  const {client,calls,st}=setup(c=>c.body?.action==='register'?ack:undefined)
+  const me=await client.register(numeric,password)
+  expect(me).toMatchObject({user_id:A,legacy_profile_id:'p-'+A});expect(client.localIdentity()).toBe(A)
+  expect(calls.map(c=>c.path.split('/').at(-1))).toEqual(['easy-phone-auth','easy-phone-auth','token','user','easy_v2_me'])
+  expect(calls[0].body).toEqual({action:'register',phone,password})
+  expect(calls[1].body).toEqual({action:'resolve',phone})
+  expect(calls[2].body).toEqual({email:'mapped@example.invalid',password})
+  expect(JSON.stringify(me)).not.toContain(password);expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).not.toContain(password)
+ })
+ it('does not trust idempotent existing-account registration; incorrect password is rejected by actual login',async()=>{
+  const {client,calls,st}=setup(c=>c.body?.action==='register'?ack:c.path.endsWith('/token')?response({error_code:'invalid_credentials'},400):undefined)
+  await expect(client.register(numeric,password)).rejects.toMatchObject({code:'INVALID_CREDENTIALS'})
+  expect(calls.map(c=>c.path.split('/').at(-1))).toEqual(['easy-phone-auth','easy-phone-auth','token'])
+  expect(client.localIdentity()).toBeNull();expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBeNull()
+ })
+ it('rejects invalid numeric IDs and passwords before network or existing login mutation',async()=>{
+  const {client,calls,st}=setup()
+  await client.login('a@example.invalid','old');const raw=st.getItem(ACCOUNT_PARTNER_SESSION_KEY);calls.length=0
+  for(const [id,pw] of [['email@example.invalid',password],['123',password],[numeric,'1234567'],[numeric,'😀😀😀😀😀😀😀'],[numeric,null]]){
+   await expect(client.register(id,pw)).rejects.toMatchObject({code:'INVALID_INPUT'})
+  }
+  expect(calls).toHaveLength(0);expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBe(raw);expect(client.localIdentity()).toBe(A)
+ })
+ it('malformed or unverified register acknowledgement cannot initiate login',async()=>{
+  for(const data of [{ok:false,status:200},{ok:true,status:201},{ok:true},{status:200},null]){
+   const {client,calls,st}=setup(c=>c.body?.action==='register'?response(data):undefined)
+   await expect(client.register(numeric,password)).rejects.toMatchObject({code:'INVALID_RESPONSE'})
+   expect(calls).toHaveLength(1);expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBeNull()
+  }
+ })
+ it('logout in another adapter invalidates pending register lease, no subsequent resolve or login sent',async()=>{
+  const entered=defer(),hold=defer(),st=storage()
+  const {client,calls}=setup(c=>{if(c.body?.action==='register'){entered.resolve();return hold.promise}},{storage:st})
+  const other=setup(()=>undefined,{storage:st}).client
+  const job=client.register(numeric,password),check=expect(job).rejects.toMatchObject({code:'SESSION_CHANGED'})
+  await entered.promise;await other.logout();hold.resolve(ack);await check
+  expect(calls).toHaveLength(1);expect(client.localIdentity()).toBeNull();expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBeNull()
+ })
+ it('new login wins over pending registration even when register response arrives late',async()=>{
+  const entered=defer(),hold=defer()
+  const {client,calls}=setup(c=>{if(c.body?.action==='register'){entered.resolve();return hold.promise}})
+  const job=client.register(numeric,password),check=expect(job).rejects.toMatchObject({code:'SESSION_CHANGED'})
+  await entered.promise;await client.login('b@example.invalid','new');hold.resolve(ack);await check
+  expect(client.localIdentity()).toBe(B);expect(calls.filter(c=>c.body?.action==='resolve')).toHaveLength(0)
+  expect(calls.filter(c=>c.path.endsWith('/token'))).toHaveLength(1)
+ })
+ it('register respects disabled feature and never uses generic Auth signup or anonymous actions',async()=>{
+  const fetchImpl=vi.fn(),client=createAccountPartnerV2({storage:storage(),fetchImpl,enabled:false})
+  await expect(client.register(numeric,password)).rejects.toMatchObject({code:'FEATURE_DISABLED'})
+  expect(fetchImpl).not.toHaveBeenCalled()
+ })
+})

@@ -57,7 +57,7 @@ export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelec
           </h1>
           <div className="head-actions">
             {(next || onOpenTrainingSelector) && (
-              <button type="button" className="switch-pill" onClick={onOpenTrainingSelector || (() => switchProfile(next.id))} aria-label={`切换训练人，当前：${profile.name}`}>
+              <button type="button" className="switch-pill" onClick={next ? (() => switchProfile(next.id)) : onOpenTrainingSelector} aria-label={`切换训练人，当前：${profile.name}`}>
                 <span key={profile.id} className="profile-pill-name">{pillText(document.profiles, profile.id)}</span><Icon name="chevronDown" size={14} />
               </button>
             )}
