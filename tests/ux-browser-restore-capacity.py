@@ -94,7 +94,7 @@ def choose_import(page,path,count):
     expect(page.get_by_text(f'共 1 位训练人、{count} 组记录、0 个自定义动作。')).to_be_visible(timeout=20000)
     page.get_by_role('button',name='确认恢复备份').click()
     # Independent UI completion states; no arbitrary sleep or infinite wait.
-    page.wait_for_function("""[count]=> {
+    page.wait_for_function("""([count])=> {
       if(document.querySelector('[role=alert]'))return true;
       try{return JSON.parse(localStorage.getItem('easy-pro-store-v1'))?.sets?.length===count &&
         !!document.querySelector('button[aria-label="设置"]')}catch{return false}

@@ -52,7 +52,8 @@ try:
             assert saved(p)['sets']==[row]
             # True scheduled rest (Wednesday) remains a rest day, not first setup.
             p.clock.set_fixed_time('2026-12-16T12:00:00+08:00');p.reload()
-            expect(p.get_by_text('自由日',exact=True)).to_be_visible()
+            expect(p.locator('[data-screen=today][aria-hidden=false] h2').filter(has_text='自由日')).to_be_visible()
+            expect(p.locator('[data-screen=today][aria-hidden=false] img[src*=mascot-rest]')).to_be_visible()
             expect(p.get_by_role('button',name='建立训练计划',exact=True)).to_have_count(0)
             assert saved(p)['sets']==[row] and not calls and not errors
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')

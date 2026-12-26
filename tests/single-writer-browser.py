@@ -36,7 +36,7 @@ async def run():
             async def record(page,weight,reps):
                 await page.locator(app).click()
                 await page.get_by_placeholder('搜索动作，或输入新动作名称').fill('哑铃弯举')
-                await page.get_by_role('button',name='哑铃弯举',exact=False).first.click()
+                await page.locator('.movement-picker-body').get_by_role('button',name='哑铃弯举',exact=False).first.click()
                 # Generic gym stores the action without a fixed station; inspect
                 # field through its existing semantic numeric control.
                 await page.get_by_role('spinbutton').first.fill(weight)
