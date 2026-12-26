@@ -106,9 +106,10 @@ try {
     window.EasyProShell={markReady(){window.readyScreens.push(document.querySelector('#root h1, #root h2')?.textContent||'')},setCanCloseLayer(){},setTheme(){}};` })
   await cdp('Page.navigate', { url })
   const nickname = select('input[name=nickname]')
-  const start = "[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='继续')"
+  const start = "[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='开始使用')"
   await wait('first launch nickname field', nickname)
   await wait('native-ready onboarding', "window.readyScreens.includes('怎么称呼你？')")
+  if (await evaluate("document.body.textContent.includes('应用体验统计') || document.body.textContent.includes('恢复已有记录')")) throw Error('First launch contains deferred content')
   await click('submit blank nickname for validation', start)
   await wait('blank nickname produces validation', "document.querySelector('[role=alert]')?.textContent.includes('请输入昵称')")
   if (await evaluate("Boolean(localStorage.getItem('easy-pro-store-v1'))")) throw Error('Fresh onboarding wrote data before consent')
