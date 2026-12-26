@@ -27,9 +27,10 @@ describe('反馈与体验改进', () => {
     expect(render(true)).toContain('aria-checked="true"')
   })
 
-  it('全屏欢迎页只有品牌、昵称和开始使用，分析说明和恢复入口延后', () => {
+  it('全屏欢迎页保留品牌、昵称、开始使用和直接恢复入口，分析说明延后', () => {
     const html = renderToStaticMarkup(h(FreshOnboarding, { onSubmit: vi.fn(), onRestore: vi.fn() }))
-    expect(html).toContain('class="welcome-screen"')
+    expect(html).toContain('class="welcome-screen welcome-first"')
+    expect(html).toContain('恢复已有记录')
     expect(html).toContain('Easy Pro')
     expect(html).toContain('怎么称呼你？')
     expect(html).toContain('aria-label="昵称"')

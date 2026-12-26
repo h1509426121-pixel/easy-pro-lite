@@ -40,7 +40,7 @@ export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelec
   const visibleSyncError = syncError && syncError !== hiddenSyncError ? syncError : ''
   const recoveryCount = orphanRecoveryCount(document)
   const recoveryMessage = recoveryCount > hiddenRecoveryCount
-    ? orphanRecoveryMessage(document) + ' 设置 → 备份与恢复 → 导出备份。' : ''
+    ? orphanRecoveryMessage(document) + ' 设置 → 备份与恢复 → 导出备份文件。' : ''
   const message = notice || warning || visibleSyncError || visibleAccountSyncWarning || recoveryMessage
   const title = TABS.find((item) => item.id === tab)?.label || ''
   const next = nextProfile(document.profiles, profile.id)

@@ -8,6 +8,7 @@ import {ACCOUNT_PARTNER_V2_ENABLED,ACCOUNT_USERNAME_V4_ENABLED} from './core/acc
 import {ACCOUNT_AUTO_SYNC_ENABLED} from './core/accountAutoSync.js'
 import {accountEntryV4} from './core/accountEntryV4.js'
 import './styles.css'
+import './ux-onboarding.css'
 import { singleWriterPage, guardStorage, StorageAccessError } from './core/singleWriter.js'
 import { STORE_KEY, BACKUP_KEY, DEVICE_KEY, CORRUPT_KEY } from './core/store.js'
 import { CLOUD_KEY } from './core/cloudSync.js'

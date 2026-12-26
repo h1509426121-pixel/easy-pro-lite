@@ -42,7 +42,7 @@ def main():
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
                 expect(p.locator('.welcome-screen')).to_be_visible()
                 expect(p.get_by_text('默认每周向维护者发送本设备',exact=False)).to_have_count(0)
-                expect(p.get_by_role('button',name='恢复已有记录')).to_have_count(0)
+                expect(p.get_by_role('button',name='恢复已有记录')).to_be_visible()
                 # Shrinking the available viewport imitates a keyboard. At a
                 # short usable height the button stays in reach without overlap.
                 p.get_by_role('textbox',name='昵称').focus()
@@ -88,13 +88,10 @@ def main():
             c, external=context()
             p=c.new_page();p.clock.set_fixed_time('2026-12-26T12:00:00+08:00');p.goto(base)
             p.get_by_role('textbox',name='昵称').fill('临时恢复草稿')
-            p.get_by_role('button',name='开始使用',exact=True).click()
             p.get_by_role('button',name='恢复已有记录').click()
-            p.get_by_role('button',name='返回训练计划选择').click()
-            p.get_by_role('button',name='返回修改昵称').click()
+            p.get_by_role('button',name='返回欢迎页').click()
             expect(p.get_by_role('textbox',name='昵称')).to_have_value('临时恢复草稿')
             assert p.evaluate(f"localStorage.getItem('{STORE}')") is None
-            p.get_by_role('button',name='开始使用',exact=True).click()
             p.get_by_role('button',name='恢复已有记录').click()
 
             original={**old,'profiles':[{'id':'restore-existing','name':'曾经的我'}],

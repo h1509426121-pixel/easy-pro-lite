@@ -1,0 +1,28 @@
+/* Welcome: the low-frequency local-file recovery entry appears only on the
+   first welcome/credential screen. Keep the brand rail matched to step two. */
+.welcome-first {
+  position: relative;
+  padding-top: max(calc(var(--safe-top) + 68px), clamp(24px, calc(var(--welcome-view-height) * .18), 152px));
+}
+.welcome-first .welcome-file { top: calc(var(--safe-top) + 20px); }
+/* A single short-lived action on first successful plan creation. */
+.first-plan-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 4px 2px;
+}
+.first-plan-next .btn { min-height: var(--tap); gap: 4px; }
+/* Only regular gym profiles get the refined rest/working-day markers.
+   Keep the mapped, long-time pair's original calendar styling. */
+.week-calendar-generic .week-day .day-dot {
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+}
+.week-calendar-generic .week-day.is-rest .day-dot {
+  border-color: var(--ink-2);
+  border-width: 1.5px;
+}

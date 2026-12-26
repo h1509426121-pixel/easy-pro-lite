@@ -542,6 +542,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
                 layers={layers}
                 pick={mapPick}
                 onCancelPick={() => mapPick && cancelMapPick(mapPick)}
+                onReturnToTraining={() => goScreen(SCREEN.TODAY)}
                 onStartSet={(equipmentId, movementId, originNonce) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(mapFocus?.day || day, equipmentId, movementId,
                   { focus: mapFocus, originNonce, profileId: currentOwner.current, selectedDay: day })))}
                 onUseAsReplacement={(equipmentId) => (mapPick ? usePickedEquipment(equipmentId) : useAsReplacement(equipmentId))}
@@ -551,11 +552,12 @@ function TrainingApp({buddyService, initialPlanIntent}) {
         </section>
         <TrainingPage feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
           showPlanSetup={showPlanSetup} planSetupEligible={planSetupEligible} onChoosePlan={choosePlan} onOpenWeek={choosePlan}
-          initialPlanIntent={planIntent?.profileId===profile.id&&planSetupEligible?planIntent.intent:undefined} onPlanIntentConsumed={clearPlanIntent} />
+          initialPlanIntent={planIntent?.profileId===profile.id&&planSetupEligible?planIntent.intent:undefined} onPlanIntentConsumed={clearPlanIntent} onGoToday={() => goScreen(SCREEN.TODAY)} />
         <section className="panel" data-screen="data" inert={screen !== SCREEN.DATA} aria-hidden={screen !== SCREEN.DATA}>
           <DataPage
             active={screen === SCREEN.DATA}
             onOpenBody={openBody}
+            onOpenSet={openSet}
             onOpenBodyDetail={() => open('bodyDetail')}
             onOpenHistory={() => open('history')}
             onOpenGrowth={() => open('growth')}

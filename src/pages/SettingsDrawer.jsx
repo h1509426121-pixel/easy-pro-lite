@@ -2,6 +2,7 @@ import { nicknameError } from '../core/freshOnboarding.js'
 import { useEffect, useRef, useState } from 'react'
 
 import { version } from '../../package.json'
+import '../ux-settings.css'
 import Icon from '../components/Icon.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import PickerSheet from '../components/PickerSheet.jsx'
@@ -285,7 +286,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={20} /></button>
         </header>
         {/* key={view}：只在真正切换子页时播方向转场；刚打开抽屉停在主页时不挂动画类，避免停稳后二次淡入闪屏。 */}
-        <div key={view} className={['drawer-body stack', nav === 'forward' ? 'is-forward' : nav === 'back' ? 'is-back' : ''].filter(Boolean).join(' ')}>
+        <div key={view} data-settings-view={view} className={['drawer-body stack', nav === 'forward' ? 'is-forward' : nav === 'back' ? 'is-back' : ''].filter(Boolean).join(' ')}>
           {view === 'main' && (
             <>
               <button type="button" className="profile-card" onClick={() => enter('profiles')}>
@@ -307,14 +308,14 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   {formalAccount && !autoSync && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">{showPrivateBackup && buddyService?.backupV3Enabled ? '搭子记录单独接收，云备份状态见备份与恢复' : '搭子记录单独接收，本机训练数据留在此设备'}</span></span></div></li>}
                   {/* 外观整行仅排版；只有内部浮片是交互控件，按压或滑动不高亮父行。 */}
                   <li>
-                    <div className="list-row list-row--passive">
+                    <div className="list-row list-row--passive" data-theme-row>
                       <span className="list-main"><span className="list-title">外观</span></span>
                       <ChipGroup label="外观" variant="compact" value={device.theme} onPick={(value) => updateDevice({ theme: value })}
                         items={THEMES.map(([value, label]) => ({ value, label }))} />
                     </div>
                   </li>
                   {(!formalAccount || showPrivateBackup) && row('备份与恢复', showLegacySync ? '' : privateBackupLabel, 'backup')}
-                  {formalAccount && !showPrivateBackup && onAccountBackup && <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出备份</span></span><Icon name="chevron" size={16}/></button></li>}
+                  {formalAccount && !showPrivateBackup && onAccountBackup && <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出备份文件</span></span><Icon name="chevron" size={16}/></button></li>}
                 </ul>
               </section>
               <section className="group">
@@ -439,15 +440,15 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
 
           {view === 'backup' && (!formalAccount || showPrivateBackup) && (
             <section className="group">
-              {!formalAccount && !showLegacySync && !showPrivateBackup && <p className="t-sub">仅本机：训练记录保存在此设备。换设备前请导出备份。</p>}
+              {!formalAccount && !showLegacySync && !showPrivateBackup && <p className="t-sub">记录只保存在本机。换手机前请导出备份文件。</p>}
               <ul className="list-group">
                 {showPrivateBackup && <PrivateBackupPanel service={buddyService} />}
                 {formalAccount ? (onAccountBackup && <li>
-                  <button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出备份</span></span><Icon name="chevron" size={16}/></button>
+                  <button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出备份文件</span></span><Icon name="chevron" size={16}/></button>
                 </li>) : <>
                 <li>
                   <button type="button" className="list-row" onClick={() => exportFile(document)}>
-                    <span className="list-main"><span className="list-title">导出备份</span></span>
+                    <span className="list-main"><span className="list-title">导出备份文件</span></span>
                     <span className="list-side"><Icon name="chevron" size={16} /></span>
                   </button>
                 </li>
@@ -465,11 +466,14 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               <RecoveryHistoryButton />
               {importError && <p className="error">{importError}</p>}
               {preview && (
-                <div className="preview">
-                  <p>
-                    文件「{preview.name}」。将导入 {preview.summary.profiles.length} 位训练人（{preview.summary.profiles.map((entry) => `${entry.name} ${entry.sets} 组`).join('、') || '无'}）、
-                    共 {preview.summary.sets} 组、{preview.summary.movements} 个自定义动作。导入会替换本机全部数据并关闭云同步，不会将备份自动上传。
+                <div className="preview backup-preview">
+                  <p className="t-head">恢复前请确认</p>
+                  <p className="t-sub">文件：{preview.name}</p>
+                  <p className="t-sub">
+                    {preview.summary.profiles.length} 位训练人（{preview.summary.profiles.map((entry) => `${entry.name} ${entry.sets} 组`).join('、') || '无'}）、
+                    共 {preview.summary.sets} 组、{preview.summary.movements} 个自定义动作。
                   </p>
+                  <p className="t-sub">恢复会替换本机全部数据并关闭云同步，不会将备份自动上传。可以先导出当前备份文件。</p>
                   <div className="row wrap">
                     <button type="button" className="btn btn-ghost" onClick={() => exportFile(document)}>先导出当前备份</button>
                     <button type="button" className="btn btn-danger is-confirm" onClick={confirmImport}>确认替换本机数据</button>

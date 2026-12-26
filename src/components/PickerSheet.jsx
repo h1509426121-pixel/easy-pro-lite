@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import '../ux-today.css'
 
 import { exactChoice, movementFamilies, visibleMovementChoice } from '../core/movementPresentation.js'
 import { bodyCategoryShortLabel } from '../data/catalog.js'
@@ -72,6 +73,9 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   // 带搜索或部位筛选的选择器固定成三段（顶部工具区 / 中间滚动区 / 底部操作栏）：
   // 切任何部位，弹窗、胶囊条与「新增动作」都纹丝不动，不会随列表条数上下跳。
   const tall = showSearch || filters.length > 0
+  const genericPicker = movementList && options.some(option => option.genericDiscovery)
+  const partItems = [{ value: '', label: '全部' }, ...filters.map((entry) => ({ value: entry, label: entry, shortLabel: bodyCategoryShortLabel(entry) }))]
+  const pickPart = entry => setFilter(filter === entry ? '' : entry)
   const row = option => (
     <button type="button" className="list-row" disabled={option.disabled} onClick={() => { if (!option.disabled) choose(option.value) }}>
       <span className="list-main">
@@ -115,7 +119,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   ) : null
 
   return (
-    <Sheet open={open} onClose={onClose} label={title} className={tall ? 'sheet-tall' : ''}>
+    <Sheet open={open} onClose={onClose} label={title} className={[tall ? 'sheet-tall' : '', genericPicker ? 'ux-generic-picker' : ''].filter(Boolean).join(' ')}>
       <header className="sheet-head">
         <h2 className="t-head">{title}</h2>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
@@ -137,8 +141,9 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
               </label>
             )}
             {filters.length > 0 && (
-              <ChipGroup label="动作训练部位" variant="parts" value={filter} onPick={(entry) => setFilter(filter === entry ? '' : entry)}
-                items={[{ value: '', label: '全部' }, ...filters.map((entry) => ({ value: entry, label: entry, shortLabel: bodyCategoryShortLabel(entry) }))]} />
+              genericPicker ? <div className="picker-parts-rail" role="group" aria-label="动作训练部位">
+                {partItems.map(item => <button type="button" key={item.value} aria-label={item.label} aria-pressed={filter===item.value} onClick={() => pickPart(item.value)}>{item.shortLabel || item.label}</button>)}
+              </div> : <ChipGroup label="动作训练部位" variant="parts" value={filter} onPick={pickPart} items={partItems} />
             )}
           </div>
           <div className={movementList ? "sheet-body movement-picker-body" : "sheet-body"}>{list}</div>

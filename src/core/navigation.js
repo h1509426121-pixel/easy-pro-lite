@@ -20,9 +20,9 @@ export function eligiblePlanSetup(document, profile) {
     days.every(day=>day?.isFreeDay===true&&Array.isArray(day.moves)&&day.moves.length===0)
 }
 export function showInitialPlanSetup(document,profile) {
-  return eligiblePlanSetup(document,profile) &&
-    !document.sets.some(row=>row.profileId===profile.id) &&
-    !document.sports.some(row=>row.profileId===profile.id)
+  // A logged group is not a configured weekly plan. Keep the plan choice
+  // available while free training, until the user actually applies a plan.
+  return eligiblePlanSetup(document,profile)
 }
 export function initialTrainingScreen(document,profile,intent) {
   return setupIntents.has(intent)&&eligiblePlanSetup(document,profile)?SCREEN.WEEK:SCREEN.TODAY

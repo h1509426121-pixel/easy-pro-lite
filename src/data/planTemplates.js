@@ -248,7 +248,7 @@ export const TEMPLATES = {
   'generic-balanced': {
     key: 'generic-balanced',
     name: '通用四日计划',
-    description: '每周四练，上下肢交替，不绑定任何健身房。',
+    description: '每周练 4 天，上下肢交替',
     days: GENERIC_BALANCED_DAYS,
   },
   balanced: {
@@ -285,7 +285,9 @@ export const TEMPLATES = {
 
 export const TEMPLATE_ORDER = ['balanced', 'blank']
 
-export const templateList = (gymMode) => (gymMode === 'generic' ? ['generic-balanced', 'blank'] : TEMPLATE_ORDER).map((key) => TEMPLATES[key])
+export const templateList = (gymMode) => gymMode === 'generic'
+  ? [TEMPLATES['generic-balanced'], { ...TEMPLATES.blank, description: '自己选训练日和动作' }]
+  : TEMPLATE_ORDER.map((key) => TEMPLATES[key])
 
 export const cloneTemplateDays = (key) => cloneDays((TEMPLATES[key] || TEMPLATES.balanced).days)
 

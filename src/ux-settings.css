@@ -1,0 +1,31 @@
+/* Scoped, warm-white settings and map polish. No shared shell changes. */
+.drawer-body[data-settings-view] .list-title,
+.drawer-body[data-settings-view] .account-name,
+.drawer-body[data-settings-view] .backup-preview { overflow-wrap: anywhere; }
+.drawer-body[data-settings-view] .list-side { max-width: 54%; flex-shrink: 1; text-align: end; overflow-wrap: anywhere; }
+.drawer-body[data-settings-view="backup"] .file-btn:focus-within { outline: 2px solid var(--accent-text); outline-offset: -3px; }
+.drawer-body[data-settings-view="backup"] .backup-preview { display: flex; flex-direction: column; gap: 8px; }
+.drawer-body[data-settings-view="backup"] .backup-preview > .row .btn { flex: 1 1 auto; white-space: normal; padding-block: 8px; }
+.drawer-body[data-settings-view="feedback"] .feedback-form { gap: 12px; }
+.drawer-body[data-settings-view="feedback"] .experience-sharing-card { gap: 8px; }
+.drawer-body[data-settings-view="feedback"] .experience-details summary { display: list-item; min-height: var(--tap); padding-block: 10px; }
+.drawer-body[data-settings-view="about"] .about { margin-top: 6px; padding-block: 24px; gap: 8px; }
+
+.map-choice-card { gap: 12px; }
+.map-choice-card > .btn { width: 100%; min-height: var(--tap); }
+.map-layout-preview { display: flex; align-items: center; flex-direction: column; gap: 6px; margin: 0; padding: 12px; border-radius: var(--radius-btn); background: var(--surface-3); }
+.map-layout-preview svg { display: block; max-width: 100%; width: auto; height: clamp(112px, 23vh, 180px); }
+.map-preview-station { fill: var(--map-station); stroke: var(--map-station-line); stroke-width: 1.5; }
+/* The compact overview suppresses tiny names only. At any zoom, filter,
+   search or selection, the original station labels immediately return. */
+.map-viewport[data-compact-overview="true"][data-zoomed="false"] .station.is-small-label:not(.is-selected):not(.is-filtered-match) .map-station-label { visibility: hidden; }
+
+/* Keep the current single-row appearance at ordinary sizes; stack naturally
+   when font scaling makes the label and choices compete for space. */
+.drawer-body[data-settings-view="main"] [data-theme-row] { flex-wrap: wrap; }
+.drawer-body[data-settings-view="main"] [data-theme-row] > .list-main { flex: 1 0 max-content; min-width: max-content; }
+.drawer-body[data-settings-view="main"] [data-theme-row] .list-title { white-space: nowrap; overflow-wrap: normal; }
+.drawer-body[data-settings-view="main"] [data-theme-row] > .chips--compact { flex: 0 0 auto; max-width: 100%; flex-wrap: wrap; }
+/* At extreme type sizes reclaim only a few pixels of inline padding, so the
+   three compact options fit on one row even at 320px/200% text. */
+.drawer-body[data-settings-view="main"] [data-theme-row] .chip { padding-inline: clamp(5px, calc(18px - .5em), 8px); }

@@ -1673,7 +1673,7 @@ describe('训练即时反馈的界面', () => {
     const source = readFileSync(join(SRC_DIR, 'components/SetSheet.jsx'), 'utf8')
     expect(source).toContain('if (saved.current || open === false || ownerMismatch) return')
     expect(source.indexOf('saved.current = true')).toBeLessThan(source.indexOf('if (!commit(next, { expectedDocument: document, onError: setError }))'))
-    expect(source.indexOf('if (!commit(next, { expectedDocument: document, onError: setError }))')).toBeLessThan(source.indexOf('const event = record ? createTrainingFeedback'))
+    expect(source.indexOf('if (!commit(next, { expectedDocument: document, onError: setError }))')).toBeLessThan(source.indexOf('const event = record && !pendingDraft ? createTrainingFeedback'))
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
     expect(css).toContain('animation: none !important; transition: none !important')

@@ -93,6 +93,19 @@ export function ordinalOnDay(sets, set) {
   return index < 0 ? 0 : index + 1
 }
 
+/** Batch version of ordinalOnDay: divide by exactly the same series key
+ * and day, then count in orderedSets order. O(n log n) worst case (sort),
+ * not one full scan per history row. Works across users and dates. */
+export function orderedSetOrdinals(sets) {
+  const counts = new Map()
+  return orderedSets(sets).map(set => {
+    const key = JSON.stringify([set.day, setKey(set)])
+    const ordinal = (counts.get(key) || 0) + 1
+    counts.set(key, ordinal)
+    return { set, ordinal }
+  })
+}
+
 /** 该人该动作该器械最近用过的计重方式（记录日之前或当天），用于记组页默认方式。 */
 export function preferredSet(sets, ctx) {
   const { profileId, movementId, day = '', mode = '' } = ctx

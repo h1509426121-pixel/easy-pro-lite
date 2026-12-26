@@ -159,10 +159,22 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
   )
 }
 
+// Only the successful first plan write sets completedFor; no durable prompt
+// state is necessary and the call-to-action never belongs to another owner.
+export function FirstPlanNext({ profileId, completedFor, active, onGoToday }) {
+  if (!active || !profileId || completedFor !== profileId || typeof onGoToday !== 'function') return null
+  return <section className="first-plan-next">
+    <p className="t-sub" role="status">已建立训练计划</p>
+    <button type="button" className="btn btn-sm btn-primary" onClick={onGoToday}>去今日训练<Icon name="chevron" size={14} /></button>
+  </section>
+}
+
 /** 每周计划：轻量方案头 + 7 天日历条 + 单日计划卡；点铅笔进入该日编辑（编辑时锁定横向切页）。 */
-export default function WeekPlanView({ layers, openPicker, openPlanImport, planSetupEligible, initialPlanIntent, onPlanIntentConsumed, planViewActive = true }) {
+export default function WeekPlanView({ layers, openPicker, openPlanImport, planSetupEligible, initialPlanIntent, onPlanIntentConsumed, planViewActive = true, onGoToday }) {
   const { document, profile, device, commit, touch } = useStore()
   const gymMode = gymModeFor(device, profile)
+  const generic = gymMode === 'generic'
+  const planWord = generic ? '计划' : '方案'
   const picker = usePicker(openPicker)
   const schemes = schemesOf(document, profile.id)
   const scheme = activeScheme(document, profile.id)
@@ -178,6 +190,14 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   const noteRef = useRef(null)
   const [nameDraft, setNameDraft] = useState(null)
   const [confirm, setConfirm] = useState(null)
+  const [firstPlanSuccess, setFirstPlanSuccess] = useState(null)
+  const markFirstPlan = () => { if (isFirstPlan) setFirstPlanSuccess(profile.id) }
+  useEffect(() => { if (!planViewActive) setFirstPlanSuccess(null) }, [planViewActive])
+  useEffect(() => { setFirstPlanSuccess(null) }, [profile.id])
+  const goToday = () => {
+    setFirstPlanSuccess(null)
+    onGoToday?.()
+  }
   // 编辑层独立于周计划页面：系统返回键首先关闭上层选择器，再确认编辑草稿。
   const [pending, setPending] = useState(null)
   const editorBody = useRef(null)
@@ -214,6 +234,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
       scheme: sourceScheme,
       onImported: () => {
         if (config.mode === 'day') closeEditor()
+        markFirstPlan()
       },
     })
 
@@ -263,7 +284,10 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
     if (!editing || !editorOpen) return null
     if (!dirty) {
       const next = completePlanSetup(document, profile.id)
-      return next === document || commit(next, { expectedDocument: document }) ? next : null
+      if (next === document) return next
+      if (!commit(next, { expectedDocument: document })) return null
+      markFirstPlan()
+      return next
     }
     if (!planDraftMatches(editing, scheme, profile.id)) {
       showToast('这一天的计划已在其他设备更新，请退出后重新编辑')
@@ -277,7 +301,9 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
     if (shortName(day.manualTitle)) day.manualTitle = shortName(day.manualTitle)
     else delete day.manualTitle
     const next = completePlanSetup(saveSchemeDay(document, editing.schemeId, editing.weekday, day), profile.id)
-    return commit(next, { expectedDocument: document }) ? next : null
+    if (!commit(next, { expectedDocument: document })) return null
+    markFirstPlan()
+    return next
   }
 
   const run = (action, sourceScheme = scheme) => {
@@ -305,7 +331,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
     const name = uniqueSchemeName(schemes, created.name)
     const named = name === created.name ? next : { ...next, plans: next.plans.map((plan) => (plan.id === created.id ? { ...plan, name } : plan)) }
     reset()
-    commit(completePlanSetup(switchScheme(named, created.id), profile.id), { expectedDocument: document })
+    if (commit(completePlanSetup(switchScheme(named, created.id), profile.id), { expectedDocument: document })) markFirstPlan()
   }
 
   const leave = (action) => {
@@ -365,16 +391,16 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
 
   const pickScheme = () =>
     picker.open({
-      title: '切换方案',
+      title: `切换${planWord}`,
       value: scheme?.id || '',
       options: schemes.map((entry) => ({ value: entry.id, label: entry.name, badge: entry.id === scheme?.id && scheme.weekStart > today ? '即将启用' : '' })),
       onPick: switchTo,
     })
   const pickTemplate = () =>
     picker.open({
-      title: '从模板新建方案',
+      title: generic ? '选择训练计划' : '从模板新建方案',
       options: templateList(gymMode).map((template) => ({ value: template.key,
-        label: isFirstPlan && template.key === 'blank' ? '自定义周计划' : template.name, sub: template.description })),
+        label: generic && template.key === 'blank' ? '自定义周计划' : template.name, sub: template.description })),
       onPick: create,
     })
   const pickMove = () =>
@@ -395,13 +421,13 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   // 低频管理操作全部收进「更多」菜单。
   const openMenu = () => {
     const options = [
-      ...(scheme ? [{ value: 'rename', label: '重命名方案' }] : []),
-      { value: 'new', label: '从模板新建方案' },
+      ...(scheme ? [{ value: 'rename', label: `重命名${planWord}` }] : []),
+      { value: 'new', label: generic ? '新建计划' : '从模板新建方案' },
       { value: 'ai', label: 'AI 模板导入', sub: '复制模板给 AI，再粘贴回来' },
     ]
-    if (schemes.length > 1) options.push({ value: 'delete', label: '删除方案', sub: '删除后无法恢复' })
+    if (schemes.length > 1) options.push({ value: 'delete', label: `删除${planWord}`, sub: '删除后无法恢复' })
     picker.open({
-      title: '方案管理',
+      title: `${planWord}管理`,
       options,
       onPick: (action) => {
         if (action === 'rename' && scheme) {
@@ -433,24 +459,25 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
       <div className="stack" inert={editorOpen}>
           {isFirstPlan && <section className="card stack" aria-label="建立周计划">
             <h2 className="t-head">建立周计划</h2>
-            <p className="t-sub">可以选现成方案，或从今天开始自己安排每周训练。</p>
+            <p className="t-sub">选现成计划，也可以自己安排每周训练。</p>
             <button type="button" className="btn btn-primary block" onClick={pickTemplate}>选择现成计划</button>
             <button type="button" className="btn btn-ghost block" onClick={() => editDate(weekday, scheme, true)}>自定义周计划</button>
           </section>}
-          <section className="card week-calendar" aria-label="周计划日历">
+          <FirstPlanNext profileId={profile.id} completedFor={firstPlanSuccess} active={planViewActive} onGoToday={typeof onGoToday === 'function' ? goToday : undefined} />
+          <section className={`card week-calendar${generic ? ' week-calendar-generic' : ''}`} aria-label="周计划日历">
             <div className="week-calendar-head">
               <h2 className="t-head week-month">{weekMonthLabel(week)}</h2>
               {schemes.length > 1 && (
-                <button type="button" className="week-scheme" onClick={pickScheme} aria-label="当前生效方案" title={scheme?.name}>
-                  <span>{scheme?.name || '无方案'}</span>
+                <button type="button" className="week-scheme" onClick={pickScheme} aria-label={`当前生效${planWord}`} title={scheme?.name}>
+                  <span>{scheme?.name || `无${planWord}`}</span>
                   <Icon name="chevronDown" size={14} />
                 </button>
               )}
-              <button type="button" className="icon-btn week-menu" onClick={openMenu} aria-label="方案管理"><Icon name="more" size={18} /></button>
+              <button type="button" className="icon-btn week-menu" onClick={openMenu} aria-label={`${planWord}管理`}><Icon name="more" size={18} /></button>
             </div>
             {nameDraft !== null && (
               <div className="row wrap week-calendar-edit">
-                <input className="input" value={nameDraft.value} aria-label="方案名称" onChange={(event) => setNameDraft(current => current && ({ ...current, value: event.target.value }))} />
+                <input className="input" value={nameDraft.value} aria-label={`${planWord}名称`} onChange={(event) => setNameDraft(current => current && ({ ...current, value: event.target.value }))} />
                 <button type="button" className="btn btn-sm btn-primary" onClick={saveName}>保存名称</button>
                 <button type="button" className="text-btn" onClick={() => setNameDraft(null)}>取消</button>
               </div>

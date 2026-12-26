@@ -23,7 +23,7 @@ describe('三个设置页精简',()=>{
  it('关于页不会开启统计，备份文件入口使用普通语言',()=>{
    const source=readFileSync(new URL('../src/pages/SettingsDrawer.jsx',import.meta.url),'utf8')
    expect(source).not.toContain('<UsageNotice')
-   expect(source).toContain('>导出备份<')
+   expect(source).toContain('>导出备份文件<')
    expect(source).toContain('>从文件恢复<')
  })
  it('未打开云备份时只显示状态，不展示账号或技术说明',()=>{

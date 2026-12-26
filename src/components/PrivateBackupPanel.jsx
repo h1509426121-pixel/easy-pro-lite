@@ -15,6 +15,13 @@ export function privateBackupStatus(service){
  return '已开启'
 }
 
+// Match only known short summaries; do not infer a successful upload.
+function backupStatusTone(status) {
+ if(status==='已同步'||status.startsWith('已备份 · '))return 'is-ok'
+ if(status==='未完成')return 'is-error'
+ if(['待核对','待备份','等待同步','等待联网','同步中','正在同步'].includes(status))return 'is-syncing'
+ return ''
+}
 /** A single truthful cloud row. Receiving an account session alone never starts upload. */
 export default function PrivateBackupPanel({service}){
  const [expanded,setExpanded]=useState(false),[mode,setMode]=useState('login'),[number,setNumber]=useState(''),[password,setPassword]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false)
@@ -27,6 +34,7 @@ export default function PrivateBackupPanel({service}){
  const autoSync=service?.autoSync===true&&Boolean(service.account)
  if(!service?.backupV3Available&&!autoSync)return null
  const status=privateBackupStatus(service)
+ const statusClass=['list-side','backup-status',backupStatusTone(status)].filter(Boolean).join(' ')
  const toggle=()=>{
    if(busy)return
    if(expanded){setPassword('');setMessage('');setMode('login')}
@@ -36,10 +44,10 @@ export default function PrivateBackupPanel({service}){
    {typeof service.onAutoSyncNow==='function'?
      <button type="button" className="list-row" aria-label="自动同步" aria-expanded={expanded} disabled={busy} onClick={toggle}>
        <span className="list-main"><span className="list-title">自动同步</span></span>
-       <span className="list-side" role="status">{status}</span>
+       <span className={statusClass} role="status">{status}</span>
        <Icon name={expanded?'chevronDown':'chevron'} size={16}/>
      </button>:
-     <div className="list-row list-row--passive"><span className="list-main"><span className="list-title">自动同步</span></span><span className="list-side" role="status">{status}</span></div>}
+     <div className="list-row list-row--passive"><span className="list-main"><span className="list-title">自动同步</span></span><span className={statusClass} role="status">{status}</span></div>}
    {expanded&&typeof service.onAutoSyncNow==='function'&&<div className="backup-controls stack">
      <p className="t-sub">本机优先保存，联网后同步。</p>
      <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>run(service.autoSyncPaused?service.onResumeAutoSync:service.onAutoSyncNow)}>{service.autoSyncPaused?'恢复同步':'立即同步'}</button>
@@ -50,7 +58,7 @@ export default function PrivateBackupPanel({service}){
  return <li>
      <button type="button" className="list-row" aria-label="云备份" aria-expanded={expanded} disabled={busy} onClick={toggle}>
        <span className="list-main"><span className="list-title">云备份</span></span>
-       <span className="list-side" role="status">{status}</span>
+       <span className={statusClass} role="status">{status}</span>
        <Icon name={expanded?'chevronDown':'chevron'} size={16}/>
      </button>
    {expanded&&<div className="backup-controls stack">

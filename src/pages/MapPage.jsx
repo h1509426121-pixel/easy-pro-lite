@@ -12,6 +12,7 @@ import { EQUIPMENT, EQUIPMENT_BY_ID, isTrainingStation } from '../core/movements
 import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presentationType, stationLines, symbolPath } from '../data/portraitMap.js'
 import { useStore } from '../state/StoreContext.jsx'
 import useProfileScoped from '../hooks/useProfileScoped.js'
+import '../ux-settings.css'
 
 const DEFAULT_SIZE = { width: 390, height: 592 }
 const stationClass = (id, visibleIds, selectedId) => ['station', visibleIds.has(id) ? '' : 'is-dim', id === selectedId ? 'is-selected' : ''].filter(Boolean).join(' ')
@@ -74,8 +75,15 @@ export function liveTransform(view, settledScale) {
   return `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale / settledScale})`
 }
 
+// In a narrow unzoomed overview keep readable short names and the actual
+// area name. Tiny names remain in the SVG and reappear on zoom, search,
+// filtering or selection; physical IDs, geometry and hit targets never move.
+export function overviewNameReadable(fontSize, fitScale, lineCount) {
+  return fontSize * fitScale >= (lineCount > 2 ? 9.5 : 7.6)
+}
+
 /** 手机竖屏示意：390×592 的双行短名称布局；训练凳按需出现，收纳架画符号。 */
-const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered }) {
+const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered, fitScale }) {
   return (
     <svg className="portrait-map" width="100%" height="100%" viewBox={`0 0 ${PORTRAIT_FLOOR.width} ${PORTRAIT_FLOOR.height}`}>
       <rect className="map-floor" width={PORTRAIT_FLOOR.width} height={PORTRAIT_FLOOR.height} rx="8" />
@@ -90,14 +98,17 @@ const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered
         const size = nameTypography(b.width, b.height, lines.map((line) => line.length), 10)
         const block = lines.length * size * 1.15
         const symbol = symbolPath(type, b)
+        const smallLabel = item.id !== 'eq-31' && !overviewNameReadable(size, fitScale, lines.length)
         return (
-          <g key={item.id} data-eq={categoryOf(item) === '收纳' ? undefined : item.id} data-facility={categoryOf(item) === '收纳' ? item.id : undefined} className={stationClass(item.id, visibleIds, selectedId)}>
+          <g key={item.id} data-eq={categoryOf(item) === '收纳' ? undefined : item.id} data-facility={categoryOf(item) === '收纳' ? item.id : undefined}
+            className={[stationClass(item.id, visibleIds, selectedId), smallLabel ? 'is-small-label' : '', filtered && visibleIds.has(item.id) ? 'is-filtered-match' : ''].filter(Boolean).join(' ')}>
+            <title>{equipmentLabel(item)}</title>
             <rect x={b.x} y={b.y} width={b.width} height={b.height} rx="3" />
             {symbol ? (
               <path d={symbol} />
             ) : (
               lines.map((line, index) => (
-                <text key={index} x={b.x + b.width / 2} y={b.y + b.height / 2 - block / 2 + (index + 0.85) * size * 1.15} fontSize={size} textAnchor="middle">{line}</text>
+                <text className="map-station-label" key={index} x={b.x + b.width / 2} y={b.y + b.height / 2 - block / 2 + (index + 0.85) * size * 1.15} fontSize={size} textAnchor="middle">{line}</text>
               ))
             )}
           </g>
@@ -107,27 +118,50 @@ const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered
   )
 })
 
+/** A static preview of the actual configured layout, not an assumed gym.
+ * No interactive station identifiers or preference changes before opt-in.
+ */
+function LayoutPreview() {
+  return <figure className="map-layout-preview">
+    <svg aria-hidden="true" focusable="false" viewBox={`0 0 ${PORTRAIT_FLOOR.width} ${PORTRAIT_FLOOR.height}`}>
+      <rect className="map-floor" width={PORTRAIT_FLOOR.width} height={PORTRAIT_FLOOR.height} rx="8" />
+      {PORTRAIT_STAIRS.map((b, i) => <rect key={i} className="map-stairs" x={b.x} y={b.y} width={b.width} height={b.height} rx="4" />)}
+      {EQUIPMENT.map(item => {
+        const b = portraitBounds(item.id)
+        const type = presentationType(item.id)
+        if (!b || type === 'hidden' || type === 'on-demand' || (!isTrainingStation(item.id) && categoryOf(item) !== '收纳')) return null
+        return <rect key={item.id} className="map-preview-station" x={b.x} y={b.y} width={b.width} height={b.height} rx="3" />
+      })}
+    </svg>
+    <figcaption className="t-cap">已有地图布局预览</figcaption>
+  </figure>
+}
+
 /** 「地图」页：视口自管单指平移 + 双指缩放（touch-action: none），不与页面滚动冲突。 */
 export default function MapPage(props) {
   const { profile, device, updateDevice } = useStore()
-  if (gymModeFor(device, profile) === 'generic') return (
-    <div className="page-inner stack">
-      <section className="card stack">
-        <h2 className="t-head">健身房地图</h2>
-        <p className="t-sub">这份地图只适用于已配置的健身房。如果在其他健身房训练，可直接使用训练页，不必启用。</p>
-        {props.pick && <button type="button" className="btn btn-ghost" onClick={props.onCancelPick}>返回训练</button>}
-        <button type="button" className="btn btn-ghost" onClick={() => updateDevice(gymModePatchFor(device, profile, 'mapped'))}>启用这份地图</button>
-      </section>
-    </div>
-  )
+  if (gymModeFor(device, profile) === 'generic') {
+    const onReturn = props.pick ? props.onCancelPick : props.onReturnToTraining
+    return (
+      <div className="page-inner stack">
+        <section className="card stack map-choice-card">
+          <h2 className="t-head">健身房地图</h2>
+          <p className="t-sub">与实际场馆布局一致时再启用。其他场馆可直接训练。</p>
+          <LayoutPreview />
+          {typeof onReturn === 'function' && <button type="button" className="btn btn-primary" onClick={onReturn}>返回训练</button>}
+          <button type="button" className="btn btn-ghost" onClick={() => updateDevice(gymModePatchFor(device, profile, 'mapped'))}>启用这份地图</button>
+        </section>
+      </div>
+    )
+  }
   const optional = profile?.gymMode === 'generic' || Object.hasOwn(device.gymModeByProfile || {}, profile?.id)
   const disableMap = optional ? () => {
     if (updateDevice(gymModePatchFor(device, profile, 'generic'))) props.layers?.close?.('equipment')
   } : undefined
-  return <MappedGymPage {...props} onDisableMap={disableMap} />
+  return <MappedGymPage {...props} onDisableMap={disableMap} compactOverview={profile?.gymMode === 'generic'} />
 }
 
-export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement, onDisableMap }) {
+export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement, onDisableMap, compactOverview = false }) {
   const { profile, document, device } = useStore()
   const { open, close, isOpen } = layers
   const allowReplacement = useMemo(() => Boolean(pick) || mapPlanReplacementAllowed(document, device, profile, focus, day), [pick, document, device, profile, focus, day])
@@ -462,6 +496,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
         <div
           className="map-viewport"
           data-zoomed={zoomed ? 'true' : 'false'}
+          data-compact-overview={compactOverview ? 'true' : undefined}
           ref={viewportRef}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -470,7 +505,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
           onLostPointerCapture={onPointerUp}
         >
           <div ref={contentRef} className="map-content" style={settledStyle(content, transform)}>
-            <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} />
+            <PortraitMap visibleIds={visibleIds} selectedId={selectedId} filtered={Boolean(query || category)} fitScale={fitScale} />
           </div>
         </div>
       </div>

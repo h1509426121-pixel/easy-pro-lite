@@ -22,7 +22,7 @@ export function TrainingTabs({ active, onScreen, navRef }) {
 }
 
 /** 今日与周计划各自保留滚动位置，顶部导航由 App 在轨道外渲染。 */
-export default function TrainingPage({ screen, initialPlanIntent, onPlanIntentConsumed, planSetupEligible, ...props }) {
+export default function TrainingPage({ screen, initialPlanIntent, onPlanIntentConsumed, planSetupEligible, onGoToday, ...props }) {
   const visible = (index) => (screen === undefined ? false : screen !== index)
   return (
     <>
@@ -35,7 +35,7 @@ export default function TrainingPage({ screen, initialPlanIntent, onPlanIntentCo
         <div className="page-inner stack">
           <WeekPlanView layers={props.layers} openPicker={props.openPicker} openPlanImport={props.openPlanImport}
             initialPlanIntent={screen===SCREEN.WEEK?initialPlanIntent:undefined} onPlanIntentConsumed={onPlanIntentConsumed}
-            planViewActive={screen===SCREEN.WEEK} showPlanSetup={planSetupEligible} planSetupEligible={planSetupEligible} />
+            planViewActive={screen===SCREEN.WEEK} onGoToday={onGoToday} showPlanSetup={planSetupEligible} planSetupEligible={planSetupEligible} />
         </div>
       </section>
     </>

@@ -1,0 +1,56 @@
+name: UI polish visual evidence (no deployment)
+on:
+  push:
+    branches: ['candidate/ui-polish-1.0.58']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ui-polish-visual-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/candidate/ui-polish-1.0.58'
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [320, 360, 375, 430]
+    env:
+      CHROMIUM_PATH: /usr/bin/google-chrome
+      # Deterministic local-only builds. No credentials or deployment steps.
+      VITE_EASY_ACCOUNT_PARTNER_V2: 'false'
+      VITE_EASY_PRIVATE_BACKUP_V3: 'false'
+      VITE_EASY_ACCOUNT_USERNAME_V4: 'false'
+      VITE_EASY_ACCOUNT_SYNC_V4: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9aaf224136350487a971ac739be42986b7bb3076
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: python3 -m pip install playwright==1.62.0 pillow
+      - run: npm ci && npm run build
+        working-directory: baseline
+      - run: npm ci && npm run build
+        working-directory: candidate
+      - name: Baseline actual browser screenshots and interactions
+        run: python3 candidate/tests/ux-ui-polish-capture.py --stage before --dist baseline/dist --out evidence/before --width ${{ matrix.width }}
+      - name: Candidate actual browser screenshots and interactions
+        run: python3 candidate/tests/ux-ui-polish-capture.py --stage after --dist candidate/dist --out evidence/after --width ${{ matrix.width }}
+      - name: Make same-state, equal-size before/after comparisons
+        run: python3 candidate/scripts/ui-polish-pair.py --before evidence/before --after evidence/after --out evidence/compare
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-ui-polish-${{ matrix.width }}px
+          path: evidence/
+          retention-days: 7

@@ -15,7 +15,7 @@
   --line: rgba(31, 27, 24, 0.07);
   --ink: #1F1B18;
   --ink-2: #6C655D;
-  --ink-3: #7D756C;
+  --ink-3: #70675E; /* Small text >= 4.5:1 on all regular light surfaces. */
   --accent: #F5B800;
   --accent-ink: #1F1B18;
   /* 文字用的品牌色与成功绿都压到 4.5:1 以上（白底与浅绿底都过 AA），图形用的 --accent / --chart-ink 不动。 */
@@ -23,9 +23,9 @@
   --accent-soft: rgba(245, 184, 0, 0.14);
   /* 日历选中底：浅黄圆角矩形，与实心强调色分开，圆点仍是纯品牌黄。 */
   --cal-selected-bg: #F9E9B5;
-  --ok: #147A3A;
+  --ok: #127637;
   --ok-soft: rgba(20, 122, 58, 0.11);
-  --danger: #D93829;
+  --danger: #C22C22;
   --danger-soft: rgba(217, 56, 41, 0.10);
   --disabled-bg: #ECE8E0;
   --disabled-ink: #ABA49B;
@@ -50,17 +50,27 @@
   --chart-ink: #A66E00;
   --mascot-plate: #F6F4EF;
   /* 6 级字号：主数字 / 页面大标题 / 标题 / 正文 / 次级 / 角标 */
-  --fs-display: 32px;
-  --fs-title: 28px;
-  --fs-head: 17px;
-  --fs-body: 15px;
-  --fs-sub: 13px;
-  --fs-cap: 12px;
+  --fs-display: 2rem;
+  --fs-title: 1.75rem;
+  --fs-head: 1.0625rem;
+  --fs-body: .9375rem;
+  --fs-sub: .8125rem;
+  --fs-cap: .75rem;
   --radius: 16px;
   --radius-btn: 12px;
   --radius-sheet: 20px;
   --tap: 44px;
+  --space-tight: 4px;
+  --space-inline: 8px;
+  --stack-gap: 12px;
   --pad: 16px;
+  --space-section: 24px;
+  --space-chapter: 32px;
+  --lh-title: 1.2142857;
+  --lh-head: 1.4117647;
+  --lh-body: 1.4666667;
+  --lh-sub: 1.5384615;
+  --lh-cap: 1.5;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   /* 主减速曲线：前段快速响应、后段丝滑渐停（入场 / 切屏 / 按压都用它，退场仍是干脆的 180ms）。 */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -81,7 +91,7 @@
   --line: rgba(245, 241, 235, 0.09);
   --ink: #F5F1EB;
   --ink-2: #A8A096;
-  --ink-3: #8E877E;
+  --ink-3: #A59D93; /* Small text >= 4.5:1 on all regular dark surfaces. */
   --accent: #FFCA28;
   --accent-ink: #1F1B18;
   --accent-text: #FFD54F;
@@ -123,7 +133,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 400 var(--fs-body)/1.5 var(--font);
+  font: 400 var(--fs-body)/var(--lh-body) var(--font);
   font-variant-numeric: tabular-nums;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
@@ -156,11 +166,11 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 
 /* ---------- 6 级字号 ---------- */
 .t-display { font-size: var(--fs-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
-.t-title { font-size: var(--fs-title); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
-.t-head { font-size: var(--fs-head); font-weight: 600; line-height: 1.3; }
-.t-body { font-size: var(--fs-body); font-weight: 400; }
-.t-sub { font-size: var(--fs-sub); font-weight: 400; color: var(--ink-2); }
-.t-cap { font-size: var(--fs-cap); font-weight: 400; color: var(--ink-3); }
+.t-title { font-size: var(--fs-title); font-weight: 700; letter-spacing: -0.01em; line-height: var(--lh-title); }
+.t-head { font-size: var(--fs-head); font-weight: 600; line-height: var(--lh-head); }
+.t-body { font-size: var(--fs-body); font-weight: 400; line-height: var(--lh-body); }
+.t-sub { font-size: var(--fs-sub); font-weight: 400; line-height: var(--lh-sub); color: var(--ink-2); }
+.t-cap { font-size: var(--fs-cap); font-weight: 400; line-height: var(--lh-cap); color: var(--ink-3); }
 .unit { margin-left: 2px; font-size: var(--fs-sub); font-weight: 400; color: var(--ink-2); }
 
 .icon { display: block; flex: none; }
@@ -228,7 +238,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 /* ---------- 四屏共用固定主标题：二级导航不再改变轨道的高度 ---------- */
 .page-head { display: flex; flex: none; flex-direction: column; padding: calc(6px + var(--safe-top)) var(--pad) 0; }
 .head-main { display: flex; flex: none; align-items: center; gap: 8px; min-height: 44px; }
-.page-head h1 { flex: none; font-size: 28px; font-weight: 700; line-height: 1.15; }
+.page-head h1 { flex: none; font-size: var(--fs-title); font-weight: 700; line-height: var(--lh-title); }
 .motion-title { display: grid; grid-template-areas: "title"; isolation: isolate; }
 .motion-title-word { grid-area: title; opacity: 0; transform: translateX(var(--title-offset)); transition: opacity 260ms var(--ease-out), transform 340ms var(--ease-out); pointer-events: none; white-space: nowrap; }
 .motion-title-word[data-current="true"] { opacity: 1; transform: translateX(0); }
@@ -250,7 +260,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .text-tabs button.is-active { color: var(--ink); font-weight: 600; }
 .text-tabs button.is-active::before { opacity: 1; }
 .banner { display: flex; flex: none; align-items: center; gap: 8px; margin: 0 var(--pad) 8px; padding: 6px 8px 6px 12px; border-radius: var(--radius-btn); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-sub); }
-.banner span { flex: 1; min-width: 0; }
+.banner span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tabs { display: grid; flex: none; grid-template-columns: repeat(3, 1fr); padding-bottom: var(--safe-bottom); background: var(--surface); border-top: 1px solid var(--line); }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; background: none; border: 0; color: var(--ink-3); font-size: var(--fs-cap); font-weight: 400; }
 .tab.is-active { color: var(--ink); font-weight: 600; }
@@ -269,9 +279,10 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 /* 地图与数据保留原留白；训练用透明上边框预留固定导航空间，滚动区从导航下方开始。 */
 .panel[data-screen="map"], .panel[data-screen="data"] { padding-top: 6px; }
 .panel[data-screen="today"], .panel[data-screen="week"] { border-top: var(--training-nav-height) solid transparent; }
-.stack { display: flex; flex-direction: column; gap: 12px; }
+.stack { display: flex; flex-direction: column; gap: var(--stack-gap); }
 .card { padding: var(--pad); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-card); }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); }
+.card-head > h2, .card-head > h3 { min-width: 0; overflow-wrap: anywhere; }
 .empty { padding: 12px 0; color: var(--ink-2); font-size: var(--fs-sub); text-align: center; }
 .error { margin-top: 8px; color: var(--danger); font-size: var(--fs-sub); }
 .hint { margin-top: 8px; padding: 8px 10px; border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-sub); }
@@ -290,7 +301,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 /* 危险入口：常态只有文字红，二次确认态才亮红底。 */
 .btn-danger { background: transparent; color: var(--danger); }
 .btn-danger.is-confirm { background: var(--danger-soft); }
-.btn.block { display: flex; width: 100%; margin-top: 8px; }
+.btn.block { display: flex; width: 100%; margin-top: var(--space-inline); white-space: normal; overflow-wrap: anywhere; line-height: 1.3; padding-block: 8px; }
 /* 禁用态统一退回暖灰，不靠透明度糊成芥末黄。 */
 .btn:disabled, .btn-primary:disabled, .btn-ghost:disabled, .btn-danger:disabled, .text-btn:disabled, .text-btn.is-danger:disabled, .text-btn.is-confirm:disabled, .icon-btn:disabled, .step-btn:disabled { background: var(--disabled-bg); color: var(--disabled-ink); opacity: 1; cursor: default; }
 .icon-btn { display: inline-grid; place-items: center; min-width: var(--tap); min-height: var(--tap); padding: 0 8px; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--ink-2); font-size: var(--fs-sub); }
@@ -310,6 +321,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .input { width: 100%; min-height: var(--tap); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface-3); color: var(--ink); font-size: var(--fs-body); }
 /* 多行输入（周计划的日说明）：圆角、暖灰底与单行输入框一致；内容多了自己长高，不横向截断。
    field-sizing 只有新内核认，iOS Safari 靠 WeekPlanView 里按 scrollHeight 同步的行内高度。 */
+.input::placeholder { color: var(--ink-3); opacity: 1; }
 textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height: 1.5; resize: none; field-sizing: content; }
 .field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; color: var(--ink-2); font-size: var(--fs-sub); }
 .check { display: flex; align-items: center; gap: 8px; min-height: var(--tap); margin-top: 6px; color: var(--ink); }
@@ -621,6 +633,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .sheet-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 10px var(--pad); border-bottom: 1px solid var(--line); }
 /* 标题栏整条都能起手下拉收起（单手更好够）：touch-action: none 只管标题栏，正文照常上下滚。 */
 .sheet > .sheet-head { min-height: 48px; padding: 2px 12px 2px var(--pad); touch-action: none; }
+.sheet-head h2 { min-width: 0; overflow-wrap: anywhere; }
 .sheet > .sheet-head > .icon-btn { flex: none; min-width: var(--tap); min-height: var(--tap); }
 .sheet-body { flex: 1; min-height: 0; padding: 12px var(--pad); overflow-y: auto; overscroll-behavior: contain; }
 /* 带搜索 / 部位筛选的选择器：高度锁死成三段，切换筛选时弹窗、胶囊条与底部按钮都不随列表条数上下跳。
@@ -632,7 +645,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .sheet-tall .picker-list { margin-top: 0; }
 .sheet-inline-error { flex: none; padding: 0 var(--pad) 8px; margin: 0; }
 .sheet-foot { display: flex; flex: none; gap: 8px; padding: 10px var(--pad) calc(10px + var(--safe-bottom)); border-top: 1px solid var(--line); }
-.sheet-foot .btn { flex: 1; min-width: 0; min-height: 50px; border-radius: 14px; font-weight: 600; }
+.sheet-foot .btn { flex: 1; min-width: 0; min-height: 50px; border-radius: 14px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; padding-block: 8px; }
 .sheet-foot .picker-create { margin-top: 0; }
 .buddy-quick-foot { flex-direction: column; }
 .buddy-quick-foot .btn { flex: none; width: 100%; overflow-wrap: anywhere; }
@@ -720,7 +733,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .plan-preview .btn { margin-top: 10px; }
 
 /* 保存成功的轻提示：浮在底部导航之上，不拦截点击（pointer-events: none），1.6 秒后自己淡出。 */
-.toast { position: fixed; left: 50%; bottom: calc(72px + var(--safe-bottom)); z-index: 60; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--ok); font-size: var(--fs-sub); font-weight: 600; white-space: nowrap; box-shadow: var(--shadow-pop); pointer-events: none; transform: translate3d(-50%, 0, 0); animation: toast-in 180ms var(--ease) both; }
+.toast { position: fixed; left: 50%; bottom: calc(72px + var(--safe-bottom)); z-index: 60; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--ok); font-size: var(--fs-sub); font-weight: 600; white-space: normal; overflow-wrap: anywhere; text-align: center; box-shadow: var(--shadow-pop); pointer-events: none; transform: translate3d(-50%, 0, 0); animation: toast-in 180ms var(--ease) both; }
 .toast.is-leaving { animation: toast-out 200ms var(--ease) both; }
 @keyframes toast-in { from { opacity: 0; transform: translate3d(-50%, 10px, 0); } to { opacity: 1; transform: translate3d(-50%, 0, 0); } }
 @keyframes toast-out { from { opacity: 1; transform: translate3d(-50%, 0, 0); } to { opacity: 0; transform: translate3d(-50%, 10px, 0); } }

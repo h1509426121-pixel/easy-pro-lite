@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import '../ux-today.css'
 
 import { useStepHold } from '../hooks/useStepHold.js'
 
@@ -21,6 +22,7 @@ import {
 } from '../core/movements.js'
 import { ownerForMovement, planSetIntentFields, planSlotId, usesExplicitPlanIntent } from '../core/plans.js'
 import { dayDecisionProjection } from '../core/dayPlanState.js'
+import { isPendingTrainingSet } from '../core/dataProgress.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, fallbackReference, preferredMode, preferredPerSide, setReference } from '../core/setReference.js'
 import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, knownMachineContexts, equipmentContextKey, comparableLoad } from '../core/loadContext.js'
@@ -41,7 +43,7 @@ const signed = (value, unit) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${
 const fieldName = (label) => label.replace(/（[^）]*）/g, '')
 
 /** 高频数字行：左侧标签、两侧步进、中间大号等宽数字，单位紧跟数字同一基线。 */
-function MetricRow({ label, value, unit, inputMode, stepAttr, inputRef, nextField, onChange, decProps, incProps }) {
+function MetricRow({ label, value, unit, inputMode, stepAttr, inputRef, nextField, onChange, decProps, incProps, showEmptyDash = false }) {
   return (
     <div className="metric-row">
       <span className="metric-label">{label}</span>
@@ -66,6 +68,7 @@ function MetricRow({ label, value, unit, inputMode, stepAttr, inputRef, nextFiel
             min="0"
             step={stepAttr}
             value={displayedInput(value)}
+            placeholder={showEmptyDash ? "–" : undefined}
             aria-label={label}
             onFocus={(event) => event.target.select()}
             onInput={(event) => onChange(inputDraftValue(event.currentTarget))}
@@ -320,6 +323,11 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const weighted = isWeightedMode(draft.mode)
   const weight = weighted ? parseEntryNumber(draft.weight) : null
   const reps = parseEntryNumber(draft.reps, true)
+  // The stored generic profile, not a map display preference, owns accounting.
+  // An invalid input still follows existing validation; an intentionally blank
+  // measurement is a saveable pending group. Zero weight is a real measurement.
+  const pendingDraft = usesExplicitPlanIntent(profile) && !draftError(weight, reps)
+    && isPendingTrainingSet({ mode: draft.mode, weight, reps, setType: editing?.setType })
   const diff = compareToAligned(ref.aligned, { weight, reps })
   const item = EQUIPMENT_BY_ID[draft.equipmentId]
   // 只有相对上次真的变了才给差值胶囊；持平时不显示任何噪音。
@@ -409,8 +417,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     try {
       const subs = planEquipmentSubs({ document, device, profileId: ownerId, set: fields })
       if (subs) updateDevice({ subs })
-      const message = savedToast({ editing: Boolean(editing), ordinal: ref.ordinal })
-      const event = record ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
+      const message = pendingDraft ? '已保存待补' : savedToast({ editing: Boolean(editing), ordinal: ref.ordinal })
+      const event = record && !pendingDraft ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
       if (onTrainingSaved) onTrainingSaved(event, message)
       else showToast(message)
       if (thenBuddy && quickBuddyAvailable && record) transitioned = onSaveThenBuddy({ day: fields.day, movementId, movementName: name, equipmentId: fields.equipmentId, ...(fields.planSlotId ? { planSlotId: fields.planSlotId } : {}), ...(fields.loadContext ? { loadContext: fields.loadContext } : {}) }) === true
@@ -433,7 +441,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} label="记组" onClickCapture={ctx.editId ? undefined : event => { if (event.target?.closest?.('button,summary,input,select,textarea')) experience.click() }}>
+      <Sheet open={open} onClose={onClose} label="记组" className={generic ? "ux-generic-set-sheet" : ""} onClickCapture={ctx.editId ? undefined : event => { if (event.target?.closest?.('button,summary,input,select,textarea')) experience.click() }}>
         <header className="sheet-head set-sheet-head">
           <div className="set-title">
             <h2 className="set-title-main">{name}</h2>
@@ -484,6 +492,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             <MetricRow
               label={weightLabel}
               value={draft.weight}
+              showEmptyDash={generic}
               unit={weightUnit.trim()}
               inputMode="decimal"
               nextField={repsField}
@@ -496,6 +505,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
           <MetricRow
             label={repsLabel}
             value={draft.reps}
+            showEmptyDash={generic}
             unit={repsUnit.trim()}
             inputMode="numeric"
             inputRef={repsField}
@@ -517,7 +527,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
               <button type="button" className="text-btn" disabled={ownerMismatch} onClick={chooseContext} aria-label="器械标记（选填）">
                 {contextLabel ? `器械：${contextLabel} · 更换` : '标记本次器械（选填）'}
               </button>
-              {!contextLabel && <p className="t-cap">未区分机器，重量不自动沿用。</p>}
+              {!contextLabel && <p className="t-cap">标记后，下次可参考这台器械的重量。</p>}
             </div>
           )}
           <details className="more more-options">
@@ -552,8 +562,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         {(ownerMismatch || error || (ctx.editId && !editing)) && <p className="error sheet-inline-error" role="alert">{ownerMismatch ? '原训练人已切换或删除，本次草稿不会记入其他档案。' : error || conflictMessage}</p>}
         <footer className={'sheet-foot set-foot' + (quickBuddyAvailable ? ' buddy-quick-foot' : '')}>
           {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} disabled={ownerMismatch} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(ctx.editId && !editing)} onClick={() => save()}>保存第{ref.ordinal}组</button>
-          {quickBuddyAvailable && <button type="button" className="btn btn-ghost" disabled={ownerMismatch} onClick={() => save(true)}>保存并帮{quickBuddyName}记</button>}
+          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(ctx.editId && !editing)} onClick={() => save()}>{pendingDraft ? "保存为待补" : `保存第${ref.ordinal}组`}</button>
+          {quickBuddyAvailable && <button type="button" className="btn btn-ghost" disabled={ownerMismatch} onClick={() => save(true)}>{pendingDraft ? `保存待补并帮${quickBuddyName}记` : `保存并帮${quickBuddyName}记`}</button>}
         </footer>
       </Sheet>
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}

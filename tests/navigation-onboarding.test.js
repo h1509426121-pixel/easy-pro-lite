@@ -61,10 +61,10 @@ describe('native physical swipe ordering and fresh-only plan entry',()=>{
   expect(eligiblePlanSetup(d,p)).toBe(false)
   expect(showInitialPlanSetup(d,p)).toBe(false)
  })
- it('empty daily setup CTA disappears after a free training record while week setup remains available',()=>{
+ it('free training remains unconfigured after saving a record and week setup remains available',()=>{
   const d=fresh(),p=d.profiles[0]
   d.sets.push({id:'s',profileId:p.id,day:'2026-12-26'})
   expect(eligiblePlanSetup(d,p)).toBe(true)
-  expect(showInitialPlanSetup(d,p)).toBe(false)
+  expect(showInitialPlanSetup(d,p)).toBe(true)
  })
 })

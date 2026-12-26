@@ -23,9 +23,9 @@ vi.mock('../src/state/StoreContext.jsx', () => ({ useStore: () => env.store }))
 
 const fields = { profileId: 'p', day: '2026-11-10', movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total', perSide: false }
 const props = { open: true, onClose: () => {}, onReplace: () => {}, openDate: config => { env.date = config }, openPicker: config => { env.picker = config } }
-function render(Component, ctx) {
+function render(Component, ctx, extra = {}) {
   env.pos = 0
-  let tree = Component({ ...props, ctx })
+  let tree = Component({ ...props, ctx, ...extra })
   // The sheets have a thin identity guard around their stateful form.
   if (typeof tree.type === 'function' && !tree.props.children) tree = tree.type(tree.props)
   return tree
@@ -174,5 +174,41 @@ describe('pinned training person and inline write errors',()=>{
     const feedback=find(tree,p=>p.role==='alert')
     expect(feedback?.props.children).toContain('本机存储空间不足')
     expect(env.store.commit).toHaveBeenCalledOnce()
+  })
+})
+
+describe('generic pending save affordance and feedback',()=>{
+  const ctx={movementId:fields.movementId,day:fields.day,equipmentId:''}
+  const button=tree=>find(tree,p=>p.className?.includes('set-save'))
+  const label=tree=>[button(tree).props.children].flat().join('')
+  function generic(){
+    Object.assign(env.store.profile,{gymMode:'generic'})
+    env.store.document.profiles=[env.store.profile]
+    env.store.document.plans=[]
+  }
+  it('clearly saves an incomplete draft, and never emits a growth or haptic event',()=>{
+    generic()
+    const notify=vi.fn()
+    const view=render(SetSheet,ctx,{onTrainingSaved:notify})
+    expect(label(view)).toBe('保存为待补')
+    save(view)
+    expect(env.store.commit).toHaveBeenCalledOnce()
+    expect(env.store.commit.mock.calls[0][0].sets.at(-1)).toMatchObject({weight:null,reps:12})
+    expect(notify).toHaveBeenCalledWith(null,'已保存待补')
+  })
+  it('valid zero weight is complete and a complete warmup edit does not become pending',()=>{
+    generic()
+    const view=render(SetSheet,ctx)
+    find(view,p=>p.label==='重量'&&p.unit).props.onChange('0')
+    expect(label(render(SetSheet,ctx))).toMatch(/^保存第/)
+    env.slots=[]
+    env.store.document.sets=[{...fields,equipmentId:'',id:'warm',weight:0,reps:10,setType:'warmup'}]
+    const edit={editId:'warm'}
+    expect(label(render(SetSheet,edit))).toMatch(/^保存第/)
+    find(render(SetSheet,edit),p=>p.label==='次数'&&p.unit).props.onChange('')
+    expect(label(render(SetSheet,edit))).toBe('保存为待补')
+  })
+  it('legacy training keeps the original save label',()=>{
+    expect(label(render(SetSheet,{...ctx,equipmentId:'eq-29'}))).toMatch(/^保存第/)
   })
 })

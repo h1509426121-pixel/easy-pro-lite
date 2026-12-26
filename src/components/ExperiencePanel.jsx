@@ -81,19 +81,19 @@ export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsa
   return (
     <>
       <section className="group">
-        <form className="card stack" onSubmit={send}>
+        <form className="card stack feedback-form" onSubmit={send}>
           <textarea className="input" aria-label="有什么想改的？" rows={4}
             style={{ minHeight: 104, maxHeight: 240, overflowY: 'auto' }} maxLength={1000}
             value={message} placeholder="有什么想改的？" disabled={busy}
             onChange={event => { if (!running.current) { setMessage(event.target.value); setStatus('') } }} />
-          <button type="submit" className="btn btn-primary" disabled={busy || !feedbackPayload({ message })}>{busy ? '发送中…' : '发送'}</button>
           <p className="t-sub">仅发给维护者，不附训练记录。请勿填写私人信息。</p>
+          <button type="submit" className="btn btn-primary" disabled={busy || !feedbackPayload({ message })}>{busy ? '发送中…' : '发送'}</button>
           {status === 'sent' && <p className="t-sub" role="status">反馈已提交，谢谢！</p>}
           {status === 'failed' && <p className="error" role="alert">暂未确认提交成功，内容已保留，可以重试。</p>}
         </form>
       </section>
       <section className="group">
-        <div className="card stack">
+        <div className="card stack experience-sharing-card">
           <div className="experience-toggle-row">
             <h3 className="t-head">帮助改进体验</h3>
             <button type="button" className="experience-toggle" role="switch" aria-label="帮助改进体验"

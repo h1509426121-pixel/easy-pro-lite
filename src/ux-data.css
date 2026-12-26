@@ -1,0 +1,19 @@
+/* Generic data refinements only: keep mapped legacy statistics and styling. */
+.data-page--generic .data-pending-card .more > summary { font-size: var(--fs-body); line-height: 1.35; min-height: 48px; color: var(--ink); justify-content: space-between; }
+.data-page--generic .data-pending-card .more { margin-top: 0; }
+.data-page--generic .data-pending-card .more[open] > summary .icon { transform: rotate(180deg); }
+.data-page--generic .data-pending-card .more > summary .icon { flex: none; }
+.data-page--generic .data-pending-card > .t-sub { line-height: 1.35; }
+.data-page--generic .data-pending-card > .more { margin-top: 8px; }
+.data-page--generic .data-pending-card .record { min-height: 48px; padding-block: 8px; }
+.data-page--generic .data-pending-card .list-main { min-width: 0; overflow-wrap: anywhere; }
+.data-page--generic .data-pending-card .record > .icon { flex: none; color: var(--ink-3); }
+.data-page--generic .data-pending-card .record-list { margin-top: 6px; }
+.data-page--generic .data-pending-card .record:disabled { color: var(--disabled-ink); }
+/* Native disabled state already prevents navigation; visible, muted controls
+   make the unavailable boundary distinguishable in both themes. */
+.data-history-sheet--generic .history-month-navigation .icon-btn:disabled { color: var(--disabled-ink); opacity: .54; background: none; border: 1px solid var(--line); }
+.data-history-sheet--generic .record-edit-cue { color: var(--ink-3); flex: none; }
+.data-history-sheet--generic .record-history-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.data-history-sheet--generic .record-history-copy .t-sub { text-align: left; overflow-wrap: anywhere; }
+.data-history-sheet--generic .record { min-height: 48px; }

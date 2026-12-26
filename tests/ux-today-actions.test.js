@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import TodayView, { MoveActions, MoveMeta } from '../src/pages/TodayView.jsx'
+import TodayView, { MoveActions, MoveMeta, SetProgress } from '../src/pages/TodayView.jsx'
 import { emptyDocument, makeSport } from '../src/core/schema.js'
 import { addDays, localDate, weekdayNumber } from '../src/core/date.js'
 import { planSlotId } from '../src/core/plans.js'
@@ -82,6 +82,27 @@ describe('generic new training actions',()=>{
    const existing=render({showPlanSetup:false,onChoosePlan})
    expect(find(existing,node=>node.props?.children==='建立训练计划')).toBeFalsy()
    expect(find(existing,node=>node.props?.mood==='rest')).toBeTruthy()
+ })
+ it('keeps free training after a pending group; edits the same saved row, never falsely shows rest or empty management',()=>{
+   const blank=render({showPlanSetup:true})
+   const start=find(blank,n=>n.props?.children==='开始训练')
+   expect(start.props.className).toContain('btn-primary')
+   start.props.onClick()
+   expect(env.picker.mock.calls.at(-1)[0].title).toBe('选择动作')
+   const row={id:'p1',profileId:'p',day,movementId:'preset:bench-press',mode:'total',weight:null,reps:12}
+   env.store.document.sets=[row]
+   const view=render({showPlanSetup:true})
+   expect(find(view,n=>n.props?.children==='自由训练')).toBeTruthy()
+   expect(find(view,n=>n.props?.mood==='rest')).toBeFalsy()
+   expect(find(view,n=>n.props?.children==='管理')).toBeFalsy()
+   const progress=find(view,n=>n.type===SetProgress)
+   expect(progress.props).toMatchObject({done:0,pending:1})
+   find(view,n=>n.props?.className?.includes('today-pending')).props.onClick()
+   expect(onOpenSet).toHaveBeenCalledWith({editId:'p1'})
+   env.store.document.sets=[{...row,weight:0}]
+   const done=render({showPlanSetup:true})
+   expect(find(done,n=>n.type===SetProgress).props).toMatchObject({done:1,pending:0})
+   expect(find(done,n=>n.props?.mood==='rest')).toBeFalsy()
  })
  it('any generic planned movement can be substituted without changing plan; adding a group explicitly pins original slot',()=>{
    const m={id:'preset:bench-press',name:'卧推',targetSets:3}

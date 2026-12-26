@@ -14,7 +14,7 @@ export function TrainingModeChoice({ screenRef, busy = false, error = '', onBack
       <h1 id="training-mode-title" className="t-title">如何开始训练？</h1>
       {error && <p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
       <button type="button" className="welcome-choice welcome-choice-primary" aria-label="建立训练计划" aria-describedby="choose-detail" disabled={busy} onClick={onChoose}>
-        <span className="welcome-choice-copy"><strong>{busy?'正在保存…':'建立训练计划'}</strong><span id="choose-detail">选用模板或自己制定</span></span>
+        <span className="welcome-choice-copy"><strong>{busy?'正在保存…':'建立训练计划'}</strong><span id="choose-detail">选现成计划或自己安排</span></span>
         <Icon name="chevron" size={22}/>
       </button>
       <button type="button" className="welcome-choice" aria-label="自由训练" aria-describedby="free-detail" disabled={busy} onClick={onSkip}>
@@ -209,11 +209,13 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
     setPreview(null)
     setError('')
     setRestoring(value)
+    // Restore always starts on the welcome/credential screen, not after
+    // choosing a training mode. Returning preserves the draft nickname only.
+    setPlanning(false)
     if (accountMode) {
       setPassword('')
       setShowPassword(false)
-      setPlanning(false)
-    } else setPlanning(!value)
+    }
   }
   const readBackup = async event => {
     if (saving.current) return
@@ -291,8 +293,9 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
       <p className="t-sub welcome-sync-note">训练记录联网后自动同步</p>
     </form>
   </main>
-  if (!planning && !restoring) return <main ref={welcome} className="welcome-screen">
+  if (!planning && !restoring) return <main ref={welcome} className="welcome-screen welcome-first">
     <div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>
+    {onRestore && <button type="button" className="welcome-file" disabled={busy} onClick={()=>switchRestore(true)}>恢复已有记录</button>}
     <form className="welcome-form" onSubmit={start} noValidate>
       <h1 className="t-title">怎么称呼你？</h1>
       <input className="input" name="nickname" aria-label="昵称" autoComplete="nickname" enterKeyHint="go"
@@ -308,14 +311,14 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
   // No report initialization in onboarding. The existing settings notice
   // enables reporting only after disclosure is actually visible.
   if (!restoring) return <TrainingModeChoice screenRef={welcome} busy={busy} error={error}
-    backLabel={accountMode?'返回修改账号名':'返回修改昵称'} onBack={()=>{setPlanning(false);setError('')}} onRestore={onRestore && !accountMode ? ()=>switchRestore(true) : undefined}
+    backLabel={accountMode?'返回修改账号名':'返回修改昵称'} onBack={()=>{setPlanning(false);setError('')}}
     onChoose={()=>finishNickname('choose')} onSkip={()=>finishNickname('skip')}/>
   return <main className="page-inner stack"
     style={{ maxWidth: 480, margin: 'clamp(16px, 8vh, 64px) auto 0', paddingTop: 'var(--safe-top)', paddingBottom: 'max(24px, var(--safe-bottom))' }}>
     <div className="stack">
       <span className="t-sub">Easy Pro</span>
       <h1 className="t-title">恢复本机备份</h1>
-      <p className="t-sub">选择以前导出的训练 JSON 备份，仅恢复到本机。</p>
+      <p className="t-sub">选择以前导出的训练备份，仅恢复到本机。</p>
     </div>
     <section className="stack">
       <label className="field">
@@ -330,7 +333,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
         <button type="button" className="btn btn-primary btn-lg block" disabled={busy} onClick={confirmRestore}>{busy?'正在恢复…':'确认恢复备份'}</button>
       </div>}
       {error&&<p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
-      <button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(false)}>{accountMode?'返回账号页面':'返回训练计划选择'}</button>
+      <button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(false)}>{accountMode?'返回账号页面':'返回欢迎页'}</button>
     </section>
   </main>
 }
