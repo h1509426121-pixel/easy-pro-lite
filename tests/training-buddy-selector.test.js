@@ -32,7 +32,7 @@ describe('training-person selector', () => {
     expect(signedOut).not.toContain('王')
     expect(signedOut).not.toContain('帮记</button>')
     const blocked=render({service:{...service,blocked:true}})
-    expect(blocked).toContain('先保护旧共享记录')
+    expect(blocked).toContain('关闭旧共享同步并开启训练搭子')
     expect(blocked).not.toContain('王')
     expect(blocked).toContain('乙')
     const off=render({service:{...service,enabled:false}})

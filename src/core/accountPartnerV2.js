@@ -35,10 +35,17 @@ const ERROR = Object.freeze({
 const fail = (code,status=0) => Object.assign(new Error(ERROR[code] || ERROR.SERVICE_UNAVAILABLE),{code,status})
 const assert = (condition,code='INVALID_RESPONSE') => { if(!condition) throw fail(code) }
 const requireUID = x => { assert(UID(x),'INVALID_INPUT'); return id(x) }
+// GoTrue marks anonymous users explicitly. Older responses may omit the field;
+// never let a true or malformed explicit marker become a formal session.
+const requireNonAnonymous = user => assert(user?.is_anonymous===undefined||user.is_anonymous===false,'ACCOUNT_REQUIRED')
 
 function errorFrom(status,body) {
   const reported=[body?.code,body?.error_code,body?.message,body?.error].filter(x=>typeof x==='string')
-  if(status===404 || reported.includes('PGRST202'))return fail('RPC_UNAVAILABLE',status)
+  // Explicit account/service error codes are more informative than a generic
+  // HTTP 404. Preserve PostgREST's schema-cache miss as an RPC problem.
+  if(reported.includes('PGRST202'))return fail('RPC_UNAVAILABLE',status)
+  if(reported.includes('ACCOUNT_NOT_FOUND'))return fail('ACCOUNT_NOT_FOUND',status)
+  if(status===404)return fail('RPC_UNAVAILABLE',status)
   if(status===429)return fail('RATE_LIMITED',status)
   for(const code of ['ACCOUNT_REQUIRED','ACCOUNT_NOT_FOUND','INVALID_TARGET','ALREADY_LINKED','TOO_MANY_REQUESTS','INVALID_REQUEST','PARTNER_NOT_AUTHORIZED']) {
     if(reported.includes(code))return fail(code,status)
@@ -181,6 +188,7 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
   }
   function grant(data,expected) {
     assert(MAP(data)&&UID(data.user?.id)&&opaque(data.access_token)&&opaque(data.refresh_token),'IDENTITY_MISMATCH')
+    requireNonAnonymous(data.user)
     if(expected!==undefined)assert(sameID(data.user.id,expected),'IDENTITY_MISMATCH')
     const expiry=Number.isFinite(data.expires_at)?Math.floor(data.expires_at):Math.floor(now()/1000)+Math.floor(data.expires_in)
     assert(Number.isSafeInteger(expiry)&&expiry*1000>now(),'IDENTITY_MISMATCH')
@@ -191,12 +199,14 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     const user=await raw('/auth/v1/user',{token:session.access_token})
     guard(c)
     assert(sameID(user?.id,session.user_id),'IDENTITY_MISMATCH')
+    requireNonAnonymous(user)
   }
   async function formalMe(c,session) {
     await verify(c,session);guard(c)
     const me=await raw('/rest/v1/rpc/easy_v2_me',{method:'POST',body:{},token:session.access_token})
     guard(c)
     assert(MAP(me)&&sameID(me.user_id,session.user_id),'IDENTITY_MISMATCH')
+    requireNonAnonymous(me)
     assert(me.active!==false&&me.must_change_password===false&&me.activation_expired!==true,'ACCOUNT_REQUIRED')
     assert(safeString(me.display_name??me.name??'',200,true),'INVALID_RESPONSE')
     assert(me.legacy_profile_id==null||safeString(me.legacy_profile_id,250),'INVALID_RESPONSE')

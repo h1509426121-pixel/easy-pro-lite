@@ -5,17 +5,20 @@
 begin;
 
 do $preflight$
-declare baseline text;
+declare baseline text; expected text; deployed text;
 begin
   if pg_catalog.to_regclass('easy_mutual_private.requests') is null
     or pg_catalog.to_regprocedure('easy_mutual_private.unlink(uuid)') is null then
     raise exception 'MUTUAL_FOUNDATION_REQUIRED';
   end if;
   select p.prosrc into baseline from pg_catalog.pg_proc p
+   join pg_catalog.pg_language l on l.oid=p.prolang
    where p.oid=pg_catalog.to_regprocedure('public.easy_v2_partner_accept(text)')
-     and p.prosecdef and p.proowner=(select r.oid from pg_catalog.pg_roles r where r.rolname=current_user);
-  if baseline is null or pg_catalog.btrim(pg_catalog.regexp_replace(baseline,'[[:space:]]+',' ','g'))<>
-    pg_catalog.btrim(pg_catalog.regexp_replace($legacy$
+     and p.prosecdef and p.proowner=(select r.oid from pg_catalog.pg_roles r where r.rolname=current_user)
+     and l.lanname='plpgsql' and p.prorettype='pg_catalog.void'::pg_catalog.regtype
+     and p.proargnames=array['p_token']::text[] and p.proconfig=array['search_path=""']::text[]
+     and p.provolatile='v' and p.proparallel='u' and not p.proisstrict;
+  expected:=$legacy$
 declare actor uuid:=auth.uid();
   subject uuid;
 begin
@@ -35,7 +38,15 @@ begin
   insert into easy_private.partner_grants(subject_id,recorder_id) values(subject,actor) on conflict do nothing;
   insert into easy_private.audit(actor_id,target_id,action) values(actor,subject,'partner_accept');
 end
-$legacy$,'[[:space:]]+',' ','g')) then
+$legacy$;
+  -- Exactly two verified source bodies: the frozen rehearsal fixture, and
+  -- production's same body with one standalone explanatory comment. Do not
+  -- collapse whitespace around a line comment; that could conceal a swallowed
+  -- statement or unrelated source drift. Fail closed for any other body.
+  deployed:=pg_catalog.replace(expected,
+    E'\n  perform 1 from easy_private.accounts where user_id in (actor,subject) order by user_id for update;\n',
+    E'\n  -- Lock in canonical order so acceptance cannot race account suspension.\n  perform 1 from easy_private.accounts where user_id in (actor,subject) order by user_id for update;\n');
+  if baseline is null or (baseline<>expected and baseline<>deployed) then
     raise exception 'LEGACY_ACCEPT_BASELINE_MISMATCH_REVIEW_REQUIRED';
   end if;
   -- Row version touch below deliberately preserves values. Refuse to run
@@ -67,6 +78,7 @@ begin
   select subject_id into subject from easy_private.partner_invites
     where token_hash=sha256(convert_to(p_token,'UTF8')) and expires_at>now() and subject_id<>actor;
   if subject is null then raise exception 'invalid invitation' using errcode='42501'; end if;
+  -- Lock in canonical order so acceptance cannot race account suspension.
   perform 1 from easy_private.accounts where user_id in (actor,subject) order by user_id for update;
   if not easy_private.caller_ready() or not easy_private.is_active(subject) then
     raise exception 'invalid invitation' using errcode='42501';

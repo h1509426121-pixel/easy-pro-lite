@@ -12,7 +12,11 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
   const listeners=new Set()
   const publish=patch=>{state={...state,...patch};for(const listener of listeners)listener()}
   const checkEnabled=()=>{if(!enabled)throw new Error('训练搭子暂未开放。')}
-  const checkPrivate=()=>{checkEnabled();if(getLegacyCloud()?.roomKey!=='')throw new Error(PRIVATE_ONLY)}
+  const checkPrivate=()=>{
+    checkEnabled()
+    try {if(getLegacyCloud()?.roomKey!=='')throw new Error(PRIVATE_ONLY)}
+    catch(error){scope?.freeze();throw error}
+  }
   const reset=()=>{epoch++;refreshId++;scope?.freeze();scope=null;identity=null;publish({account:null,bindingRequired:false,scope:null,partners:[],links:[],error:''})}
   const assertScope=()=>{checkPrivate();if(!identity||!scope||!scope.active||state.bindingRequired||state.scope!==scope||state.account?.userId!==identity.ownerId)throw new Error(NO_SCOPE);return {epoch,identity,scope}}
   const same=c=>{if(epoch!==c.epoch||identity!==c.identity||scope!==c.scope||!c.scope.active)throw new Error(STALE)}

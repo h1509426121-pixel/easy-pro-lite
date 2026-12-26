@@ -81,7 +81,7 @@ export function createPartnerRecordSession(client, ownerId, { makeId = newId, co
     if (!persistent || !UUID.test(ownerId) || scope===ownerId) return false
     try { return !persistence.invalid && client.getDraftScope() === scope } catch { return false }
   }
-  let state = { busy: false, blocked: false, error: '', pending: null, saved: 0, lastDuplicate: false, cooldown: false }
+  let state = { busy: false, blocked: false, error: '', pending: null, saved: 0, lastConfirmed: null, lastDuplicate: false, cooldown: false }
   if (persistent) {
     try {
       if (!scopeMatches()) throw new Error('scope not available')
@@ -131,7 +131,7 @@ export function createPartnerRecordSession(client, ownerId, { makeId = newId, co
           return false
         }
         if (persistent && client.clearDraft(ownerId, pending.clientId, scope) !== true) throw new Error('draft confirmation not persisted')
-        update({ pending: null, busy: false, saved: state.saved + 1, lastDuplicate: ack.duplicate, cooldown: Boolean(cooldownMs) })
+        update({ pending: null, busy: false, saved: state.saved + 1, lastConfirmed: pending.payload, lastDuplicate: ack.duplicate, cooldown: Boolean(cooldownMs) })
         if (cooldownMs) setTimeout(() => update({ cooldown: false }), cooldownMs)
         return true
       } catch (error) {
@@ -150,17 +150,50 @@ export function createPartnerRecordSession(client, ownerId, { makeId = newId, co
 // training payload in the normal local profile or leaking it to another client.
 const sessionsByClient = new WeakMap()
 let nextSessionKey = 0
-export function partnerRecordSession(client, ownerId) {
+export function partnerRecordSession(client, ownerId, { explicitOpen = false } = {}) {
   let requests = sessionsByClient.get(client)
   if (!requests) { requests = new Map(); sessionsByClient.set(client, requests) }
   const persistence = draftPersistence(client)
   const cacheKey = JSON.stringify([persistence.scope, ownerId])
-  if (!requests.has(cacheKey)) requests.set(cacheKey, { ...createPartnerRecordSession(client, ownerId, { persistence }), key: ++nextSessionKey })
+  const old = requests.get(cacheKey)
+  // A definitive denial stays stopped for ordinary renders. Only a deliberate
+  // new form open after the caller checks the current grant may re-read the
+  // durable exact pending item. Reopening never sends or clears anything.
+  if (!old || (explicitOpen && old.getSnapshot().blocked && !old.getSnapshot().busy)) requests.set(cacheKey, { ...createPartnerRecordSession(client, ownerId, { persistence }), key: ++nextSessionKey })
   return requests.get(cacheKey)
 }
 
 const freshDraft = () => ({ day: localDate(), movementId: '', movementName: '', equipmentId: '', mode: 'total', weight: '', reps: '', perSide: false, note: '' })
 const fromPending = payload => ({ ...freshDraft(), ...payload, weight: payload.weight ?? '', reps: payload.reps ?? '' })
+// Daily shortcut requires a uniquely determined, explicitly allowed partner;
+// account identity and transport are still independently checked by the client.
+export function singleRecordBuddy(service) {
+  if (!service?.enabled || service.blocked || service.bindingRequired || !service.recordClient || !UUID.test(service.account?.userId || '')) return null
+  const allowed = (Array.isArray(service.partners) ? service.partners : []).filter(p => isRecordBuddy(p) && p.id !== service.account.userId)
+  return allowed.length === 1 ? allowed[0] : null
+}
+// The only context transferred after a user's own group is an action and station
+// they explicitly chose to share. Never transfer weight, reps, note or profile ID.
+export function partnerMovementContext(source, today = localDate()) {
+  const move = resolveDraftMove(source || {})
+  if (!move || source.day !== today) return null
+  const equipmentId = source.equipmentId || ''
+  if (equipmentId && !equipmentSupports(equipmentId, move.id)) return null
+  return { day: today, movementId: move.id, movementName: move.name, equipmentId }
+}
+export function partnerInitialDraft(state, initialContext, today = localDate()) {
+  if (state.pending) return fromPending(state.pending.payload)
+  const context = initialContext ? partnerMovementContext(initialContext, today) : null
+  const previous = state.lastConfirmed
+  const recent = previous?.day === today && resolveDraftMove(previous) &&
+    (!previous.equipmentId || equipmentSupports(previous.equipmentId, previous.movementId)) ? previous : null
+  // Reuse only the exact target's already ACKed payload, preserving its original
+  // counting mode and resetting notes. A new action/station starts blank.
+  if (recent && (!initialContext || (context && recent.movementId === context.movementId && recent.equipmentId === context.equipmentId))) return { ...fromPending(recent), note: '' }
+  if (!context) return { ...freshDraft(), day: today }
+  const mode=defaultMode(context.movementId, context.equipmentId)
+  return { ...freshDraft(), ...context, mode, perSide: !isTimed(context.movementId) && !isDistance(context.movementId) && isPerSide(context.movementId) }
+}
 const stepped = (value, delta) => String(Math.max(0, Math.round(((Number(value) || 0) + delta) * 100) / 100))
 
 function Metric({ label, value, unit, decimal, step, onChange, onStep, disabled, controls, inputRef, next }) {
@@ -210,17 +243,19 @@ function PartnerDatePicker({ value, onPick, onClose, open }) {
   </Sheet>
 }
 
-export default function PartnerRecordSheet({ buddy, client, open, onClose, layers }) {
+export default function PartnerRecordSheet({ buddy, client, open, onClose, layers, initialContext, onNextOwnSet }) {
   if (!isRecordBuddy(buddy) || typeof client?.submit !== 'function') {
     return <Sheet open={open} onClose={onClose} label="训练搭子"><header className="sheet-head"><h2 className="t-head">训练搭子</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button></header><div className="sheet-body"><p role="alert">只有已明确同意的训练搭子才能代记。</p></div></Sheet>
   }
   const session = partnerRecordSession(client, buddy.id)
-  return <PartnerRecordForm key={session.key} buddy={buddy} session={session} open={open} onClose={onClose} layers={layers} />
+  return <PartnerRecordForm key={session.key} buddy={buddy} session={session} open={open} onClose={onClose} layers={layers} initialContext={initialContext} onNextOwnSet={onNextOwnSet} />
 }
 
-function PartnerRecordForm({ buddy, session, open, onClose, layers }) {
+function PartnerRecordForm({ buddy, session, open, onClose, layers, initialContext, onNextOwnSet }) {
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot)
-  const [draft, setDraft] = useState(() => state.pending ? fromPending(state.pending.payload) : freshDraft())
+  const [draft, setDraft] = useState(() => partnerInitialDraft(state, initialContext))
+  const openedSaved = useRef(state.saved)
+  const savedInThisForm = state.saved > openedSaved.current
   const [picker, setPicker] = useState(null)
   const [pickerVisible, setPickerVisible] = useState(false)
   const [message, setMessage] = useState('')
@@ -319,14 +354,15 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers }) {
             <label className="field"><span>备注</span><input className="input" placeholder="可不填" disabled={locked} maxLength={1000} value={draft.note} onChange={event => patch({ note: event.target.value })} /></label>
           </details>
         </>}
-        {state.saved > 0 && !state.pending && <p role="status" className="t-sub">{state.lastDuplicate ? '本组此前已收到，已确认。' : '本组已提交。'} 可继续记下一组。</p>}
+        {savedInThisForm && !state.pending && <p role="status" className="t-sub">{state.lastDuplicate ? '本组此前已收到，已确认。' : '本组已提交。'} 可继续记下一组。</p>}
         {state.pending && !state.busy && !state.blocked && <p className="t-sub">待确认的同一组不可修改；重试会沿用原编号。</p>}
       </div>
       {(message || state.error) && <p role="alert" className="error sheet-inline-error">{message || state.error}</p>}
-      <footer className="sheet-foot set-foot">
+      <footer className={'sheet-foot set-foot' + (onNextOwnSet && savedInThisForm && !state.pending && !state.blocked ? ' buddy-quick-foot' : '')}>
         <button type="button" className="btn btn-lg btn-primary set-save" disabled={state.busy || state.blocked || state.cooldown || !move || open === false} onClick={save}>
-          {state.busy ? '正在提交…' : state.blocked ? '授权已失效' : state.pending ? '重试确认本组' : state.saved ? '再记一组' : '提交一组'}
+          {state.busy ? '正在提交…' : state.blocked ? '授权已失效' : state.pending ? '重试确认本组' : savedInThisForm ? '再记一组' : '提交一组'}
         </button>
+        {onNextOwnSet && savedInThisForm && !state.pending && !state.blocked && <button type="button" className="btn btn-ghost" disabled={state.busy || open === false} onClick={onNextOwnSet}>记我的下一组</button>}
       </footer>
     </Sheet>
     {pickerOpen && (picker.kind === 'date' ? <PartnerDatePicker {...picker} open={pickerOpen} onClose={closePicker} /> : <PickerSheet {...picker} open={pickerOpen} onClose={closePicker} />)}

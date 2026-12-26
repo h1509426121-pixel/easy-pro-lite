@@ -202,3 +202,70 @@ it('v1 unknown finalized original is reclassified as full unresolved evidence be
  expect(j.entries.find(e=>e.original.entry_id===old.entry_id)).toEqual({state:'final',disposition:'quarantined',reason:'archive-original-unverified',original:old})
  expect(j.archive).toMatchObject({prunedReceipts:0})
 })
+
+describe('SYNC release-review: offline, restore and replay',()=>{
+ it('SYNC-01 corrupted string pause is fail-closed before network',async()=>{
+  const f=fixture();f.scope.setItem(DEVICE_KEY,JSON.stringify({partnerInboxPaused:'true'}))
+  expect(await f.inbox()).toMatchObject({paused:true,cursor:'0'})
+  expect(f.api.pullLiteRecords).not.toHaveBeenCalled()
+ })
+ it('SYNC-02 malformed account pause does not resume inbox during restore',async()=>{
+  const f=fixture();f.scope.setItem(DEVICE_KEY,JSON.stringify({accountSyncPaused:'false',partnerInboxPaused:false}))
+  expect(await f.inbox()).toMatchObject({paused:true,cursor:'0'})
+  expect(f.api.pullLiteRecords).not.toHaveBeenCalled()
+ })
+ it('SYNC-03 explicit false on both fields resumes a no-record pull',async()=>{
+  const f=fixture();f.scope.setItem(DEVICE_KEY,JSON.stringify({accountSyncPaused:false,partnerInboxPaused:false}))
+  expect(await f.inbox()).toMatchObject({paused:false,cursor:'0'})
+  expect(f.api.pullLiteRecords).toHaveBeenCalledTimes(1)
+ })
+ it('SYNC-04 missing flags in an older device record permit normal receive',async()=>{
+  const f=fixture();f.scope.setItem(DEVICE_KEY,JSON.stringify({}))
+  f.api.pullLiteRecords.mockResolvedValueOnce(page([event(1)]))
+  expect(await f.inbox()).toMatchObject({added:1,cursor:'1'})
+ })
+ it('SYNC-05 pause transition during fetch preserves untouched journal and document',async()=>{
+  const f=fixture(),wait=defer(),entered=defer()
+  f.api.pullLiteRecords.mockImplementationOnce(async()=>{entered.resolve();return wait.promise})
+  const p=f.inbox();await entered.promise;f.scope.setItem(DEVICE_KEY,JSON.stringify({accountSyncPaused:'true'}));wait.resolve(page([event(1)]))
+  expect(await p).toMatchObject({paused:true,cursor:'0'})
+  expect(f.scope.getItem(ACCOUNT_SYNC_KEY)).toBeNull();expect(f.getDocument().sets).toHaveLength(0)
+ })
+ it('SYNC-06 network loss preserves exact staged original and old cursor',async()=>{
+  const f=fixture(),original=event(1);f.api.pullLiteRecords.mockResolvedValueOnce(page([original]));f.allowCommit(false)
+  await expect(f.inbox()).rejects.toThrow();f.allowCommit(true)
+  f.api.pullLiteRecords.mockRejectedValueOnce(Error('offline'))
+  await expect(f.inbox()).rejects.toThrow()
+  expect(readFormalPartnerInbox(f.scope)).toMatchObject({cursor:'0',entries:[{state:'staged',original}]})
+  expect(f.getDocument().sets).toHaveLength(0)
+ })
+ it('SYNC-07 wrong target ACK cannot remove original pending even while another target draft exists',async()=>{
+  const f=fixture(),d=f.drafts();f.setPartners([{id:B,allow:true},{id:C,allow:true}])
+  const b={clientId:'b-stable',payload},c={clientId:'c-stable',payload:{...payload,reps:9}}
+  d.saveDraft(B,b,A);d.saveDraft(C,c,A)
+  f.api.submitLiteRecord.mockResolvedValueOnce({owner_id:C,entry_id:eid(20),duplicate:true})
+  await expect(d.submit(B,b.clientId,b.payload)).rejects.toThrow()
+  expect(d.loadDraft(B,A)).toEqual(b);expect(d.loadDraft(C,A)).toEqual(c)
+ })
+ it('SYNC-08 concurrent submissions to one target cannot replace durable first draft',async()=>{
+  const f=fixture(),d=f.drafts();const wait=defer(),started=defer()
+  f.api.submitLiteRecord.mockImplementationOnce(async()=>{started.resolve();return wait.promise})
+  const a=d.submit(B,'first',payload);await started.promise
+  await expect(d.submit(B,'second',{...payload,reps:10})).rejects.toThrow()
+  expect(d.loadDraft(B,A)).toMatchObject({clientId:'first',payload});expect(f.api.submitLiteRecord).toHaveBeenCalledTimes(1)
+  wait.resolve({owner_id:B,entry_id:eid(20),duplicate:false});await a
+ })
+ it('SYNC-09 repeated owner pull while first pending is coalesced without duplicate writes',async()=>{
+  const f=fixture(),wait=defer(),entered=defer()
+  f.api.pullLiteRecords.mockImplementationOnce(async()=>{entered.resolve();return wait.promise})
+  const a=f.inbox();await entered.promise;const b=f.inbox()
+  wait.resolve(page([event(1)]));await Promise.all([a,b])
+  expect(f.getDocument().sets).toHaveLength(1);expect(f.commit).toHaveBeenCalledTimes(1)
+ })
+ it('SYNC-10 receiving out-of-order page cannot advance cursor or create records',async()=>{
+  const f=fixture()
+  f.api.pullLiteRecords.mockResolvedValueOnce(page([event(2),event(1)]))
+  await expect(f.inbox()).rejects.toThrow()
+  expect(readFormalPartnerInbox(f.scope).cursor).toBe('0');expect(f.getDocument().sets).toHaveLength(0)
+ })
+})

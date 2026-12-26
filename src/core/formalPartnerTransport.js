@@ -208,12 +208,17 @@ function compactInbox(journal) {
 export function readFormalPartnerInbox(scope) {
   return clone(readInbox(scope).journal)
 }
+// Missing fields in older records are safe; a present pause flag must be
+// explicitly boolean false to resume. A damaged record cannot silently resume.
+export function formalInboxPaused(state) {
+  return !object(state)||['partnerInboxPaused','accountSyncPaused'].some(key=>Object.hasOwn(state,key)&&state[key]!==false)
+}
 function paused(scope) {
   const raw=scope.getItem(DEVICE_KEY)
   if(raw===null)return false
   const state=parse(raw)
   if(!object(state))corrupt()
-  return state.partnerInboxPaused===true||state.accountSyncPaused===true
+  return formalInboxPaused(state)
 }
 function ownerDocument(scope,getDocument) {
   const before=getDocument?.(),raw=scope.getItem(STORE_KEY)

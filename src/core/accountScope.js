@@ -97,8 +97,12 @@ export function planOwnedDocument({identity,document,binding}={}) {
   const required=new Set()
   for(const row of [...target.sets,...target.activities])if(typeof row.movementId==='string')required.add(row.movementId)
   for(const plan of target.plans){
+    // Historical per-plan versions can contain their own day/movement references.
+    // Preserve only the referenced definitions for the confirmed profile; the
+    // older source remains unchanged and unrelated custom movements stay there.
     const days=object(plan.days)?Object.values(plan.days):[]
-    for(const day of [...days,plan])for(const move of Array.isArray(day?.moves)?day.moves:[]){
+    const historicalDays=object(plan.version?.days)?Object.values(plan.version.days):[]
+    for(const day of [...days,...historicalDays,plan])for(const move of Array.isArray(day?.moves)?day.moves:[]){
       for(const id of [move?.id,move?.movementId,move?.altId])if(typeof id==='string')required.add(id)
     }
   }
@@ -131,9 +135,20 @@ export function createAccountScopedStorage({identity,storage,getIdentity,getLega
   // room setting exists here. Neither the old shared room nor any supplied
   // credentials ever enter physical account storage.
   let virtualCloud=blankCloud()
+  const checkedTransport=new Map()
+  const transportKey=key=>key===ACCOUNT_SYNC_KEY||key===ACCOUNT_DRAFT_KEY
   const guard=()=>{
-    if(!active||getIdentity()!==identity)fail('账户已经变化，本机旧作用域已停用。')
-    disconnected(getLegacyCloud())
+    if(!active)fail('账户已经变化，本机旧作用域已停用。')
+    try {
+      if(getIdentity()!==identity)fail('账户已经变化，本机旧作用域已停用。')
+      disconnected(getLegacyCloud())
+    } catch (error) {
+      // An observed identity/room change permanently invalidates this scope.
+      // Re-entering an account after the old room closes requires a new verified
+      // scope, never resuming callbacks retained by the previous session.
+      active=false
+      throw error
+    }
   }
   const physical=logical=>{
     guard()
@@ -147,7 +162,10 @@ export function createAccountScopedStorage({identity,storage,getIdentity,getLega
     getItem(logical){
       if(logical===CLOUD_KEY){guard();return virtualCloud}
       const raw=storage.getItem(physical(logical))
-      if(raw!==null)checkScopedValue(logical,raw,intendedProfile(identity),false)
+      if(raw!==null&&(!transportKey(logical)||checkedTransport.get(logical)!==raw)){
+        checkScopedValue(logical,raw,intendedProfile(identity),false)
+        if(transportKey(logical))checkedTransport.set(logical,raw)
+      }
       return raw
     },
     // Explicit recovery path only. Do not present damaged/foreign cache as
@@ -169,10 +187,12 @@ export function createAccountScopedStorage({identity,storage,getIdentity,getLega
       checkScopedValue(logical,raw,intendedProfile(identity),true)
       storage.setItem(key,raw)
       if(storage.getItem(key)!==raw)fail('本机账户数据未完整保存。')
+      if(transportKey(logical))checkedTransport.set(logical,raw)
     },
     removeItem(logical){
       if(logical===CLOUD_KEY){guard();virtualCloud=blankCloud();return}
       const key=physical(logical);storage.removeItem(key);if(storage.getItem(key)!==null)fail('本机账户字段未完整移除。')
+      checkedTransport.delete(logical)
     },
     freeze(){active=false},
     get active(){try{guard();return true}catch{return false}},
@@ -203,6 +223,9 @@ export function initVerifiedAccountDocument(scope,displayName) {
 const BACKUP_FORMAT='easy-pro-lite-account-backup-v2'
 function assertOwnedDocument(document,profileId){
   training(document)
+  // Training rows, nested correction evidence and pending/version markers must
+  // not carry auth-shaped fields. Fail closed; raw recovery remains available.
+  if(containsCredentialField(document))fail('账户训练数据含有凭据字段，请保留原件并核对。')
   if(document.profiles.length!==1||document.profiles[0].id!==profileId||OWNER_FIELDS.some(field=>document[field].some(row=>row.profileId!==profileId)))fail('备份含有不属于当前账户的档案。')
   if(document.movements.some(row=>row.profileId!==undefined&&row.profileId!==profileId))fail('备份动作归属不一致。')
   // Correction backup is local evidence; forbid an explicit different owner anywhere.
@@ -214,8 +237,22 @@ function assertOwnedDocument(document,profileId){
   if(!ownTree(document.correctionBackups))fail('恢复原件中存在其他档案，需单独核对。')
 }
 const DOCUMENT_KEYS=new Set(['_schemaVersion',...TRAINING_ARRAYS,'_tombstones','_syncPending','_syncVersions'])
+// Business settings and transport queues are not credential containers. Check
+// exact normalized field names recursively rather than scanning user notes for
+// words or changing previously saved bytes. Auth/session storage is separate.
+const CREDENTIAL_FIELDS=new Set(['accesstoken','refreshtoken','anonkey','servicekey','servicerolekey','apikey','authorization','password','passphrase','roomkey','credential','credentials','jwt','token','secret'])
+const credentialFieldHint=new RegExp('"[_-]*(?:'+[...CREDENTIAL_FIELDS].map(field=>[...field].join('[_-]*')).join('|')+')[_-]*"\\s*:', 'i')
+function containsCredentialField(value){
+  if(Array.isArray(value))return value.some(containsCredentialField)
+  if(!object(value))return false
+  return Object.entries(value).some(([key,child])=>CREDENTIAL_FIELDS.has(key.replace(/[_-]/g,'').toLowerCase())||containsCredentialField(child))
+}
 function checkScopedValue(logical,raw,profileId,strict){
-  if(logical!==STORE_KEY&&logical!==BACKUP_KEY&&logical!==DEVICE_KEY)return
+  if(![STORE_KEY,BACKUP_KEY,DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY].includes(logical))return
+  // Common journals contain no escaped keys or credential-shaped names;
+  // avoid re-parsing large histories merely to establish that negative. The
+  // transport reader separately validates its entire JSON structure.
+  if((logical===ACCOUNT_SYNC_KEY||logical===ACCOUNT_DRAFT_KEY)&&!raw.includes('\\')&&!credentialFieldHint.test(raw))return
   let parsed
   try{parsed=JSON.parse(raw)}catch{
     // Invalid JSON is read back only to let the recovery UI preserve original
@@ -223,6 +260,9 @@ function checkScopedValue(logical,raw,profileId,strict){
     if(strict)fail('账户数据不是可读取的 JSON。')
     return
   }
+  if([DEVICE_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY].includes(logical)&&containsCredentialField(parsed))
+    fail('账户业务数据含有凭据字段，请保留原件并核对。')
+  if(logical===ACCOUNT_SYNC_KEY||logical===ACCOUNT_DRAFT_KEY)return
   if(logical===DEVICE_KEY){
     if(!object(parsed)||['defaultProfileId','lastProfileId'].some(key=>parsed[key]&&parsed[key]!==profileId)
       ||['subs','skipped','dayOverrides'].some(key=>parsed[key]!==undefined&&(!object(parsed[key])||Object.keys(parsed[key]).some(id=>id!==profileId))))fail('账户本机设置含有其他档案，请核对原件。')

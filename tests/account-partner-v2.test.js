@@ -211,3 +211,72 @@ describe('durable identity lease and actual account flags',()=>{
    expect(await client.login('a@example.invalid','x')).toMatchObject({user_id:A,display_name:'测试用户',role:'user',must_change_password:false,activation_expired:false})
  })
 })
+
+describe('AUTH release-review: formal identity and lease boundaries',()=>{
+ it('AUTH-01 rejects an explicit anonymous grant before persisting authentication',async()=>{
+  const {client,st,calls}=setup(c=>c.path.endsWith('/token')?response({...grant(),user:{id:A,is_anonymous:true}}):undefined)
+  await expect(client.login('a@example.invalid','pw')).rejects.toMatchObject({code:'ACCOUNT_REQUIRED'})
+  expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBeNull()
+  expect(calls.some(c=>c.path.endsWith('/easy_v2_me'))).toBe(false)
+ })
+ it('AUTH-02 rejects an explicitly anonymous Auth user even with matching UUID',async()=>{
+  const {client,st}=setup(c=>c.path.endsWith('/user')?response({id:A,is_anonymous:true}):undefined)
+  await expect(client.login('a@example.invalid','pw')).rejects.toMatchObject({code:'ACCOUNT_REQUIRED'})
+  expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBeNull()
+ })
+ it('AUTH-03 rejects an explicit anonymous formal account response',async()=>{
+  const {client,st}=setup(c=>c.path.endsWith('/easy_v2_me')?response({user_id:A,name:'合成',is_anonymous:true,role:'user',must_change_password:false}):undefined)
+  await expect(client.login('a@example.invalid','pw')).rejects.toMatchObject({code:'ACCOUNT_REQUIRED'})
+  expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBeNull()
+ })
+ it('AUTH-04 explicit account-not-found 404 preserves accurate user-facing outcome',async()=>{
+  const {client,st}=setup(c=>c.path.endsWith('/easy-phone-auth')?response({code:'ACCOUNT_NOT_FOUND'},404):undefined)
+  await expect(client.login('11111111111','pw')).rejects.toMatchObject({code:'ACCOUNT_NOT_FOUND'})
+  expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBeNull()
+ })
+ it('AUTH-05 generic 404 remains a missing-interface error, not an account lookup result',async()=>{
+  const {client}=setup(c=>c.path.endsWith('/easy-phone-auth')?response({code:'HTTP_NOT_FOUND'},404):undefined)
+  await expect(client.login('11111111111','pw')).rejects.toMatchObject({code:'RPC_UNAVAILABLE'})
+ })
+ it('AUTH-06 PostgREST schema-cache miss stays RPC_UNAVAILABLE even with status 400',async()=>{
+  const {client}=setup(c=>c.path.endsWith('/easy_v2_me')?response({code:'PGRST202'},400):undefined)
+  await expect(client.login('a@example.invalid','pw')).rejects.toMatchObject({code:'RPC_UNAVAILABLE'})
+ })
+ it('AUTH-07 formal account marked inactive cannot establish session despite matching UUID',async()=>{
+  const {client,st}=setup(c=>c.path.endsWith('/easy_v2_me')?response({user_id:A,name:'合成',active:false,must_change_password:false}):undefined)
+  await expect(client.login('a@example.invalid','pw')).rejects.toMatchObject({code:'ACCOUNT_REQUIRED'})
+  expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBeNull()
+ })
+ it('AUTH-08 initial active session cannot use explicitly anonymous refresh grant',async()=>{
+  let clock=now
+  const {client,st,calls}=setup(c=>{
+   if(c.path.endsWith('/token')&&c.query.get('grant_type')==='refresh_token') return response({...grant(),user:{id:A,is_anonymous:true}})
+   if(c.path.endsWith('/easy_v2_partners')) return response([])
+  },{now:()=>clock})
+  await client.login('a@example.invalid','pw')
+  const old=st.getItem(ACCOUNT_PARTNER_SESSION_KEY);clock+=3_600_000
+  await expect(client.listPartners()).rejects.toMatchObject({code:'ACCOUNT_REQUIRED'})
+  expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBe(old)
+  expect(calls.some(c=>c.path.endsWith('/easy_v2_partners'))).toBe(false)
+ })
+ it('AUTH-09 a malformed explicit anonymous marker is not silently treated as a formal account',async()=>{
+  const {client,st}=setup(c=>c.path.endsWith('/user')?response({id:A,is_anonymous:'false'}):undefined)
+  await expect(client.login('a@example.invalid','pw')).rejects.toMatchObject({code:'ACCOUNT_REQUIRED'})
+  expect(st.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBeNull()
+ })
+ it('AUTH-10 cross-instance lease switch after matching user verification prevents formal RPC',async()=>{
+  const shared=storage(),wait=defer(),entered=defer()
+  let pause=false
+  const first=setup(c=>{
+   if(pause&&c.path.endsWith('/easy_v2_me')){entered.resolve();return wait.promise}
+   if(c.path.endsWith('/easy_v2_partners'))return response([])
+  },{storage:shared})
+  const second=setup(()=>undefined,{storage:shared})
+  await first.client.login('a@example.invalid','pw');pause=true
+  const p=first.client.listPartners(),check=expect(p).rejects.toMatchObject({code:'SESSION_CHANGED'})
+  await entered.promise;await second.client.login('b@example.invalid','pw');wait.resolve(response({user_id:A,must_change_password:false}))
+  await check
+  expect(first.calls.some(c=>c.path.endsWith('/easy_v2_partners'))).toBe(false)
+  expect(second.client.localIdentity()).toBe(B)
+ })
+})

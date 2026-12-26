@@ -3,7 +3,7 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 're
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
 import TrainingBuddySelector, {TRAINING_BUDDY_SELECTOR_LAYER} from './components/TrainingBuddySelector.jsx'
-import PartnerRecordSheet from './components/PartnerRecordSheet.jsx'
+import PartnerRecordSheet, { isRecordBuddy, singleRecordBuddy, partnerMovementContext, partnerRecordSession } from './components/PartnerRecordSheet.jsx'
 import RecoveryExport, { ReadableBackupButton, RecoveryHistoryButton } from './components/RecoveryExport.jsx'
 import MapErrorBoundary from './components/MapErrorBoundary.jsx'
 import DataSheets from './components/DataSheets.jsx'
@@ -16,6 +16,7 @@ import SportSheet from './components/SportSheet.jsx'
 import { showToast } from './components/toast.js'
 import { replacementChoice } from './core/equipment.js'
 import { sameEntry } from './core/entryDraft.js'
+import { formalInboxPaused } from './core/formalPartnerTransport.js'
 import { trainingHaptic } from './core/trainingFeedback.js'
 import { localDate, rolloverDay } from './core/date.js'
 import { orphanRecoveryMessage } from './core/orphanRecovery.js'
@@ -135,11 +136,15 @@ export default function App({buddyService} = {}) {
 }
 
 function TrainingApp({buddyService}) {
-  const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit } = useStore()
+  const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit, disconnectCloud } = useStore()
   const layers = useLayerStack()
   useEffect(()=>{buddyService?.onLegacyScopeChanged?.()},[cloud.roomKey,buddyService?.onLegacyScopeChanged])
   const { open, close, replaceTail, isOpen, isMounted, anyOpen, topId, registerBackGuard } = layers
   const [recordBuddy,setRecordBuddy]=useState(null)
+  const [recordContext,setRecordContext]=useState(null)
+  const [recordNonce,setRecordNonce]=useState(0)
+  const liveBuddyService=useRef(buddyService)
+  liveBuddyService.current=buddyService
   const [inboxWarning,setInboxWarning]=useState('')
   const buddyDocument=useRef(trainingDocument)
   buddyDocument.current=trainingDocument
@@ -147,9 +152,9 @@ function TrainingApp({buddyService}) {
   const inboxActive=useRef(false)
   useEffect(()=>{
     inboxActive.current=true
-    if(!buddyService?.onInbox||device.partnerInboxPaused||device.accountSyncPaused)return()=>{inboxActive.current=false}
+    if(!buddyService?.onInbox||formalInboxPaused(device))return()=>{inboxActive.current=false}
     const receive=async()=>{
-      if(inboxRunning.current||!inboxActive.current||document.visibilityState==='hidden')return
+      if(inboxRunning.current||!inboxActive.current||(document.visibilityState==='hidden'||navigator.onLine===false))return
       inboxRunning.current=true
       try{await buddyService.onInbox({getDocument:()=>buddyDocument.current,commit:(next,opts)=>inboxActive.current&&commit(next,opts)});if(inboxActive.current)setInboxWarning('')}
       catch(e){if(inboxActive.current)setInboxWarning(e.message)}finally{inboxRunning.current=false}
@@ -158,10 +163,23 @@ function TrainingApp({buddyService}) {
     return()=>{inboxActive.current=false;clearInterval(interval);document.removeEventListener('visibilitychange',receive);window.removeEventListener('online',receive)}
   },[buddyService?.onInbox,device.partnerInboxPaused,device.accountSyncPaused,commit])
   const liveRecordBuddy=recordBuddy?(buddyService?.partners?.find(p=>p.id===recordBuddy.id)||{...recordBuddy,allow:false}):null
+  const quickBuddy=singleRecordBuddy(buddyService)
+  const startBuddyRecord=(p, context=null, replacingLayer=null)=>{
+    const live=liveBuddyService.current
+    const peer=live?.partners?.find(item=>item.id===p?.id)
+    if(!live?.enabled||live.blocked||live.bindingRequired||!live.account||!live.recordClient||!isRecordBuddy(peer)||peer.id===live.account.userId)return false
+    if(replacingLayer && !replaceTail(replacingLayer,['partner-record']))return false
+    // This is a fresh user action on the current allowed peer, not a render.
+    // Recover a previously blocked form from the durable exact draft without sending.
+    partnerRecordSession(live.recordClient, peer.id, { explicitOpen:true })
+    setRecordBuddy(peer);setRecordContext(context);setRecordNonce(n=>n+1)
+    if(!replacingLayer)open('partner-record')
+    return true
+  }
   const selectorService=buddyService?.enabled?{...buddyService,warning:inboxWarning||buddyService.warning,
-    inboxPaused:Boolean(device.partnerInboxPaused||device.accountSyncPaused),onResumeInbox:()=>updateDevice({partnerInboxPaused:false,accountSyncPaused:false}),
-    onRecord:buddyService.recordClient ? p=>{if(p.allow===true){setRecordBuddy(p);open('partner-record')}} : buddyService.onRecord,
-    onResolveLegacy:()=>{close(TRAINING_BUDDY_SELECTOR_LAYER);open('settings')}}:null
+    inboxPaused:formalInboxPaused(device),onResumeInbox:()=>updateDevice({partnerInboxPaused:false,accountSyncPaused:false}),
+    onRecord:buddyService.recordClient ? p=>startBuddyRecord(p) : buddyService.onRecord,
+    onResolveLegacy:()=>{if(buddyService.legacyUnknown){close(TRAINING_BUDDY_SELECTOR_LAYER);open('settings');return true}return disconnectCloud()}}:null
   const [screen, setScreen] = useState(0)
   const [mapVisited, setMapVisited] = useState(false)
   useEffect(() => { if (screen === 2) setMapVisited(true) }, [screen])
@@ -314,6 +332,24 @@ function TrainingApp({buddyService}) {
     setSetCtx({ ...pinned, nonce: ++setSequence.current })
     open('set')
   }
+  // Only after the local save has committed and the user explicitly tapped
+  // the named peer shortcut, switch the modal tail, not the local profile.
+  const startBuddyAfterOwn = (fields) => {
+    const live=liveBuddyService.current
+    const eligible=singleRecordBuddy(live)
+    const context=partnerMovementContext(fields)
+    if(!eligible||eligible.id!==quickBuddy?.id||!context||!isOpen('set')||topId!=='set'||(setCtx?.profileId||profile.id)!==currentOwner.current)return false
+    return startBuddyRecord(eligible, {...context, localProfileId:currentOwner.current, actorId:live.account.userId}, 'set')
+  }
+  const nextOwnAfterBuddy = () => {
+    const live=liveBuddyService.current
+    const context=recordContext
+    if(!context || context.localProfileId!==currentOwner.current || context.actorId!==live?.account?.userId || context.day!==localDate() || !isOpen('partner-record') || topId!=='partner-record') return
+    if(!replaceTail('partner-record',['set']))return
+    // Reuse the normal local prefill, which reads only this local profile's sets.
+    setTrainingFeedback(null)
+    setSetCtx({ movementId:context.movementId,equipmentId:context.equipmentId,day:context.day,profileId:context.localProfileId,nonce:++setSequence.current })
+  }
   const openReplace = (ctx) => {
     const pinned = pinOwner(ctx)
     if (!pinned) return
@@ -461,7 +497,7 @@ function TrainingApp({buddyService}) {
       />
       {/* 弹层用 isMounted 挂载：关掉后还会多留一小会儿播退场动画，open 则告诉它现在该不该退场。 */}
       {buddyService?.enabled && isMounted(TRAINING_BUDDY_SELECTOR_LAYER) && <TrainingBuddySelector profiles={trainingDocument.profiles} currentId={profile.id} onSelect={switchProfile} service={selectorService} layers={layers} />}
-      {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')}/> }
+      {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id+':'+recordNonce} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')} initialContext={recordContext} onNextOwnSet={recordContext ? nextOwnAfterBuddy : undefined}/> }
       {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} />}
       {isMounted('set') && setCtx && (
         <SetSheet
@@ -473,6 +509,8 @@ function TrainingApp({buddyService}) {
           onClose={() => close('set')}
           onReplace={openReplace}
           onTrainingSaved={onTrainingSaved}
+          quickBuddyName={quickBuddy?.name || (quickBuddy ? '搭子' : '')}
+          onSaveThenBuddy={quickBuddy ? startBuddyAfterOwn : undefined}
         />
       )}
       {isMounted('picker') && picker && <PickerSheet key={picker.nonce} {...picker} open={isOpen('picker')} onClose={() => close('picker')} />}

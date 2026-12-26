@@ -169,7 +169,7 @@ export default function SetSheet(props) {
   return <SetSheetForm key={ctx.profileId || profile.id} {...props} />
 }
 
-function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onTrainingSaved }) {
+function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onTrainingSaved, quickBuddyName, onSaveThenBuddy }) {
   const { document, profile, commit, device, updateDevice } = useStore()
   const ownerId = ctx.profileId || profile.id
   const ownerMismatch = ownerId !== profile.id
@@ -305,7 +305,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       onPick: (mode) => retarget({ mode }),
     })
 
-  const save = () => {
+  const quickBuddyAvailable = !ctx.editId && Boolean(quickBuddyName && onSaveThenBuddy) && draft.day === localDate()
+  const save = (thenBuddy = false) => {
     if (saved.current || open === false || ownerMismatch) return
     if (!sameEntry(baseline, editing)) { setError(conflictMessage); return }
     if (ctx.editId && !editing) return
@@ -338,6 +339,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       return
     }
     // 真实记录已落盘；反馈失败也不能阻止记组弹层退出。
+    let transitioned = false
     try {
       const subs = planEquipmentSubs({ document, device, profileId: ownerId, set: fields })
       if (subs) updateDevice({ subs })
@@ -345,10 +347,11 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       const event = record ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
       if (onTrainingSaved) onTrainingSaved(event, message)
       else showToast(message)
+      if (thenBuddy && quickBuddyAvailable && record) transitioned = onSaveThenBuddy({ day: fields.day, movementId, movementName: name, equipmentId: fields.equipmentId }) === true
     } catch {
       // 不重试写入，不将可选反馈异常误报成保存失败。
     } finally {
-      onClose()
+      if (!transitioned) onClose()
     }
   }
 
@@ -473,9 +476,10 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
           </details>
         </div>
         {(ownerMismatch || error || (ctx.editId && !editing)) && <p className="error sheet-inline-error" role="alert">{ownerMismatch ? '原训练人已切换或删除，本次草稿不会记入其他档案。' : error || conflictMessage}</p>}
-        <footer className="sheet-foot set-foot">
+        <footer className={'sheet-foot set-foot' + (quickBuddyAvailable ? ' buddy-quick-foot' : '')}>
           {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} disabled={ownerMismatch} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(ctx.editId && !editing)} onClick={save}>保存第{ref.ordinal}组</button>
+          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(ctx.editId && !editing)} onClick={() => save()}>保存第{ref.ordinal}组</button>
+          {quickBuddyAvailable && <button type="button" className="btn btn-ghost" disabled={ownerMismatch} onClick={() => save(true)}>保存并帮{quickBuddyName}记</button>}
         </footer>
       </Sheet>
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}

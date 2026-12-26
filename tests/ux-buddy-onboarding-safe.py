@@ -1,0 +1,46 @@
+"""Six real-browser checks of the one-tap legacy-to-private onboarding screen.
+All non-loopback traffic is intercepted. No real account, sync room, or data.
+"""
+from functools import partial
+from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from pathlib import Path
+from threading import Thread
+from os import environ
+import json
+from playwright.sync_api import sync_playwright,expect
+class Quiet(SimpleHTTPRequestHandler):
+ def log_message(self,*_):pass
+root=Path(__file__).resolve().parents[1]
+server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(root/'dist')))
+Thread(target=server.serve_forever,daemon=True).start();url=f'http://127.0.0.1:{server.server_port}/'
+cloudkey='easy-pro-cloud-v1';dbkey='easy-pro-store-v1'
+room={'endpoint':'https://test.invalid','anonKey':'synthetic-public','roomKey':'a'*64,'cursor':0,'stamps':{},'lastPushAt':''}
+try:
+ with sync_playwright() as pw:
+  b=pw.chromium.launch(executable_path=environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox'])
+  def page(width=375):
+   c=b.new_context(viewport={'width':width,'height':780}); calls=[]
+   def route(r):
+    if r.request.url.startswith(url):r.continue_()
+    else:calls.append(r.request.url);r.abort()
+   c.route('**/*',route);p=c.new_page();p.set_default_timeout(12000);p.goto(url);expect(p.get_by_role('button',name='切换训练人，当前：我')).to_be_visible();return c,p,calls
+  def seed(p,v,fail=False):
+   p.evaluate('([key,v])=>localStorage.setItem(key, JSON.stringify(v))',[cloudkey,v]);p.reload();expect(p.get_by_role('button',name='切换训练人，当前：我')).to_be_visible()
+   if fail:p.evaluate("key=>{const old=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key&&JSON.parse(v).roomKey==='')throw new Error('synthetic disk failure');return old.call(this,k,v)}}",cloudkey)
+  def select(p):p.get_by_role('button',name='切换训练人，当前：我').click();expect(p.get_by_role('heading',name='选择训练人')).to_be_visible()
+  for w in [320,375,430]:
+   c,p,calls=page(w);seed(p,room);before=p.evaluate(f"JSON.parse(localStorage.getItem('{dbkey}'))");select(p)
+   assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey']
+   expect(p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False)).to_be_visible()
+   assert p.evaluate('document.documentElement.scrollWidth===innerWidth')
+   p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False).click();expect(p.get_by_label('已有账号')).to_be_visible()
+   assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==''
+   after=p.evaluate(f"JSON.parse(localStorage.getItem('{dbkey}'))")
+   assert before['profiles']==after['profiles'] and before['sets']==after['sets']
+   assert not any('/auth/v1/' in x for x in calls)
+   print(f'PASS ROOT-BR-{w}: explicit one-tap disconnect opens login, preserves local records, no auth on tap, no overflow'); c.close()
+  c,p,calls=page();seed(p,room,True);select(p);p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False).click();expect(p.get_by_role('alert').filter(has_text='未能关闭旧同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey'];expect(p.get_by_label('已有账号')).to_have_count(0);print('PASS ROOT-BR-04: disk failure leaves old room and blocks login');c.close()
+  c,p,calls=page();seed(p,{'roomKey':123});select(p);expect(p.get_by_role('button',name='查看旧同步设置',exact=False)).to_be_visible();p.get_by_role('button',name='查看旧同步设置',exact=False).click();expect(p.get_by_role('heading',name='设置')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==123;print('PASS ROOT-BR-05: corrupt legacy config routes review without modifying it');c.close()
+  c,p,calls=page();select(p);p.get_by_role('button',name='开启训练搭子').click();expect(p.get_by_label('已有账号')).to_be_visible();assert not any('/auth/v1/' in x for x in calls);print('PASS ROOT-BR-06: local-only user opens sign-in without network');c.close()
+  b.close()
+finally:server.shutdown()

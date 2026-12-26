@@ -19,6 +19,7 @@ function safeLegacyCloud(storage){
  try{const raw=storage.getItem(CLOUD_KEY);if(raw!==null){const v=JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v)||typeof v.roomKey!=='string')return null}
  const cfg=loadCloudState(storage);return cfg.roomKey?{roomKey:cfg.roomKey}:{roomKey:''}}catch{return null}
 }
+export const shouldPollBuddy=(visibility,online)=>visibility!=='hidden'&&online!==false
 function EnabledHost({storage,api:injected}){
  const [api]=useState(()=>injected||createAccountPartnerV2({storage,enabled:true}))
  const [controller]=useState(()=>createFormalBuddyController({enabled:true,api,storage,getLegacyCloud:()=>safeLegacyCloud(storage)}))
@@ -45,9 +46,9 @@ function EnabledHost({storage,api:injected}){
  // polling fails closed and the mounted account store rejects writes itself.
  useEffect(()=>{
   if(!state.scope)return
-  const refresh=()=>{if(!state.scope.active){setLocked('账户或本机同步状态已变化，个人训练档案已保护。');controller.stop();return}void controller.refresh().catch(e=>{if(mounted.current)setError(e.message)})}
-  refresh();const timer=setInterval(refresh,10000)
-  return()=>clearInterval(timer)
+  const refresh=()=>{if(!state.scope.active){setLocked('账户或本机同步状态已变化，个人训练档案已保护。');controller.stop();return}if(!shouldPollBuddy(document.visibilityState,navigator.onLine))return;void controller.refresh().catch(e=>{if(mounted.current)setError(e.message)})}
+  refresh();const timer=setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh);window.addEventListener('online',refresh)
+  return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('online',refresh)}
  },[state.scope,controller])
  useEffect(()=>{const changed=e=>{if([ACCOUNT_PARTNER_SESSION_KEY,ACCOUNT_PARTNER_LEASE_KEY].includes(e.key)&&state.account&&api.localIdentity()!==state.account.userId){setLocked('登录状态已变化，个人训练档案已保护。');controller.stop()}};window.addEventListener('storage',changed);return()=>window.removeEventListener('storage',changed)},[state.account,controller,api])
  const logout=async()=>{setLoggingOut(true);setRestoreText(null);try{await controller.logout();setLocked('');setError('')}catch(e){setLocked('无法确认退出，请重新检查。');setError(e.message)}finally{setLoggingOut(false)}}
@@ -59,17 +60,19 @@ function EnabledHost({storage,api:injected}){
    try{const d=JSON.parse(raw);exact=d.profiles.find(p=>p.id===state.account.legacyProfileId);sets=d.sets.filter(s=>s.profileId===exact?.id).length}catch{}
    const downloadRaw=raw=>{const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-account-recovery.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
    if(state.backupExists)return <main className="page-inner stack"><h1 className="t-title">发现本机个人备份</h1><p className="t-sub">请先恢复或保存原件。不会新建空档案覆盖备份。</p><button type="button" className="btn btn-primary" onClick={()=>{try{const raw=controller.backupOriginal();controller.recoverSnapshot(raw,true);setError('')}catch(e){setError(e.message)}}}>恢复这个个人备份</button><button type="button" className="text-btn" onClick={()=>{try{downloadRaw(controller.backupOriginal())}catch(e){setError(e.message)}}}>保存备份原件</button><button type="button" className="text-btn" onClick={logout}>返回本机模式</button>{error&&<p className="error" role="alert">{error}</p>}</main>
-   return <main className="page-inner stack"><h1 className="t-title">确认自己的训练档案</h1><p className="t-sub">已登录 {state.account.displayName}。其他人的旧训练记录不会转入，原件保留。</p>
-     {exact&&<button type="button" className="btn btn-primary" onClick={()=>{try{controller.bind({confirm:true,copyExactClaim:true,expectedLegacyRaw:raw});setError('')}catch(e){setError(e.message)}}}>确认自己的 {sets} 组训练记录</button>}
-     {!exact&&<><p className="t-sub">暂未找到能按正式档案编号核对的本机记录。不会按姓名自动认领。</p><button type="button" className="btn btn-primary" onClick={()=>{try{controller.bind({confirm:true,copyExactClaim:false,expectedLegacyRaw:raw});setError('')}catch(e){setError(e.message)}}}>开启个人训练档案</button></>}
+   return <main className="page-inner stack"><h1 className="t-title">确认自己的训练档案</h1><p className="t-sub">已登录 {state.account.displayName}。旧档案仍留在本机；只会导入编号一致、可核对的训练数据，不会转入他人资料。</p>
+     {exact&&<button type="button" className="btn btn-primary" onClick={()=>{try{controller.bind({confirm:true,copyExactClaim:true,expectedLegacyRaw:raw});setError('')}catch(e){setError(e.message)}}}>复制已核对的 {sets} 组记录</button>}
+     {!exact&&<p className="t-sub">暂未找到能按正式档案编号核对的本机记录。不会按姓名自动认领。</p>}
+     <button type="button" className={exact?'btn btn-ghost':'btn btn-primary'} onClick={()=>{try{controller.bind({confirm:true,copyExactClaim:false,expectedLegacyRaw:raw});setError('')}catch(e){setError(e.message)}}}>{exact?'先用空白个人档案（旧记录保留）':'开启个人训练档案'}</button>
      <label className="field"><span>或从已导出的个人备份恢复</span><input type="file" accept=".json,application/json" onChange={async e=>{try{const f=e.target.files?.[0];if(f&&f.size<20*1024*1024)setRestoreText(await f.text());else setError('请选择有效的个人备份文件。')}catch(e){setError(e.message)}}}/></label>
      {restoreText&&<button type="button" className="btn btn-ghost" onClick={()=>{try{controller.restoreBackup(restoreText,true);setRestoreText(null);setError('')}catch(e){setError(e.message)}}}>确认恢复同一账户备份</button>}
      <button type="button" className="text-btn" onClick={logout}>返回原本的本机训练</button>{error&&<p role="alert" className="error">{error}</p>}
    </main>
  }
  const scoped=state.scope
- const blocked=safeLegacyCloud(storage)?.roomKey!==''
- const service={enabled:true,blocked,account:state.account,partners:state.partners,links:state.links,bindingRequired:state.bindingRequired,
+ const legacyState=safeLegacyCloud(storage)
+ const blocked=legacyState?.roomKey!==''
+ const service={enabled:true,blocked,legacyUnknown:legacyState===null,account:state.account,partners:state.partners,links:state.links,bindingRequired:state.bindingRequired,
    onLogin:(a,p)=>controller.login(a,p),onInvite:n=>controller.invite(n),onUpgrade:p=>controller.upgrade(p),onRespond:(l,a)=>controller.respond(l,a),onCancel:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
    recordClient:scoped?recordClient:null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>{try{const url=URL.createObjectURL(new Blob([exportAccountBackup({scope:scoped})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-personal-training-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e.message)}}:undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
    warning:error, _deviceScopeChanged:deviceScopeChanged}

@@ -34,7 +34,7 @@ export default function TrainingBuddies({service}) {
     finally{working.current=false;setBusy(false)}
   }
   if(!service?.enabled)return null
-  if(service.blocked)return <section className="group"><h3 className="t-sub group-title">训练搭子</h3><ul className="list-group"><li><button type="button" className="list-row" onClick={service.onResolveLegacy}><span className="list-main"><span className="list-title">先保护旧共享记录</span><span className="t-sub">现有数据不会自动转移</span></span><Icon name="chevron" size={16}/></button></li></ul></section>
+  if(service.blocked)return <section className="group stack"><h3 className="t-sub group-title">训练搭子</h3><ul className="list-group"><li><button type="button" className="list-row" disabled={busy||!service.onResolveLegacy} onClick={()=>run(async()=>{const resolved=await service.onResolveLegacy();if(resolved===false)throw new Error('未能关闭旧同步，原记录仍保留。');if(!service.legacyUnknown)setPanel('login')})}><span className="list-main"><span className="list-title">{service.legacyUnknown?'查看旧同步设置':'关闭旧共享同步并开启训练搭子'}</span><span className="t-sub">{service.legacyUnknown?'需要先核对旧共享记录。':'只影响本机，原有记录保留；旧共享记录不会自动上传或转移。'}</span></span><Icon name="chevron" size={16}/></button></li></ul>{error&&<p className="error" role="alert">{error}</p>}</section>
   const authenticated=Boolean(service.account)
   const partners=authenticated?buddyRows(service.partners):[]
   const links=authenticated&&Array.isArray(service.links)?service.links:[]

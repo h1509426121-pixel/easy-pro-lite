@@ -1,1 +1,1 @@
-{"name":"easy-v2-mutual-buddy-test","private":true,"type":"module","scripts":{"test":"node permissions.mjs","test:concurrency":"node concurrency.mjs"},"devDependencies":{"@electric-sql/pglite":"0.6.4","embedded-postgres":"19.0.0-beta.20"}}
+{"name":"easy-v2-mutual-buddy-test","private":true,"type":"module","scripts":{"test":"node permissions.mjs","test:concurrency":"node concurrency.mjs","test:fence-baselines":"node fence-baselines.mjs"},"devDependencies":{"@electric-sql/pglite":"0.6.4","embedded-postgres":"19.0.0-beta.20"}}
