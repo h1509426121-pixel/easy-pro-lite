@@ -317,12 +317,12 @@ export function restoreAccountBackup({scope,text,consent,expectedRaw}={}) {
   // The latest complete copy may exist only in the snapshot. A later startup
   // would rotate it away if restore filled the missing main now.
   if(scope.getItem(BACKUP_KEY)!==null)fail('本机仍有恢复快照，请先核对并导出原件，不会直接替换。')
-  if(scope.getItem(ACCOUNT_SYNC_KEY)!==null)fail('本机已有正式同步状态，请先独立核对待传记录。')
+  if(scope.getItem(ACCOUNT_SYNC_KEY)!==null||scope.getItem(ACCOUNT_AUTO_SYNC_KEY)!==null)fail('本机已有正式同步状态，请先独立核对待传记录。')
   const deviceRaw=scope.getItem(DEVICE_KEY)
   const device=deviceRaw===null?{}:JSON.parse(deviceRaw)
   if(!object(device))fail('账户设置无法核对，请保留原件。')
   scope.setItem(DEVICE_KEY,JSON.stringify({...device,accountSyncPaused:true,partnerInboxPaused:true}))
-  if(scope.getItem(STORE_KEY)!==expectedRaw||scope.getItem(BACKUP_KEY)!==null||scope.getItem(ACCOUNT_SYNC_KEY)!==null)fail('本机数据刚刚变化，接收保持暂停，请重新核对。')
+  if(scope.getItem(STORE_KEY)!==expectedRaw||scope.getItem(BACKUP_KEY)!==null||scope.getItem(ACCOUNT_SYNC_KEY)!==null||scope.getItem(ACCOUNT_AUTO_SYNC_KEY)!==null)fail('本机数据刚刚变化，接收保持暂停，请重新核对。')
   // No restore of the prior device's drafts, cursors, pending operations or credentials.
   scope.setItem(STORE_KEY,JSON.stringify(restored))
   return true

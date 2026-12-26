@@ -107,3 +107,6 @@ jobs:
           node tests/lite-v2-db/feedback-permissions.mjs
           PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/lite-v3-name-db/permissions.mjs
           PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/lite-v3-pair-db/permissions.mjs
+          node tests/lite-v4-username-db/permissions.mjs
+          node tests/lite-v4-username-db/reset-permissions.mjs
+          node tests/lite-v2-db/account-sync-permissions.mjs

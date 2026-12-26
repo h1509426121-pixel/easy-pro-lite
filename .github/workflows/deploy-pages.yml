@@ -37,6 +37,8 @@ jobs:
           # Private backup is verified; protected-pair enrollment remains opt-in gated off until explicit owner verification.
           VITE_EASY_PROTECTED_PAIR_V3: 'false'
           VITE_EASY_PRIVATE_BACKUP_V3: 'true'
+          VITE_EASY_ACCOUNT_USERNAME_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          VITE_EASY_ACCOUNT_SYNC_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
       # 与 APK 同口径：热更清单必须生成（壳靠它静默升级），dist 里不许混进私人数据。
       - name: Verify build output
         run: |
@@ -51,10 +53,19 @@ jobs:
             echo "::error::dist 里出现预期外的 JSON：$extra"
             exit 1
           fi
-      - name: Smoke test built app on a disposable local Chrome profile
+      - name: Legacy release-candidate smoke (local only)
+        if: github.ref != 'refs/heads/main'
         env:
           CHROME_BIN: google-chrome
         run: node scripts/smoke-dist.mjs dist
+      - name: Verify published artifact using synthetic isolated account and old pair
+        if: github.ref == 'refs/heads/main'
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          python3 -m pip install playwright==1.62.0
+          python3 tests/ux-account-welcome-157.py
+          python3 tests/ux-account-sync-v4-browser.py
       - name: Candidate-only mobile browser matrices
         if: github.ref == 'refs/heads/release/v1.0.50-preflight'
         env:
@@ -77,6 +88,9 @@ jobs:
         run: |
           npm ci --prefix tests/lite-v2-db
           node tests/lite-v2-db/feedback-permissions.mjs
+          node tests/lite-v4-username-db/permissions.mjs
+          node tests/lite-v4-username-db/reset-permissions.mjs
+          node tests/lite-v2-db/account-sync-permissions.mjs
       - name: Record OTA fingerprint
         id: ota
         run: node -e 'const m = require("./dist/manifest-ota.json"); console.log("version=" + m.version)' >> "$GITHUB_OUTPUT"

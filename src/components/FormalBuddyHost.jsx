@@ -3,7 +3,7 @@ import App from '../App.jsx'
 import FreshOnboarding from './FreshOnboarding.jsx'
 import AccountCloudBridge from './AccountCloudBridge.jsx'
 import { ACCOUNT_AUTO_SYNC_ENABLED } from '../core/accountAutoSync.js'
-import { markAccountEntryV4, ACCOUNT_ENTRY_V4_KEY, rememberAccountNameV4, lastAccountNameV4 } from '../core/accountEntryV4.js'
+import { markAccountEntryV4, rememberAccountNameV4, lastAccountNameV4,lastAccountEntryWasLoginV4 } from '../core/accountEntryV4.js'
 import ProtectedPairHost from './ProtectedPairHost.jsx'
 import {readProtectedPairConfig} from '../core/protectedPairConfig.js'
 import {enrollProtectedPair,protectedPairEnrollmentAvailable} from '../core/protectedPairEnrollment.js'
@@ -69,7 +69,7 @@ function OfflineOwnerApp({scope,offlineStartup=false}){
  },[scope,offlineStartup])
 
  const service={enabled:false,account:{userId:scope.ownerId,...(scope.accountName?{accountName:scope.accountName,loginName:scope.accountName}:{})},bindingRequired:false,offlineOwner:true,online,onReconnect:reconnect,...(scope.accountName?{autoSync:true,autoSyncStatus:'等待联网'}:{})}
- return <StoreProvider storage={scope}><App buddyService={service}/></StoreProvider>
+ return <StoreProvider storage={scope} accountSyncV4={Boolean(scope.accountName)}><App buddyService={service}/></StoreProvider>
 }
 function safeLegacyCloud(storage){
  // A corrupt/unknown old config is not proof the old room is disconnected.
@@ -102,7 +102,7 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  const autoSyncAvailable=usernameEnabled&&typeof api.getAccountSyncPage==='function'&&typeof api.pushAccountSyncBatch==='function'
  const submitEntry=async(name,password,mode,intent)=>{
    if(!usernameEnabled||!autoSyncAvailable)throw Error('账号服务暂不可用，请稍后重试。')
-   markAccountEntryV4(storage)
+   markAccountEntryV4(storage,mode)
    setEntryPlanIntent(mode==='register'?intent:undefined)
    setBootstrapError('')
    try {
@@ -222,9 +222,10 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  if(weakNetworkScope)return <OfflineOwnerApp scope={weakNetworkScope}/>
  if(accountEntry&&!loading&&!loggingOut&&(!state.account||locked)){
    if(!usernameEnabled||!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号暂不可用</h1><p className="t-sub">本机已有记录保留。请稍后重新打开。</p></main>
-   const retry=Boolean(locked||storage.getItem(ACCOUNT_ENTRY_V4_KEY))
+   const retry=Boolean(locked||lastAccountNameV4(storage)||lastAccountEntryWasLoginV4(storage))
    return <FreshOnboarding initialLogin={retry} defaultAccountName={lastAccountNameV4(storage)} onRegister={(name,password,intent)=>submitEntry(name,password,'register',intent)}
      onLogin={(name,password)=>submitEntry(name,password,'login')}
+     onResetPassword={typeof api.resetPassword==='function'?(name,code,password)=>api.resetPassword(name,code,password):undefined}
      onRestore={!retry?onLegacyRestore:undefined}/>
  }
 
@@ -232,7 +233,8 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  if(loading)return <main className="boot"><h2 className="t-head">正在确认账户</h2><p className="t-sub">不会改动本机记录。</p></main>
  if(state.account&&state.bindingRequired){
    if(usernameAccount){
-     if(!autoSyncAvailable||!accountEntry)return <main className="page-inner stack"><h1 className="t-title">账号档案待核对</h1><p className="t-sub">原有本机记录保留，不会自动转入或覆盖。</p><button className="text-btn" onClick={logout}>返回本机训练</button></main>
+     if(!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号档案待核对</h1><p className="t-sub">原有记录保留，请稍后重试。</p><button className="text-btn" onClick={logout}>返回本机训练</button></main>
+     if(!accountEntry)return <main className="page-inner stack"><h1 className="t-title">使用账号记录？</h1><p className="t-sub">已有的本机记录会保留，不会合并或覆盖。</p><button className="btn btn-primary" type="button" onClick={async()=>{try{await controller.restoreExistingUsername();setError('')}catch(e){setError(e.message)}}}>进入账号</button><button className="text-btn" onClick={logout}>返回本机训练</button>{error&&<p className="error" role="alert">{error}</p>}</main>
      return <main className="page-inner stack"><h1 className="t-title">{bootstrapError?'未能恢复训练记录':'正在准备训练'}</h1>
        {bootstrapError&&<><p className="t-sub" role="alert">{bootstrapError}</p><button className="btn btn-primary" onClick={()=>setBootstrapRetry(x=>x+1)}>重试</button><button className="text-btn" onClick={logout}>返回登录</button></>}
      </main>
@@ -273,7 +275,7 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
    guestArchive:!state.account&&storage.getItem('easy-pro-lite-v3-guest-adopted-owner')!==null,
    warning:error, _deviceScopeChanged:deviceScopeChanged}
  if(usernameAccount&&!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号暂不可用</h1><p className="t-sub">原记录保留，自动同步服务暂未验证。</p></main>
- return <StoreProvider key={scoped?.ownerId||'legacy-local'} storage={scoped||storage}>{scoped&&usernameAccount?
+ return <StoreProvider key={scoped?.ownerId||'legacy-local'} storage={scoped||storage} accountSyncV4={Boolean(scoped&&usernameAccount)}>{scoped&&usernameAccount?
    <AccountCloudBridge scope={scoped} api={api} service={service} initialPlanIntent={entryPlanIntent}/>:
    <App buddyService={service} initialPlanIntent={scoped?undefined:firstPlanIntent.current}/>}</StoreProvider>
 }

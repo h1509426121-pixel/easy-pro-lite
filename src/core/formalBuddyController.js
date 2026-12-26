@@ -4,7 +4,7 @@ import { verifiedAccountIdentity,createAccountScopedStorage,persistLegacyBinding
 import { GUEST_ORIGIN_KEY, planNeverSharedGuestAdoption, adoptNeverSharedGuestDocument } from './guestAdoption.js'
 import { createPrivateBackup, PRIVATE_BACKUP_KEY, PRIVATE_BACKUP_PREFERENCE_KEY, validatePrivateSnapshot } from './privateBackupV3.js'
 import { STORE_KEY,BACKUP_KEY } from './store.js'
-import { initializeAccountSyncBootstrap } from './accountAutoSync.js'
+import { initializeAccountSyncBootstrap,fetchAccountSyncBootstrap,installAccountSyncBootstrap } from './accountAutoSync.js'
 import { newAccountDocumentV4 } from './accountEntryV4.js'
 
 const GUEST_ADOPTION_FENCE='easy-pro-lite-v3-guest-adopted-owner'
@@ -112,6 +112,18 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
       })().finally(()=>{if(bootstrapFlight===flight)bootstrapFlight=null})
       bootstrapFlight=flight
       return flight.promise
+    },
+    async restoreExistingUsername(){
+      checkPrivate()
+      if(!identity||!scope||!scope.active||!state.bindingRequired||!state.account?.accountName||
+          scope.profileId!==identity.ownerId||scope.getItem(STORE_KEY)!==null||scope.getItem(BACKUP_KEY)!==null)throw Error('账号原件需先核对。')
+      const c={epoch,identity,scope}
+      const result=await fetchAccountSyncBootstrap({scope:c.scope,api})
+      same(c)
+      if(!result.document)throw Error('该账号还没有可恢复的训练记录，本机原记录未改变。')
+      installAccountSyncBootstrap({scope:c.scope,bootstrap:result})
+      same(c);publish({bindingRequired:false,scope:c.scope,backupExists:false})
+      return result
     },
     async previewCloudBackup(){
       if(!identity||!scope||!scope.active||!state.bindingRequired||typeof api.getPrivateBackup!=='function')throw new Error(NO_SCOPE)

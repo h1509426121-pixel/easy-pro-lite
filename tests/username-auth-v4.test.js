@@ -108,3 +108,52 @@ describe('named account transport with stable verified UID',()=>{
     await expect(f.client.getAccountSyncPage('0',null,B)).rejects.toMatchObject({code:'SESSION_CHANGED'})
   })
 })
+
+describe('single-use friend-verified password recovery',()=>{
+  const token='r4.'+'a'.repeat(64), password='a-new-secret'
+  it('validates token and password; no registration path; consumes auth claim then changes and finishes exact owner',async()=>{
+    const claimReset=vi.fn(async()=>({user_id:A,reset_id:B})),changePassword=vi.fn(async()=>true),finishReset=vi.fn(async()=>true)
+    const f=handler({claimReset,changePassword,finishReset})
+    expect(await f.run({action:'reset',username:'小王abc',token:'wrong',password})).toMatchObject({code:'INVALID_RESET_CODE'})
+    expect(claimReset).not.toHaveBeenCalled()
+    expect(await f.run({action:'reset',username:'小王abc',token,password})).toMatchObject({status:200})
+    expect(changePassword).toHaveBeenCalledWith(A,password)
+    expect(finishReset).toHaveBeenCalledWith(A,B)
+    expect(f.calls.createUser).not.toHaveBeenCalled()
+    expect(f.calls.finalize).not.toHaveBeenCalled()
+  })
+  it('failure after claim never releases account suspension, invalid/used token cannot change password',async()=>{
+    let f=handler({claimReset:vi.fn(async()=>null),changePassword:vi.fn(async()=>true),finishReset:vi.fn(async()=>true)})
+    expect(await f.run({action:'reset',username:'小王abc',token,password})).toMatchObject({code:'INVALID_RESET_CODE'})
+    expect(f.calls.changePassword).not.toHaveBeenCalled()
+    f=handler({claimReset:vi.fn(async()=>({user_id:A,reset_id:B})),changePassword:vi.fn(async()=>false),finishReset:vi.fn(async()=>true)})
+    expect(await f.run({action:'reset',username:'小王abc',token,password})).toMatchObject({code:'RESET_PENDING'})
+    expect(f.calls.finishReset).not.toHaveBeenCalled()
+  })
+  it('reset client sends only token and new password, never saves credentials or logs in silently',async()=>{
+    const f=transport(path=>path==='easy-username-auth'?response({ok:true,status:200}):null)
+    expect(await f.client.resetPassword('小王ＡＢＣ',token,password)).toBe(true)
+    expect(f.calls.map(c=>c.path)).toEqual(['easy-username-auth'])
+    expect(f.calls[0].body).toEqual({action:'reset',username:'小王abc',token,password})
+    expect(f.client.localIdentity()).toBeNull()
+    expect(f.storage.getItem(ACCOUNT_PARTNER_SESSION_KEY)).toBeNull()
+  })
+})
+
+describe('stored login identity survives secret rotation',()=>{
+ it('existing canonical account resolves exact internal address, no new HMAC or account',async()=>{
+  const existing='1'.repeat(64)+'@username.easypro.local'
+  const f=handler({lookupEmail:vi.fn(async()=>existing),deriveEmail:vi.fn(async()=>{throw Error('rotated key')})})
+  expect(await f.run({action:'resolve',username:'小王abc'})).toEqual({ok:true,status:200,email:existing})
+  expect(f.calls.deriveEmail).not.toHaveBeenCalled()
+  expect(await f.run({action:'register',username:'小王abc',password:'12345678'})).toMatchObject({status:409,code:'ACCOUNT_NAME_TAKEN'})
+  expect(f.calls.createUser).not.toHaveBeenCalled()
+ })
+ it('unknown registration still uses current derived namespace; failed lookup never creates',async()=>{
+  let f=handler({lookupEmail:vi.fn(async()=>null)})
+  expect(await f.run({action:'register',username:'小王abc',password:'12345678'})).toMatchObject({status:200})
+  f=handler({lookupEmail:vi.fn(async()=>{throw Error('db unavailable')})})
+  expect(await f.run({action:'register',username:'小王abc',password:'12345678'})).toMatchObject({status:503})
+  expect(f.calls.createUser).not.toHaveBeenCalled()
+ })
+})

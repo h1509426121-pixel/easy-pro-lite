@@ -49,3 +49,12 @@ it('account sync warning reuses the existing shell banner only when nonempty',()
  expect(html).toContain('class="banner" role="status"')
  expect(renderChrome([{id:'mine',name:'小王'}],{accountName:'xiaowang',accountSyncWarning:''})).not.toContain('class="banner"')
 })
+it('rare password recovery link appears only in the login mode when a real recovery callback is supplied',()=>{
+ const handlers={onRegister:vi.fn(),onLogin:vi.fn(),onResetPassword:vi.fn()}
+ const login=renderToStaticMarkup(h(FreshOnboarding,{...handlers,initialLogin:true,defaultAccountName:'xiaowang'}))
+ expect(login).toContain('忘记密码？')
+ expect(login).not.toContain('联系维护者获取重置码')
+ const signup=renderToStaticMarkup(h(FreshOnboarding,handlers))
+ expect(signup).not.toContain('忘记密码？')
+ expect(renderToStaticMarkup(h(FreshOnboarding,{onLogin:vi.fn()}))).not.toContain('忘记密码？')
+})

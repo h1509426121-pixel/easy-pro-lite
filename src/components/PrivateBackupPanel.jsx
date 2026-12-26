@@ -1,5 +1,6 @@
 import {useRef,useState} from 'react'
 import Icon from './Icon.jsx'
+import AccountRecoveryPanel from './AccountRecoveryPanel.jsx'
 
 export function privateBackupStatus(service){
  if(service?.autoSync===true&&service?.account)return service.autoSyncStatus||'等待同步'
@@ -41,7 +42,8 @@ export default function PrivateBackupPanel({service}){
      <div className="list-row list-row--passive"><span className="list-main"><span className="list-title">自动同步</span></span><span className="list-side" role="status">{status}</span></div>}
    {expanded&&typeof service.onAutoSyncNow==='function'&&<div className="backup-controls stack">
      <p className="t-sub">本机优先保存，联网后同步。</p>
-     <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>run(service.onAutoSyncNow)}>立即同步</button>
+     <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>run(service.autoSyncPaused?service.onResumeAutoSync:service.onAutoSyncNow)}>{service.autoSyncPaused?'恢复同步':'立即同步'}</button>
+     <AccountRecoveryPanel service={service}/>
      {message&&<p className="error" role="alert">{message}</p>}
    </div>}
  </li>

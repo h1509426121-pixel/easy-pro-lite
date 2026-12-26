@@ -7,21 +7,21 @@ const copy=x=>JSON.parse(JSON.stringify(x))
 const fresh=(id=A)=>({...emptyDocument(),profiles:[{id,name:'同名',gymMode:'generic'}],plans:[{id:'scheme:default:'+id,profileId:id,entryType:'planScheme',source:'blank',active:true,name:'自由训练',days:{}}]})
 const record=(id,n=1)=>({id,profileId:A,day:'2026-12-26',weight:n,reps:5})
 function server(owner=A) {
- const state={rev:0,rows:new Map(),receipts:new Map(),failAck:false,legacy:false}
+ const state={rev:0,rows:new Map(),receipts:new Map(),removed:new Map(),failAck:false,legacy:false}
  const key=x=>JSON.stringify([x.kind,x.id])
  const api={localIdentity:()=>owner,async getAccountSyncPage(after,head){
   if(head!==null&&head!==String(state.rev))throw Error('SYNC_HEAD_CHANGED')
   const rows=[...state.rows.values()].filter(r=>Number(r.revision)>Number(after)).sort((a,b)=>Number(a.revision)-Number(b.revision)).slice(0,2)
   const next=rows.length===2?rows.at(-1).revision:String(state.rev)
   return copy({owner_id:owner,profile_id:owner,revision:String(state.rev),next,rows,legacy_backup:state.legacy})
- },async pushAccountSyncBatch(operation,changes){
+ },async getAccountSyncRecoverable(after){return {owner_id:owner,profile_id:owner,rows:[...state.removed.values()].filter(r=>Number(r.revision)>Number(after)).sort((a,b)=>Number(a.revision)-Number(b.revision))}},async pushAccountSyncBatch(operation,changes){
    if(state.legacy)throw Error('LEGACY')
    const old=state.receipts.get(operation)
    if(old){expect(old.changes).toEqual(changes);return copy({...old.ack,status:old.ack.status==='applied'?'already':'conflict'})}
    let rows=[]
    const conflict=changes.some(c=>(state.rows.get(key(c))?.revision||'0')!==c.expected)
    if(!conflict)for(const {kind,id,value,deleted} of changes){
-    const row={kind,id,value,deleted,revision:String(++state.rev)};state.rows.set(key(row),copy(row));rows.push(row)
+    const row={kind,id,value,deleted,revision:String(++state.rev)},previous=state.rows.get(key(row));if(deleted&&previous&&!previous.deleted)state.removed.set(key(row),{kind,id,revision:row.revision,value:copy(previous.value),deleted_at:'2026-12-26T00:00:00Z'});if(!deleted)state.removed.delete(key(row));state.rows.set(key(row),copy(row));rows.push(row)
    }
    const ack={owner_id:owner,profile_id:owner,operation_id:operation,status:conflict?'conflict':'applied',rows}
    state.receipts.set(operation,{changes:copy(changes),ack:copy(ack)})
@@ -60,6 +60,30 @@ describe('verified V4 account auto sync',()=>{
    await engine(a,s).sync();expect((await engine(b,s).sync()).status).toBe('conflict')
    expect(b.getDocument().sets[0].weight).toBe(3);expect(s.state.rows.get(JSON.stringify(['set','r'])).value.weight).toBe(2)
  })
+ it('conflicted row is durably blocked while later independent records continue syncing',async()=>{
+   const s=server(),a=device(),b=device(),c=device();await initialize(a,s);a.edit(d=>({...d,sets:[record('r')]}));await engine(a,s).sync();await login(b,s)
+   a.edit(d=>({...d,sets:[record('r',2)]}));b.edit(d=>({...d,sets:[record('r',3),record('new')]}))
+   await engine(a,s).sync();expect((await engine(b,s).sync()).status).toBe('conflict')
+   expect(s.state.rows.get(JSON.stringify(['set','new'])).value).toEqual(record('new'))
+   expect(s.state.rows.get(JSON.stringify(['set','r'])).value.weight).toBe(2)
+   const journal=JSON.parse(b.scope.getItem(ACCOUNT_AUTO_SYNC_KEY))
+   expect(journal.conflicts[JSON.stringify(['set','r'])].localVersions[0].value.weight).toBe(3)
+   expect(journal.conflicts[JSON.stringify(['set','r'])].remoteVersions[0].value.weight).toBe(2)
+   b.edit(d=>({...d,sets:[...d.sets,record('later')]}));expect((await engine(b,s).sync()).status).toBe('conflict')
+   await login(c,s);expect(c.getDocument().sets.map(r=>r.id).sort()).toEqual(['later','new','r'])
+ })
+ it('explicit conflict review and resolve retains both originals, rejects stale reviewed version',async()=>{
+   const s=server(),a=device(),b=device();await initialize(a,s);a.edit(d=>({...d,sets:[record('r')]}));await engine(a,s).sync();await login(b,s)
+   a.edit(d=>({...d,sets:[record('r',2)]}));b.edit(d=>({...d,sets:[record('r',3)]}))
+   await engine(a,s).sync();const e=engine(b,s);expect((await e.sync()).status).toBe('conflict')
+   expect(e.listConflicts()).toEqual([{kind:'set',id:'r'}])
+   let reviewed=await e.reviewConflict({kind:'set',id:'r'})
+   expect(reviewed.local.value.weight).toBe(3);expect(reviewed.remote.value.weight).toBe(2)
+   await expect(e.resolveConflict({...reviewed},'local')).rejects.toThrow()
+   const result=await e.resolveConflict(reviewed,'local');expect(result.status).toBe('synced')
+   expect(e.listConflicts()).toEqual([]);expect(s.state.rows.get(JSON.stringify(['set','r'])).value.weight).toBe(3)
+   expect(b.getDocument().correctionBackups.some(x=>x.entryType==='accountSyncConflictRecovery'&&x.localVersions[0].value.weight===3&&x.remoteVersions[0].value.weight===2)).toBe(true)
+ })
  it('lost ACK retries identical operation after restart, newer local edit survives',async()=>{
    const s=server(),a=device();await initialize(a,s);a.edit(d=>({...d,sets:[record('r')]}));s.state.failAck=true
    await expect(engine(a,s).sync()).rejects.toThrow('lost ack')
@@ -72,6 +96,15 @@ describe('verified V4 account auto sync',()=>{
    await engine(b,s).sync();expect(b.getDocument().sets).toEqual([]);expect(b.getDocument()._tombstones.r.deleted).toBe(true)
    c.edit(d=>({...d,sets:[record('r',9)]}));expect((await engine(c,s).sync()).status).toBe('conflict')
    expect(s.state.rows.get(JSON.stringify(['set','r'])).deleted).toBe(true)
+ })
+ it('explicit owner-only restore from current tombstone, no stale restoration',async()=>{
+   const s=server(),a=device();await initialize(a,s);a.edit(d=>({...d,sets:[record('recover')] }));await engine(a,s).sync()
+   a.edit(d=>({...d,sets:[],_tombstones:{recover:{kind:'set',deleted:true,updatedAt:'2026-12-26T12:00:00Z'}}}));await engine(a,s).sync()
+   const e=engine(a,s),list=await e.listRecoverable();expect(list).toHaveLength(1)
+   await expect(e.restoreDeletedRow({...list[0]})).rejects.toThrow()
+   expect((await e.restoreDeletedRow(list[0])).status).toBe('synced')
+   expect(a.getDocument().sets).toEqual([record('recover')]);expect(a.getDocument()._tombstones).toEqual({})
+   await expect(e.restoreDeletedRow(list[0])).rejects.toThrow()
  })
  it('same nickname/foreign scope, legacy backup and missing corrupt baseline fail closed',async()=>{
    const s=server(),a=device(),b=device(B)

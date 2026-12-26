@@ -30,7 +30,7 @@ const ERROR = Object.freeze({
   TIMEOUT:'网络较慢，操作超时，请重试。', NETWORK:'网络连接失败，请稍后重试。',
   SERVICE_UNAVAILABLE:'账户服务暂时不可用，请稍后重试。', SYNC_HEAD_CHANGED:'另一台设备有新记录，正在重新同步。', RPC_UNAVAILABLE:'账户服务接口暂不可用。',
   INVALID_CREDENTIALS:'账号或密码不正确。', ACCOUNT_REQUIRED:'账户尚未激活或需要更换密码。',
-  ACCOUNT_NOT_FOUND:'没有找到这个账号。', ACCOUNT_NAME_TAKEN:'这个账号名已经使用，请换一个名字或前往登录。', WEAK_PASSWORD:'密码至少 8 个字符。', INVALID_TARGET:'不能邀请自己。',
+  ACCOUNT_NOT_FOUND:'没有找到这个账号。', ACCOUNT_NAME_TAKEN:'这个账号名已经使用，请换一个名字或前往登录。', WEAK_PASSWORD:'密码至少 8 个字符。', INVALID_RESET_CODE:'重置码无效或已过期。', RESET_PENDING:'重置暂未完成，请联系维护者核对，原记录保留。', INVALID_TARGET:'不能邀请自己。',
   ALREADY_LINKED:'你们已经是搭子了。', TOO_MANY_REQUESTS:'邀请过多，请稍后重试。',
   INVALID_REQUEST:'邀请已失效或已处理。', PARTNER_NOT_AUTHORIZED:'对方还没有授权你代记。',
   RATE_LIMITED:'操作过于频繁，请稍后重试。',
@@ -50,7 +50,7 @@ function errorFrom(status,body) {
   if(reported.includes('ACCOUNT_NOT_FOUND'))return fail('ACCOUNT_NOT_FOUND',status)
   if(status===404)return fail('RPC_UNAVAILABLE',status)
   if(status===429)return fail('RATE_LIMITED',status)
-  for(const code of ['ACCOUNT_REQUIRED','ACCOUNT_NOT_FOUND','ACCOUNT_NAME_TAKEN','WEAK_PASSWORD','INVALID_INPUT','SYNC_HEAD_CHANGED','INVALID_TARGET','ALREADY_LINKED','TOO_MANY_REQUESTS','INVALID_REQUEST','PARTNER_NOT_AUTHORIZED']) {
+  for(const code of ['ACCOUNT_REQUIRED','ACCOUNT_NOT_FOUND','ACCOUNT_NAME_TAKEN','WEAK_PASSWORD','INVALID_RESET_CODE','RESET_PENDING','INVALID_INPUT','SYNC_HEAD_CHANGED','INVALID_TARGET','ALREADY_LINKED','TOO_MANY_REQUESTS','INVALID_REQUEST','PARTNER_NOT_AUTHORIZED']) {
     if(reported.includes(code))return fail(code,status)
   }
   if(reported.includes('invalid_credentials')||reported.includes('Invalid login credentials'))return fail('INVALID_CREDENTIALS',status)
@@ -172,7 +172,7 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     let timer,expired=false
     const request=async()=>{
       const res=await doFetch(target.href,{
-        method,headers:{apikey:PUBLIC_KEY,'Content-Type':'application/json',Authorization:'Bearer '+(token??PUBLIC_KEY)},
+        method,headers:{apikey:PUBLIC_KEY,'Content-Type':'application/json',...(path==='/functions/v1/easy-username-auth'&&!token?{}:{Authorization:'Bearer '+(token??PUBLIC_KEY)})},
         body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal,
       })
       let text
@@ -352,6 +352,15 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     },
     login(account,password) {return authenticate(account,password,false)},
     register(account,password) {return authenticate(account,password,true)},
+    async resetPassword(account,token,password) {
+      assertEnabled();assert(usernameEnabled,'FEATURE_DISABLED')
+      const username=normalizeAccountName(account);assert(username!==null,'INVALID_INPUT')
+      assert(typeof token==='string'&&/^r4\.[0-9a-f]{64}$/.test(token),'INVALID_RESET_CODE')
+      assert(typeof password==='string'&&Array.from(password).length>=8&&new TextEncoder().encode(password).length<=72&&!password.includes('\0'),'WEAK_PASSWORD')
+      const data=await raw('/functions/v1/easy-username-auth',{method:'POST',body:{action:'reset',username,token,password}})
+      assert(MAP(data)&&data.ok===true&&data.status===200,'INVALID_RESPONSE')
+      return true
+    },
     async restore() {
       assertEnabled()
       if(!readRaw())return null
@@ -416,6 +425,18 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
         const key=row.kind+':'+row.id;assert(!seen.has(key),'INVALID_RESPONSE');seen.add(key)
       }
       assert(data.next===data.revision||BigInt(data.next)>BigInt(after),'INVALID_RESPONSE')
+      return data
+    },
+    async getAccountSyncRecoverable(after='0',expectedOwner) {
+      const c=capture(expectedOwner)
+      assert(validCursor(after),'INVALID_INPUT')
+      const data=owned(take(await rpc(c,'easy_v4_lite_sync_recoverable',{p_after:after})),c.session.user_id)
+      assert(safeString(data.profile_id,250)&&noControls(data.profile_id)&&Array.isArray(data.rows)&&data.rows.length<=50,'INVALID_RESPONSE')
+      const seen=new Set()
+      for(const row of data.rows){
+        assert(only(row,['kind','id','revision','value','deleted_at'])&&validSyncItem({...row,deleted:false})&&validCursor(row.revision)&&row.revision!=='0'&&date(row.deleted_at),'INVALID_RESPONSE')
+        const key=row.kind+':'+row.id;assert(!seen.has(key),'INVALID_RESPONSE');seen.add(key)
+      }
       return data
     },
     async pushAccountSyncBatch(operation,changes,expectedOwner) {

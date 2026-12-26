@@ -1,6 +1,6 @@
 // Private per-record sync for *verified* account scopes only. No room keys,
 // nickname authorization, client-clock conflict winners or full-document pushes.
-import { emptyDocument, TRAINING_ARRAYS, validateDocument, normalizeSchemes } from './schema.js'
+import { emptyDocument, TRAINING_ARRAYS, validateDocument } from './schema.js'
 import { STORE_KEY,BACKUP_KEY,CORRUPT_KEY } from './store.js'
 export const ACCOUNT_AUTO_SYNC_ENABLED=import.meta.env?.VITE_EASY_ACCOUNT_SYNC_V4==='true'
 export const ACCOUNT_AUTO_SYNC_KEY='easy-pro-v4-account-sync-journal'
@@ -112,23 +112,46 @@ function applyRows(document,rows,scope){
    if(own(out._tombstones,row.id)&&out._tombstones[row.id].kind===row.kind)delete out._tombstones[row.id]
   }
  }
- return validateDoc(normalizeSchemes(out),scope)
+ return validateDoc(rows.some(r=>r.kind==='scheme')?reconcileActivePlans(out):out,scope)
 }
-const emptyJournal=scope=>({version:1,ownerId:scope.ownerId,profileId:scope.profileId,cursor:'0',rows:{},pending:null})
+// Only resolve mutually active flags, never normalize names, overwrite plan
+// contents, archive old schemes, or delete historical rows. Stable ID tie-break
+// means the same pair of independently created plans converges on both phones.
+function reconcileActivePlans(document){
+ const candidates=document.plans.filter(p=>p.entryType==='planScheme'&&!p.archived)
+ const active=candidates.filter(p=>p.active===true)
+ if(!candidates.length||active.length===1)return document
+ const winner=[...(active.length?active:candidates)].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)[0].id
+ return {...document,plans:document.plans.map(p=>p.entryType==='planScheme'&&!p.archived&&p.active!==(p.id===winner)?{...p,active:p.id===winner}:p)}
+}
+const emptyJournal=scope=>({version:1,ownerId:scope.ownerId,profileId:scope.profileId,cursor:'0',rows:{},pending:null,conflicts:{}})
 function validateJournal(j,scope){
  if(!obj(j)||j.version!==1||j.ownerId!==scope.ownerId||j.profileId!==scope.profileId||!rev(j.cursor)||!obj(j.rows)||
-  !own(j,'pending')||Object.keys(j).some(k=>!['version','ownerId','profileId','cursor','rows','pending'].includes(k)))fail('同步进度无法核对，请保留原件。')
+  !own(j,'pending')||!obj(j.conflicts)||Object.keys(j).some(k=>!['version','ownerId','profileId','cursor','rows','pending','conflicts'].includes(k)))fail('同步进度无法核对，请保留原件。')
  for(const [k,v] of Object.entries(j.rows)){
   let parts;try{parts=JSON.parse(k)}catch{}
   if(!Array.isArray(parts)||parts.length!==2||!own(fields,parts[0])||!safeId(parts[1])||key(...parts)!==k||
    !obj(v)||!rev(v.revision)||v.revision==='0'||!hashRE.test(v.hash??''))fail('同步记录进度无法核对。')
+ }
+ for(const [k,c] of Object.entries(j.conflicts)){
+  if(!obj(c)||!own(fields,c.kind)||!safeId(c.id)||key(c.kind,c.id)!==k||
+   !Array.isArray(c.localVersions)||!Array.isArray(c.remoteVersions)||!c.localVersions.length)fail('同步冲突原件无法核对。')
+  for(const version of c.localVersions){
+   if(version===null)continue
+   validateRow({...version,kind:c.kind,id:c.id},scope)
+   if(!hashRE.test(version.hash??''))fail('本机冲突原件无法核对。')
+  }
+  for(const version of c.remoteVersions){
+   validateRow({...version,kind:c.kind,id:c.id},scope)
+   if(!rev(version.revision)||version.revision==='0'||!hashRE.test(version.hash??''))fail('云端冲突原件无法核对。')
+  }
  }
  if(j.pending!==null){
   if(!obj(j.pending)||!uuid(j.pending.operation)||!Array.isArray(j.pending.changes)||j.pending.changes.length<1||j.pending.changes.length>MAX_BATCH_ROWS||bytes(j.pending.changes).length>MAX_BATCH_BYTES)fail('待确认同步记录无法核对。')
   const ids=new Set()
   for(const c of j.pending.changes){
    validateRow(c,scope);const k=key(c.kind,c.id)
-   if(ids.has(k)||!rev(c.expected)||c.expected!==(j.rows[k]?.revision||'0'))fail('待确认同步版本无法核对。')
+   if(ids.has(k)||own(j.conflicts,k)||!rev(c.expected)||c.expected!==(j.rows[k]?.revision||'0'))fail('待确认同步版本无法核对。')
    ids.add(k)
   }
  }
@@ -179,6 +202,7 @@ export async function fetchAccountSyncBootstrap({scope,api}){
  const journal={...emptyJournal(scope),cursor:revision}
  for(const r of rows)journal.rows[key(r.kind,r.id)]={revision:r.revision,hash:r.hash}
  const document=revision==='0'?null:applyRows(emptyDocument(),rows,scope)
+ if(document&&!document.plans.some(p=>p.entryType==='planScheme'&&!p.archived))fail('云端周计划不完整，不会创建空白覆盖。')
  const bootstrap={document,revision,journal}
  // Bind the exact, unmodified result to verified scope and object identity.
  verifiedBootstraps.set(bootstrap,{scope,api,raw:JSON.stringify(bootstrap)})
@@ -228,7 +252,7 @@ async function checkAck(scope,p,ack){
  const result=[]
  for(let i=0;i<ack.rows.length;i++){
   const r=validateRow(ack.rows[i],scope),c=p.changes[i]
-  if(r.kind!==c.kind||r.id!==c.id||!rev(r.revision)||!newer(r.revision,c.expected)||
+  if(r.kind!==c.kind||r.id!==c.id||!rev(r.revision)||!newer(r.revision,c.expected)||(i>0&&BigInt(r.revision)!==BigInt(ack.rows[i-1].revision)+1n)||
    stable({value:r.value,deleted:r.deleted})!==stable({value:c.value,deleted:c.deleted}))fail('同步确认内容或版本异常。')
   result.push({...r,hash:await digest(r)})
  }
@@ -261,6 +285,16 @@ export function createAccountAutoSync({scope,api,getDocument,commitDocument,isEn
   // advances the pull cursor past another device's intervening updates.
   return {loaded:writeJournal(scope,loaded.raw,ack.status==='conflict'?{...loaded.journal,pending:null}:setBaseline(loaded.journal,confirmed)),conflict:ack.status==='conflict'}
  }
+ const rememberConflict=(conflicts,kind,id,local,remote)=>{
+  const k=key(kind,id),old=conflicts[k]||{kind,id,localVersions:[],remoteVersions:[]}
+  const localVersion=local?{value:local.value,deleted:local.deleted,hash:local.hash}:null
+  const localVersions=old.localVersions.some(v=>stable(v)===stable(localVersion))?old.localVersions:[...old.localVersions,localVersion]
+  const remoteVersion=remote?{value:remote.value,deleted:remote.deleted,hash:remote.hash,revision:remote.revision}:null
+  const remoteVersions=!remoteVersion||old.remoteVersions.some(v=>v.revision===remoteVersion.revision&&v.hash===remoteVersion.hash)
+    ?old.remoteVersions:[...old.remoteVersions,remoteVersion]
+  conflicts[k]={...old,localVersions,remoteVersions}
+ }
+ const conflictResult=j=>({status:'conflict',conflicts:Object.values(j.conflicts).map(({kind,id})=>({kind,id}))})
  const run=async()=>{
   allowed()
   let loaded=readJournal(scope)
@@ -270,25 +304,35 @@ export function createAccountAutoSync({scope,api,getDocument,commitDocument,isEn
   // User edits while using both phones may race a pull. Read current rows,
   // then compare with durable baseline; never use the pre-network object.
   cap=await capture();if(!cap)return {status:'pending'}
-  const apply=[],conflicts=[]
+  const apply=[],conflicts={...loaded.journal.conflicts}
+  for(const c of Object.values(conflicts))rememberConflict(conflicts,c.kind,c.id,cap.rows.get(key(c.kind,c.id)),null)
   for(const r of pulled.rows){
    const k=key(r.kind,r.id),local=cap.rows.get(k),base=loaded.journal.rows[k]
    if(base&&newer(base.revision,r.revision))fail('云端记录版本回退，原记录保留。')
+   if(own(conflicts,k)){rememberConflict(conflicts,r.kind,r.id,local,r);continue}
    if(local?.hash===r.hash)continue
    if(base?.hash===r.hash)continue // local edited after confirmed cloud row
    if((base&&local?.hash===base.hash)||(!base&&!local))apply.push(r)
-   else conflicts.push({kind:r.kind,id:r.id})
+   else rememberConflict(conflicts,r.kind,r.id,local,r)
   }
   // Missing records are not implicit deletion. Require explicit tombstone;
-  // a malformed/corrupt local deletion cannot silently erase cloud history.
+  // a malformed/corrupt local deletion cannot erase cloud history.
   for(const k of Object.keys(loaded.journal.rows))if(!cap.rows.has(k)){
-   const [kind,id]=JSON.parse(k)
-   if(!conflicts.some(x=>x.kind===kind&&x.id===id))conflicts.push({kind,id})
+   const [kind,id]=JSON.parse(k);rememberConflict(conflicts,kind,id,null,null)
   }
-  if(conflicts.length)return {status:'conflict',conflicts}
+  // Persist full originals before advancing remote cursor or applying unrelated
+  // rows. A quota failure blocks this round safely, not silently lose conflict.
+  if(stable(conflicts)!==stable(loaded.journal.conflicts)){
+   allowed();if(!current(cap))return {status:'pending'}
+   loaded=writeJournal(scope,loaded.raw,{...loaded.journal,conflicts})
+  }
   allowed();if(!current(cap))return {status:'pending'}
-  if(apply.length){
-   const next=applyRows(cap.document,apply,scope)
+  const evidence=Object.values(loaded.journal.conflicts).map(c=>({entryType:'accountSyncConflictRecovery',profileId:scope.profileId,kind:c.kind,itemId:c.id,localVersions:c.localVersions,remoteVersions:c.remoteVersions}))
+    .filter(c=>!cap.document.correctionBackups.some(existing=>stable(existing)===stable(c)))
+  if(apply.length||evidence.length){
+   let next=applyRows(cap.document,apply,scope)
+   if(evidence.length)next={...next,correctionBackups:[...next.correctionBackups,...clone(evidence)]}
+   validateDoc(next,scope)
    // If commit succeeds but journal write fails, original cloud is preserved;
    // a subsequent pull sees matching content and repairs the baseline. If
    // another local edit intervenes before recovery, fail closed as conflict.
@@ -303,13 +347,13 @@ export function createAccountAutoSync({scope,api,getDocument,commitDocument,isEn
    const changes=[]
    for(const [k,r] of cap.rows){
     const base=loaded.journal.rows[k]
-    if(base?.hash===r.hash)continue
+    if(own(loaded.journal.conflicts,k)||base?.hash===r.hash)continue
     const {hash,...payload}=r,c={...payload,expected:base?.revision||'0'}
     if(!base&&c.deleted)fail('缺少原记录的删除状态需核对，未上传。')
     if(bytes([...changes,c]).length>MAX_BATCH_BYTES){if(!changes.length)fail('有单条记录过大，请先导出备份。');break}
     changes.push(c);if(changes.length>=MAX_BATCH_ROWS)break
    }
-   if(!changes.length)return {status:'synced',revision:loaded.journal.cursor}
+   if(!changes.length)return Object.keys(loaded.journal.conflicts).length?conflictResult(loaded.journal):{status:'synced',revision:loaded.journal.cursor}
    allowed();if(!current(cap))return {status:'pending'}
    loaded=writeJournal(scope,loaded.raw,{...loaded.journal,pending:{operation:operationId(),changes}})
    const sent=await send(loaded);loaded=sent.loaded
@@ -317,5 +361,73 @@ export function createAccountAutoSync({scope,api,getDocument,commitDocument,isEn
   }
   return {status:'pending'}
  }
- return Object.freeze({sync(){if(flight)return flight;const work=run().finally(()=>{if(flight===work)flight=null});flight=work;return work},stop(){stopped=true}})
+ // Recovery and conflict decisions are explicitly initiated from Settings.
+ // The same engine serializes them with background sync; review results are
+ // bound to this instance and exact bytes, not an arbitrary ID from a caller.
+ const recoveryProofs=new WeakMap(),conflictProofs=new WeakMap()
+ const readRecoverable=async(after='0')=>{
+  allowed()
+  if(!rev(after)||typeof api.getAccountSyncRecoverable!=='function')fail('云端恢复暂不可用。')
+  const p=await api.getAccountSyncRecoverable(after,scope.ownerId);allowed()
+  if(!obj(p)||p.owner_id!==scope.ownerId||p.profile_id!==scope.profileId||!Array.isArray(p.rows)||p.rows.length>50)fail('删除记录归属无法核对。')
+  let last=after
+  for(const r of p.rows){
+   if(!obj(r)||!deleteKinds.has(r.kind)||!rev(r.revision)||!newer(r.revision,last)||typeof r.deleted_at!=='string'||!Number.isFinite(Date.parse(r.deleted_at)))fail('删除记录版本无法核对。')
+   validateRow({...r,deleted:false},scope);last=r.revision
+   recoveryProofs.set(r,stable(r))
+  }
+  return p.rows
+ }
+ const restoreDeletedRow=async entry=>{
+  allowed()
+  if(!entry||recoveryProofs.get(entry)!==stable(entry))fail('请重新查看并选择待恢复的记录。')
+  const k=key(entry.kind,entry.id),loaded=readJournal(scope)
+  if(loaded.journal.pending||own(loaded.journal.conflicts,k)||loaded.journal.rows[k]?.revision!==entry.revision)fail('记录刚刚变化，请先同步后重试。')
+  const fresh=await readRecoverable(String(BigInt(entry.revision)-1n)),same=fresh.find(r=>r.kind===entry.kind&&r.id===entry.id)
+  if(!same||stable(same)!==stable(entry))fail('云端删除记录刚刚变化，请重新查看。')
+  const cap=await capture(),local=cap?.rows.get(k)
+  if(!cap||!local?.deleted||local.hash!==loaded.journal.rows[k]?.hash||scope.getItem(ACCOUNT_AUTO_SYNC_KEY)!==loaded.raw||!current(cap))fail('本机记录刚刚变化，不会覆盖。')
+  const next=applyRows(cap.document,[{kind:entry.kind,id:entry.id,value:entry.value,deleted:false}],scope)
+  // Explicit user restoration commits locally first. Normal CAS upload uses
+  // the reviewed tombstone revision. If another device edits while we wait,
+  // this version survives as a conflict, never overwrites the newer record.
+  allowed();if(commitDocument(next,cap.document)!==true)fail('恢复未保存，请重试。')
+  return run()
+ }
+ const listConflicts=()=>{
+  allowed();return Object.values(readJournal(scope).journal.conflicts).map(({kind,id})=>({kind,id}))
+ }
+ const reviewConflict=async({kind,id})=>{
+  allowed();const k=key(kind,id),loaded=readJournal(scope),c=loaded.journal.conflicts[k]
+  if(!c)fail('冲突记录已经变化，请重新核对。')
+  const pulled=await pullAll(scope,api,'0',allowed),remote=pulled.rows.find(r=>r.kind===kind&&r.id===id)
+  const cap=await capture();if(!cap||scope.getItem(ACCOUNT_AUTO_SYNC_KEY)!==loaded.raw||!remote)fail('冲突记录刚刚变化，请重新核对。')
+  const local=cap.rows.get(k)||null,entry={kind,id,local:local?clone(local):null,remote:clone(remote)}
+  conflictProofs.set(entry,{raw:stable(entry),journal:loaded.raw})
+  return entry
+ }
+ const resolveConflict=async(entry,choice)=>{
+  allowed();const proof=conflictProofs.get(entry)
+  if(!proof||proof.raw!==stable(entry)||!['local','remote'].includes(choice)||(choice==='local'&&!entry.local))fail('请明确核对并选择保留的版本。')
+  const k=key(entry.kind,entry.id),loaded=readJournal(scope),c=loaded.journal.conflicts[k]
+  if(!c||loaded.raw!==proof.journal||loaded.journal.pending)fail('冲突记录刚刚变化，请重新查看。')
+  const pulled=await pullAll(scope,api,'0',allowed),remote=pulled.rows.find(r=>r.kind===entry.kind&&r.id===entry.id)
+  const cap=await capture(),local=cap?.rows.get(k)||null
+  if(!cap||stable(local)!==stable(entry.local)||stable(remote)!==stable(entry.remote)||scope.getItem(ACCOUNT_AUTO_SYNC_KEY)!==loaded.raw||!current(cap))fail('冲突版本刚刚变化，请重新核对。')
+  // Preserve both originals even when one is chosen; the evidence is another
+  // private append-only row, not another training set or profile.
+  const reviewed={};rememberConflict(reviewed,c.kind,c.id,local,remote)
+  const evidence={entryType:'accountSyncConflictRecovery',profileId:scope.profileId,kind:c.kind,itemId:c.id,localVersions:c.localVersions.concat(reviewed[k].localVersions.filter(v=>!c.localVersions.some(x=>stable(x)===stable(v)))),remoteVersions:c.remoteVersions.concat(reviewed[k].remoteVersions.filter(v=>!c.remoteVersions.some(x=>stable(x)===stable(v))))}
+  let next=choice==='remote'?applyRows(cap.document,[remote],scope):clone(cap.document)
+  if(!next.correctionBackups.some(x=>stable(x)===stable(evidence)))next.correctionBackups.push(evidence)
+  validateDoc(next,scope);allowed()
+  if(commitDocument(next,cap.document)!==true)fail('冲突决定未保存，请重试。')
+  const conflicts={...loaded.journal.conflicts};delete conflicts[k]
+  writeJournal(scope,loaded.raw,{...setBaseline(loaded.journal,[remote]),conflicts})
+  return run()
+ }
+ const exclusive=(fn)=>{if(flight)return Promise.reject(Error('正在同步，请稍后再试。'));const work=fn().finally(()=>{if(flight===work)flight=null});flight=work;return work}
+ return Object.freeze({sync(){if(flight)return flight;return exclusive(run)},stop(){stopped=true},
+  listRecoverable:readRecoverable,restoreDeletedRow:entry=>exclusive(()=>restoreDeletedRow(entry)),
+  listConflicts,reviewConflict,resolveConflict:(entry,choice)=>exclusive(()=>resolveConflict(entry,choice))})
 }

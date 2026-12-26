@@ -27,6 +27,11 @@ function Harness(){
   }
   return <FreshOnboarding onRegister={(name,pw,intent)=>authenticate('注册',name,pw,intent)}
     onLogin={(name,pw)=>authenticate('登录',name,pw)}
+    onResetPassword={async(name,code,pw)=>{
+      await wait()
+      if (name!=='hanyu'||code!=='r4.'+'a'.repeat(64)||pw!=='synthetic-password') throw Error('重置未完成')
+      window.syntheticResetCount=(window.syntheticResetCount||0)+1
+    }}
     onRestore={async()=>{throw Error('测试环境不恢复实际记录')}}/>
 }
 createRoot(document.querySelector('#root')).render(<Harness/>)

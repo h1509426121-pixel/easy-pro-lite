@@ -19,8 +19,9 @@ alter table easy_private.lite_username_registration_limit enable row level secur
 revoke all on easy_private.lite_username_registration_limit from public,anon,authenticated,service_role;
 create function public.easy_v4_username_allow_registration() returns boolean
 language plpgsql security definer set search_path='' as $$
-declare h timestamptz:=pg_catalog.date_trunc('hour',pg_catalog.clock_timestamp());
-declare n integer;
+declare
+  h timestamptz:=pg_catalog.date_trunc('hour',pg_catalog.clock_timestamp());
+  n integer;
 begin
   perform pg_catalog.pg_advisory_xact_lock(93412718);
   delete from easy_private.lite_username_registration_limit where hour_start<h-interval '2 days';
@@ -61,8 +62,8 @@ begin
   insert into easy_private.accounts(user_id,display_name,role,active,must_change_password,activation_expires_at)
     values(u.id,p_name,'member',true,false,null);
   insert into easy_private.lite_username_accounts(user_id,account_name) values(u.id,p_name);
-  insert into easy_private.account_items(owner_id,kind,item_id,payload,deleted,seq,updated_at)
-    values(u.id,'profile',u.id::text,pg_catalog.jsonb_build_object('id',u.id::text,'name',p_name,'planTemplate',''),false,1,pg_catalog.clock_timestamp());
+  -- The new Lite account has its own v4 record store. Do not initialize or
+  -- write the old full gym-map account_items data domain.
   return pg_catalog.jsonb_build_object('user_id',u.id,'created',true);
 end $$;
 revoke all on function public.easy_v4_username_signup_finalize(uuid,text,text) from public,anon,authenticated,service_role;

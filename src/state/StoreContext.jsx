@@ -29,7 +29,7 @@ const keepProfile = (document, { profileId, device }) =>
   document.profiles.some((profile) => profile.id === profileId) ? profileId : resolveProfileId(document, device)
 
 /** 全局状态：文档与设备设置。每次操作都经 saveDocument / saveDevice 同步落盘并回读校验，失败时给出提示而不是假装成功。 */
-export function StoreProvider({ storage, children, syncFetch, syncRouteActive }) {
+export function StoreProvider({ storage, children, syncFetch, syncRouteActive, accountSyncV4 = false }) {
   const store = storage || globalThis.localStorage
   const [session, setSession] = useState(() => openSession(store))
   const [notice, setNotice] = useState('')
@@ -134,6 +134,10 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive })
           // 内部版本只在这次落盘前补齐，不修改当前已保存快照。
           const prepared = prepareLocalCommit(documentRef.current, next, cloudRef.current.stamps)
           if (prepared !== next) Object.assign(next, prepared)
+          // V4 uses its own verified row journal; old room pending metadata
+          // has no meaning here and would accumulate indefinitely. Keep the
+          // local tombstone and version stamping safety, not the legacy queue.
+          if(accountSyncV4){delete next._syncPending;delete next._syncVersions}
         }
         if(next.profiles.length!==documentRef.current.profiles.length||next.profiles.some(p=>!documentRef.current.profiles.some(old=>old.id===p.id)))invalidateGuestOrigin()
         disk.current.doc = commitDocument(store, next)
@@ -145,7 +149,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive })
       if (!fromSync) schedule.current()
       return true
     },
-    [store, assertDocumentSafe],
+    [store, assertDocumentSafe, accountSyncV4],
   )
 
   // 设备设置独立于训练文档；陈旧的嵌套替代/跳过记录不能和新设置盲目合并。
@@ -261,6 +265,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive })
   /** 档案 / 自定义动作自身没有时间戳：改动后在这里记一笔，云同步才知道要推。 */
   const touch = useCallback(
     (kind, id) => {
+      if(accountSyncV4)return
       // 现有调用方仍可能在 commit 后调用 touch；新版提交已原子地保存版本，
       // 不再用另一个可能回拨的墙钟值覆盖它。
       if (documentRef.current._syncPending?.[stampKey(kind, id)]) return
@@ -269,7 +274,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive })
         persistCloud({ ...current, stamps: { ...current.stamps, [stampKey(kind, id)]: isoNow() } })
       } catch (error) { setNotice(storageErrorText(error)) }
     },
-    [persistCloud],
+    [persistCloud,accountSyncV4],
   )
 
   useEffect(() => {

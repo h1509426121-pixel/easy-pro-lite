@@ -89,7 +89,7 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
     {authenticated&&unmatchedDrafts.length>0&&<div className="card stack"><p className="t-sub">有 {unmatchedDrafts.length} 组未确认的代记原件。授权已停止，不会自动重发。</p><button type="button" className="text-btn" onClick={()=>run(async()=>{await navigator.clipboard.writeText(JSON.stringify(unmatchedDrafts));},'已复制未确认原件')}>复制待确认原件</button></div>}
     {draftReadError&&<p className="error" role="status">未确认记录暂无法核对，请保留原件。</p>}
     {authenticated&&service.inboxPaused&&<div className="card stack"><p className="t-sub">备份恢复后，暂未接收搭子记录。确认后才重新接收。</p><button type="button" className="text-btn" onClick={service.onResumeInbox}>恢复接收搭子记录</button></div>}
-    {authenticated&&service.onLogout&&<button type="button" className="text-btn" disabled={busy} onClick={()=>run(()=>service.onLogout())}>退出账号</button>}
+    {authenticated&&!service.autoSync&&service.onLogout&&<button type="button" className="text-btn" disabled={busy} onClick={()=>run(()=>service.onLogout())}>退出账号</button>}
     {status&&<p className="t-sub" role="status">{status}</p>}{(error||service.warning)&&<p className="error" role="alert">{error||service.warning}</p>}
   </section>
 }

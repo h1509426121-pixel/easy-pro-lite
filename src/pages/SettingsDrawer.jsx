@@ -71,6 +71,9 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const [nameDraft, setNameDraft] = useState('')
   const [confirmTarget, setConfirmTarget] = useState(null)
   const [profileError, setProfileError] = useState('')
+  const logoutBusy = useRef(false)
+  const [loggingOut,setLoggingOut]=useState(false)
+  const logoutAccount=async()=>{if(logoutBusy.current)return;logoutBusy.current=true;setLoggingOut(true);setProfileError('');try{await buddyService?.onLogout?.()}catch(e){setProfileError(e?.message||'未能退出，请重试。')}finally{logoutBusy.current=false;setLoggingOut(false)}}
   const renameId = renameTarget?.id
   const confirmId = confirmTarget?.id
   const [menu, setMenu] = useState(null)
@@ -278,7 +281,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
       <Drawer open={open} onClose={onClose} label="设置">
         <header className="sheet-head settings-head" data-sub={view !== 'main'} data-nav={nav || undefined}>
           {view !== 'main' && <button type="button" className="icon-btn is-back" onClick={back} aria-label="返回"><Icon name="back" size={20} /></button>}
-          <h2 className={view === 'main' ? 't-title' : 't-head'}><span key={view} className="settings-title">{view === 'main' ? '设置' : VIEWS[view]}</span></h2>
+          <h2 className={view === 'main' ? 't-title' : 't-head'}><span key={view} className="settings-title">{view === 'main' ? '设置' : view==='profiles'&&autoSync?'我的账号':VIEWS[view]}</span></h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={20} /></button>
         </header>
         {/* key={view}：只在真正切换子页时播方向转场；刚打开抽屉停在主页时不挂动画类，避免停稳后二次淡入闪屏。 */}
@@ -289,7 +292,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <span className="avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
                 <span className="list-main">
                   <span className="list-title">{profile.name}</span>
-                  {accountName && accountName !== profile.name && <span className="t-sub account-name">账号：{accountName}</span>}
+                  {accountName && <span className="t-sub account-name">账号：{accountName}</span>}
                   <span className="t-sub">{`当前训练人${document.profiles.length > 1 ? ` · 共 ${document.profiles.length} 人` : ''}`}</span>
                 </span>
                 <Icon name="chevron" size={16} />
@@ -337,11 +340,11 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                           ) : (
                             <span className="list-title">
                               {entry.name}
-                              {entry.id === profile.id && <span className="tag">当前</span>}
-                              {isDefault && <span className="tag">默认进入</span>}
+                              {!autoSync&&entry.id === profile.id && <span className="tag">当前</span>}
+                              {!autoSync&&isDefault && <span className="tag">默认进入</span>}
                             </span>
                           )}
-                          <span className="t-sub">{counts.sets} 组</span>
+                          <span className="t-sub">{autoSync?`账号：${accountName}`:`${counts.sets} 组`}</span>
                         </div>
                         <div className="list-actions">
                           {renameId === entry.id ? (
@@ -370,6 +373,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   )
                 })}
               </ul>
+              {autoSync&&buddyService?.onLogout&&<button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>}
               {!formalAccount && !buddyService?.protectedPair && (document.profiles.length>1||profile.gymMode!=='generic') && <div className="row">
                 <input className="input" value={newName} placeholder="训练人姓名" aria-label="训练人姓名" onChange={(event) => setNewName(event.target.value)} />
                 <button type="button" className="btn btn-ghost" disabled={!newName.trim()} onClick={add}>添加训练人</button>
