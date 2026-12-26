@@ -45,7 +45,7 @@ export function readProtectedPairConfig(storage) {
 export function createProtectedPairTransport({storage,api} = {}) {
   const enrolled=inspect(storage)
   if (enrolled.status==='absent') throw failure()
-  const blocked=()=>Object.freeze({status:'blocked',fetch:deny,close(){}})
+  const blocked=()=>Object.freeze({status:'blocked',fetch:deny,isCurrent:()=>false,close(){}})
   if (enrolled.status!=='ready') return blocked()
   let active=true
   const isActive=()=>{
@@ -58,12 +58,12 @@ export function createProtectedPairTransport({storage,api} = {}) {
     if(typeof api?.localIdentity!=='function')return blocked()
     const {endpoint,ownerId,roomKey}=enrolled.config
     const fetch=createAuthenticatedPairFetch({api,expectedEndpoint:endpoint,roomKey,ownerId,isActive})
-    return Object.freeze({status:'ready',fetch,close(){active=false}})
+    return Object.freeze({status:'ready',fetch,isCurrent:()=>isActive()&&api.localIdentity()===ownerId,close(){active=false}})
   } catch { return blocked() }
 }
 
 /** Even if mount races with external removal of the enrollment marker, this
  * host must fail closed, not remount a new public-room transport. */
 export function blockedProtectedPairTransport() {
-  return Object.freeze({status:'blocked',fetch:deny,close(){}})
+  return Object.freeze({status:'blocked',fetch:deny,isCurrent:()=>false,close(){}})
 }

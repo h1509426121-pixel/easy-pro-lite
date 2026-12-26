@@ -2,6 +2,7 @@ import { useState } from 'react'
 import App from '../App.jsx'
 import { StoreProvider } from '../state/StoreContext.jsx'
 import { createAccountPartnerV2 } from '../core/accountPartnerV2.js'
+import {enrollProtectedPair,protectedPairEnrollmentAvailable} from '../core/protectedPairEnrollment.js'
 import { createProtectedPairTransport, blockedProtectedPairTransport } from '../core/protectedPairConfig.js'
 
 // No identity/account UI gates the established two-profile local archive.
@@ -22,6 +23,7 @@ export default function ProtectedPairHost({storage,api:injected}) {
     enabled:true,blocked:true,protectedPair:true,
     legacyUnknown:transport.status==='blocked',
     protectedPairStatus:transport.status,
+    onEnrollPair:protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
   }
-  return <StoreProvider storage={storage} syncFetch={transport.fetch}><App buddyService={service}/></StoreProvider>
+  return <StoreProvider storage={storage} syncFetch={transport.fetch} syncRouteActive={transport.isCurrent}><App buddyService={service}/></StoreProvider>
 }

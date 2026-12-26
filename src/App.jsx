@@ -136,7 +136,7 @@ export default function App({buddyService} = {}) {
 }
 
 function TrainingApp({buddyService}) {
-  const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit, disconnectCloud } = useStore()
+  const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit, disconnectCloud, runWhileCloudPaused } = useStore()
   const layers = useLayerStack()
   useEffect(()=>{buddyService?.onLegacyScopeChanged?.()},[cloud.roomKey,buddyService?.onLegacyScopeChanged])
   const { open, close, replaceTail, isOpen, isMounted, anyOpen, topId, registerBackGuard } = layers
@@ -178,6 +178,7 @@ function TrainingApp({buddyService}) {
   }
   const selectorService=buddyService?.enabled?{...buddyService,warning:inboxWarning||buddyService.warning,
     inboxPaused:formalInboxPaused(device),onResumeInbox:()=>updateDevice({partnerInboxPaused:false,accountSyncPaused:false}),
+    onEnrollPair:buddyService.onEnrollPair?args=>runWhileCloudPaused(()=>buddyService.onEnrollPair(args)):undefined,
     onRecord:buddyService.recordClient ? p=>startBuddyRecord(p) : buddyService.onRecord,
     onResolveLegacy:()=>{if(buddyService.legacyUnknown){close(TRAINING_BUDDY_SELECTOR_LAYER);open('settings');return true}return disconnectCloud()}}:null
   const [screen, setScreen] = useState(0)

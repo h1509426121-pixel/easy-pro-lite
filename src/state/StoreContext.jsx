@@ -8,6 +8,7 @@ import { STORE_KEY, DEVICE_KEY, preserveRecoveryRaw } from '../core/store.js'
 import { parseBackup } from '../core/schema.js'
 import { isoNow } from '../core/date.js'
 import { GUEST_ORIGIN_KEY } from '../core/freshOnboarding.js'
+import { PROTECTED_PAIR_CONFIG_KEY } from '../core/protectedPairConfig.js'
 import { commitDevice, commitDocument, openSession, replaceDocument, resolveProfileId, storageErrorText } from './session.js'
 
 const StoreContext = createContext(null)
@@ -31,7 +32,7 @@ const keepProfile = (document, { profileId, device }) =>
   document.profiles.some((profile) => profile.id === profileId) ? profileId : resolveProfileId(document, device)
 
 /** 全局状态：文档与设备设置。每次操作都经 saveDocument / saveDevice 同步落盘并回读校验，失败时给出提示而不是假装成功。 */
-export function StoreProvider({ storage, children, syncFetch }) {
+export function StoreProvider({ storage, children, syncFetch, syncRouteActive }) {
   const store = storage || globalThis.localStorage
   const [session, setSession] = useState(() => openSession(store))
   const [notice, setNotice] = useState('')
@@ -47,8 +48,9 @@ export function StoreProvider({ storage, children, syncFetch }) {
   const active = useRef(true)
   const epoch = useRef(0)
   const requestRef = useRef(() => {})
+  const enrolling=useRef(false)
   const wakeups = useMemo(() => createSyncWakeups({
-    enabled: () => active.current && Boolean(cloudRef.current.roomKey),
+    enabled: () => active.current && !enrolling.current && Boolean(cloudRef.current.roomKey),
     available: () => globalThis.document?.visibilityState !== 'hidden' && globalThis.navigator?.onLine !== false,
     request: () => requestRef.current(),
   }), [])
@@ -65,10 +67,15 @@ export function StoreProvider({ storage, children, syncFetch }) {
     }
   }
   const assertCurrent = useCallback(() => {
+    // Once enrollment writes the protected-routing marker, the already
+    // mounted legacy page may neither issue another public request nor
+    // apply a late response. The newly mounted protected host injects syncFetch.
+    if(!store.ownerId&&!syncFetch&&store.getItem(PROTECTED_PAIR_CONFIG_KEY)!==null)
+      throw new Error('双人空间访问方式已更新，请重新打开，原记录保留。')
     if (store.getItem(STORE_KEY) !== disk.current.doc || store.getItem(CLOUD_KEY) !== disk.current.cloud) {
       throw new Error('另一个页面已更新数据或同步设置；本页操作已停止，请刷新后再试。')
     }
-  }, [store])
+  }, [store,syncFetch])
   // 启动无法保存唯一损坏原件时，后续操作也要遵守同一保护，而不只是跳过这次启动快照。
   const recovery = useRef(session.recoveryRaw)
   const assertDocumentSafe = useCallback(() => {
@@ -87,6 +94,17 @@ export function StoreProvider({ storage, children, syncFetch }) {
     inFlight.current?.abort()
   }, [wakeups])
 
+  const runWhileCloudPaused=useCallback(async action=>{
+    if(enrolling.current||typeof action!=='function')throw new Error('正在核对双人同步，请稍候。')
+    enrolling.current=true;stopPending()
+    try{return await action()}
+    finally{
+      enrolling.current=false
+      // No public transport may resume once marker is durable. Reopen through
+      // protected host after enrollment; a pre-marker failed attempt may resume.
+      if(active.current&&!store.ownerId&&store.getItem(PROTECTED_PAIR_CONFIG_KEY)===null)wakeups.wake(true)
+    }
+  },[store,stopPending,wakeups])
   const persistCloud = useCallback(
     (next) => {
       assertCurrent()
@@ -206,6 +224,7 @@ export function StoreProvider({ storage, children, syncFetch }) {
       try {
         return await syncOnce({ ...config, document, signal: controller.signal, fetchImpl: (url, options) => {
           assertDocumentSafe()
+          if(syncRouteActive&&syncRouteActive()!==true)throw new Error('双人同步授权或访问方式已变化，未发送。')
           if (!active.current || epoch.current !== startedEpoch || cloudRef.current !== config || documentRef.current !== document) throw new Error('本机数据或同步设置已变更，请重新同步')
           return syncFetch ? syncFetch(url, options) : globalThis.fetch(url, options)
         } })
@@ -215,6 +234,7 @@ export function StoreProvider({ storage, children, syncFetch }) {
     },
     onStart: () => { wakeups.suspend(); setSync({ status: 'syncing', message: '' }) },
     apply: (result) => {
+      if(syncRouteActive&&syncRouteActive()!==true)throw new Error('双人同步授权或访问方式已变化，未更新本机进度。')
       if (result.changed && !commit(result.document, { fromSync: true })) throw new Error('云同步数据未能保存到本机')
       persistCloud({ ...cloudRef.current, ...result.progress })
       wakeups.succeeded()
@@ -224,15 +244,16 @@ export function StoreProvider({ storage, children, syncFetch }) {
       setSync({ status: 'error', message: error.message })
       wakeups.failed(error)
     },
-  }), [commit, persistCloud, assertDocumentSafe, wakeups, syncFetch])
+  }), [commit, persistCloud, assertDocumentSafe, wakeups, syncFetch, syncRouteActive])
   requestRef.current = () => {
+    if(enrolling.current)return Promise.resolve(false)
     clearTimeout(timer.current)
     return syncRunner()
   }
   const syncNow = useCallback(() => wakeups.requestNow(), [wakeups])
 
   const scheduleSync = useCallback(() => {
-    if (!active.current || !cloudRef.current.roomKey) return
+    if (!active.current || enrolling.current || !cloudRef.current.roomKey) return
     clearTimeout(timer.current)
     wakeups.suspend()
     timer.current = setTimeout(() => wakeups.wake(true), 1500)
@@ -353,6 +374,7 @@ export function StoreProvider({ storage, children, syncFetch }) {
       updateDevice,
       switchProfile,
       importText,
+      runWhileCloudPaused,
       cloud,
       // Only the legacy built-in room is known to be shared with other installations.
       // An environment-configured private room must not get this label just for using defaults.
@@ -365,7 +387,7 @@ export function StoreProvider({ storage, children, syncFetch }) {
       disconnectCloud,
       touch,
     }
-  }, [session, notice, dismissWarning, commit, updateDevice, switchProfile, importText, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud, touch])
+  }, [session, notice, dismissWarning, commit, updateDevice, switchProfile, importText, runWhileCloudPaused, cloud, sync, syncNow, connectCloud, enableDefaultCloud, disconnectCloud, touch])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

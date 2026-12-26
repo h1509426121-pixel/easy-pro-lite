@@ -35,6 +35,7 @@ jobs:
           # Release candidate uses the exact enabled artifact; only main may deploy.
           VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
           # Private backup and offline owner scope remain candidate-only until real stage acceptance.
+          VITE_EASY_PROTECTED_PAIR_V3: ${{ github.ref == 'refs/heads/release/v1.0.50-preflight' && 'true' || 'false' }}
           VITE_EASY_PRIVATE_BACKUP_V3: ${{ github.ref == 'refs/heads/release/v1.0.50-preflight' && 'true' || 'false' }}
       # 与 APK 同口径：热更清单必须生成（壳靠它静默升级），dist 里不许混进私人数据。
       - name: Verify build output
@@ -63,6 +64,7 @@ jobs:
           python3 tests/ux-first-launch-matrix.py
           python3 tests/ux-fresh-onboarding.py
           python3 tests/ux-generic-gym-browser.py
+          python3 tests/ux-private-backup-v3-browser.py
       - name: Candidate private backup database fixtures
         if: github.ref == 'refs/heads/release/v1.0.50-preflight'
         run: |

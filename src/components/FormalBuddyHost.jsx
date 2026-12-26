@@ -2,6 +2,7 @@ import { useCallback,useEffect,useRef,useState,useSyncExternalStore } from 'reac
 import App from '../App.jsx'
 import ProtectedPairHost from './ProtectedPairHost.jsx'
 import {readProtectedPairConfig} from '../core/protectedPairConfig.js'
+import {enrollProtectedPair,protectedPairEnrollmentAvailable} from '../core/protectedPairEnrollment.js'
 import {StoreProvider} from '../state/StoreContext.jsx'
 import {GUEST_ORIGIN_KEY} from '../core/freshOnboarding.js'
 import {STORE_KEY} from '../core/store.js'
@@ -187,6 +188,7 @@ function EnabledHost({storage,api:injected}){
    onLogin:(a,p)=>controller.login(a,p),onRegister:typeof api.register==='function'?(a,p)=>controller.register(a,p):undefined,onInvite:n=>controller.invite(n),onUpgrade:p=>controller.upgrade(p),onRespond:(l,a)=>controller.respond(l,a),onCancel:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
    recordClient:scoped?recordClient:null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>{try{const url=URL.createObjectURL(new Blob([exportAccountBackup({scope:scoped})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-personal-training-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e.message)}}:undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
    backupV3Available:backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,
+   onEnrollPair:!state.account&&protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
    guestArchive:!state.account&&storage.getItem('easy-pro-lite-v3-guest-adopted-owner')!==null,
    warning:error, _deviceScopeChanged:deviceScopeChanged}
  return <StoreProvider key={scoped?.ownerId||'legacy-local'} storage={scoped||storage}><App buddyService={service}/></StoreProvider>

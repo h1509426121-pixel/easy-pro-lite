@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import Icon from './Icon.jsx'
+import ProtectedPairEnrollment from './ProtectedPairEnrollment.jsx'
 
 export function buddyRows(rows) {
   return Array.isArray(rows) ? rows.filter(p=>typeof p?.id==='string'&&p.id&&(p.allow===true||p.allowForMe===true)) : []
@@ -37,6 +38,7 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
   if(service.protectedPair)return <section className="group stack">
     {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
     <p className="t-sub">{service.protectedPairStatus==='blocked'?'双人同步身份待核对，本机训练照常。':'原有双人档案保留，右上角照常直接切换。远程同步必须经过账号和成员验证。'}</p>
+    <ProtectedPairEnrollment enabled={Boolean(service.onEnrollPair)} onEnroll={service.onEnrollPair}/>
   </section>
   const legacyPanel = service.blocked ? 'legacy-optin' : 'login'
   const legacyExpanded = service.blocked ? panel==='legacy-optin' : panel==='login'||panel==='register'
@@ -49,6 +51,11 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
     <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">原有协作已开启</span><span className="t-sub">{legacyStateText}</span></span></div></li>
     <li><button type="button" className="list-row" aria-expanded={legacyExpanded} onClick={()=>setPanel(legacyExpanded?null:legacyPanel)}><span className="list-main"><span className="list-title">启用独立账号搭子</span><span className="t-sub">可选，不影响目前使用</span></span><Icon name="chevron" size={16}/></button></li>
   </ul>
+  if(service.blocked&&service.onEnrollPair)return <section className="group stack">
+    {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
+    <p className="t-sub">原有协作已开启，右上角照常切换。完成一次本人身份核对后才可接入受保护的双人空间。</p>
+    <ProtectedPairEnrollment enabled onEnroll={service.onEnrollPair}/>
+  </section>
   if(service.blocked)return <section className="group stack">
     {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
     {legacyCompatibility&&legacyRows}

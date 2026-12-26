@@ -1,0 +1,131 @@
+// Explicit, one-time enrollment of an existing first-party legacy space.
+// Never establish membership: the server's authenticated pair pull is the
+// proof. Login and verification use memory-only credentials until the durable
+// routing marker is confirmed. Training/cloud source bytes are never written.
+import { createAccountPartnerV2, ACCOUNT_PARTNER_SESSION_KEY as SESSION, ACCOUNT_PARTNER_LEASE_KEY as LEASE } from './accountPartnerV2.js'
+import { PROTECTED_PAIR_CONFIG_KEY, readProtectedPairConfig } from './protectedPairConfig.js'
+import { STORE_KEY } from './store.js'
+import { CLOUD_KEY } from './cloudSync.js'
+import { safePublicKey } from './cloudConfig.js'
+import { TRAINING_ARRAYS, validateDocument } from './schema.js'
+
+export const PROTECTED_PAIR_ENROLLMENT_ENABLED = import.meta.env?.VITE_EASY_PROTECTED_PAIR_V3 === 'true'
+const FORMAT='easy-pro-v3-protected-pair'
+const ENDPOINT='https://imamiqvdqyhhxbzabnao.supabase.co'
+const validId=s=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s)
+const opaque=s=>typeof s==='string'&&s.length>0&&s.length<=65536&&!/\s/u.test(s)
+const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)
+const fail=(message,code='ENROLLMENT_FAILED')=>{throw Object.assign(Error(message),{code})}
+const blocked=()=>fail('身份接入尚未完整保存。旧房间不会自动接回，本机训练原件保持不变。请重新打开软件并核对本人账号。','ENROLLMENT_BLOCKED')
+const changed=()=>fail('本机记录、同步进度或身份状态刚刚变化，未接入。请重新确认后重试。')
+const unavailable=()=>fail('当前没有可安全接入的原有双人同步。原本机记录保持不变。')
+const parse=raw=>{try{return JSON.parse(raw)}catch{unavailable()}}
+function memoryStorage(){
+ const map=new Map()
+ return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k),clear:()=>map.clear()}
+}
+function sessionMatches(raw,lease,ownerId,{requireFresh=false}={}){
+ try{
+  const s=JSON.parse(raw)
+  return object(s)&&s.tenant===ENDPOINT&&s.user_id===ownerId&&opaque(lease)&&s.lease===lease&&
+    opaque(s.access_token)&&opaque(s.refresh_token)&&s.must_change_password===false&&Number.isSafeInteger(s.expires_at)&&
+    (!requireFresh||s.expires_at>Math.floor(Date.now()/1000))
+ }catch{return false}
+}
+function enrollmentSource(storage){
+ const docRaw=storage.getItem(STORE_KEY),cloudRaw=storage.getItem(CLOUD_KEY),markerRaw=storage.getItem(PROTECTED_PAIR_CONFIG_KEY)
+ const sessionRaw=storage.getItem(SESSION),lease=storage.getItem(LEASE)
+ if(typeof docRaw!=='string'||typeof cloudRaw!=='string')unavailable()
+ const doc=parse(docRaw),cloud=parse(cloudRaw)
+ if(validateDocument(doc)||!TRAINING_ARRAYS.every(k=>Array.isArray(doc[k]))||!doc.profiles.length)unavailable()
+ const cursor=cloud?.cursor??0
+ if(!object(cloud)||typeof cloud.endpoint!=='string'||cloud.endpoint.replace(/\/+$/,'')!==ENDPOINT||
+    typeof cloud.roomKey!=='string'||!/^[\x21-\x7e]{8,128}$/.test(cloud.roomKey)||(cloud.offline!==undefined&&cloud.offline!==false)||
+    (cloud.anonKey!==undefined&&cloud.anonKey!==''&&!safePublicKey(cloud.anonKey))||
+    !Number.isSafeInteger(cursor)||cursor<0)unavailable()
+ const marker=readProtectedPairConfig(storage)
+ if(markerRaw!==null&&marker.status!=='ready')blocked()
+ if(markerRaw===null&&marker.status!=='absent')blocked()
+ // Never interrupt an existing formal session to claim an old shared space.
+ // A retry after marker-first persistence may replace only that same verified owner.
+ if(sessionRaw!==null&&(!marker.config||!sessionMatches(sessionRaw,lease,marker.config.ownerId)))blocked()
+ return {docRaw,cloudRaw,markerRaw,sessionRaw,lease,roomKey:cloud.roomKey,cursor,ownerId:marker.config?.ownerId??null}
+}
+export function protectedPairEnrollmentAvailable(storage,enabled=PROTECTED_PAIR_ENROLLMENT_ENABLED){
+ if(enabled!==true)return false
+ try {
+  const source=enrollmentSource(storage)
+  // Already-enrolled with a valid cached session needs no routine entry.
+  // Explicit re-verification is available in protected settings even if the
+  // server has since revoked/expired that session; never auto-login.
+  return Boolean(source.roomKey)
+ }catch{return false}
+}
+
+/** apiFactory receives a NEW in-memory storage object. Actual storage receives
+ * only the final marker then the verified lease/session bytes, synchronously,
+ * after membership proof and the exact source/current identity fences. */
+export async function enrollProtectedPair({storage,apiFactory=createAccountPartnerV2,account,password,consent,enabled=PROTECTED_PAIR_ENROLLMENT_ENABLED}={}){
+ const input=typeof account==='string'?account.trim():''
+ if(enabled!==true||consent!==true||!(/^[0-9]{11}$/.test(input)||/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(input))||
+    typeof password!=='string'||!password.length||password.length>1024)fail('请使用自己的已有账号，确认后再接入。')
+ const source=enrollmentSource(storage)
+ const sourceStable=()=>storage.getItem(STORE_KEY)===source.docRaw&&storage.getItem(CLOUD_KEY)===source.cloudRaw&&
+   storage.getItem(PROTECTED_PAIR_CONFIG_KEY)===source.markerRaw&&storage.getItem(SESSION)===source.sessionRaw&&storage.getItem(LEASE)===source.lease
+ const transient=memoryStorage()
+ const api=apiFactory({storage:transient,enabled:true})
+ let markerCommitted=false,sessionRaw=null,leaseRaw=null,sessionWritten=false,leaseWritten=false
+ try{
+  const me=await api.login(input,password)
+  const owner=me?.user_id
+  if(!validId(owner)||me.must_change_password!==false||me.active===false||me.is_anonymous===true||
+      api.localIdentity()!==owner||(source.ownerId&&source.ownerId!==owner))fail('个人账号无法核对为当前双人同步的成员，未接入。')
+  if(!sourceStable())changed()
+  // Authorization-only evidence. The returned rows are intentionally discarded.
+  if(!Array.isArray(await api.pairPull(source.roomKey,source.cursor,owner))||api.localIdentity()!==owner)
+    fail('无法确认双人同步成员资格，未接入。')
+  if(!sourceStable())changed()
+  // Authentication can refresh during pairPull; transfer only the final,
+  // verified session that still matches the same owner and its lease.
+  leaseRaw=transient.getItem(LEASE);sessionRaw=transient.getItem(SESSION)
+  if(!sessionMatches(sessionRaw,leaseRaw,owner,{requireFresh:true}))fail('账号验证未完整完成，未接入。')
+  const markerRaw=JSON.stringify({format:FORMAT,ownerId:owner,roomKey:source.roomKey,endpoint:ENDPOINT})
+  if(!sourceStable())changed()
+  // Crash boundary: a visible marker selects the protected, local-first
+  // host even if the following auth transfer fails. Never undo this marker.
+  if(source.markerRaw===null)storage.setItem(PROTECTED_PAIR_CONFIG_KEY,markerRaw)
+  markerCommitted=true
+  const actual=readProtectedPairConfig(storage)
+  if(storage.getItem(PROTECTED_PAIR_CONFIG_KEY)!==(source.markerRaw??markerRaw)||actual.status!=='ready'||actual.config.ownerId!==owner||
+      storage.getItem(STORE_KEY)!==source.docRaw||storage.getItem(CLOUD_KEY)!==source.cloudRaw||
+      storage.getItem(SESSION)!==source.sessionRaw||storage.getItem(LEASE)!==source.lease)blocked()
+  if(leaseRaw!==source.lease){leaseWritten=true;storage.setItem(LEASE,leaseRaw)}
+  if(storage.getItem(LEASE)!==leaseRaw||storage.getItem(SESSION)!==source.sessionRaw)blocked()
+  if(sessionRaw!==source.sessionRaw){sessionWritten=true;storage.setItem(SESSION,sessionRaw)}
+  if(storage.getItem(SESSION)!==sessionRaw||storage.getItem(LEASE)!==leaseRaw||
+      storage.getItem(PROTECTED_PAIR_CONFIG_KEY)!==(source.markerRaw??markerRaw)||storage.getItem(STORE_KEY)!==source.docRaw||
+      storage.getItem(CLOUD_KEY)!==source.cloudRaw)blocked()
+  // The active token has now been transferred; remove only memory copies.
+  // Logging this session out would revoke the newly enrolled device.
+  transient.clear()
+  return {status:'ready',ownerId:owner}
+ }catch(error){
+  let uncertain=markerCommitted
+  // If a failing write partially persisted the marker, leave the protected
+  // route selected. Only remove exact auth bytes this attempt wrote; never
+  // undo the marker or replace potentially foreign credentials.
+  try{
+    if(storage.getItem(PROTECTED_PAIR_CONFIG_KEY)!==source.markerRaw)uncertain=true
+    if(sessionWritten&&storage.getItem(SESSION)===sessionRaw){storage.removeItem(SESSION);if(storage.getItem(SESSION)!==null)uncertain=true}
+    if(leaseWritten&&storage.getItem(LEASE)===leaseRaw){storage.removeItem(LEASE);if(storage.getItem(LEASE)!==null)uncertain=true}
+  }catch{uncertain=true}
+  try{
+    if(transient.getItem(SESSION)!==null){const outcome=await api.logout();if(outcome?.remoteRevoked!==true||transient.getItem(SESSION)!==null)uncertain=true}
+  }catch{uncertain=true}
+  transient.clear()
+  if(uncertain)blocked()
+  // Do not propagate raw transport errors which could contain credentials.
+  if(error?.code==='ENROLLMENT_FAILED')throw error
+  fail('无法确认双人同步成员资格或网络连接，未接入。原记录保持不变。')
+ }
+}
