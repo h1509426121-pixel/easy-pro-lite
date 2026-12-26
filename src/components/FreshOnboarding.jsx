@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { nicknameError, previewFreshBackup } from '../core/freshOnboarding.js'
+import { markUsageNoticeShown } from '../core/experienceMetrics.js'
+import UsageNotice from './UsageNotice.jsx'
 
 export default function FreshOnboarding({ onSubmit, onRestore }) {
   const [nickname, setNickname] = useState('')
@@ -12,6 +14,10 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
   const saving = useRef(false)
   const ready = useRef(false)
   const composing = useRef(false)
+  const noticeSeen = useRef(false)
+  const initializeUsage = () => {
+    if (noticeSeen.current) { try { markUsageNoticeShown() } catch { /* training remains available */ } }
+  }
   useEffect(() => {
     if (!ready.current) {
       ready.current = true
@@ -40,6 +46,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
     setBusy(true)
     try {
       onSubmit(nickname,intent)
+      initializeUsage()
     } catch (err) {
       saving.current = false
       setBusy(false)
@@ -75,7 +82,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
     if (saving.current || !preview || preview.epoch !== readEpoch.current) return
     saving.current = true
     setBusy(true)
-    try { onRestore(preview.text) }
+    try { onRestore(preview.text); initializeUsage() }
     catch(err) {
       saving.current=false
       setBusy(false)
@@ -89,6 +96,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
       <h1 className="t-title">{restoring?'恢复本机备份':planning?'建立你的训练计划？':'怎么称呼你？'}</h1>
       <p className="t-sub">{restoring?'选择以前导出的训练 JSON 备份，仅恢复到本机。':planning?'可以选用现成计划或自己制定；也可以不设计划，直接自由记录。':'只需一个昵称，直接开始记录训练。'}</p>
     </div>
+    <UsageNotice onShown={() => { noticeSeen.current = true }} />
     {planning ? <section className="stack">
       {error&&<p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
       <button type="button" className="btn btn-primary btn-lg block" disabled={busy} onClick={()=>finishNickname('choose')}>{busy?'正在保存…':'建立训练计划'}</button>

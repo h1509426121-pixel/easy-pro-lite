@@ -9,8 +9,9 @@ import UpdateCard from '../components/UpdateCard.jsx'
 import TrainingBuddies, { buddyRows } from '../components/TrainingBuddies.jsx'
 import PrivateBackupPanel from '../components/PrivateBackupPanel.jsx'
 import ExperiencePanel from '../components/ExperiencePanel.jsx'
+import UsageNotice from '../components/UsageNotice.jsx'
 import { sendFeedback } from '../core/experienceTransport.js'
-import { readUsageSharing, setUsageSharing } from '../core/experienceMetrics.js'
+import { readUsageSharing, setUsageSharing, markUsageNoticeShown } from '../core/experienceMetrics.js'
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText, syncSummary } from '../components/syncText.js'
@@ -479,7 +480,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           )}
 
           {view === 'feedback' && (
-            <ExperiencePanel sendFeedback={sendFeedback} readUsageSharing={readUsageSharing} setUsageSharing={setUsageSharing} />
+            <ExperiencePanel sendFeedback={sendFeedback} readUsageSharing={readUsageSharing} setUsageSharing={setUsageSharing} markUsageNoticeShown={markUsageNoticeShown} noticeActive={open} />
           )}
 
           {view === 'about' && (
@@ -489,6 +490,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <strong className="t-head">Easy Pro Lite</strong>
                 <p className="t-sub">{`v${version}`}</p>
               </div>
+              <UsageNotice active={open} onShown={markUsageNoticeShown} />
               <UpdateCard canApply={() => sync.status !== 'syncing' && !window.document.querySelector('[data-editing="true"]')} />
             </section>
           )}

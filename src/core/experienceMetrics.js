@@ -1,10 +1,12 @@
 // Non-identifying weekly experience diagnostics. This store is independent
 // of training documents, cloud sync and owner/profile selection. It counts
-// locally by default; reporting requires a persisted affirmative choice.
+// only after a plain-language notice is shown and while reporting is not
+// explicitly stopped. No historical usage becomes reportable.
 import { version } from '../../package.json'
 
 const STORAGE_KEY = 'easypro.experience.v1'
 const CONSENT_KEY = 'easypro.experience.consent.v1'
+const NOTICED_KEY = 'easypro.experience.noticed.v1'
 const COUNT_CAP = 10000
 const SECONDS_CAP = 604800
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
@@ -104,8 +106,12 @@ function readConsent() {
   try {
     const store = storage()
     if (!store) return null
-    const generation = validGeneration(store.getItem(CONSENT_KEY))
-    return { store, generation: revoked ? null : generation }
+    // An explicit preference ALWAYS takes precedence, including a durable
+    // stop ('off'). Automatic initialization writes only the other key, so
+    // even a stale tab cannot overwrite an explicit stop.
+    const explicit = store.getItem(CONSENT_KEY)
+    const generation = validGeneration(explicit === null ? store.getItem(NOTICED_KEY) : explicit)
+    return { store, generation: revoked ? null : generation, explicit }
   } catch { return null }
 }
 
@@ -143,30 +149,48 @@ export function readUsageSharing() {
   return Boolean(readConsent()?.generation)
 }
 
+// Call only once the notice has actually been displayed in the ordinary
+// onboarding/update/feedback settings context. No acknowledgement tap is
+// needed. Returns the effective reporting state, not a user consent claim.
+export function markUsageNoticeShown() {
+  const before = readConsent()
+  if (!before || revoked) return false
+  if (before.explicit !== null || before.generation) return Boolean(before.generation)
+  const generation = randomReportId()
+  if (!generation) return false
+  try {
+    // A concurrent explicit stop is still authoritative. Don't ever touch
+    // CONSENT_KEY from this automatic path.
+    before.store.setItem(NOTICED_KEY, generation)
+    return readUsageSharing()
+  } catch { return false }
+}
+
 export function setUsageSharing(enabled) {
   if (typeof enabled !== 'boolean') return false
   const store = storage()
   if (!enabled) {
     revoked = true
     if (!store) { activeAbort?.abort(); return false }
-    // Invalidate the authoritative permission BEFORE touching the queue.
-    // Only these deliberate controls may write CONSENT_KEY. Even if an old
-    // tab immediately restores a stale queue, its generation is invalid.
+    // A missing preference is eligible for initialization after a notice,
+    // so removing it is NOT a valid opt-out. Persist a stop sentinel first.
     let persisted = false
     try {
-      store.removeItem(CONSENT_KEY)
-      persisted = !validGeneration(store.getItem(CONSENT_KEY))
+      store.setItem(CONSENT_KEY, 'off')
+      persisted = store.getItem(CONSENT_KEY) === 'off'
     } catch {}
     if (!persisted) {
+      // A zero-length value is also an explicit, durable stop and may
+      // succeed when storage quota prevents writing the longer sentinel.
       try {
-        store.setItem(CONSENT_KEY, 'off')
-        persisted = !validGeneration(store.getItem(CONSENT_KEY))
+        store.setItem(CONSENT_KEY, '')
+        persisted = store.getItem(CONSENT_KEY) === ''
       } catch {}
     }
     activeAbort?.abort()
-    // Clear as much local state as possible even if removing the consent
-    // token or queue fails. Old generation data can no longer be uploaded
-    // after a successful durable revoke, regardless of queue cleanup.
+    // Make a best-effort queue cleanup even if writing the explicit stop
+    // failed. On failure reporting stays off in this page, and the caller
+    // receives false so it can report that the preference wasn't saved.
     try { store.removeItem(STORAGE_KEY) }
     catch { try { store.setItem(STORAGE_KEY, JSON.stringify(empty())) } catch {} }
     if (persisted) revoked = false
@@ -175,9 +199,8 @@ export function setUsageSharing(enabled) {
   const before = readConsent()
   if (!store || !before) return false
   if (before.generation) return true
-  // Explicit opt-in creates a new LOCAL generation. This token is not an
+  // Deliberate re-activation creates a new LOCAL generation. It is not an
   // installation or tracking identifier and is never included in reports.
-  // Pre-consent or previous-generation counts cannot match the new token.
   const generation = randomReportId()
   if (!generation) return false
   try {
@@ -192,7 +215,7 @@ export function recordUsage(key, increment = 1) {
   if (typeof key !== 'string' || !KEYS.has(key) || !Number.isSafeInteger(increment) || increment <= 0) return false
   const week = monday()
   const state = read(week)
-  if (!state || !week || !VERSION.test(version)) return false
+  if (!state?.generation || !week || !VERSION.test(version)) return false
   let entry = state.weeks.find(item => item.week_start === week && item.app_version === version)
   if (entry?.sealed) return false // A backward clock change cannot mutate a submitted report.
   if (!entry) {
@@ -234,7 +257,9 @@ async function flush(sendReport) {
     activeAbort = controller
     const browser = typeof window === 'undefined' ? null : window
     const onStorage = event => {
-      if (event.key === null || event.key === CONSENT_KEY && event.newValue !== state.generation) controller.abort()
+      if (event.key === null ||
+        (event.key === CONSENT_KEY || event.key === NOTICED_KEY) &&
+        readConsent()?.generation !== state.generation) controller.abort()
     }
     try { browser?.addEventListener?.('storage', onStorage) } catch {}
     try {

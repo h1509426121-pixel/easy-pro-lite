@@ -3,26 +3,58 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import ExperiencePanel, { feedbackPayload, createFeedbackSubmitter } from '../src/components/ExperiencePanel.jsx'
+import FreshOnboarding from '../src/components/FreshOnboarding.jsx'
+import UsageNotice, { usageNoticeCanBeSeen } from '../src/components/UsageNotice.jsx'
 
 describe('反馈与体验改进', () => {
   const render = (sharing = false) => renderToStaticMarkup(h(ExperiencePanel, {
     sendFeedback: vi.fn(), readUsageSharing: () => sharing, setUsageSharing: vi.fn(),
   }))
 
-  it('反馈字段极简、明确收件人、没有自动附带训练信息，默认不上传统计', () => {
+  it('反馈字段极简、明确收件人、没有自动附带训练信息，状态与关闭选项清晰', () => {
     const html = render()
     expect(html).toContain('仅发送给软件维护者')
     expect(html).toMatch(/maxlength="1000"/i)
     expect(html).toContain('不要填写训练详情')
-    expect(html).toContain('同意发送使用汇总')
+    expect(html).toContain('应用体验统计：已关闭')
+    expect(html).toContain('开启发送')
     expect(html).not.toMatch(/>停止发送<\/button>/)
     expect(html).not.toContain('type="file"')
     expect(html).toMatch(/<button[^>]+type="submit"[^>]+disabled/)
   })
 
-  it('已明确同意的用户能在同一页随时停止上传', () => {
+  it('已开启的用户能在同一页随时停止上传', () => {
     expect(render(true)).toContain('停止发送')
-    expect(render(true)).not.toMatch(/>同意发送使用汇总<\/button>/)
+    expect(render(true)).not.toMatch(/>开启发送<\/button>/)
+    expect(render(true)).toContain('应用体验统计：已开启')
+  })
+
+  it('已有昵称页简短提示收集范围、维护者和关闭入口，无须加确认按钮', () => {
+    const html = renderToStaticMarkup(h(FreshOnboarding, { onSubmit: vi.fn() }))
+    expect(html).toContain('按周向软件维护者发送')
+    expect(html).toContain('软件维护者')
+    expect(html).toContain('不发送训练内容、昵称或身体数据')
+    expect(html).not.toContain('不能保证绝对匿名')
+    expect(html).toContain('设置 → 反馈建议')
+    expect(html).toContain('继续')
+    expect(html).not.toContain('同意发送')
+    expect(html).not.toContain('开启发送')
+  })
+
+  it('提示完整且处于前台可见区域才算已显示，滚出视口或后台都不启用', () => {
+    const rect = { top: 20, left: 12, right: 292, bottom: 110, width: 280, height: 90 }
+    const node = { isConnected: true, getBoundingClientRect: () => rect }
+    const doc = { visibilityState: 'visible', documentElement: { clientWidth: 320, clientHeight: 760 } }
+    const win = { innerWidth: 320, innerHeight: 760, getComputedStyle: () => ({ visibility: 'visible', display: 'block', opacity: '1' }) }
+    expect(usageNoticeCanBeSeen(node, doc, win, { isIntersecting: true, intersectionRatio: 1 })).toBe(true)
+    expect(usageNoticeCanBeSeen(node, doc, win, { isIntersecting: true, intersectionRatio: 0.5 })).toBe(false)
+    expect(usageNoticeCanBeSeen(node, { ...doc, visibilityState: 'hidden' }, win)).toBe(false)
+    expect(usageNoticeCanBeSeen({ ...node, getBoundingClientRect: () => ({ ...rect, bottom: 800 }) }, doc, win)).toBe(false)
+    expect(usageNoticeCanBeSeen(node, doc, { ...win, getComputedStyle: () => ({ visibility: 'hidden' }) })).toBe(false)
+    expect(usageNoticeCanBeSeen({ ...node, closest: () => ({}) }, doc, win)).toBe(false)
+    expect(renderToStaticMarkup(h(UsageNotice))).toContain('设置 → 反馈建议')
+    expect(render()).toContain('不能保证绝对匿名')
+    expect(render()).toContain('已发送的汇总不会自动撤回')
   })
 
   it('反馈只携带允许的类别与修剪后的消息，空白、超长或错误类型拒绝', () => {

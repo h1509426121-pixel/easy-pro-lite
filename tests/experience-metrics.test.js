@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const KEY = 'easypro.experience.v1'
 const CONSENT = 'easypro.experience.consent.v1'
+const NOTICED = 'easypro.experience.noticed.v1'
 const SUNDAY = '2026-12-27T23:59:58Z'
 const MONDAY = '2026-12-28T00:00:00Z'
 const memoryStorage = () => {
@@ -36,10 +37,10 @@ describe('optional, minimal weekly experience reports', () => {
     vi.unstubAllGlobals()
   })
 
-  it('defaults to local counting but cannot upload without affirmative permission', async () => {
+  it('does not count or upload before notice is shown', async () => {
     expect(metrics.readUsageSharing()).toBe(false)
-    expect(metrics.recordUsage('set_open')).toBe(true)
-    expect(localStorage.getItem(KEY)).toContain('set_open')
+    expect(metrics.recordUsage('set_open')).toBe(false)
+    expect(localStorage.getItem(KEY)).toBe(null)
     vi.setSystemTime(new Date(MONDAY))
     const sent = []
     expect(await metrics.flushUsageReports(async report => { sent.push(report); return true })).toBe(0)
@@ -48,7 +49,7 @@ describe('optional, minimal weekly experience reports', () => {
 
   it('discards pre-permission counts and does not include the unfinished UTC week', async () => {
     metrics.recordUsage('set_save_fail', 5)
-    expect(metrics.setUsageSharing(true)).toBe(true)
+    expect(metrics.markUsageNoticeShown()).toBe(true)
     expect(metrics.readUsageSharing()).toBe(true)
     metrics.recordUsage('set_save_ok', 2)
     metrics.recordUsage('set_clicks', 9)
@@ -234,7 +235,7 @@ describe('optional, minimal weekly experience reports', () => {
       if (key === KEY && !invoked) {
         invoked = true
         // Another tab removes the authoritative consent first, clears its queue.
-        localStorage.removeItem(CONSENT)
+        localStorage.setItem(CONSENT,'off')
         localStorage.removeItem(KEY)
       }
       originalSet(key, value) // the older tab resumes its stale document write
@@ -327,6 +328,90 @@ describe('optional, minimal weekly experience reports', () => {
     expect(metrics.readUsageSharing()).toBe(false)
     ack.resolve(true)
     expect(await active).toBe(0)
+  })
+
+  it('starts automatically at the first shown notice, without assigning or sending a user or device identifier', async () => {
+    expect(metrics.readUsageSharing()).toBe(false)
+    expect(metrics.recordUsage('set_open', 40)).toBe(false)
+    expect(metrics.markUsageNoticeShown()).toBe(true)
+    expect(metrics.readUsageSharing()).toBe(true)
+    expect(localStorage.getItem(CONSENT)).toBe(null)
+    const generation = localStorage.getItem(NOTICED)
+    expect(generation).toMatch(/^[0-9a-f-]{36}$/)
+    expect(metrics.recordUsage('training_open', 2)).toBe(true)
+    expect(metrics.markUsageNoticeShown()).toBe(true)
+    expect(localStorage.getItem(NOTICED)).toBe(generation)
+    vi.setSystemTime(new Date(MONDAY))
+    const sent = []
+    expect(await metrics.flushUsageReports(async report => { sent.push(report); return true })).toBe(1)
+    expect(sent[0].metrics).toEqual({ training_open:2 })
+    expect(JSON.stringify(sent)).not.toContain(generation)
+  })
+
+  it('respects a durable explicit stop after repeated notices and reload', async () => {
+    metrics.markUsageNoticeShown()
+    metrics.recordUsage('set_open')
+    expect(metrics.setUsageSharing(false)).toBe(true)
+    expect(localStorage.getItem(CONSENT)).toBe('off')
+    expect(metrics.markUsageNoticeShown()).toBe(false)
+    expect(metrics.recordUsage('data_open')).toBe(false)
+    vi.resetModules()
+    metrics = await import('../src/core/experienceMetrics.js')
+    expect(metrics.markUsageNoticeShown()).toBe(false)
+    expect(metrics.readUsageSharing()).toBe(false)
+    expect(metrics.recordUsage('data_open')).toBe(false)
+    vi.setSystemTime(new Date(MONDAY))
+    const sent = []
+    expect(await metrics.flushUsageReports(async report => { sent.push(report); return true })).toBe(0)
+    expect(sent).toHaveLength(0)
+    expect(metrics.setUsageSharing(true)).toBe(true)
+    expect(metrics.recordUsage('data_open',2)).toBe(true)
+    vi.setSystemTime(new Date('2027-01-04T00:00:00Z'))
+    expect(await metrics.flushUsageReports(async report => { sent.push(report); return true })).toBe(1)
+    expect(sent[0].metrics).toEqual({data_open:2})
+  })
+
+  it('cannot resurrect opt-out when a stale notice initializer resumes after another tab stops', async () => {
+    const originalSet = localStorage.setItem
+    localStorage.setItem = (key, value) => {
+      if (key === NOTICED) {
+        // Another tab explicitly stops reporting between auto-init read/write.
+        originalSet(CONSENT, 'off')
+        localStorage.removeItem(KEY)
+      }
+      originalSet(key, value)
+    }
+    expect(metrics.markUsageNoticeShown()).toBe(false)
+    expect(metrics.readUsageSharing()).toBe(false)
+    expect(localStorage.getItem(CONSENT)).toBe('off')
+    expect(metrics.recordUsage('training_open')).toBe(false)
+  })
+
+  it('fails closed when writing the durable stop preference is blocked, without silently removing it for a future auto-init', async () => {
+    metrics.markUsageNoticeShown()
+    metrics.recordUsage('training_open')
+    const originalSet = localStorage.setItem
+    localStorage.setItem = (key,value) => {
+      if (key === CONSENT) throw Error('denied')
+      originalSet(key,value)
+    }
+    expect(metrics.setUsageSharing(false)).toBe(false)
+    expect(metrics.markUsageNoticeShown()).toBe(false)
+    expect(metrics.readUsageSharing()).toBe(false)
+    expect(metrics.recordUsage('data_open')).toBe(false)
+  })
+
+  it('does not send stale prior-generation metrics after restoring a cached queue and re-enabling', async () => {
+    metrics.markUsageNoticeShown()
+    metrics.recordUsage('set_open',5)
+    const old = localStorage.getItem(KEY)
+    metrics.setUsageSharing(false)
+    metrics.setUsageSharing(true)
+    localStorage.setItem(KEY,old)
+    vi.setSystemTime(new Date(MONDAY))
+    const sent = []
+    expect(await metrics.flushUsageReports(async report=>{sent.push(report);return true})).toBe(0)
+    expect(sent).toHaveLength(0)
   })
 
   it('does nothing in server rendering even if a global localStorage polyfill exists', async () => {

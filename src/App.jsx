@@ -211,7 +211,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     if(error&&!recordedSyncError.current)recordUsage('sync_error')
     recordedSyncError.current=error
   }, [sync?.status])
-  // Only confirmed opt-in enables a network request. No dependency on an account,
+  // Only a valid reporting generation enables a network request. No dependency on an account,
   // room, trainer, or training document. Background errors never block training.
   useEffect(() => {
     let last = -Infinity

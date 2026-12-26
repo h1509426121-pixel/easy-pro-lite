@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import ChipGroup from './ChipGroup.jsx'
+import UsageNotice from './UsageNotice.jsx'
 
 const categories = [
   { value: 'issue', label: '遇到问题' },
@@ -33,7 +34,7 @@ export function createFeedbackSubmitter(sendFeedback) {
   }
 }
 
-export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsageSharing }) {
+export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsageSharing, markUsageNoticeShown, noticeActive = true }) {
   const [category, setCategory] = useState('other')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -101,10 +102,14 @@ export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsa
         </form>
       </section>
       <section className="group stack">
-        <h3 className="t-sub group-title">帮助改进体验</h3>
-        <p className="t-sub">本机默认统计此设备的操作次数、耗时和失败情况，不区分训练人。仅在你同意后按周发送汇总，不发送训练内容、昵称或身体数据。使用人数少时无法保证绝对匿名；停止后不再发送，已发送的汇总不会自动撤回。</p>
-        <p className="t-sub" role="status">{sharing ? '已同意发送使用汇总' : '仅本机统计，未开启发送'}</p>
-        <button type="button" className="btn btn-ghost" onClick={() => changeSharing(stopFailed ? false : !sharing)}>{stopFailed ? '再次停止发送' : sharing ? '停止发送' : '同意发送使用汇总'}</button>
+        <h3 className="t-sub group-title">应用体验统计</h3>
+        <UsageNotice active={noticeActive} onShown={() => {
+          try { markUsageNoticeShown?.() } catch { /* local use unaffected */ }
+          setSharing(readSharing())
+        }} />
+        <p className="t-sub">统计不区分训练人；使用人数少时不能保证绝对匿名。关闭后不再发送，已发送的汇总不会自动撤回。</p>
+        <p className="t-sub" role="status">{sharing ? '应用体验统计：已开启' : '应用体验统计：已关闭'}</p>
+        <button type="button" className="btn btn-ghost" onClick={() => changeSharing(stopFailed ? false : !sharing)}>{stopFailed ? '再次停止发送' : sharing ? '停止发送' : '开启发送'}</button>
         {sharingError && <p className="error" role="alert">{sharingError}</p>}
       </section>
     </>

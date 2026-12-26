@@ -1,5 +1,7 @@
 # Experience feedback implementation plan
 
+> The reporting initialization/choice tasks below were revised by `2026-12-26-experience-default-notice.md`; see that plan and updated spec for final behavior.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax for tracking.
 
 **Goal:** One low-friction feedback entry and optional coarse weekly experience summaries.

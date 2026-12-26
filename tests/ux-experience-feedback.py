@@ -51,16 +51,36 @@ def main():
                         seed_legacy(page, doc)
                     page.goto(base)
                     if doc is None:
+                        notice = page.get_by_text('应用体验统计：默认按周向软件维护者发送', exact=False)
+                        expect(notice).to_be_visible()
+                        notice.scroll_into_view_if_needed()
+                        expect(notice).to_have_attribute('data-usage-notice-visible', 'true')
+                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None
+                        page.get_by_role('button', name='继续', exact=True).click()
+                        expect(page.get_by_role('alert')).to_have_text('请输入昵称')
+                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None
                         complete_first_launch(page, '合成新朋友')
+                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')"), 'notice not initialized after ordinary setup'
+
                     else:
                         page.get_by_role('button', name='切换训练人，当前：何').click()
                         expect(page.get_by_role('button', name='切换训练人，当前：玉')).to_be_visible()
+                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')") is None
+                        page.get_by_role('button', name='设置', exact=True).click()
+                        page.get_by_role('button', name='关于 Easy Pro Lite', exact=False).click()
+                        notice = page.get_by_text('应用体验统计：默认按周向软件维护者发送', exact=False)
+                        notice.scroll_into_view_if_needed()
+                        expect(notice).to_have_attribute('data-usage-notice-visible', 'true')
+                        assert page.evaluate("localStorage.getItem('easypro.experience.noticed.v1')"), 'visible About notice did not initialize'
+                        page.get_by_role('button', name='返回', exact=True).click()
+                        page.get_by_role('button', name='关闭', exact=True).click()
                     original = page.evaluate("localStorage.getItem('easy-pro-store-v1')")
                     expect(page.get_by_role('button', name='反馈建议', exact=True)).to_have_count(0)
                     page.get_by_role('button', name='设置', exact=True).click()
                     page.get_by_role('button', name='反馈建议', exact=True).click()
                     expect(page.get_by_role('heading', name='反馈建议')).to_be_visible()
-                    expect(page.get_by_role('button', name='同意发送使用汇总')).to_be_visible()
+                    expect(page.get_by_role('button', name='停止发送', exact=True)).to_be_visible()
+                    expect(page.get_by_text('应用体验统计：已开启', exact=True)).to_be_visible()
                     submit = page.get_by_role('button', name='提交反馈', exact=True)
                     expect(submit).to_be_disabled()
                     textbox = page.get_by_role('textbox', name='想告诉我们什么？')
@@ -76,22 +96,30 @@ def main():
                     assert len(calls) == 2 and calls[0] == calls[1], calls
                     assert set(calls[0]) == {'report_id', 'app_version', 'category', 'message'}, calls
                     assert calls[0]['category'] == 'issue' and calls[0]['message'] == '合成测试：保存按钮太小'
-                    expect(page.get_by_role('button', name='同意发送使用汇总')).to_be_visible()
-                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-                    page.get_by_role('button', name='同意发送使用汇总').click()
                     expect(page.get_by_role('button', name='停止发送', exact=True)).to_be_visible()
+                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                     page.reload()
                     page.get_by_role('button', name='设置', exact=True).click()
                     page.get_by_role('button', name='反馈建议', exact=True).click()
                     page.get_by_role('button', name='停止发送', exact=True).click()
-                    expect(page.get_by_role('button', name='同意发送使用汇总')).to_be_visible()
+                    expect(page.get_by_role('button', name='开启发送', exact=True)).to_be_visible()
+                    expect(page.get_by_text('应用体验统计：已关闭', exact=True)).to_be_visible()
                     page.get_by_role('button', name='返回', exact=True).click()
                     expect(page.get_by_role('heading', name='设置')).to_be_visible()
+                    page.get_by_role('button', name='关于 Easy Pro Lite', exact=False).click()
+                    notice = page.get_by_text('应用体验统计：默认按周向软件维护者发送', exact=False)
+                    notice.scroll_into_view_if_needed()
+                    expect(notice).to_have_attribute('data-usage-notice-visible', 'true')
+                    assert page.evaluate("localStorage.getItem('easypro.experience.consent.v1')") == 'off'
+                    page.get_by_role('button', name='返回', exact=True).click()
+                    page.get_by_role('button', name='反馈建议', exact=True).click()
+                    expect(page.get_by_role('button', name='开启发送', exact=True)).to_be_visible()
+                    page.get_by_role('button', name='返回', exact=True).click()
                     page.get_by_role('button', name='关闭', exact=True).click()
                     assert page.evaluate("localStorage.getItem('easy-pro-store-v1')") == original
                     assert not usage_calls, usage_calls
                     context.close()
-                    print(f'PASS feedback retry + opt-in/stop + unchanged records {width} {theme}', flush=True)
+                    print(f'PASS feedback retry + visible notice/default-on/stop + unchanged records {width} {theme}', flush=True)
             # Completed-week upload is the only automatic network path. Seed
             # synthetic week counters, not training data; the generation is local.
             context=browser.new_context(viewport={'width':375,'height':760},is_mobile=True,has_touch=True)
@@ -110,7 +138,7 @@ def main():
             generation=str(uuid.uuid4()); report_id=str(uuid.uuid4())
             report={'week_start':week,'app_version':'1.0.53','report_id':report_id,'metrics':{'set_save_ok':3,'set_timed_ok':2,'set_seconds':17},'sealed':False}
             state={'v':1,'generation':generation,'weeks':[report]}
-            page.evaluate("""state=>{localStorage.removeItem('easypro.experience.consent.v1');localStorage.setItem('easypro.experience.v1',JSON.stringify(state))}""",state)
+            page.evaluate("""state=>{localStorage.removeItem('easypro.experience.consent.v1');localStorage.removeItem('easypro.experience.noticed.v1');localStorage.setItem('easypro.experience.v1',JSON.stringify(state))}""",state)
             page.reload();page.wait_for_timeout(1900)
             assert not uploads, 'old queued reports escaped without consent'
             page.evaluate("""args=>{localStorage.setItem('easypro.experience.consent.v1',args.generation);localStorage.setItem('easypro.experience.v1',JSON.stringify(args.state))}""",{'generation':generation,'state':state})
