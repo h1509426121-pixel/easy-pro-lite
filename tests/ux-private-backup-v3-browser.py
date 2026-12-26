@@ -273,7 +273,7 @@ try:
         expect(a.get_by_role('button', name='设置', exact=True)).to_be_visible()
         wait_until(a, lambda: NAMES[A] == NAME, 'explicit adoption never updated the verified account nickname')
         owner_doc = doc(a, scoped(A))
-        assert owner_doc['profiles'] == [{'id': A, 'name': NAME, 'gymMode': 'generic'}]
+        assert owner_doc['profiles'] == [{'id': A, 'name': NAME, 'gymMode': 'generic', 'planSetupEligible': True}]
         assert owner_doc['sets'] == [{**guest_set, 'profileId': A}]
         assert raw(a, DB) == guest_raw and raw(a, ORIGIN) is None
         assert json.loads(raw(a, FENCE)) == {'ownerId': A, 'profileId': guest_set['profileId']}

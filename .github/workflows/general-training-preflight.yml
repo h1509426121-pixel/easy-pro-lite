@@ -27,6 +27,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test -- --maxWorkers=2
+        env:
+          VITE_EASY_ACCOUNT_PARTNER_V2: 'false'
+          VITE_EASY_PRIVATE_BACKUP_V3: 'false'
       - run: npm run build
       - name: Ensure build contains no private records
         run: |
@@ -37,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [first-launch, training, recovery]
+        group: [first-launch, training, recovery, capacity]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -68,3 +71,6 @@ jobs:
           python3 tests/ux-private-backup-v3-browser.py
           python3 tests/android-account-ready-browser.py
           python3 tests/single-writer-browser.py
+      - name: Real browser storage capacity gate
+        if: matrix.group == 'capacity'
+        run: python3 tests/ux-browser-restore-capacity.py

@@ -37,11 +37,19 @@ class Navigation(unittest.TestCase):
         self.seed()
         def active(page, index, tab):
             p.clock.run_for(500)
+            # CSS compositor transitions use wall time, not the mocked JS clock.
+            p.wait_for_timeout(420)
             current=p.locator('.track > .panel[aria-hidden="false"]')
             expect(current).to_have_attribute('data-screen',page)
             expect(p.locator('.tab.is-active')).to_have_text(tab)
             assert p.locator('.track').evaluate("e=>e.style.getPropertyValue('--screen')")==str(index)
             assert p.evaluate('!document.activeElement.closest("[inert]")')
+            assert p.evaluate("() => { const r=document.querySelector('.track > .panel[aria-hidden=false]').getBoundingClientRect(), a=document.querySelector('.page').getBoundingClientRect(); return Math.abs(r.left-a.left)<1 && Math.abs(r.width-a.width)<1 }")
+            if page=='map':
+                expect(p.locator('.map-viewport')).to_be_visible()
+                reset=p.get_by_role('button',name='恢复地图全览')
+                if reset.is_visible(): reset.click(); p.wait_for_timeout(420)
+                expect(p.locator('.map-viewport')).to_have_attribute('data-zoomed','false')
             if page in ('today','week'):
                 expect(p.get_by_role('tab',name='今日训练' if page=='today' else '周计划')).to_have_attribute('aria-selected','true')
             else:
