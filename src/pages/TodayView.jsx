@@ -45,7 +45,7 @@ function SetRows({ rows, sets, equipmentId, confirmId, onEdit, onRemove }) {
         const onOther = rowItem && set.equipmentId !== equipmentId
         return (
           <li key={set.id}>
-            <button type="button" className="record" onClick={() => onEdit(set.id)}>
+            <button type="button" className="record" disabled={!onEdit} onClick={onEdit ? () => onEdit(set.id) : undefined}>
               <span className="equipment-record-title">第 {ordinal} 组{onOther && <span className="tag">{equipmentLabel(rowItem)}</span>}</span>
               <span className="t-sub">{describeSet(set)}</span>
             </button>
@@ -424,13 +424,14 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                 const last = rows[rows.length - 1]
                 const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
                 const movementId = last.movementId
-                const name = movementName(movementId, document.movements)
-                const equipmentId = recordView ? last.equipmentId : generic ? '' : equipmentSupports(subs[movementId], movementId) ? subs[movementId] : equipmentSupports(last.equipmentId, movementId) ? last.equipmentId : resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: movementId }, gymMode })
+                const knownMovement = typeof movementId === 'string' && Boolean(movementId.trim())
+                const name = knownMovement ? movementName(movementId, document.movements) : '未识别动作'
+                const equipmentId = !knownMovement ? '' : recordView ? last.equipmentId : generic ? '' : equipmentSupports(subs[movementId], movementId) ? subs[movementId] : equipmentSupports(last.equipmentId, movementId) ? last.equipmentId : resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: movementId }, gymMode })
                 const item = EQUIPMENT_BY_ID[equipmentId]
                 const move = { id: movementId, name }
-                const substituted = !recordView && subs[movementId] != null && subs[movementId] !== defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true, gymMode })
+                const substituted = knownMovement && !recordView && subs[movementId] != null && subs[movementId] !== defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true, gymMode })
                 return (
-                  <article className="move" key={canonicalMovementId(movementId)}>
+                  <article className="move" key={knownMovement ? canonicalMovementId(movementId) : `incomplete:${last.id}`}>
                     <div className="move-line">
                       <div className="move-main">
                         <div className="move-heading">
@@ -451,15 +452,15 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                         </button>
                       </div>
                       <div className="move-icons">
-                        <button type="button" className="add-set" aria-label={`${name}，记一组`} onClick={() => onOpenSet({ movementId, equipmentId: generic ? '' : equipmentId, day })}>
+                        {knownMovement && <button type="button" className="add-set" aria-label={`${name}，记一组`} onClick={() => onOpenSet({ movementId, equipmentId: generic ? '' : equipmentId, day })}>
                           <Icon name="plus" size={18} />
-                        </button>
+                        </button>}
                       </div>
                     </div>
                     <MotionCollapse key={`rows:${profile.id}:${day}`} open={openMoves.has(movementId)}>
-                      <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
+                      <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={knownMovement ? (id) => onOpenSet({ editId: id }) : undefined} onRemove={(id) => remove('set', id)} />
                     </MotionCollapse>
-                    <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions generic={generic} move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(move, true)} /></MotionCollapse>
+                    {knownMovement && <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions generic={generic} move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(move, true)} /></MotionCollapse>}
                   </article>
                 )
               })}

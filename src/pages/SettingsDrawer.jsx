@@ -349,7 +349,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   )
                 })}
               </ul>
-              {!formalAccount && <div className="row">
+              {!formalAccount && (document.profiles.length>1||profile.gymMode!=='generic') && <div className="row">
                 <input className="input" value={newName} placeholder="训练人姓名" aria-label="训练人姓名" onChange={(event) => setNewName(event.target.value)} />
                 <button type="button" className="btn btn-ghost" disabled={!newName.trim()} onClick={add}>添加训练人</button>
               </div>}

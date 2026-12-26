@@ -316,11 +316,12 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                       <ul className="record-list">
                         {entry.sets.map((set) => {
                           const item = EQUIPMENT_BY_ID[set.equipmentId]
+                          const knownMovement = typeof set.movementId === 'string' && Boolean(set.movementId.trim())
                           return (
                             <li key={set.id}>
-                              <button type="button" className="record" onClick={() => onOpenSet({ editId: set.id })}>
+                              <button type="button" className="record" disabled={!knownMovement} onClick={knownMovement ? () => onOpenSet({ editId: set.id }) : undefined}>
                                 {/* 带上器械名称：同一个动作在两台器械上练过，行长得一模一样就分不出是哪台。 */}
-                                <span className="equipment-record-title">{movementName(set.movementId, document.movements)}{item && <span className="tag">{equipmentLabel(item)}</span>}</span>
+                                <span className="equipment-record-title">{knownMovement ? movementName(set.movementId, document.movements) : '未识别动作'}{item && <span className="tag">{equipmentLabel(item)}</span>}</span>
                                 <span className="t-sub">{describeSet(set)}</span>
                               </button>
                             </li>

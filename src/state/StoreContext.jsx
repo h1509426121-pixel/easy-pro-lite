@@ -31,7 +31,7 @@ const keepProfile = (document, { profileId, device }) =>
   document.profiles.some((profile) => profile.id === profileId) ? profileId : resolveProfileId(document, device)
 
 /** 全局状态：文档与设备设置。每次操作都经 saveDocument / saveDevice 同步落盘并回读校验，失败时给出提示而不是假装成功。 */
-export function StoreProvider({ storage, children }) {
+export function StoreProvider({ storage, children, syncFetch }) {
   const store = storage || globalThis.localStorage
   const [session, setSession] = useState(() => openSession(store))
   const [notice, setNotice] = useState('')
@@ -207,7 +207,7 @@ export function StoreProvider({ storage, children }) {
         return await syncOnce({ ...config, document, signal: controller.signal, fetchImpl: (url, options) => {
           assertDocumentSafe()
           if (!active.current || epoch.current !== startedEpoch || cloudRef.current !== config || documentRef.current !== document) throw new Error('本机数据或同步设置已变更，请重新同步')
-          return globalThis.fetch(url, options)
+          return syncFetch ? syncFetch(url, options) : globalThis.fetch(url, options)
         } })
       } finally {
         if (inFlight.current === controller) inFlight.current = null
@@ -224,7 +224,7 @@ export function StoreProvider({ storage, children }) {
       setSync({ status: 'error', message: error.message })
       wakeups.failed(error)
     },
-  }), [commit, persistCloud, assertDocumentSafe, wakeups])
+  }), [commit, persistCloud, assertDocumentSafe, wakeups, syncFetch])
   requestRef.current = () => {
     clearTimeout(timer.current)
     return syncRunner()
@@ -249,6 +249,7 @@ export function StoreProvider({ storage, children }) {
     assertCurrent()
     assertCloudConsent(expected)
     const current = cloudRef.current
+    if(!store.ownerId&&store.getItem(GUEST_ORIGIN_KEY)!==null&&!current.roomKey)throw new Error('新档案不加入旧共享空间。')
     if (!target.endpoint || !target.anonKey || !target.roomKey) throw new Error('请先填写同步地址、密钥及口令')
     const error = validateCloudConfig(target)
     if (error) throw new Error(error)

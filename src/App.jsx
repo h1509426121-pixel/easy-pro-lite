@@ -328,6 +328,12 @@ function TrainingApp({buddyService}) {
   const openSet = (ctx) => {
     const pinned = pinOwner(ctx)
     if (!pinned) return
+    const record = pinned.editId ? document.sets.find(row => row.id === pinned.editId && row.profileId === pinned.profileId) : null
+    const movementId = pinned.editId ? record?.movementId : pinned.movementId
+    if ((!pinned.editId || record) && (typeof movementId !== 'string' || !movementId.trim())) {
+      showToast('原记录缺少动作信息，请先导出备份核对。')
+      return
+    }
     setTrainingFeedback(null)
     setSetCtx({ ...pinned, nonce: ++setSequence.current })
     open('set')
@@ -497,7 +503,7 @@ function TrainingApp({buddyService}) {
       />
       {/* 弹层用 isMounted 挂载：关掉后还会多留一小会儿播退场动画，open 则告诉它现在该不该退场。 */}
       {buddyService?.enabled && isMounted(TRAINING_BUDDY_SELECTOR_LAYER) && <TrainingBuddySelector profiles={trainingDocument.profiles} currentId={profile.id} onSelect={switchProfile} service={selectorService} layers={layers} />}
-      {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} buddyService={selectorService} />}
+      {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} buddyService={selectorService || (buddyService?.offlineOwner ? buddyService : null)} />}
       {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id+':'+recordNonce} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')} initialContext={recordContext} onNextOwnSet={recordContext ? nextOwnAfterBuddy : undefined}/> }
       {isMounted('set') && setCtx && (
         <SetSheet

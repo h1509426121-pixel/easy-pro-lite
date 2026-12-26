@@ -72,7 +72,7 @@ def main():
             c.close()
             # A returning user can recover a local backup before entering any nickname.
             c, external=context()
-            p=c.new_page();p.goto(base)
+            p=c.new_page();p.clock.set_fixed_time('2026-12-26T12:00:00+08:00');p.goto(base)
             p.get_by_role('button',name='已有备份，恢复数据').click()
             original={**old,'profiles':[{'id':'restore-existing','name':'曾经的我'}],
                       'sets':[{'id':'old-record','profileId':'restore-existing','weight':42,'day':'2026-12-26'}]}
@@ -81,6 +81,10 @@ def main():
             assert p.evaluate(f"localStorage.getItem('{STORE}')") is None and p.evaluate('diskWrites')==0
             p.get_by_role('button',name='确认恢复备份').click()
             expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible()
+            expect(p.get_by_role('heading',name='未识别动作')).to_be_visible()
+            expect(p.get_by_role('button',name='未识别动作，记一组')).to_have_count(0)
+            p.get_by_role('button',name='未识别动作，查看已记录组').last.click()
+            expect(p.locator('.free-moves .record').first).to_be_disabled()
             assert p.evaluate(f"JSON.parse(localStorage.getItem('{STORE}')).profiles")==original['profiles']
             assert p.evaluate(f"JSON.parse(localStorage.getItem('{STORE}')).sets")==original['sets']
             assert p.evaluate("localStorage.getItem('easy-pro-lite-v3-guest-origin-v1')") is None

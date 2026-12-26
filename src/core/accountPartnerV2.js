@@ -365,6 +365,17 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
         return {remoteRevoked:true}
       }catch{return {remoteRevoked:false}}
     },
+    async pairPull(roomKey,rev,expectedOwner){
+      const c=capture(expectedOwner)
+      assert(typeof roomKey==='string'&&roomKey.length>=8&&Number.isSafeInteger(rev)&&rev>=0,'INVALID_INPUT')
+      const data=take(await rpc(c,'easy_v3_lite_pair_pull',{p_room_key:roomKey,p_rev:rev}))
+      assert(Array.isArray(data),'INVALID_RESPONSE');return data
+    },
+    async pairPush(roomKey,items,expectedOwner){
+      const c=capture(expectedOwner)
+      assert(typeof roomKey==='string'&&roomKey.length>=8&&Array.isArray(items),'INVALID_INPUT')
+      return take(await rpc(c,'easy_v3_lite_pair_push',{p_room_key:roomKey,p_items:items}))
+    },
     async getPrivateBackup(expectedOwner) {
       const c=capture(expectedOwner)
       return owned(take(await rpc(c,'easy_v3_lite_backup_get')),c.session.user_id)
