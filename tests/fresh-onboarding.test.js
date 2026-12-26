@@ -71,6 +71,21 @@ describe('fresh onboarding under the writer gate', () => {
     expect(s.map.get(STORE_KEY)).toBe(raw)
     expect(s.writes).toEqual([])
   })
+  it('preserves a real older-APK zero-record default archive instead of guessing it is a first install', () => {
+    const s=fixture()
+    const old=openSession(s).document
+    expect(old.profiles).toHaveLength(1)
+    expect(old.profiles[0].name).toBe('我')
+    expect(old.sets).toHaveLength(0)
+    expect(old.plans[0].source).toBe('balanced')
+    const primary=s.getItem(STORE_KEY), snapshot=s.getItem(BACKUP_KEY)
+    const before=s.writes.length
+    expect(isFreshInstall(s,s.listKeys)).toBe(false)
+    expect(()=>persistFreshProfile(s,'朋友',s.listKeys)).toThrow()
+    expect(s.getItem(STORE_KEY)).toBe(primary)
+    expect(s.getItem(BACKUP_KEY)).toBe(snapshot)
+    expect(s.writes.length).toBe(before)
+  })
   it('reports an unsuccessful write, leaves empty storage and can retry', () => {
     const s=fixture()
     const write=s.setItem

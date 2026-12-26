@@ -1,0 +1,65 @@
+name: Isolated Android native preflight
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/general-training-next-dot']
+permissions:
+  contents: read
+jobs:
+  isolated-debug:
+    if: github.ref == 'refs/heads/feat/general-training-next-dot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Cordova
+        run: npm install -g cordova@12
+      - name: Test pure native lifecycle, version, signing policy
+        run: |
+          npm ci
+          npx vitest run tests/fix-android-lifecycle.test.js tests/fix-android-release.test.js tests/android-build-policy.test.js tests/apk-asset-verification.test.js
+      - name: Build isolated debug package (no secrets or live network)
+        run: bash scripts/native-preflight-build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easy-pro-isolated-debug-NOT-FOR-PRODUCTION
+          path: native-preflight-output/
+          retention-days: 2
+  production-signing-readiness:
+    if: github.ref == 'refs/heads/feat/general-training-next-dot'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Presence check only (never sign, print, or upload credential material)
+        env:
+          KEYSTORE: ${{ secrets.APK_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.APK_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
+          EXPECTED_SIGNER_SHA256: ${{ vars.APK_SIGNER_SHA256 }}
+        run: |
+          missing=0
+          for name in KEYSTORE STORE_PASS KEY_PASS KEY_ALIAS; do
+            if [[ -z "${!name}" ]]; then
+              echo "Required signing input absent: $name"
+              missing=$((missing+1))
+            fi
+          done
+          if [[ -z "$EXPECTED_SIGNER_SHA256" ]]; then
+            echo "Previous production certificate fingerprint is not pinned."
+            missing=$((missing+1))
+          fi
+          if [[ "$missing" -gt 0 ]]; then
+            echo "::error::Production signer readiness not established; do not distribute a replacement APK"
+            exit 1
+          fi
+          echo "Signing inputs and expected fingerprint are configured; actual signer match must still be verified."
