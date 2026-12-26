@@ -14,7 +14,7 @@
 - `ref-assets/legacy-plans-reference.js`：仅提取其中 `he`、`yu`、`balanced` 默认周计划模板（不要复制旧版运行代码）
 - `ref-assets/legacy-map-catalog-reference.js`：仅提取其中动作分类与器械操作要点文本
 - `ref-assets/legacy-record-core-reference.js`：仅参考其中“第 N 组对齐上一次记录（`setReference`）”和“同条件进步对比（`growthEligible` / `growthSummary`）”逻辑，不要整文件照搬旧闭包
-- `ref-assets/icons/`：原应用图标（`gym-icon-192.svg`、`gym-icon-512.svg`、`android-icon.webp`）
+- `public/icons/app-icon.png` 与 `public/icons/mascot-*.png`：当前小人品牌图标与插画；网页、PWA、安卓应用图标及开屏均使用现有小人 IP，不再引入旧品牌图标。正常训练导航的哑铃是功能符号，保留。
 - `ref-assets/training-schema1-2026-12-14.json`：所有者真实历史备份（含「何」170 组、「玉」165 组及 2 个自定义动作，已在 `.gitignore` 中忽略，**严禁提交到 Git，仅作本机导入测试验收**）
 
 ---

@@ -1,7 +1,7 @@
 name: General training candidate (no deployment)
 on:
   push:
-    branches: [feat/general-training-next-dot, candidate/logic-1.0.52, candidate/feedback-1.0.53]
+    branches: [feat/general-training-next-dot, candidate/logic-1.0.52, candidate/feedback-1.0.53, candidate/brand-1.0.54]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ env:
   CHROME_BIN: google-chrome
 jobs:
   unit:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,7 +36,7 @@ jobs:
           test -f dist/manifest-ota.json
           test -z "$(find dist -type f \( -name 'training-schema1*' -o -name '*backup*.json' \))"
   browser:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54'
     strategy:
       fail-fast: false
       matrix:
@@ -79,7 +79,7 @@ jobs:
         if: matrix.group == 'buddy'
         run: python3 tests/ux-buddy-alternating-flow.py
   database-fixtures:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

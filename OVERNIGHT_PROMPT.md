@@ -73,7 +73,7 @@
 
 1. **GitHub Pages 自动部署**：新增 `.github/workflows/deploy-pages.yml`，推送到新仓库 `main` 后自动执行 `npm test` + `npm run build` 并部署 `dist/`。
 2. **极薄安卓 APK 壳工程（无 `sw.js`）**：
-   - 新增 `android-shell/`（Cordova `config.xml`、`MainActivity.java`、`README.md`），全新包名 `io.github.h1509426121pixel.easypro.lite`，应用名 `Easy Pro`，复用 `public/icons/android-icon.webp`（可在工作流中转成 `icon.png`）。
+   - 新增 `android-shell/`（Cordova `config.xml`、`MainActivity.java`、`README.md`），全新包名 `io.github.h1509426121pixel.easypro.lite`，应用名 `Easy Pro`，品牌图标只使用现有小人 IP：直接复制 `public/icons/app-icon.png` 为 `icon.png`，开屏继续使用 `public/icons/mascot-completed.png` 生成的安全边距插图。不要恢复旧品牌图标；训练导航的哑铃只是功能图标，保留。
    - 加载新仓库对应的 GitHub Pages 线上地址，实现前端推新后手机打开自动升级；**严禁添加 `sw.js` 多版本缓存看门狗**。
    - 新增 `.github/workflows/build-android.yml` 支持一键手动/发版打 APK。
 
