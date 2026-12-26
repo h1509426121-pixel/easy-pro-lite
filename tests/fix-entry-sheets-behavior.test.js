@@ -13,6 +13,9 @@ vi.mock('react', async actual => ({
   },
   useRef: initial => { const i = env.pos++; return env.slots[i] ??= { current: initial } },
   useMemo: fn => fn(),
+  // These tests directly invoke the form with mocked hooks; run the new
+  // idempotent, non-rendering experience effect without a DOM.
+  useEffect: fn => { fn() },
 }))
 vi.mock('../src/hooks/useStepHold.js', () => ({ useStepHold: () => () => ({}), skipClickAfterHold: () => false }))
 vi.mock('../src/hooks/usePicker.js', () => ({ usePicker: open => ({ open }) }))

@@ -21,6 +21,9 @@ import { mapPlanReplacementAllowed } from './core/dayPlanState.js'
 import { sameEntry } from './core/entryDraft.js'
 import { formalInboxPaused } from './core/formalPartnerTransport.js'
 import { trainingHaptic } from './core/trainingFeedback.js'
+import { recordUsage, flushUsageReports, readUsageSharing } from './core/experienceMetrics.js'
+import { sendUsageReport } from './core/experienceTransport.js'
+import { screenUsageMetric } from './core/experienceFlow.js'
 import { localDate, rolloverDay } from './core/date.js'
 import { SCREEN, TAB_SCREEN, SCREEN_TAB, trainingTabProgress, eligiblePlanSetup, showInitialPlanSetup, initialTrainingScreen } from './core/navigation.js'
 import { orphanRecoveryMessage } from './core/orphanRecovery.js'
@@ -148,7 +151,7 @@ export default function App({buddyService, initialPlanIntent} = {}) {
 }
 
 function TrainingApp({buddyService, initialPlanIntent}) {
-  const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit, disconnectCloud, runWhileCloudPaused } = useStore()
+  const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit, disconnectCloud, runWhileCloudPaused, sync } = useStore()
   const layers = useLayerStack()
   useEffect(()=>{buddyService?.onLegacyScopeChanged?.()},[cloud.roomKey,buddyService?.onLegacyScopeChanged])
   const { open, close, replaceTail, isOpen, isMounted, anyOpen, topId, registerBackGuard } = layers
@@ -195,6 +198,32 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     onRecord:buddyService.recordClient ? p=>startBuddyRecord(p) : buddyService.onRecord,
     onResolveLegacy:()=>{if(buddyService.legacyUnknown){close(TRAINING_BUDDY_SELECTOR_LAYER);open('settings');return true}return disconnectCloud()}}:null
   const [screen, setScreen] = useState(() => initialTrainingScreen(trainingDocument,profile,initialPlanIntent))
+  const recordedScreen = useRef(null)
+  useEffect(() => {
+    if (recordedScreen.current === screen) return
+    recordedScreen.current = screen
+    const metric = screenUsageMetric(screen)
+    if(metric) recordUsage(metric)
+  }, [screen])
+  const recordedSyncError = useRef(false)
+  useEffect(() => {
+    const error=sync?.status==='error'
+    if(error&&!recordedSyncError.current)recordUsage('sync_error')
+    recordedSyncError.current=error
+  }, [sync?.status])
+  // Only confirmed opt-in enables a network request. No dependency on an account,
+  // room, trainer, or training document. Background errors never block training.
+  useEffect(() => {
+    let last = -Infinity
+    const flush = () => {
+      if(document.visibilityState === 'hidden' || navigator.onLine === false || !readUsageSharing()) return
+      if(Date.now()-last<60_000)return
+      last=Date.now();void flushUsageReports(sendUsageReport).catch(()=>{})
+    }
+    const timer=setTimeout(flush,1500), interval=setInterval(flush,300_000)
+    document.addEventListener('visibilitychange',flush);window.addEventListener('online',flush)
+    return()=>{clearTimeout(timer);clearInterval(interval);document.removeEventListener('visibilitychange',flush);window.removeEventListener('online',flush)}
+  }, [])
   const [planIntent, setPlanIntent] = useState(() => initialTrainingScreen(trainingDocument,profile,initialPlanIntent)===SCREEN.WEEK
     ? {profileId:profile.id,intent:initialPlanIntent} : null)
   const planSetupEligible=eligiblePlanSetup(trainingDocument,profile)

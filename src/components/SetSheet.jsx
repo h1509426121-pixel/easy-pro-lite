@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useStepHold } from '../hooks/useStepHold.js'
 
@@ -25,6 +25,8 @@ import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, fallbackReference, preferredMode, preferredPerSide, setReference } from '../core/setReference.js'
 import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, knownMachineContexts, equipmentContextKey, comparableLoad } from '../core/loadContext.js'
 import { createTrainingFeedback } from '../core/trainingFeedback.js'
+import { recordUsage } from '../core/experienceMetrics.js'
+import { createSetExperience } from '../core/experienceFlow.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -242,6 +244,13 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
   const saved = useRef(false)
+  const [experience] = useState(() => createSetExperience({record: recordUsage}))
+  // Count only new-set forms, never edit inputs or values. A strict-mode effect replay is idempotent.
+  useEffect(() => {
+    if (ctx.editId) return
+    if (open !== false) experience.open()
+    else experience.finish(false)
+  }, [ctx.editId, open, experience])
   const repsField = useRef(null)
   // Guesses may follow the target station; an explicit entry is not a guess.
   const manual = useRef({
@@ -391,8 +400,10 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     saved.current = true
     if (!commit(next, { expectedDocument: document, onError: setError })) {
       saved.current = false
+      if (!ctx.editId) experience.failed()
       return
     }
+    if (!ctx.editId) experience.finish(true)
     // 真实记录已落盘；反馈失败也不能阻止记组弹层退出。
     let transitioned = false
     try {
@@ -422,7 +433,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} label="记组">
+      <Sheet open={open} onClose={onClose} label="记组" onClickCapture={ctx.editId ? undefined : event => { if (event.target?.closest?.('button,summary,input,select,textarea')) experience.click() }}>
         <header className="sheet-head set-sheet-head">
           <div className="set-title">
             <h2 className="set-title-main">{name}</h2>

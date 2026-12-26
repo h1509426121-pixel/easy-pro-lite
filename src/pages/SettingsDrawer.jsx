@@ -8,6 +8,9 @@ import PickerSheet from '../components/PickerSheet.jsx'
 import UpdateCard from '../components/UpdateCard.jsx'
 import TrainingBuddies, { buddyRows } from '../components/TrainingBuddies.jsx'
 import PrivateBackupPanel from '../components/PrivateBackupPanel.jsx'
+import ExperiencePanel from '../components/ExperiencePanel.jsx'
+import { sendFeedback } from '../core/experienceTransport.js'
+import { readUsageSharing, setUsageSharing } from '../core/experienceMetrics.js'
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText, syncSummary } from '../components/syncText.js'
@@ -23,7 +26,7 @@ const THEMES = [
   ['light', '浅色'],
   ['dark', '深色'],
 ]
-const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '备份与恢复', about: '关于 Easy Pro Lite' }
+const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '备份与恢复', feedback: '反馈建议', about: '关于 Easy Pro Lite' }
 
 const exportFile = (document) => {
   const url = URL.createObjectURL(new Blob([exportBackup(document)], { type: 'application/json' }))
@@ -310,7 +313,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               </section>
               <section className="group">
                 <h3 className="t-sub group-title">其他</h3>
-                <ul className="list-group">{row('关于 Easy Pro Lite', `v${version}`, 'about')}</ul>
+                <ul className="list-group">{row('反馈建议', '', 'feedback')}{row('关于 Easy Pro Lite', `v${version}`, 'about')}</ul>
               </section>
             </>
           )}
@@ -473,6 +476,10 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 </div>
               )}
             </section>
+          )}
+
+          {view === 'feedback' && (
+            <ExperiencePanel sendFeedback={sendFeedback} readUsageSharing={readUsageSharing} setUsageSharing={setUsageSharing} />
           )}
 
           {view === 'about' && (

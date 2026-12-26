@@ -164,7 +164,7 @@ function useBackdrop(dismiss) {
  * 统一底部弹层：挂到 body、点遮罩关闭、顶部小横条下拉跟手收起、关闭先播退场动画。
  * open 不传就是「一直开着」，关闭时自己播完动画再 onClose。
  */
-export function Sheet({ open, onClose, beforeDismiss, label, className, children }) {
+export function Sheet({ open, onClose, beforeDismiss, label, className, children, onClickCapture }) {
   const inset = useKeyboardInset()
   const [leaving, dismiss] = useLeaving(open, onClose, beforeDismiss)
   // 进场动画只播一次：拖动或退场之后不再重新触发，否则会从屏幕外再滑进来一次。
@@ -255,6 +255,7 @@ export function Sheet({ open, onClose, beforeDismiss, label, className, children
         aria-hidden={leaving || undefined}
         aria-modal="true"
         aria-label={label}
+        onClickCapture={onClickCapture}
         onAnimationEnd={(event) => event.target === event.currentTarget && setEntering(false)}
         onPointerDown={grab}
         onPointerMove={move}

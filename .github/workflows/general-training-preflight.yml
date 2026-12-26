@@ -1,7 +1,7 @@
 name: General training candidate (no deployment)
 on:
   push:
-    branches: [feat/general-training-next-dot, candidate/logic-1.0.52]
+    branches: [feat/general-training-next-dot, candidate/logic-1.0.52, candidate/feedback-1.0.53]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ env:
   CHROME_BIN: google-chrome
 jobs:
   unit:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,7 +36,7 @@ jobs:
           test -f dist/manifest-ota.json
           test -z "$(find dist -type f \( -name 'training-schema1*' -o -name '*backup*.json' \))"
   browser:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53'
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +58,7 @@ jobs:
           node scripts/smoke-dist.mjs dist
           python3 tests/ux-first-launch-matrix.py
           python3 tests/ux-fresh-onboarding.py
+          python3 tests/ux-experience-feedback.py
       - name: Training, native navigation and keyboard
         if: matrix.group == 'training'
         run: |
@@ -78,7 +79,7 @@ jobs:
         if: matrix.group == 'buddy'
         run: python3 tests/ux-buddy-alternating-flow.py
   database-fixtures:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -92,5 +93,6 @@ jobs:
           npm ci --prefix tests/lite-v2-db
           node tests/lite-v2-db/permissions.mjs
           node tests/lite-v2-db/backup-permissions.mjs
+          node tests/lite-v2-db/feedback-permissions.mjs
           PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/lite-v3-name-db/permissions.mjs
           PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/lite-v3-pair-db/permissions.mjs
