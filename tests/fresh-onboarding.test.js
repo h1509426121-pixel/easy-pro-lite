@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { GUEST_ORIGIN_KEY, previewFreshBackup, restoreFreshBackup, isFreshInstall, persistFreshProfile, nicknameError } from '../src/core/freshOnboarding.js'
 import { BACKUP_KEY, CORRUPT_KEY, DEVICE_KEY, STORE_KEY } from '../src/core/store.js'
 import { CLOUD_KEY } from '../src/core/cloudSync.js'
@@ -50,6 +50,11 @@ describe('fresh onboarding under the writer gate', () => {
     expect(reopened.document.profiles).toEqual(d.profiles)
     expect(reopened.profileId).toBe(d.profiles[0].id)
     expect(isFreshInstall(s,s.listKeys)).toBe(false)
+  })
+  it('Android WebView without randomUUID still creates a bindable UUID profile',()=>{
+    vi.stubGlobal('crypto',{getRandomValues:bytes=>{bytes.fill(7);return bytes}})
+    try{const s=fixture();const d=persistFreshProfile(s,'朋友',s.listKeys);expect(d.profiles[0].id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);expect(d.plans[0].profileId).toBe(d.profiles[0].id)}
+    finally{vi.unstubAllGlobals()}
   })
   it('same nickname on different devices never creates the same identity', () => {
     const a=fixture(),b=fixture()

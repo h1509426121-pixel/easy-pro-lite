@@ -32,6 +32,14 @@ function sessionMatches(raw,lease,ownerId,{requireFresh=false}={}){
     (!requireFresh||s.expires_at>Math.floor(Date.now()/1000))
  }catch{return false}
 }
+// Routing evidence only, not an authenticated session: the prior attempt may
+// have written a new lease and failed to write its session, leaving an old
+// same-owner session with no matching lease. Never use these stale bytes for
+// login, requests, or member identity. They only allow an explicit fresh
+// verification to replace that same protected owner's existing local cache.
+function sessionBelongsToProtectedOwner(raw,ownerId){
+ try{const s=JSON.parse(raw);return object(s)&&s.tenant===ENDPOINT&&s.user_id===ownerId}catch{return false}
+}
 function enrollmentSource(storage){
  const docRaw=storage.getItem(STORE_KEY),cloudRaw=storage.getItem(CLOUD_KEY),markerRaw=storage.getItem(PROTECTED_PAIR_CONFIG_KEY)
  const sessionRaw=storage.getItem(SESSION),lease=storage.getItem(LEASE)
@@ -48,7 +56,7 @@ function enrollmentSource(storage){
  if(markerRaw===null&&marker.status!=='absent')blocked()
  // Never interrupt an existing formal session to claim an old shared space.
  // A retry after marker-first persistence may replace only that same verified owner.
- if(sessionRaw!==null&&(!marker.config||!sessionMatches(sessionRaw,lease,marker.config.ownerId)))blocked()
+ if(sessionRaw!==null&&(!marker.config||!sessionBelongsToProtectedOwner(sessionRaw,marker.config.ownerId)))blocked()
  return {docRaw,cloudRaw,markerRaw,sessionRaw,lease,roomKey:cloud.roomKey,cursor,ownerId:marker.config?.ownerId??null}
 }
 export function protectedPairEnrollmentAvailable(storage,enabled=PROTECTED_PAIR_ENROLLMENT_ENABLED){

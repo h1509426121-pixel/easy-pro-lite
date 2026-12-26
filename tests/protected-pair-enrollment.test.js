@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { enrollProtectedPair } from '../src/core/protectedPairEnrollment.js'
+import { enrollProtectedPair, protectedPairEnrollmentAvailable } from '../src/core/protectedPairEnrollment.js'
 import { PROTECTED_PAIR_CONFIG_KEY, readProtectedPairConfig } from '../src/core/protectedPairConfig.js'
 import { ACCOUNT_PARTNER_SESSION_KEY as SESSION, ACCOUNT_PARTNER_LEASE_KEY as LEASE } from '../src/core/accountPartnerV2.js'
 import { STORE_KEY } from '../src/core/store.js'
@@ -65,4 +65,30 @@ describe('protected pair enrollment',()=>{
     await expect(f.run()).resolves.toEqual({status:'ready',ownerId:A})
     expect(f.writes).toEqual([LEASE,SESSION])
   })
+  it('interrupted same-owner re-enrollment can re-verify without old lease; foreign login remains rejected',async()=>{
+    const f=fixture();const old=auth(A,'old-lease')
+    f.data.set(PROTECTED_PAIR_CONFIG_KEY,marker(A));f.data.set(SESSION,old);f.data.set(LEASE,'old-lease')
+    const write=f.actual.setItem
+    f.actual.setItem=(k,v)=>{if(k===SESSION)throw Error('disk');write(k,v)}
+    await expect(f.run()).rejects.toMatchObject({code:'ENROLLMENT_BLOCKED'})
+    expect(f.data.get(PROTECTED_PAIR_CONFIG_KEY)).toBe(marker(A));expect(f.data.get(SESSION)).toBe(old)
+    expect(f.data.get(LEASE)).toBeUndefined();expect(f.data.get(STORE_KEY)).toBe(original)
+    expect(protectedPairEnrollmentAvailable(f.actual,true)).toBe(true)
+    f.actual.setItem=write;f.opts.identity=B;f.opts.owner=B
+    await expect(f.run()).rejects.toThrow()
+    expect(f.data.get(SESSION)).toBe(old);expect(f.data.has(LEASE)).toBe(false)
+    f.opts.identity=A;f.opts.owner=A
+    await expect(f.run()).resolves.toEqual({status:'ready',ownerId:A})
+    expect(f.data.get(LEASE)).toBe('synthetic-lease')
+    expect(JSON.parse(f.data.get(SESSION))).toMatchObject({user_id:A,lease:'synthetic-lease'})
+    expect(f.data.get(STORE_KEY)).toBe(original);expect(f.data.get(CLOUD_KEY)).toBe(cloud)
+  })
+  it('foreign or other-tenant stale session alongside protected marker fails before login',async()=>{
+    for(const raw of [auth(B,'old-lease'),JSON.stringify({...JSON.parse(auth(A,'old-lease')),tenant:'https://foreign.invalid'})]){
+      const f=fixture();f.data.set(PROTECTED_PAIR_CONFIG_KEY,marker(A));f.data.set(SESSION,raw)
+      expect(protectedPairEnrollmentAvailable(f.actual,true)).toBe(false)
+      await expect(f.run()).rejects.toThrow();expect(f.apiFactory).not.toHaveBeenCalled();expect(f.writes).toEqual([])
+    }
+  })
+
 })

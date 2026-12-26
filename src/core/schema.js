@@ -120,8 +120,21 @@ function cleanPlanNames(plans) {
 
 // ---------- 记录工厂 ----------
 
+// Fresh local profile IDs must keep the same UUID shape in Android WebView
+// where randomUUID can be unavailable but getRandomValues still works.
+// Existing stored IDs are never regenerated. Local IDs are not credentials.
+function localProfileId(){
+  const c=globalThis.crypto
+  if(c?.randomUUID)return c.randomUUID()
+  const bytes=new Uint8Array(16)
+  if(c?.getRandomValues)c.getRandomValues(bytes)
+  else for(let i=0;i<bytes.length;i++)bytes[i]=Math.floor(Math.random()*256)
+  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128
+  const h=[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('')
+  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)
+}
 export function makeProfile(name) {
-  return { id: newId(), name: String(name ?? '').trim() || '我' }
+  return { id: localProfileId(), name: String(name ?? '').trim() || '我' }
 }
 
 /** 自定义动作：只有 id 与 name（Schema-1 原样，不加多余字段）；没有时间戳，云同步靠 touch('movement', id) 记一笔。 */
