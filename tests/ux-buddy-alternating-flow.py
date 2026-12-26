@@ -100,6 +100,10 @@ try:
   def verify_values(dlg,w,r):
    x=dlg.get_by_role('spinbutton');expect(x).to_have_count(2);expect(x.nth(0)).to_have_value(str(w));expect(x.nth(1)).to_have_value(str(r))
   def quick(dlg):return dlg.get_by_role('button',name='保存并帮乙记',exact=True)
+  def quick_pending(dlg):return dlg.get_by_role('button',name='保存待补并帮乙记',exact=True)
+  def any_quick(dlg):
+   # Both legal labels must be absent if there is no uniquely authorized peer.
+   return dlg.get_by_role('button',name='保存并帮乙记',exact=True).or_(quick_pending(dlg))
   def own_next(dlg):return dlg.get_by_role('button',name='记我的下一组',exact=True)
   def buddy_dlg(p):return p.get_by_role('dialog',name='训练搭子代记')
   def check_layout(p,dlg,buttons,tag):
@@ -115,11 +119,16 @@ try:
       Path(folder).mkdir(exist_ok=True,parents=True);p.screenshot(path=str(Path(folder)/(f'{tag}-{width}-{theme}.png')))
   # 1. Isolated same-name stranger has no shortcut. Local form still usable.
   cs=open_own(c)
-  expect(cs.get_by_role('button',name='保存并帮乙记')).to_have_count(0);close_dlg(c,'记组')
+  expect(any_quick(cs)).to_have_count(0);close_dlg(c,'记组')
   print('PASS 1: no quick buddy for ungranted same-name stranger',flush=True)
   # 2. Normal own save with an authorized buddy remains normal, does not open partner modal.
-  close_dlg(a,'选择训练人');os=open_own(a);expect(quick(os)).to_be_visible()
+  close_dlg(a,'选择训练人');os=open_own(a)
+  expect(os.get_by_role('spinbutton').nth(0)).to_have_value('')
+  expect(os.get_by_role('button',name='保存为待补',exact=True)).to_be_visible()
+  expect(quick_pending(os)).to_be_visible();expect(quick(os)).to_have_count(0)
+  # Entering a valid weight must update both labels before any commit occurs.
   set_values(os,20,5)
+  expect(quick(os)).to_be_visible();expect(quick_pending(os)).to_have_count(0)
   os.get_by_role('button',name='保存第1组',exact=True).click()
   expect(os).to_have_count(0);expect(buddy_dlg(a)).to_have_count(0);assert len(own_sets(a,ids[0]))==1 and not records
   print('PASS 2: ordinary own save unchanged and no partner submission',flush=True)
@@ -168,7 +177,7 @@ try:
   pair.update([(ids[2],ids[0]),(ids[0],ids[2])]);selector(a,0)
   expect(a.get_by_role('button',name='帮记',exact=True)).to_have_count(2,timeout=20000)
   close_dlg(a,'选择训练人');os=open_own(a)
-  expect(os.get_by_role('button',name='保存并帮乙记',exact=True)).to_have_count(0);close_dlg(a,'记组')
+  expect(any_quick(os)).to_have_count(0);close_dlg(a,'记组')
   print('PASS 10: multiple eligible peers never auto-select one',flush=True)
   # 11. Receiver stores only peer submission, helper owns only the locally saved groups.
   for _ in range(24):
@@ -219,6 +228,24 @@ try:
   a.get_by_role('dialog',name='选择动作').get_by_role('button',name='哑铃弯举',exact=True).click()
   verify_values(bd,'','');assert len(records)==3
   print('PASS 13: duplicate authorized peer names have distinct ID-backed labels and no draft leakage',flush=True)
+  # 14. A deliberately incomplete own group may start an explicit partner
+  # flow, but remains one local pending record and does not submit for the peer.
+  close_dlg(a,'训练搭子代记')
+  pair.discard((ids[2],ids[0]));pair.discard((ids[0],ids[2]))
+  expect(peer_row(a,'乙')).to_have_count(1,timeout=20000)
+  close_dlg(a,'选择训练人');os=open_own(a,'平板杠铃卧推')
+  set_values(os,33,9);expect(quick(os)).to_be_visible()
+  os.get_by_role('spinbutton').nth(0).fill('')
+  expect(os.get_by_role('button',name='保存为待补',exact=True)).to_be_visible()
+  expect(quick_pending(os)).to_be_visible();expect(quick(os)).to_have_count(0)
+  before=own_sets(a,ids[0]);before_peers=len(records)
+  quick_pending(os).click();bd=buddy_dlg(a)
+  expect(bd.get_by_role('heading',name='帮 乙 记一组')).to_be_visible()
+  expect(bd.get_by_role('button',name='选择动作')).to_contain_text('平板杠铃卧推')
+  verify_values(bd,'','');expect(own_next(bd)).to_have_count(0)
+  after=own_sets(a,ids[0]);assert len(after)==len(before)+1 and len(records)==before_peers
+  assert after[:-1]==before and after[-1]['profileId']==before[0]['profileId'] and after[-1]['weight'] is None and after[-1]['reps']==9
+  print('PASS 14: pending label/explicit transition persists exactly one incomplete own row, no unintended partner submission or values',flush=True)
   assert not errors,errors
   browser.close()
 finally:server.shutdown()

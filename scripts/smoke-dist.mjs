@@ -109,7 +109,8 @@ try {
   const start = "[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='开始使用')"
   await wait('first launch nickname field', nickname)
   await wait('native-ready onboarding', "window.readyScreens.includes('怎么称呼你？')")
-  if (await evaluate("document.body.textContent.includes('应用体验统计') || document.body.textContent.includes('恢复已有记录')")) throw Error('First launch contains deferred content')
+  if (await evaluate("document.body.textContent.includes('应用体验统计')")) throw Error('First launch contains deferred experience explanation')
+  if (!await evaluate("[...document.querySelectorAll('button')].filter(b => b.textContent.trim()==='恢复已有记录').length===1")) throw Error('First launch is missing the single early recovery entry')
   await click('submit blank nickname for validation', start)
   await wait('blank nickname produces validation', "document.querySelector('[role=alert]')?.textContent.includes('请输入昵称')")
   if (await evaluate("Boolean(localStorage.getItem('easy-pro-store-v1'))")) throw Error('Fresh onboarding wrote data before consent')
@@ -120,6 +121,7 @@ try {
   await click('continue to optional plan', start)
   await wait('optional plan setup', "[...document.querySelectorAll('h1')].some(h=>h.textContent.includes('如何开始训练？'))")
   if (await evaluate("Boolean(localStorage.getItem('easy-pro-store-v1'))")) throw Error('Onboarding saved before final choice')
+  if (await evaluate("document.body.textContent.includes('恢复已有记录')")) throw Error('Plan choice duplicates the first-screen recovery entry')
   await click('skip optional plan', "[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label')==='自由训练')")
   await wait('nickname and unique local identity saved', "JSON.parse(localStorage.getItem('easy-pro-store-v1'))?.profiles?.[0]?.name==='合成体验用户'")
   const pid = await evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).profiles[0].id")
