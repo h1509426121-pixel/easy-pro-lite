@@ -5,6 +5,7 @@
 // shared/mapped profiles or reassign any historical set.
 import { dayPlan, dayOfWeek, planSlotId, dayAlternative, uniqueDayMoves } from './plans.js'
 import { validCalendarDay } from './schema.js'
+import { canonicalMovementId } from './movements.js'
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const weekday = value => Number.isInteger(value) && value >= 1 && value <= 7
@@ -115,4 +116,14 @@ export function updateGenericDayDecision(document,device,profileId,day,command) 
   if(!isDayPlanState(state))return null
   // No plan template or actual group is modified.
   return {...document,profiles:document.profiles.map(p=>p.id===profileId?{...p,dayPlanState:state}:p)}
+}
+
+/** Map focus is not plan authority unless it still names a real task on the
+ * current generic profile's effective day. Legacy mapped UX remains unchanged. */
+export function mapPlanReplacementAllowed(document, device, profile, focus, day) {
+  if (!usesDurableDayDecisions(profile)) return true
+  if (focus?.profileId !== profile.id || focus.day !== day || typeof focus.planSlotId !== 'string' || !focus.planSlotId) return false
+  const {plan} = dayDecisionProjection(document, device, profile.id, day)
+  return plan.moves.some(({move}) => planSlotId(plan.scheme, plan.weekday, move) === focus.planSlotId
+    && canonicalMovementId(move.id) === canonicalMovementId(focus.moveId))
 }

@@ -776,6 +776,14 @@ describe('弹层', () => {
     expect(html).toContain('检查安全杠高度')
   })
 
+  it('自由组定位卡仍保留开始记组，但不能修改计划器械', () => {
+    const props = {item: EQUIPMENT_BY_ID['eq-29'], pendingMoveId:'preset:bench-press', onClose:noop, onStartSet:noop, onUseAsReplacement:noop}
+    expect(render(h(EquipmentCard,props),seeded())).toContain('设为当前替换器械')
+    const html=render(h(EquipmentCard,{...props,allowReplacement:false}),seeded())
+    expect(html).toContain('开始记组')
+    expect(html).not.toContain('设为当前替换器械')
+  })
+
   it('器械详情卡：保留地图方位而不显示编号或分区', () => {
     const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-43'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), seeded())
     expect(html).not.toContain('A09')

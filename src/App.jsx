@@ -17,6 +17,7 @@ import SportSheet from './components/SportSheet.jsx'
 import { showToast } from './components/toast.js'
 import { replacementChoice } from './core/equipment.js'
 import { canonicalMovementId } from './core/movements.js'
+import { mapPlanReplacementAllowed } from './core/dayPlanState.js'
 import { sameEntry } from './core/entryDraft.js'
 import { formalInboxPaused } from './core/formalPartnerTransport.js'
 import { trainingHaptic } from './core/trainingFeedback.js'
@@ -448,7 +449,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   }
 
   const useAsReplacement = (equipmentId) => {
-    if (mapFocus?.profileId !== currentOwner.current) return
+    if (mapFocus?.profileId !== currentOwner.current || !mapPlanReplacementAllowed(trainingDocument, device, profile, mapFocus, day)) return
     const moveId = mapFocus?.moveId
     if (!moveId || !replacementChoice(equipmentId, moveId)?.sameMove) return
     updateDevice({ subs: rememberSubstitution(device, profile.id, mapFocus.day || localDate(), moveId, equipmentId) })

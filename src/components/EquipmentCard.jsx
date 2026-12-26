@@ -14,7 +14,7 @@ export const activeMove = (moves, picked) => (picked && moves.includes(picked) ?
 /** 默认详情完整露出动作、肌群、记录和指导；全量浏览、变式均为同一张卡片的子状态。
  * 短网格使用可拖选的浮片，长列表使用原生滚动，始终按所选的真实动作 ID 记组。
  */
-export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveId, pendingEdit = false, registerBackGuard, onClose, onStartSet, onUseAsReplacement }) {
+export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveId, pendingEdit = false, allowReplacement = true, registerBackGuard, onClose, onStartSet, onUseAsReplacement }) {
   const { document, profile } = useStore()
   const storage = categoryOf(item) === '收纳'
   const enabled = useMemo(() => enabledArchiveIds(document, profile.id), [document.sets, document.plans, profile.id])
@@ -55,7 +55,7 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
   const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected || movementForEquipment(item.id), day })
   const recordMove = selected || movementForEquipment(item.id)
   const selectedIsSame = canonicalMovementId(recordMove) === canonicalMovementId(pendingMoveId)
-  const canReplace = pendingMoveId && selectedIsSame && equipmentSupports(item.id, pendingMoveId)
+  const canReplace = allowReplacement && pendingMoveId && selectedIsSame && equipmentSupports(item.id, pendingMoveId)
   const exactLast = last && canonicalMovementId(last.movementId) === canonicalMovementId(recordMove)
 
   // 实际可用高度而非固定的地图占比：完整显示两行或一行，避免切掉最后一排。

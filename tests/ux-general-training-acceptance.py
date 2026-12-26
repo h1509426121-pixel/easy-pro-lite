@@ -39,7 +39,7 @@ try:
             p.get_by_role('button',name='管理',exact=True).click()
             p.get_by_role('button',name='倒蹬，换动作').click()
             p.get_by_placeholder('搜索替代动作').fill('哑铃高脚杯深蹲')
-            p.get_by_role('button',name='哑铃高脚杯深蹲',exact=False).first.click()
+            p.get_by_role('dialog',name='仅今天换动作').get_by_role('button',name='哑铃高脚杯深蹲',exact=False).first.click()
             p.get_by_role('spinbutton').first.fill('12')
             p.get_by_role('spinbutton',name='次数',exact=True).fill('10')
             p.locator('.set-save').click()
@@ -52,7 +52,7 @@ try:
             # real group, without adding credit to the replacement slot.
             p.get_by_role('button',name='选择自由加练动作').click()
             p.get_by_placeholder('搜索动作，或输入新动作名称').fill('哑铃高脚杯深蹲')
-            p.get_by_role('button',name='哑铃高脚杯深蹲',exact=False).first.click()
+            p.get_by_role('dialog',name='选择自由加练动作').get_by_role('button',name='哑铃高脚杯深蹲',exact=False).first.click()
             p.get_by_role('spinbutton').first.fill('12')
             p.get_by_role('spinbutton',name='次数',exact=True).fill('10')
             p.locator('.set-save').click()

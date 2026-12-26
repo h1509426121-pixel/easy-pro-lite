@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { localDate } from '../core/date.js'
+import { mapPlanReplacementAllowed } from '../core/dayPlanState.js'
 import EquipmentCard from '../components/EquipmentCard.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import Icon from '../components/Icon.jsx'
@@ -128,8 +129,9 @@ export default function MapPage(props) {
 }
 
 export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement, onDisableMap }) {
-  const { profile } = useStore()
+  const { profile, document, device } = useStore()
   const { open, close, isOpen } = layers
+  const allowReplacement = useMemo(() => Boolean(pick) || mapPlanReplacementAllowed(document, device, profile, focus, day), [pick, document, device, profile, focus, day])
   const content = PORTRAIT_FLOOR
   // 筛选、搜索词、选中的器械跟训练人走，地图的物理视角在同一健身房共用。
   const [query, setQuery] = useProfileScoped(profile.id, '')
@@ -482,6 +484,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
               pendingMoveId={pick?.movementId || focus?.moveId || ''}
               preferredMoveId={pick?.editId ? '' : searchMove}
               pendingEdit={Boolean(pick?.editId)}
+              allowReplacement={allowReplacement}
               registerBackGuard={layers.registerBackGuard}
               onClose={() => { planCardOrigin.current = null; close('equipment') }}
               onStartSet={(movementId) => planCardOrigin.current == null

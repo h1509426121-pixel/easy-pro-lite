@@ -109,3 +109,15 @@ it('explicit planned locate only carries slot from matching map card and owner/d
   const pick=beginMapPick({pending:{movementId:bench.id,day,planSlotId:slot},day})
   expect(pickedSetContext(pick,'eq-29')).toHaveProperty('planSlotId',slot)
 })
+
+it('a free map focus never permits plan equipment substitution; a valid planned focus does, while old mapped flow stays unchanged',async()=>{
+  const {mapPlanReplacementAllowed}=await import('../src/core/dayPlanState.js')
+  const doc=fixture(), profile=doc.profiles[0],slot=plans.planSlotId(doc.plans[0],1,bench)
+  const focus={profileId:'p', day,moveId:bench.id,equipmentId:'eq-29'}
+  expect(mapPlanReplacementAllowed(doc,{},profile,focus,day)).toBe(false)
+  expect(mapPlanReplacementAllowed(doc,{},profile,{...focus,planSlotId:slot},day)).toBe(true)
+  expect(mapPlanReplacementAllowed(doc,{},profile,{...focus,planSlotId:slot},'2026-12-15')).toBe(false)
+  expect(mapPlanReplacementAllowed(doc,{},profile,{...focus,planSlotId:slot,profileId:'other'},day)).toBe(false)
+  expect(mapPlanReplacementAllowed(doc,{},profile,{...focus,planSlotId:slot,moveId:row.id},day)).toBe(false)
+  expect(mapPlanReplacementAllowed(doc,{},fixture(false).profiles[0],focus,day)).toBe(true)
+})
