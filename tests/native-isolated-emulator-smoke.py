@@ -65,9 +65,9 @@ if __name__ == "__main__":
     im=adb("shell","dumpsys","input_method")
     if re.search(r"mInputShown=true|mIsInputViewShown=true",im):
         adb("shell","input","keyevent","4")
-    tap("继续")
-    wait_node("建立你的训练计划？")
-    tap("暂时跳过")
+    tap("开始使用")
+    wait_node("如何开始训练？")
+    tap("自由训练")
     wait_node("设置")
     tap("设置")
     wait_node(NICK)

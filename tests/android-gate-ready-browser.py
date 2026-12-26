@@ -39,7 +39,7 @@ async def run():
             assert await a.evaluate('[writeCount,fetchCount]')==[0,0]
             await a.get_by_label('昵称',exact=True).fill('合成原生测试')
             await a.get_by_role('button',name='开始使用',exact=True).click()
-            await a.get_by_role('button',name='暂时跳过',exact=True).click()
+            await a.get_by_role('button',name='自由训练',exact=True).click()
             await a.get_by_role('button',name='设置',exact=True).wait_for()
             b=await ctx.new_page();await b.goto(base)
             await test_gate(b,"已在另一个页面打开")

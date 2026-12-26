@@ -118,9 +118,9 @@ try {
     i.dispatchEvent(new Event('input', {bubbles:true}));
   }`)
   await click('continue to optional plan', start)
-  await wait('optional plan setup', "[...document.querySelectorAll('h1')].some(h=>h.textContent.includes('建立你的训练计划'))")
+  await wait('optional plan setup', "[...document.querySelectorAll('h1')].some(h=>h.textContent.includes('如何开始训练？'))")
   if (await evaluate("Boolean(localStorage.getItem('easy-pro-store-v1'))")) throw Error('Onboarding saved before final choice')
-  await click('skip optional plan', "[...document.querySelectorAll('button')].find(b => b.textContent.trim()==='暂时跳过')")
+  await click('skip optional plan', "[...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label')==='自由训练')")
   await wait('nickname and unique local identity saved', "JSON.parse(localStorage.getItem('easy-pro-store-v1'))?.profiles?.[0]?.name==='合成体验用户'")
   const pid = await evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).profiles[0].id")
   await wait('fresh generic profile', "JSON.parse(localStorage.getItem('easy-pro-store-v1')).profiles[0].gymMode==='generic'")

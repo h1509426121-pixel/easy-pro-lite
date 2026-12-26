@@ -13,7 +13,7 @@ def complete_first_launch(page, name='合成用户'):
     expect(page.get_by_role('heading', name='怎么称呼你？')).to_be_visible()
     page.get_by_label('昵称', exact=True).fill(name)
     page.get_by_role('button', name='开始使用', exact=True).click()
-    page.get_by_role('button', name='暂时跳过', exact=True).click()
+    page.get_by_role('button', name='自由训练', exact=True).click()
     expect(page.get_by_role('button', name='设置', exact=True)).to_be_visible()
 
 

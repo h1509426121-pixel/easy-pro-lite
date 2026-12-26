@@ -1,7 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { nicknameError, previewFreshBackup } from '../core/freshOnboarding.js'
-import { markUsageNoticeShown } from '../core/experienceMetrics.js'
-import UsageNotice from './UsageNotice.jsx'
+import Icon from './Icon.jsx'
+
+export function TrainingModeChoice({ screenRef, busy = false, error = '', onBack, onRestore, onChoose, onSkip }) {
+  return <main ref={screenRef} className="welcome-screen welcome-plan">
+    <nav className="welcome-plan-nav" aria-label="建档导航">
+      <button className="welcome-back" type="button" aria-label="返回修改昵称" disabled={busy} onClick={onBack}><Icon name="back" size={22}/></button>
+      {onRestore && <button className="welcome-restore" type="button" disabled={busy} onClick={onRestore}>恢复已有记录</button>}
+    </nav>
+    <div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>
+    <section className="welcome-form" aria-labelledby="training-mode-title">
+      <h1 id="training-mode-title" className="t-title">如何开始训练？</h1>
+      {error && <p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
+      <button type="button" className="welcome-choice welcome-choice-primary" aria-label="建立训练计划" aria-describedby="choose-detail" disabled={busy} onClick={onChoose}>
+        <span className="welcome-choice-copy"><strong>{busy?'正在保存…':'建立训练计划'}</strong><span id="choose-detail">选用模板或自己制定</span></span>
+        <Icon name="chevron" size={22}/>
+      </button>
+      <button type="button" className="welcome-choice" aria-label="自由训练" aria-describedby="free-detail" disabled={busy} onClick={onSkip}>
+        <span className="welcome-choice-copy"><strong>自由训练</strong><span id="free-detail">直接记录，之后再建计划</span></span>
+        <Icon name="chevron" size={22}/>
+      </button>
+    </section>
+  </main>
+}
 
 export default function FreshOnboarding({ onSubmit, onRestore }) {
   const [nickname, setNickname] = useState('')
@@ -14,11 +35,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
   const saving = useRef(false)
   const ready = useRef(false)
   const composing = useRef(false)
-  const noticeSeen = useRef(false)
   const welcome = useRef(null)
-  const initializeUsage = () => {
-    if (noticeSeen.current) { try { markUsageNoticeShown() } catch { /* training remains available */ } }
-  }
   useEffect(() => {
     if (!ready.current) {
       ready.current = true
@@ -36,7 +53,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
   // focus stealing, forced scroll, or scaling during a pinch gesture.
   useEffect(() => {
     const node = welcome.current
-    if (!node || planning || restoring) return
+    if (!node || restoring) return
     const viewport = window.visualViewport
     const resize = () => {
       if (viewport && Math.abs(viewport.scale - 1) < 0.01 && viewport.height > 0) {
@@ -68,7 +85,6 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
     setBusy(true)
     try {
       onSubmit(nickname,intent)
-      initializeUsage()
     } catch (err) {
       saving.current = false
       setBusy(false)
@@ -105,7 +121,7 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
     if (saving.current || !preview || preview.epoch !== readEpoch.current) return
     saving.current = true
     setBusy(true)
-    try { onRestore(preview.text); initializeUsage() }
+    try { onRestore(preview.text) }
     catch(err) {
       saving.current=false
       setBusy(false)
@@ -126,23 +142,19 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
       <button type="submit" disabled={busy} className="btn btn-primary btn-lg block">开始使用</button>
     </form>
   </main>
-  // Recovery and transparent usage reporting remain available before the
-  // first profile is written, on the already-existing plan-choice step.
+  // No report initialization in onboarding. The existing settings notice
+  // enables reporting only after disclosure is actually visible.
+  if (!restoring) return <TrainingModeChoice screenRef={welcome} busy={busy} error={error}
+    onBack={()=>{setPlanning(false);setError('')}} onRestore={onRestore ? ()=>switchRestore(true) : undefined}
+    onChoose={()=>finishNickname('choose')} onSkip={()=>finishNickname('skip')}/>
   return <main className="page-inner stack"
     style={{ maxWidth: 480, margin: 'clamp(16px, 8vh, 64px) auto 0', paddingTop: 'var(--safe-top)', paddingBottom: 'max(24px, var(--safe-bottom))' }}>
     <div className="stack">
       <span className="t-sub">Easy Pro</span>
-      <h1 className="t-title">{restoring?'恢复本机备份':'建立你的训练计划？'}</h1>
-      <p className="t-sub">{restoring?'选择以前导出的训练 JSON 备份，仅恢复到本机。':'可以选用现成计划或自己制定；也可以不设计划，直接自由记录。'}</p>
+      <h1 className="t-title">恢复本机备份</h1>
+      <p className="t-sub">选择以前导出的训练 JSON 备份，仅恢复到本机。</p>
     </div>
-    <UsageNotice onShown={() => { noticeSeen.current = true }} />
-    {!restoring ? <section className="stack">
-      {error&&<p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
-      <button type="button" className="btn btn-primary btn-lg block" disabled={busy} onClick={()=>finishNickname('choose')}>{busy?'正在保存…':'建立训练计划'}</button>
-      <button type="button" className="btn btn-ghost btn-lg block" disabled={busy} onClick={()=>finishNickname('skip')}>暂时跳过</button>
-      {onRestore&&<button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(true)}>恢复已有记录</button>}
-      <button type="button" className="text-btn" disabled={busy} onClick={()=>{setPlanning(false);setError('')}}>返回修改昵称</button>
-    </section> : <section className="stack">
+    <section className="stack">
       <label className="field">
         <span>训练备份文件（JSON）</span>
         <input className="input" type="file" accept=".json,application/json" disabled={busy} onChange={readBackup}/>
@@ -156,6 +168,6 @@ export default function FreshOnboarding({ onSubmit, onRestore }) {
       </div>}
       {error&&<p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
       <button type="button" className="text-btn" disabled={busy} onClick={()=>switchRestore(false)}>返回训练计划选择</button>
-    </section>}
+    </section>
   </main>
 }

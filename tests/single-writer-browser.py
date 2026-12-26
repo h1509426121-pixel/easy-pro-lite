@@ -31,7 +31,7 @@ async def run():
             await b.locator(blocked).wait_for();assert not await b.locator(first).count()
             await a.get_by_label('昵称',exact=True).fill('合成写入测试')
             await a.get_by_role('button',name='开始使用',exact=True).click()
-            await a.get_by_role('button',name='暂时跳过',exact=True).click()
+            await a.get_by_role('button',name='自由训练',exact=True).click()
             await a.locator(app).wait_for()
             async def record(page,weight,reps):
                 await page.locator(app).click()
