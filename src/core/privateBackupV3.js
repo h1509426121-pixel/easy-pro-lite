@@ -16,7 +16,7 @@ const stable=x=>Array.isArray(x)?'['+x.map(stable).join(',')+']':obj(x)?'{'+Obje
 export const sameSnapshot=(a,b)=>stable(a)===stable(b)
 const CREDENTIAL_FIELDS=new Set(['accesstoken','refreshtoken','anonkey','servicekey','servicerolekey','apikey','authorization','password','passphrase','roomkey','credential','credentials','jwt','token','secret'])
 const docKeys=new Set(['_schemaVersion',...TRAINING_ARRAYS,'_tombstones','_syncPending','_syncVersions'])
-export function validatePrivateSnapshot(document,profileId,ownerId=profileId){
+function validatePrivateSnapshotContent(document,profileId,ownerId=profileId){
  if(!obj(document)||document._schemaVersion!==1||!obj(document._tombstones)||validateDocument(document)||Object.keys(document).some(k=>!docKeys.has(k))||TRAINING_ARRAYS.some(k=>!Array.isArray(document[k])))err('训练备份格式不正确。')
  if(document.profiles.length!==1||document.profiles[0]?.id!==profileId)err('备份档案与已验证账户不一致。')
  for(const kind of ['sets','sports','bodyStats','plans','activities'])if(document[kind].some(x=>x.profileId!==profileId))err('记录归属无法核对。')
@@ -27,8 +27,14 @@ export function validatePrivateSnapshot(document,profileId,ownerId=profileId){
    return Object.entries(value).every(([k,v])=>{const normalized=k.replace(/[_-]/g,'').toLowerCase();return !CREDENTIAL_FIELDS.has(normalized)&&(normalized!=='profileid'||v===profileId)&&(normalized!=='ownerid'||v===ownerId)&&walk(v)})
  }
  if(!walk(document))err('备份包含非本人资料或凭据，已停止。')
+ return document
+}
+function assertPrivateSnapshotSize(document){
  if(new TextEncoder().encode(JSON.stringify(document)).length>LIMIT)err('训练备份过大，请先导出文件，未上传。')
  return document
+}
+export function validatePrivateSnapshot(document,profileId,ownerId=profileId){
+ return assertPrivateSnapshotSize(validatePrivateSnapshotContent(document,profileId,ownerId))
 }
 export function createPrivateBackup({scope,api,isEnabled=()=>true}={}){
  const guard=()=>{if(!scope?.active||!uuid(scope.ownerId)||api?.localIdentity?.()!==scope.ownerId||!scope.profileId)err('账户状态变化，备份已停止。')}
@@ -40,7 +46,7 @@ export function createPrivateBackup({scope,api,isEnabled=()=>true}={}){
    if(remote.document!==null)validate(remote.document)
    return remote
  }
- const local=()=>{guard();const raw=scope.getItem(STORE_KEY);if(raw===null)err('暂无本机训练档案。');return validate(JSON.parse(raw))}
+ const local=()=>{guard();const raw=scope.getItem(STORE_KEY);if(raw===null)err('暂无本机训练档案。');return validatePrivateSnapshotContent(JSON.parse(raw),scope.profileId,scope.ownerId)}
  const read=()=>{
    guard();const raw=scope.getItem(PRIVATE_BACKUP_KEY)
    if(raw===null)return {owner_id:scope.ownerId,revision:null,pending:null}
@@ -67,7 +73,11 @@ export function createPrivateBackup({scope,api,isEnabled=()=>true}={}){
  let flight=null
  const run=async()=>{
     allowed();const document=local(),journal=read()
+    // The size limit applies to bytes this request will send, not to newer
+    // local records. A valid, durable pending snapshot must still be retried
+    // byte-for-byte; a newer oversized archive stays untouched on-device.
     if(journal.pending!==null)return send(journal)
+    assertPrivateSnapshotSize(document)
     const remote=await readRemote()
     allowed()
     if(remote.document!==null&&sameSnapshot(remote.document,document)){

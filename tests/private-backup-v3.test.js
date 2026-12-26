@@ -70,5 +70,45 @@ describe('private backup snapshot CAS',()=>{
    const request=backup.backup();await entered;enabled=false;release({owner_id:A,revision:'0',document:null})
    await expect(request).rejects.toThrow('暂停');expect(x.api.putPrivateBackup).not.toHaveBeenCalled()
  })
+ it('uses UTF-8 bytes for the transport cap, not the number of characters',async()=>{
+   const oversized={...doc(),sets:[{id:'s',profileId:A,note:'练'.repeat(540000)}]}
+   const raw=JSON.stringify(oversized)
+   expect(raw.length).toBeLessThan(1536*1024)
+   expect(new TextEncoder().encode(raw).length).toBeGreaterThan(1536*1024)
+   const x=fixture(oversized)
+   await expect(x.controller.backup()).rejects.toThrow('训练备份过大')
+   expect(x.api.getPrivateBackup).not.toHaveBeenCalled()
+   expect(x.api.putPrivateBackup).not.toHaveBeenCalled()
+   expect(x.scope.getItem(STORE_KEY)).toBe(raw)
+ })
+ it('retries a valid pending snapshot even after newer local records exceed the send limit',async()=>{
+   const x=fixture(), original=x.api.putPrivateBackup.getMockImplementation()
+   x.api.putPrivateBackup.mockImplementationOnce(async(...a)=>{await original(...a);throw Error('lost ack')})
+   await expect(x.controller.backup()).rejects.toThrow('lost ack')
+   const oversized={...doc(),sets:[{id:'s',profileId:A,note:'练'.repeat(540000)}]}
+   const raw=JSON.stringify(oversized)
+   x.scope.setItem(STORE_KEY,raw)
+   expect(await x.controller.backup()).toMatchObject({status:'saved',revision:'1',matchesCurrent:false})
+   expect(x.api.putPrivateBackup.mock.calls[1]).toEqual(x.api.putPrivateBackup.mock.calls[0])
+   expect(x.remote().document).toEqual(doc())
+   expect(x.scope.getItem(STORE_KEY)).toBe(raw)
+   await expect(x.controller.backup()).rejects.toThrow('训练备份过大')
+   expect(x.api.putPrivateBackup).toHaveBeenCalledTimes(2)
+ })
+ it('reports a confirmed earlier snapshot as saved, not a failed transfer, when local data grows during upload',async()=>{
+   const x=fixture(), original=x.api.putPrivateBackup.getMockImplementation()
+   const oversized={...doc(),sets:[{id:'s',profileId:A,note:'练'.repeat(540000)}]}
+   const raw=JSON.stringify(oversized)
+   x.api.putPrivateBackup.mockImplementationOnce(async(...a)=>{
+     const result=await original(...a)
+     x.scope.setItem(STORE_KEY,raw)
+     return result
+   })
+   expect(await x.controller.backup()).toMatchObject({status:'saved',revision:'1',matchesCurrent:false})
+   expect(x.remote().document).toEqual(doc())
+   expect(x.scope.getItem(STORE_KEY)).toBe(raw)
+   await expect(x.controller.backup()).rejects.toThrow('训练备份过大')
+   expect(x.api.putPrivateBackup).toHaveBeenCalledTimes(1)
+ })
  it('key ordering is not a data conflict',()=>{expect(sameSnapshot({b:1,a:[2,3]},{a:[2,3],b:1})).toBe(true);expect(sameSnapshot({a:[2,3]},{a:[3,2]})).toBe(false)})
 })

@@ -48,15 +48,28 @@ try:
             assert next(x for x in saved(p)['plans'] if x['active'])==active
             expect(p.get_by_role('progressbar',name='今日计划进度')).to_have_attribute('aria-valuenow','1')
             expect(p.get_by_text('原计划：倒蹬',exact=True)).to_be_visible()
-            p.reload();expect(p.get_by_role('button',name='哑铃高脚杯深蹲，记一组')).to_be_visible()
-            assert saved(p)['sets']==[row]
+            # Explicitly free training of the SAME movement must remain a
+            # real group, without adding credit to the replacement slot.
+            p.get_by_role('button',name='选择自由加练动作').click()
+            p.get_by_placeholder('搜索动作，或输入新动作名称').fill('哑铃高脚杯深蹲')
+            p.get_by_role('button',name='哑铃高脚杯深蹲',exact=False).first.click()
+            p.get_by_role('spinbutton').first.fill('12')
+            p.get_by_role('spinbutton',name='次数',exact=True).fill('10')
+            p.locator('.set-save').click()
+            p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length===2")
+            freed=saved(p)['sets'][1]
+            assert freed['id']!=row['id'] and freed['movementId']==row['movementId'] and 'planSlotId' in freed and freed['planSlotId'] is None
+            expect(p.get_by_role('progressbar',name='今日计划进度')).to_have_attribute('aria-valuenow','1')
+            p.reload();expect(p.get_by_role('button',name='哑铃高脚杯深蹲，记一组').first).to_be_visible()
+            assert saved(p)['sets']==[row,freed]
+            expect(p.get_by_role('progressbar',name='今日计划进度')).to_have_attribute('aria-valuenow','1')
             # True scheduled rest (Wednesday) remains a rest day, not first setup.
             p.clock.set_fixed_time('2026-12-16T12:00:00+08:00');p.reload()
             expect(p.locator('[data-screen=today][aria-hidden=false] h2').filter(has_text='自由日')).to_be_visible()
             expect(p.locator('[data-screen=today][aria-hidden=false] img[src*=mascot-rest]')).to_be_visible()
             expect(p.get_by_role('button',name='建立训练计划',exact=True)).to_have_count(0)
-            assert saved(p)['sets']==[row] and not calls and not errors
+            assert saved(p)['sets']==[row,freed] and not calls and not errors
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
-            ctx.close(); print(f'PASS plan-first, real replacement credit, no template mutation, reload and rest: {width} {theme}',flush=True)
+            ctx.close(); print(f'PASS plan-first, explicit planned/free split, no template mutation, reload and rest: {width} {theme}',flush=True)
         browser.close()
 finally: server.shutdown();server.server_close()

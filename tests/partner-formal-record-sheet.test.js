@@ -85,6 +85,25 @@ describe('formal account Lite native helper sheet',()=>{
   expect(f.pending().value.payload.weight).toBe(17.25)
   expect(await s.save(buddy,draft)).toBe(false);expect(submit).toHaveBeenCalledTimes(1)
  })
+ it.each(['SESSION_CHANGED','SESSION_REQUIRED','ACCOUNT_REQUIRED','IDENTITY_MISMATCH'])('halts stale form on %s even if cached account UUID remains unchanged',async(code)=>{
+  // The authenticated transport can reject a replaced session/lease before or
+  // after its network request while the cached account UUID is still the same.
+  // Such a form must not retry itself against the new session. The exact
+  // pending group remains available for an explicit fresh open.
+  const submit=vi.fn().mockRejectedValueOnce(Object.assign(Error('身份待核对'),{code})).mockResolvedValueOnce(validAck)
+  const f=fake(submit),s=partnerRecordSession(f.client,owner)
+  expect(await s.save(buddy,draft)).toBe(false)
+  expect(s.getSnapshot().blocked).toBe(true)
+  const pending=f.pending().value
+  expect(await s.save(buddy,{...draft,reps:'99'})).toBe(false)
+  expect(submit).toHaveBeenCalledTimes(1)
+  expect(partnerRecordSession(f.client,owner)).toBe(s)
+  const reopened=partnerRecordSession(f.client,owner,{explicitOpen:true})
+  expect(reopened.getSnapshot().pending).toEqual(pending)
+  expect(submit).toHaveBeenCalledTimes(1)
+  expect(await reopened.save(buddy,{...draft,reps:'99'})).toBe(true)
+  expect(submit.mock.calls[0]).toEqual(submit.mock.calls[1])
+ })
  it('old identity session cannot submit after scope change on same client',async()=>{
   const f=fake(),before=partnerRecordSession(f.client,owner)
   f.setUid(other)

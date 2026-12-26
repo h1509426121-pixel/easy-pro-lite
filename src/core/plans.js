@@ -96,6 +96,35 @@ export function completePlanSetup(document, profileId) {
 /** 明确记录所属的方案与计划日槽位，实际动作/器械独立，普通自由加练不会被事后归入临时替代。 */
 export const planSlotId = (scheme, weekday, move) => JSON.stringify([scheme?.id, weekday, move.id])
 
+/** Accounting is a stable profile property, not a map display preference. */
+export const usesExplicitPlanIntent = profile => profile?.gymMode === 'generic'
+
+/**
+ * New generic entries record either the captured plan slot or explicit null
+ * (free/unassigned). Missing property remains the legacy record format. Keep
+ * saved attribution on same-day edits; changing date clears that attribution.
+ */
+export function planSetIntentFields({ document, profile, ctx = {}, day, editing }) {
+  const generic = usesExplicitPlanIntent(profile)
+  if (editing) return day !== editing.day && (generic || editing.planSlotId) ? { planSlotId: null } : {}
+  // Legacy profiles that intentionally hide the map already support a
+  // temporary plan-task substitution. Keep that explicit slot behavior while
+  // normal mapped legacy entries keep their original movement fallback.
+  const unassigned = generic ? { planSlotId: null } : {}
+  const raw = ctx.planSlotId
+  if (ctx.profileId !== profile.id || ctx.day !== day || typeof raw !== 'string' || !raw || raw.length > 1024) return unassigned
+  let slot
+  try { slot = JSON.parse(raw) } catch { return unassigned }
+  if (!Array.isArray(slot) || slot.length !== 3 || JSON.stringify(slot) !== raw || !Number.isInteger(slot[1]) || slot[1] < 1 || slot[1] > 7 ||
+      typeof slot[0] !== 'string' || !slot[0] || typeof slot[2] !== 'string' || !slot[2]) return unassigned
+  const scheme = document.plans.find(entry => isScheme(entry) && entry.profileId === profile.id && entry.id === slot[0])
+  const task = scheme && dayOfWeek(scheme, slot[1])
+  // Do not infer a task from the actual movement: an explicit substitution
+  // may intentionally be another movement. Verify the captured task belongs
+  // to the record's owner, and never reassign to a different/current task.
+  return task && !task.isFreeDay && task.moves.some(move => move.id === slot[2]) ? { planSlotId: raw } : unassigned
+}
+
 /** 通用档案的计划完成度只统计有效正式组，待补信息仍保留在明细中。 */
 export const isCountablePlanSet = (set) => Number.isInteger(set?.reps) && set.reps > 0 && MODE_ORDER.includes(set.mode) && set.setType !== 'warmup'
   && (!isWeightedMode(set.mode) || (Number.isFinite(set.weight) && set.weight >= 0))
@@ -167,10 +196,11 @@ export function dayPlan(document, profileId, dayIso, overrideWeekday) {
   const rows = orderedSets(document.sets.filter((set) => set.profileId === profileId && set.day === dayIso))
   const byMove = new Map(distinct.map((move) => [move.id, []]))
   const bySlot = new Map(distinct.map(move => [planSlotId(scheme, weekday, move), move]))
-  const generic = document.profiles?.find(profile => profile.id === profileId)?.gymMode === 'generic'
+  const generic = usesExplicitPlanIntent(document.profiles?.find(profile => profile.id === profileId))
   for (const set of rows) {
     const owner = typeof set.planSlotId === 'string' && set.planSlotId
-      ? bySlot.get(set.planSlotId) : ownerForMovement(distinct, set.movementId)
+      ? bySlot.get(set.planSlotId)
+      : generic && Object.hasOwn(set, 'planSlotId') ? undefined : ownerForMovement(distinct, set.movementId)
     if (owner) byMove.get(owner.id).push(set)
   }
   const moves = distinct.map((move) => ({

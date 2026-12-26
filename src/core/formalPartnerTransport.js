@@ -259,6 +259,11 @@ function planPage({before,decoded,response,journal,scope}) {
     if(byCursor.has(row.cursor)&&byCursor.get(row.cursor)!==row.entry_id)corrupt()
     let disposition,reason=''
     const accepted=compatible.get(row.entry_id),t=tomb(next,row.entry_id),local=rowAt(next,'sets',row.entry_id)
+    // A partner's payload intentionally contains no recipient-task intent.
+    // Mark only new generic receipts unassigned, leaving historical records
+    // and the authenticated immutable transport payload intact.
+    const acceptedRecord=accepted&&next.profiles.find(p=>p.id===scope.profileId)?.gymMode==='generic'
+      ? {...accepted.record,planSlotId:null} : accepted?.record
     if(!accepted){
       disposition='quarantined';reason=bad.get(row.entry_id)||'unsupported-record'
     } else if(existsElsewhere(next,row.entry_id,'sets')||local.length>1||t!==undefined&&(t?.deleted!==true||t.kind!=='set')){
@@ -267,7 +272,7 @@ function planPage({before,decoded,response,journal,scope}) {
       disposition='deleted';reason='local-tombstone'
     } else if(local.length===1){
       if(local[0].profileId!==scope.profileId){disposition='quarantined';reason='local-owner-conflict'}
-      else if(seen&&seen.disposition!=='quarantined'||same(local[0],accepted.record)){
+      else if(seen&&seen.disposition!=='quarantined'||same(local[0],accepted.record)||same(local[0],acceptedRecord)){
         disposition='retained-local';reason='local-record-preserved'
       }else {disposition='quarantined';reason='existing-record-id-conflict'}
     } else if(recoveryMentions(next.correctionBackups,row.entry_id)){
@@ -285,7 +290,7 @@ function planPage({before,decoded,response,journal,scope}) {
         }
       }
       if(!disposition){
-        next.sets.push(clone(accepted.record));disposition='imported';added++
+        next.sets.push(clone(acceptedRecord));disposition='imported';added++
       }
     }
     if(disposition==='quarantined')quarantined++

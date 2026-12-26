@@ -81,7 +81,7 @@ export function persistFreshProfile(storage, nickname, listKeys) {
 // A returning user can restore a local JSON backup before naming a fresh
 // profile, but account-bound backup envelopes always require verified identity.
 export function previewFreshBackup(text) {
-  if (typeof text !== 'string' || text.length > 20 * 1024 * 1024) throw new Error('请选择不超过 20 MB 的训练备份。')
+  if (typeof text !== 'string' || text.length > 20 * 1024 * 1024 || new TextEncoder().encode(text).length > 20 * 1024 * 1024) throw new Error('请选择不超过 20 MB 的训练备份。')
   let envelope
   try { envelope = JSON.parse(text) } catch { throw new Error('不是有效的 JSON 备份文件。') }
   if (envelope?.format === 'easy-pro-lite-account-backup-v2' || (envelope?.ownerId && envelope?.document)) {

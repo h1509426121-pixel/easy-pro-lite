@@ -16,6 +16,7 @@ import SetSheet from './components/SetSheet.jsx'
 import SportSheet from './components/SportSheet.jsx'
 import { showToast } from './components/toast.js'
 import { replacementChoice } from './core/equipment.js'
+import { canonicalMovementId } from './core/movements.js'
 import { sameEntry } from './core/entryDraft.js'
 import { formalInboxPaused } from './core/formalPartnerTransport.js'
 import { trainingHaptic } from './core/trainingFeedback.js'
@@ -36,7 +37,16 @@ const MapPage = lazy(() => import('./pages/MapPage.jsx'))
 const THEME_COLORS = { light: '#F6F4EF', dark: '#151311' }
 
 /** 从地图开始记组：带上训练页正在看的那一天——补录历史时不能悄悄记到系统今天。 */
-export const startSetFromMap = (day, equipmentId, movementId) => ({ movementId, equipmentId, day: day || localDate() })
+export const startSetFromMap = (day, equipmentId, movementId, { focus, originNonce, profileId, selectedDay } = {}) => ({
+  movementId, equipmentId, day: day || localDate(),
+  // Only the card opened by this explicit plan locate can carry its task.
+  // Selecting an ordinary card/other action or a stale day does not infer one.
+  ...(typeof focus?.planSlotId === 'string' && focus.planSlotId &&
+      originNonce != null && originNonce === focus.nonce && profileId === focus.profileId &&
+      focus.day === day && selectedDay === day && equipmentId === focus.equipmentId &&
+      canonicalMovementId(movementId) === canonicalMovementId(focus.moveId)
+    ? { planSlotId: focus.planSlotId } : {}),
+})
 
 /**
  * 「去地图自选其他器械」：换器械弹层和可能压在它下面的记组弹层一起关掉（不关的话记组会盖住地图和顶部提示条），
@@ -49,6 +59,7 @@ export const beginMapPick = ({ close, pending, day }) => {
 }
 
 const mapDraft = (pending) => ({
+  ...(Object.hasOwn(pending, 'planSlotId') ? { planSlotId: pending.planSlotId } : {}),
   ...(pending.draft ? { draft: { ...pending.draft } } : {}),
   ...(pending.editBaseline ? { editBaseline: { ...pending.editBaseline } } : {}),
 })
@@ -429,9 +440,10 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   }
 
   // 带上正在看的那一天：补录历史时从地图设的替换器械要记到那一天，不能悄悄记到今天。
-  const locate = (equipmentId, moveId = '') => {
+  const locate = (equipmentId, moveId = '', intent = {}) => {
     if (profile.id !== currentOwner.current) return
-    setMapFocus({ equipmentId, moveId, day, profileId: profile.id, nonce: Date.now() })
+    setMapFocus({ equipmentId, moveId, day, profileId: profile.id, nonce: Date.now(),
+      ...(typeof intent.planSlotId === 'string' ? { planSlotId: intent.planSlotId } : {}) })
     setScreen(SCREEN.MAP)
   }
 
@@ -480,7 +492,8 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     // 从编辑页去地图选器械期间，记录也可能被另一台设备删除。
     // 不为已失效的编辑目标写入替换设置；返回同一记组入口显示不可用提示。
     const currentEdit = pending.editId && trainingDocument.sets.find((set) => set.id === pending.editId && set.profileId === profile.id)
-    if (choice.sameMove && (!pending.editId || (currentEdit && (!pending.editBaseline || sameEntry(pending.editBaseline, currentEdit))))) {
+    if (choice.sameMove && (profile.gymMode !== 'generic' || pending.planSlotId || currentEdit?.planSlotId) &&
+      (!pending.editId || (currentEdit && (!pending.editBaseline || sameEntry(pending.editBaseline, currentEdit))))) {
       updateDevice({ subs: rememberSubstitution(device, profile.id, pending.day, pending.movementId, equipmentId) })
     }
     finishMapPick(pending, choice.sameMove ? pickedSetContext(pending, equipmentId) : startSetFromMap(pending.day, equipmentId, choice.movementId))
@@ -499,7 +512,8 @@ function TrainingApp({buddyService, initialPlanIntent}) {
                 layers={layers}
                 pick={mapPick}
                 onCancelPick={() => mapPick && cancelMapPick(mapPick)}
-                onStartSet={(equipmentId, movementId) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(mapFocus?.day || day, equipmentId, movementId)))}
+                onStartSet={(equipmentId, movementId, originNonce) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(mapFocus?.day || day, equipmentId, movementId,
+                  { focus: mapFocus, originNonce, profileId: currentOwner.current, selectedDay: day })))}
                 onUseAsReplacement={(equipmentId) => (mapPick ? usePickedEquipment(equipmentId) : useAsReplacement(equipmentId))}
               />
             </Suspense>

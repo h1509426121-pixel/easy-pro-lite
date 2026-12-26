@@ -147,6 +147,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   const gesture = useRef(null)
   const tap = useRef(null)
   const handled = useRef('')
+  const planCardOrigin = useRef(null)
   const pendingCenter = useRef(null)
   const sizeRef = useRef(size)
   sizeRef.current = size
@@ -287,6 +288,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
 
   const select = (id, zoom = false, preferred = '') => {
     if (!isTrainingStation(id)) return
+    planCardOrigin.current = null
     setSelectedId(id)
     setSearchMove(preferred)
     setSelectionNonce(n => n + 1)
@@ -324,6 +326,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   useEffect(() => {
     if (!focus?.equipmentId || !ready || handled.current === focus.nonce || !isTrainingStation(focus.equipmentId)) return
     handled.current = focus.nonce
+    planCardOrigin.current = focus.planSlotId ? focus.nonce : null
     setSearchMove('')
     setSelectedId(focus.equipmentId)
     setSelectionNonce(n => n + 1)
@@ -340,6 +343,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
  
   useEffect(() => {
     if (isOpen('equipment')) return
+    planCardOrigin.current = null
     pendingCenter.current = null
     setSelectedId('')
     // 卡片关掉后按整个视口把地图夹回原位：开卡时为了给卡片让位把它挪偏了，全览下又拖不回去。
@@ -479,8 +483,9 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
               preferredMoveId={pick?.editId ? '' : searchMove}
               pendingEdit={Boolean(pick?.editId)}
               registerBackGuard={layers.registerBackGuard}
-              onClose={() => close('equipment')}
-              onStartSet={(movementId) => onStartSet(selected.id, movementId)}
+              onClose={() => { planCardOrigin.current = null; close('equipment') }}
+              onStartSet={(movementId) => planCardOrigin.current == null
+                ? onStartSet(selected.id, movementId) : onStartSet(selected.id, movementId, planCardOrigin.current)}
               onUseAsReplacement={onUseAsReplacement}
             />
           )}

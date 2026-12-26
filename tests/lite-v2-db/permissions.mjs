@@ -88,13 +88,20 @@ try {
    await denied(()=>rpc('submit',A,'record:'+i,{...payload,note:'changed'}))
    ids.push({id:first.entry_id,payload})
   }
+  // Identical numbers are not an idempotency key: intentionally recording the
+  // same action twice must produce two distinct receipt IDs for the same helper.
+  const sameA=await rpc('submit',A,'same-numbers:1',base)
+  const sameB=await rpc('submit',A,'same-numbers:2',base)
+  assert.notEqual(sameA.entry_id,sameB.entry_id)
+  assert.deepEqual(await rpc('submit',A,'same-numbers:1',base),{...sameA,duplicate:true})
+  ids.push({id:sameA.entry_id,payload:base},{id:sameB.entry_id,payload:base})
   // Independent helpers can use an identical local client ID for this owner.
   await as(C); const other=await rpc('submit',A,'record:0',base)
   assert.notEqual(other.entry_id,ids[0].id);ids.push({id:other.entry_id,payload:base})
  })
  await step('malformed fields and body/identity/health metadata never enter inbox',async()=>{
   await as(B)
-  const bad=[{...base,profileId:'forged'},{...base,owner_id:A},{...base,healthDays:{}},{...base,set:{weight:70}},{...base,id:'forged'},
+  const bad=[{...base,profileId:'forged'},{...base,owner_id:A},{...base,recorded_by:C},{...base,created_by:C},{...base,healthDays:{}},{...base,set:{weight:70}},{...base,id:'forged'},
    {...base,day:'2026-02-30'},{...base,day:'0000-12-25'},{...base,mode:'x'},{...base,weight:-1},{...base,reps:-1},
    {...base,reps:1.25},{...base,reps:9007199254740992},{...base,weight:null,reps:null},{...base,mode:'body',weight:1},
    {...base,movementId:' '},{...base,movementName:1},{...base,perSide:1},{...base,note:'a'.repeat(1001)},
@@ -112,6 +119,7 @@ try {
   for(let i=0;i<all.length;i++){
    const r=all[i];assert.match(r.cursor,/^[1-9][0-9]*$/)
    assert.equal(r.payload.id,r.entry_id);assert.equal(r.payload.createdAt,r.received_at);assert.equal(r.payload.updatedAt,r.received_at)
+   assert.equal(r.created_by,i===all.length-1?C:B)
    assert.match(r.received_at,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
    const {id,createdAt,updatedAt,...native}=r.payload;assert.deepEqual(native,ids[i].payload)
   }

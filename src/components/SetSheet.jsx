@@ -19,7 +19,8 @@ import {
   weightFieldLabel,
   weightIncrement,
 } from '../core/movements.js'
-import { dayPlan, ownerForMovement } from '../core/plans.js'
+import { ownerForMovement, planSetIntentFields, planSlotId, usesExplicitPlanIntent } from '../core/plans.js'
+import { dayDecisionProjection } from '../core/dayPlanState.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, fallbackReference, preferredMode, preferredPerSide, setReference } from '../core/setReference.js'
 import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, knownMachineContexts, equipmentContextKey, comparableLoad } from '../core/loadContext.js'
@@ -138,9 +139,12 @@ export const savedToast = ({ editing, ordinal, diff = null, mode = '', weightUni
  */
 export function planEquipmentSubs({ document, device, profileId, set }) {
   if (!set?.equipmentId || gymModeFor(device, document.profiles?.find(p => p.id === profileId)) === 'generic') return null
-  const entries = dayPlan(document, profileId, set.day, device.dayOverrides?.[profileId]?.[set.day]).moves
-  const owner = ownerForMovement(entries.map(({ move }) => move), set.movementId)
-  const entry = entries.find(({ move }) => move === owner)
+  const {plan} = dayDecisionProjection(document, device, profileId, set.day)
+  const entries = plan.moves
+  const intentBased = usesExplicitPlanIntent(document.profiles?.find(p => p.id === profileId))
+  const entry = intentBased
+    ? entries.find(({ move }) => planSlotId(plan.scheme, plan.weekday, move) === set.planSlotId)
+    : entries.find(({ move }) => move === ownerForMovement(entries.map(({ move }) => move), set.movementId))
   if (!entry) return null
   // 备选动作可以计入主动作的目标组数，但不能把备选器械写给主动作。
   // 真正同动作的器械别名仍然允许反哺。
@@ -379,8 +383,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       // Do not retrofit an old unknown record. Editing may explicitly change its
       // context; clear the old marker if changing the associated counting mode.
       ...(draft.loadContext || editing?.loadContext ? { loadContext: loadContextOf({ ...draft, movementId }) || null } : {}),
-      ...(editing && editing.planSlotId && draft.day !== editing.day ? { planSlotId: null } : {}),
-      ...(!editing && generic && ctx.planSlotId && ctx.day === draft.day ? { planSlotId: ctx.planSlotId } : {}),
+      ...planSetIntentFields({ document, profile, ctx: { ...ctx, profileId: ownerId }, day: draft.day, editing }),
     }
     const record = editing ? null : makeSet(fields)
     const next = editing ? patchSet(document, editing.id, fields) : withSet(document, record)
@@ -495,7 +498,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             </div>
             {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
             {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，同时带走草稿及编辑基线。 */}
-            {!generic && <button type="button" className="text-btn set-equipment-change" disabled={ownerMismatch} onClick={() => onReplace({ profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', draft: { ...draft, manual: { ...manual.current } }, ...(baseline ? { editBaseline: baseline } : {}), onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>}
+            {!generic && <button type="button" className="text-btn set-equipment-change" disabled={ownerMismatch} onClick={() => onReplace({ profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', draft: { ...draft, manual: { ...manual.current } }, ...planSetIntentFields({ document, profile, ctx: { ...ctx, profileId: ownerId }, day: draft.day, editing }), ...(baseline ? { editBaseline: baseline } : {}), onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>}
           </div>}
           {generic && !draft.equipmentId && draft.mode !== 'body' && !standardFreeWeight(movementId, draft.mode) && (
             <div className="set-context-row">

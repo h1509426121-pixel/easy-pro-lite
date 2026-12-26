@@ -3,7 +3,7 @@ import { isDistance } from "./movements.js"
 import { localDate } from './date.js'
 import { growthDelta, growthEligible, growthKey } from './growth.js'
 import { isTimed, isWeightedMode } from './movements.js'
-import { dayPlan } from './plans.js'
+import { dayDecisionProjection } from './dayPlanState.js'
 import { comparableLoad } from './loadContext.js'
 
 const uncertain = /估计|回忆为|待确认|待核|重量待补/
@@ -33,10 +33,8 @@ export function alignedGain(set, reference) {
 
 export function createTrainingFeedback({ document, next, device, set, reference, today = localDate() }) {
   if (!set || set.day !== today || document.sets.some((row) => row.id === set.id) || !next.sets.some((row) => row.id === set.id)) return null
-  const override = device.dayOverrides?.[set.profileId]?.[set.day]
-  const skipped = device.skipped?.[set.profileId]?.[set.day] ?? {}
-  const beforePlan = dayPlan(document, set.profileId, set.day, override)
-  const afterPlan = dayPlan(next, set.profileId, set.day, override)
+  const { plan: beforePlan } = dayDecisionProjection(document, device, set.profileId, set.day)
+  const { plan: afterPlan, skippedForDay: skipped } = dayDecisionProjection(next, device, set.profileId, set.day)
   const owner = afterPlan.moves.find((entry) => entry.rows.some((row) => row.id === set.id))
   const active = (plan) => plan.day.isFreeDay ? [] : plan.moves.filter((entry) => !skipped[entry.move.id] && entry.target > 0)
   const complete = (entries) => entries.length > 0 && entries.every((entry) => entry.done >= entry.target)

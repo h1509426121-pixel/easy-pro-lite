@@ -157,6 +157,15 @@ describe('optional first-launch local restore, without creating a placeholder pr
     expect(()=>restoreFreshBackup(s,bad,s.listKeys,true)).toThrow()
     expect(s.writes).toEqual([])
   })
+  it('rejects a UTF-8 backup over the file limit before preview or restore, without creating a profile',()=>{
+    const s=fixture()
+    const large=JSON.stringify({...old,sets:[{...old.sets[0],note:'练'.repeat(7*1024*1024)}]})
+    expect(large.length).toBeLessThan(20*1024*1024)
+    expect(new TextEncoder().encode(large).length).toBeGreaterThan(20*1024*1024)
+    expect(()=>previewFreshBackup(large)).toThrow('请选择不超过 20 MB')
+    expect(()=>restoreFreshBackup(s,large,s.listKeys,true)).toThrow('请选择不超过 20 MB')
+    expect(s.writes).toEqual([])
+  })
   it('snapshot write failure rolls back and allows another restore attempt',()=>{
     const s=fixture(),write=s.setItem
     s.setItem=(k,v)=>{if(k===BACKUP_KEY)throw new Error('space');write(k,v)}

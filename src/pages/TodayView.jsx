@@ -14,7 +14,8 @@ import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
 import { defaultEquipmentForDay, equipmentLabel, equipmentSupports, gymModeFor, resolveEquipmentForMove } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
-import { dayAlternative, dayOfWeek, dayPlan, lastSessionMovements, planCompletion, planSlotId, rememberDayAlternative } from '../core/plans.js'
+import { dayOfWeek, lastSessionMovements, planCompletion, planSlotId, rememberDayAlternative, usesExplicitPlanIntent } from '../core/plans.js'
+import { dayDecisionProjection, updateGenericDayDecision, usesDurableDayDecisions } from '../core/dayPlanState.js'
 import { withoutRecord } from '../core/schema.js'
 import { sameEntry } from '../core/entryDraft.js'
 import { orderedSets, ordinalOnDay, preferredMode } from '../core/setReference.js'
@@ -114,9 +115,23 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const currentFeedback = feedback?.profileId === profile.id && feedback?.day === day ? feedback : null
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
-  // 调休顺延：今天临时套用周几的计划（只存本机 device，按人按天）。
-  const overrideWeekday = device.dayOverrides?.[profile.id]?.[day]
-  const scheduled = dayPlan(document, profile.id, day, overrideWeekday)
+  // 通用档案的当日决定随训练档案备份；旧映射档案仍使用原本的本机设置。
+  const decisions = dayDecisionProjection(document, device, profile.id, day)
+  const { overrideWeekday, plan: scheduled } = decisions
+  const durableDay = usesDurableDayDecisions(profile)
+  const saveDayDecision = (command, source = document) => {
+    // A picker opened before midnight cannot overwrite the next day's state.
+    if (day !== localDate()) {
+      showToast('日期已变化，请重新核对今日计划')
+      return false
+    }
+    const next = updateGenericDayDecision(source, device, profile.id, day, command)
+    if (!next) {
+      showToast('今日计划已变化，请重新核对后再操作')
+      return false
+    }
+    return commit(next, { expectedDocument: source })
+  }
   const subs = generic ? {} : device.subs?.[profile.id]?.[day] ?? {}
   const [confirmation, setConfirmation] = useState(null)
   const confirmId = confirmation?.id ?? ''
@@ -147,8 +162,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const previewOnly = day > today && !recordView
   const unconfigured = generic && isToday && showPlanSetup && !todaySets.length && !sports.length
   const plan = recordView ? { ...scheduled, day: { isFreeDay: false, moves: [] }, moves: [] } : scheduled
-  // 今日跳过只存在本机 device 里（按人按天），不写进同步文档，也不改周计划模板。
-  const skippedForDay = device.skipped?.[profile.id]?.[day] ?? {}
+  // 不改周计划模板，通用档案按具体方案和当天槽位保存。
+  const skippedForDay = decisions.skippedForDay
   const activeMoves = plan.moves.filter((entry) => !skippedForDay[entry.move.id])
   const skippedMoves = plan.moves.filter((entry) => skippedForDay[entry.move.id])
   // 被跳过的动作不计入当天目标，也不再拖累进度；全部跳过时不算「已完成」。
@@ -162,11 +177,13 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   }
 
   const skipMove = (moveId) => {
-    updateDevice({ skipped: rememberSkip(device, profile.id, day, moveId) })
+    if (durableDay) return saveDayDecision({ type: 'skip', moveId, value: true })
+    return updateDevice({ skipped: rememberSkip(device, profile.id, day, moveId) })
   }
 
   const unskipMove = (moveId) => {
-    updateDevice({ skipped: clearSkip(device, profile.id, day, moveId) })
+    if (durableDay) return saveDayDecision({ type: 'skip', moveId, value: false })
+    return updateDevice({ skipped: clearSkip(device, profile.id, day, moveId) })
   }
 
   const rememberSub = (moveId, equipmentId) => {
@@ -174,13 +191,16 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   }
 
   const slotFor = (move) => planSlotId(plan.scheme, plan.weekday, move)
+  const intentFor = (move) => generic || usesExplicitPlanIntent(profile) ? { planSlotId: slotFor(move) } : {}
   const plannedAlternative = (move) => {
     if (!generic) return ''
-    const chosen = dayAlternative(device, profile.id, day, slotFor(move))
+    const chosen = decisions.alternativeFor(slotFor(move))
     return moveOptions.some(item => item.id === chosen) ? chosen : ''
   }
-  const setAlternative = (move, movementId) => {
-    return updateDevice({ planAlternatives: rememberDayAlternative(device, profile.id, day, slotFor(move), canonicalMovementId(move.id) === canonicalMovementId(movementId) ? '' : movementId) })
+  const setAlternative = (move, movementId, source = document) => {
+    const value = canonicalMovementId(move.id) === canonicalMovementId(movementId) ? '' : movementId
+    if (durableDay) return saveDayDecision({ type: 'alternative', moveId: move.id, value }, source)
+    return updateDevice({ planAlternatives: rememberDayAlternative(device, profile.id, day, slotFor(move), value) })
   }
   const clearSub = (move, free = false) => {
     if (generic) { if (!free) setAlternative(move, ''); return }
@@ -189,12 +209,13 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     rememberSub(move.id, equipmentId)
   }
 
-  const startChosenAlternative = (move, movementId) => {
-    if (setAlternative(move, movementId) === false) return
-    onOpenSet({ movementId, equipmentId: '', day, planSlotId: slotFor(move) })
+  const startChosenAlternative = (move, movementId, source = document) => {
+    if (setAlternative(move, movementId, source) === false) return
+    onOpenSet({ movementId, equipmentId: '', day, ...intentFor(move) })
   }
 
-  const replaceMove = (move, equipmentId) => {
+  const replaceMove = (move, equipmentId, fromPlan = true) => {
+    if (generic && !fromPlan) return startFree()
     if (generic) {
       picker.open({
         title: '仅今天换动作',
@@ -206,8 +227,16 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         searchPlaceholder: '搜索替代动作',
         onPick: movementId => startChosenAlternative(move, movementId),
         onCreate: name => {
-          const created = createCustomMovement({ document, name, commit, touch })
-          if (created) startChosenAlternative(move, created.id)
+          // The new movement and later day choice use successive committed
+          // snapshots, not the stale render that opened the picker.
+          let source = document
+          const committed = next => {
+            if (!commit(next, { expectedDocument: source })) return false
+            source = next
+            return true
+          }
+          const created = createCustomMovement({ document, name, commit: committed, touch })
+          if (created) startChosenAlternative(move, created.id, source)
         },
       })
       return
@@ -219,9 +248,10 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       equipmentId,
       mode,
       title: move.name,
+      ...(fromPlan ? intentFor(move) : {}),
       onPick: (picked) => {
-        rememberSub(move.id, picked)
-        onOpenSet({ movementId: move.id, equipmentId: picked, day })
+        if (fromPlan || !usesExplicitPlanIntent(profile)) rememberSub(move.id, picked)
+        onOpenSet({ movementId: move.id, equipmentId: picked, day, ...(fromPlan ? intentFor(move) : {}) })
       },
     })
   }
@@ -230,7 +260,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const startAlt = (move) => {
     if (generic) { startChosenAlternative(move, move.altId); return }
     const altEquipmentId = resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: move.altId }, gymMode })
-    onOpenSet({ movementId: move.altId, equipmentId: altEquipmentId, day })
+    onOpenSet({ movementId: move.altId, equipmentId: altEquipmentId, day, ...intentFor(move) })
   }
 
   // 调休换天：今天没去成、想直接套用另一天的计划。覆盖只影响今天，不改周计划模板。
@@ -245,7 +275,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       title: '调休换天',
       options,
       onPick: (value) => {
-        updateDevice({ dayOverrides: value === 'reset' ? clearDayOverride(device, profile.id, day) : rememberDayOverride(device, profile.id, day, value) })
+        if (durableDay) return saveDayDecision({ type: 'override', value: value === 'reset' ? null : value })
+        return updateDevice({ dayOverrides: value === 'reset' ? clearDayOverride(device, profile.id, day) : rememberDayOverride(device, profile.id, day, value) })
       },
     })
   }
@@ -411,7 +442,9 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                         className="move-title"
                         aria-expanded={item ? undefined : expanded}
                         aria-label={item ? `定位 ${actualName}` : `${actualName}，查看已记录组`}
-                        onClick={() => item ? onLocate(equipmentId, move.id) : toggleMove(move.id)}
+                        onClick={() => item
+                          ? usesExplicitPlanIntent(profile) ? onLocate(equipmentId, move.id, intentFor(move)) : onLocate(equipmentId, move.id)
+                          : toggleMove(move.id)}
                       >
                         <h3 className="move-name">{actualName}</h3>
                       </button>
@@ -427,7 +460,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                       type="button"
                       className="add-set"
                       aria-label={`${actualName}，记一组`}
-                      onClick={() => onOpenSet({ movementId: actualMovementId, equipmentId, day, ...(generic ? {planSlotId: slotFor(move)} : {}) })}
+                      onClick={() => onOpenSet({ movementId: actualMovementId, equipmentId, day, ...intentFor(move) })}
                     >
                       <Icon name="plus" size={18} />
                     </button>
@@ -523,7 +556,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                     <MotionCollapse key={`rows:${profile.id}:${day}`} open={openMoves.has(movementId)}>
                       <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={knownMovement ? (id) => onOpenSet({ editId: id }) : undefined} onRemove={(id) => remove('set', id)} />
                     </MotionCollapse>
-                    {knownMovement && <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions generic={generic} move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId)} onReset={() => clearSub(move, true)} /></MotionCollapse>}
+                    {knownMovement && <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions generic={generic} move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId, false)} onReset={() => clearSub(move, true)} /></MotionCollapse>}
                   </article>
                 )
               })}

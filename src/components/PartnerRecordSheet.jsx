@@ -59,7 +59,11 @@ export function partnerRecordPayload(draft, today = localDate()) {
 
 const terminalError = error => {
   const code = String(error?.code || '').toUpperCase(), status = Number(error?.httpStatus || error?.status || error?.statusCode)
-  return status === 401 || status === 403 || ['UNAUTHORIZED', 'FORBIDDEN', 'AUTH_REQUIRED', 'REVOKED', 'REQUEST_REVOKED', 'NOT_ACCEPTED', 'PARTNER_NOT_AUTHORIZED', '42501'].includes(code)
+  // The authenticated client can detect a lease/account change even when the
+  // same UUID is visible again. Do not let a stale form retry against that
+  // new session without an explicit reopen; keep the exact pending original.
+  return status === 401 || status === 403 || ['SESSION_CHANGED', 'SESSION_REQUIRED', 'ACCOUNT_REQUIRED', 'IDENTITY_MISMATCH',
+    'UNAUTHORIZED', 'FORBIDDEN', 'AUTH_REQUIRED', 'REVOKED', 'REQUEST_REVOKED', 'NOT_ACCEPTED', 'PARTNER_NOT_AUTHORIZED', '42501'].includes(code)
     || /撤销|已拒绝|未授权|无权限|没有权限|授权.*失效|未接受|撤回|revoked|not accepted|not authorized|not_authorized|forbidden|permission denied|inactive request/i.test(String(error?.message || ''))
 }
 

@@ -166,7 +166,7 @@ export function makeSet({ profileId, day, movementId, movementName, equipmentId 
     perSide: Boolean(perSide),
     note: note || '',
     ...(context ? { loadContext: context } : {}),
-    ...(typeof planSlotId === 'string' && planSlotId.length > 0 && planSlotId.length <= 1024 ? { planSlotId } : {}),
+    ...(planSlotId === null || (typeof planSlotId === 'string' && planSlotId.length > 0 && planSlotId.length <= 1024) ? { planSlotId } : {}),
     updatedAt: isoNow(),
   }
 }

@@ -49,7 +49,7 @@ describe('generic new training actions',()=>{
  beforeEach(()=>{
    day=localDate(); env.slots=[]; env.picker.mockClear(); onOpenSet=vi.fn()
    const profile={id:'p',name:'访客',gymMode:'generic',planSetupEligible:true}
-   env.store={document:{...emptyDocument(),profiles:[profile],plans:[{entryType:'planScheme',source:'blank',active:true,profileId:'p',id:'s',days:{[weekdayNumber(day)]:{moves:[],isFreeDay:true}}}]},profile,device:{},commit:vi.fn(()=>true),updateDevice:vi.fn(patch=>{env.store.device={...env.store.device,...patch}})}
+   env.store={document:{...emptyDocument(),profiles:[profile],plans:[{entryType:'planScheme',source:'blank',active:true,profileId:'p',id:'s',days:{[weekdayNumber(day)]:{moves:[],isFreeDay:true}}}]},profile,device:{},commit:vi.fn((next,opts)=>{if(opts?.expectedDocument&&opts.expectedDocument!==env.store.document)return false;env.store.document=next;env.store.profile=next.profiles.find(p=>p.id===profile.id);return true}),updateDevice:vi.fn(patch=>{env.store.device={...env.store.device,...patch}})}
  })
  it('explicit new blank user sees plan and direct-training entries; true rest does not',()=>{
    const onChoosePlan=vi.fn()
@@ -94,4 +94,22 @@ describe('generic new training actions',()=>{
    expect(details).toBeTruthy()
    expect(details.props.onEdit).toBeTypeOf('function')
  })
+ it('map opt-in is a display setting: generic planned plus still carries the slot; explicit free picker never does',()=>{
+   const m={id:'preset:bench-press',name:'卧推',pointId:'eq-29',targetSets:3}
+   env.store.document.plans[0].days[weekdayNumber(day)]={moves:[m],isFreeDay:false}
+   env.store.device.gymModeByProfile={p:'mapped'}
+   const onLocate=vi.fn()
+   const node=render({onLocate})
+   const add=find(node,n=>n.props?.['aria-label']==='卧推，记一组')
+   add.props.onClick()
+   const slot=planSlotId(env.store.document.plans[0],weekdayNumber(day),m)
+   expect(onOpenSet).toHaveBeenLastCalledWith(expect.objectContaining({movementId:m.id,day,planSlotId:slot}))
+   const locate=find(node,n=>n.props?.['aria-label']==='定位 卧推')
+   expect(locate).toBeTruthy(); locate.props.onClick()
+   expect(onLocate).toHaveBeenCalledWith('eq-29',m.id,{planSlotId:slot})
+   find(node,n=>n.props?.['aria-label']==='选择自由加练动作').props.onClick()
+   env.picker.mock.calls.at(-1)[0].onPick(m.id)
+   expect(onOpenSet.mock.calls.at(-1)[0]).not.toHaveProperty('planSlotId')
+ })
+
 })

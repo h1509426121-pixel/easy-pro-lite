@@ -123,8 +123,9 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
     setSelected(i => event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.max(0, Math.min(last, (i < 0 ? last : i) + (event.key === 'ArrowLeft' ? -1 : 1))))
   }
 
+  const chartLabel = connectPoints ? '趋势折线图' : '历史记录散点图'
   return (
-    <svg className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" tabIndex={0} aria-label={active ? `趋势折线图，${active.label}：${round(active.value)}${unit}` : '趋势折线图，可滑动或使用左右方向键查看数据'}
+    <svg className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" tabIndex={0} aria-label={active ? `${chartLabel}，${active.label}：${round(active.value)}${unit}` : `${chartLabel}，可滑动或使用左右方向键查看数据`}
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)} onPointerLeave={event => { if (!gesture.current?.moving) finish(event, true) }} onKeyDown={key}>
       <line className="chart-axis" x1={PAD.left} x2={WIDTH - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} />
       <line className="chart-axis" x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={PAD.top + plotH} />

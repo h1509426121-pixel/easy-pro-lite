@@ -200,7 +200,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const chartMode = chart?.set.mode || ''
   // 从进步卡进入时先显示与卡片相同的可比口径；切换指标仍可查看普通趋势。
   const comparison = chart?.type && chartKey === chartDefaultMetric(chart)
-  const unknownLoad = Boolean(chart && profile.gymMode === 'generic' && !comparableLoad(chart.set))
+  // Comparable load is a property of the recorded context, not of the profile or map setting.
+  const unknownLoad = Boolean(chart && !comparableLoad(chart.set))
   const displayChartName = chart ? (['自定义动作','未命名动作',''].includes(movementName(chart.set.movementId, document.movements)) ? chart.set.movementName || movementName(chart.set.movementId, document.movements) : movementName(chart.set.movementId, document.movements)) : ''
   const comparisonBasis = comparison ? chart.basis ?? null : null
   const chartPoints = chartShown
