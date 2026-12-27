@@ -65,3 +65,35 @@ it('动作历史给出每个可比口径的最近记录，不依赖刷新纪录'
   const groups=movementHistoryGroups([a,b,m,other,unknown],'p1','2026-12-26')
   expect(groups.map(x=>x.id)).toEqual(['b','unknown','m'])
 })
+
+it.each(['待补','待核','待确认','估计','回忆','回忆为'])('explicit uncertainty %s is never a repeat, comparison, verified progress or a new record', async note=>{
+  const { quickRepeatDraft, compareToAligned }=await import('../src/core/setReference.js')
+  const { growthSummary }=await import('../src/core/growth.js')
+  const fields={...base,loadContext:free}
+  const prior=set('prior','2026-12-20',fields)
+  const recent=set('recent','2026-12-26',{...fields,weight:25,note})
+  expect(growthEligible(recent)).toBe(false)
+  expect(growthDelta(recent,[prior])).toBeNull()
+  expect(growthSummary([prior,recent],{start:prior.day,end:recent.day})).toEqual([])
+  expect(alignedGain(recent,{aligned:prior,exact:true})).toBe('')
+  expect(alignedGain({...recent,note:''},{aligned:{...prior,note},exact:true})).toBe('')
+  expect(quickRepeatDraft({profiles:[{id:'p1'}],sets:[recent]},recent)).toBeNull()
+  expect(compareToAligned({...prior,note},recent)).toBeNull()
+  expect(compareToAligned(prior,recent)).toBeNull()
+  expect(prefillFor({aligned:recent,today:[]},false)).toEqual({weight:'',reps:'12'})
+  expect(movementSeries([prior,recent],{...fields}).at(-1)).toMatchObject({setId:recent.id,uncertain:true,value:25})
+})
+
+it('uncertain chart points stay visible but cannot create a trend segment or replace a verified same-day point', async()=>{
+  const {createElement:h}=await import('react')
+  const {renderToStaticMarkup}=await import('react-dom/server')
+  const {default:LineChart}=await import('../src/components/LineChart.jsx')
+  const rows=[set('valid','2026-12-18',{loadContext:free}),set('estimate','2026-12-18',{weight:999,note:'估计',loadContext:free}),
+    set('doubt','2026-12-19',{weight:30,note:'回忆',loadContext:free}),set('last','2026-12-20',{weight:25,loadContext:free})]
+  const points=movementSeries(rows,{...base,loadContext:free})
+  expect(points.map(p=>p.setId)).toEqual(['valid','doubt','last'])
+  const markup=renderToStaticMarkup(h(LineChart,{points:points.map(p=>({...p,label:p.day})),unit:' kg'}))
+  expect(markup).toContain('chart-dot is-unmarked')
+  expect(markup).not.toContain('class="chart-line"')
+  expect(renderToStaticMarkup(h(LineChart,{points:points.slice(0,2).map(p=>({...p,label:p.day})),unit:' kg'}))).toContain('待确认')
+})

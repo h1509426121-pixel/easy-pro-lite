@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { FRIEND_TRIAL_CSP } from './src/core/friendTrialConfig.js'
 
-import { writeOtaManifest } from './scripts/write-ota-manifest.mjs'
+import { embedUpgradeBuildId, writeOtaManifest } from './scripts/write-ota-manifest.mjs'
 
 const DIST = fileURLToPath(new URL('./dist', import.meta.url))
 
@@ -15,6 +15,7 @@ const otaManifest = () => ({
   apply: 'build',
   closeBundle() {
     const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+    embedUpgradeBuildId(DIST)
     const manifest = writeOtaManifest(DIST, Date.now(), version)
     console.log(`manifest-ota.json：${Object.keys(manifest.files).length} 个文件，version ${manifest.version}`)
   },

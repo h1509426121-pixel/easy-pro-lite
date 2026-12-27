@@ -29,7 +29,7 @@ try:
      import json
      p.add_init_script('if(location.hostname==="127.0.0.1" && localStorage.getItem("'+cloudkey+'")===null)localStorage.setItem("'+cloudkey+'",'+json.dumps(json.dumps(room))+')')
    p.goto(url)
-   if not legacy:complete_first_launch(p)
+   if not legacy and p.get_by_role('heading',name='怎么称呼你？').is_visible():complete_first_launch(p)
    expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible()
    return c,p,calls
   def no_auth(calls): assert not any('/auth/v1/' in x or 'easy-phone-auth' in x or 'easy_v2_' in x for x in calls),calls
@@ -48,9 +48,10 @@ try:
    expect(p.locator('.switch-pill')).to_have_count(0)
    expect(p.get_by_role('button',name='开启训练搭子')).to_have_count(0)
    settings(p);buddies(p)
-   expect(p.get_by_role('button',name='开启训练搭子')).to_be_visible()
-   p.get_by_role('button',name='开启训练搭子').click();expect(p.get_by_label('已有账号')).to_be_visible()
-   no_auth(calls);p.get_by_role('button',name='返回',exact=True).click();expect(p.get_by_role('heading',name='设置',exact=True)).to_be_visible()
+   expect(p.get_by_role('button',name='添加搭子')).to_be_visible()
+   p.get_by_role('button',name='添加搭子').click();expect(p.get_by_label('账号名',exact=True)).to_be_visible()
+   no_auth(calls);p.get_by_role('button',name='返回',exact=True).click();expect(p.get_by_role('heading',name='训练搭子',exact=True)).to_be_visible()
+   p.get_by_role('button',name='返回',exact=True).click();expect(p.get_by_role('heading',name='设置',exact=True)).to_be_visible()
    p.get_by_role('button',name='关闭',exact=True).click();expect(p.get_by_role('button',name='设置',exact=True)).to_be_focused()
    no_auth(calls);c.close();print('PASS 1 single guest unchanged, Settings opt-in and back, zero account calls',flush=True)
    c,p,calls=page(legacy=True)
@@ -61,9 +62,9 @@ try:
    expect(p.get_by_text('本机',exact=True)).to_be_visible()
    expect(p.get_by_text('旧同步仍开启',exact=False)).to_have_count(0)
    expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_have_count(0)
-   expect(p.get_by_label('已有账号')).to_have_count(0)
+   expect(p.get_by_label('账号名',exact=True)).to_have_count(0)
    picture(p,'offline-existing')
-   p.get_by_role('button',name='添加搭子',exact=False).click();expect(p.get_by_label('已有账号')).to_be_visible()
+   p.get_by_role('button',name='添加搭子',exact=False).click();expect(p.get_by_label('账号名',exact=True)).to_be_visible()
    no_auth(calls);assert p.evaluate("localStorage.getItem('"+dbkey+"')")==baseline
    c.close();print('PASS 2 offline existing pair remains enabled without remote claim or login',flush=True)
    for width in [320,375,430]:
@@ -84,7 +85,8 @@ try:
      expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_have_count(0)
      picture(p,f'legacy-default-{width}-{theme}')
      p.get_by_role('button',name='添加搭子',exact=False).click()
-     expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_be_visible()
+     expect(p.get_by_text('暂不能添加新搭子',exact=True)).to_be_visible()
+     expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_have_count(0)
      assert p.evaluate("localStorage.getItem('"+cloudkey+"')")==cloud_before
      assert p.evaluate("localStorage.getItem('"+dbkey+"')")==baseline
      no_auth(calls);assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')

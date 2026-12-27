@@ -79,6 +79,27 @@ try{
   await db.query('select public.easy_v3_lite_backup_put($1,$2,$3::jsonb)',['0',op(12),JSON.stringify(doc)])
   assert.equal((await pull()).legacy_backup,true);await deny(()=>push(13,first(C)))
  })
+ await step('new explicitly scoped training rows round-trip through unchanged V4 and V3 SQL; legacy rows remain intact',async()=>{
+  await as(A)
+  const before=(await pull()).rows.filter(r=>r.kind==='set')
+  const intended={...row('audit2-assigned',0),movementId:'preset:bench-press',movementName:'平板杠铃卧推',equipmentId:'',mode:'total',perSide:false,note:'',planIntentVersion:1,planSlotId:JSON.stringify(['scheme:default:'+A,6,'preset:bench-press']),loadContext:'machine:测试器械'}
+  const free={...intended,id:'audit2-free',planSlotId:null,weight:null}
+  const ack=await push(14,[change('set',intended.id,intended),change('set',free.id,free)])
+  assert.equal(ack.status,'applied')
+  const rows=(await pull()).rows.filter(r=>r.kind==='set')
+  assert.deepEqual(rows.find(r=>r.id===intended.id).value,intended)
+  assert.deepEqual(rows.find(r=>r.id===free.id).value,free)
+  assert.deepEqual(rows.filter(r=>!r.id.startsWith('audit2-')),before)
+  const replay=await push(14,[change('set',intended.id,intended),change('set',free.id,free)])
+  assert.equal(replay.status,'already')
+  await as(B);assert.equal((await pull()).rows.some(r=>r.id.startsWith('audit2-')),false)
+  await as(C)
+  const snapshot={_schemaVersion:1,profiles:[{id:C,name:'同名'}],movements:[],sets:[{...intended,id:'audit2-backup',profileId:C,planSlotId:null}],activities:[],sports:[],bodyStats:[],plans:[],correctionBackups:[],_tombstones:{}}
+  const result=(await db.query('select public.easy_v3_lite_backup_put($1,$2,$3::jsonb) r',['1',op(15),JSON.stringify(snapshot)])).rows[0].r
+  assert.equal(result.status,'applied')
+  const restored=(await db.query('select public.easy_v3_lite_backup_get() r')).rows[0].r
+  assert.deepEqual(restored.document,snapshot)
+ })
  await step('10k records fit in bounded row pages, no snapshot cap',async()=>{
   await as(B);let count=0
   for(let i=0;i<100;i++){

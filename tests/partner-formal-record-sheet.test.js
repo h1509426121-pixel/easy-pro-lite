@@ -112,3 +112,15 @@ describe('formal account Lite native helper sheet',()=>{
   expect(f.client.submit).not.toHaveBeenCalled()
  })
 })
+
+it('confirmed stale recipient slot leaves editable original form values, not a locked duplicate-risk retry',async()=>{
+ const submit=vi.fn().mockRejectedValueOnce(Object.assign(Error('对方的今日计划已变化，本组尚未保存。'),{code:'STAGE2_PLAN_CHANGED'})).mockResolvedValueOnce(validAck)
+ const f=fake(submit),session=controller(f.client)
+ const planned={...draft,equipmentId:'',planIntentVersion:1,planSlotId:JSON.stringify(['recipient-plan',5,draft.movementId]),loadContext:'standard-free-weight'}
+ expect(await session.save(buddy,planned)).toBe(false)
+ expect(session.getSnapshot().pending).toBeNull()
+ expect(session.getSnapshot().error).toContain('返回刷新计划')
+ expect(await session.save(buddy,{...planned,planSlotId:null})).toBe(true)
+ expect(submit.mock.calls[0][1]).not.toEqual(submit.mock.calls[1][1])
+ expect(submit.mock.calls[1][2]).toMatchObject({planIntentVersion:1,planSlotId:null,weight:17.25,reps:9})
+})

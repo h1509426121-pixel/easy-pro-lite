@@ -10,8 +10,8 @@ import { Sheet } from '../components/Sheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, fullDate, listDate, localDate, weekDates, weekMonthLabel, weekdayNumber } from '../core/date.js'
 import { gymModeFor } from '../core/equipment.js'
-import { canonicalMovementId, movementOptions } from '../core/movements.js'
-import { activeScheme, addScheme, completePlanSetup, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
+import { trainingMovementKey, trainingMovementOptions } from '../core/movements.js'
+import { activeScheme, addScheme, completePlanSetup, needsInitialPlan, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
 import { planDraftDirty, planDraftHasEdits, planDraftMatches, planEditorReps, planGroupTotal, startPlanDraft } from '../core/planEditor.js'
 import { displayPlanNote, templateList } from '../data/planTemplates.js'
 import { usePicker } from '../hooks/usePicker.js'
@@ -178,14 +178,12 @@ export function FirstPlanNext({ profileId, completedFor, active, onGoToday }) {
 export default function WeekPlanView({ layers, openPicker, openPlanImport, planSetupEligible, initialPlanIntent, onPlanIntentConsumed, planViewActive = true, onGoToday }) {
   const { document, profile, device, commit, touch } = useStore()
   const gymMode = gymModeFor(device, profile)
-  const generic = gymMode === 'generic'
-  const planWord = generic ? '计划' : '方案'
+  const planWord = '方案'
   const picker = usePicker(openPicker)
   const schemes = schemesOf(document, profile.id)
   const scheme = activeScheme(document, profile.id)
-  const isFirstPlan = gymMode === 'generic' && (planSetupEligible ?? profile.planSetupEligible) === true
-    && scheme?.source === 'blank' && Object.values(scheme.days || {}).every(day => day.isFreeDay === true && !(day.moves || []).length)
-  const moveOptions = useMemo(() => movementOptions(document.movements, { gymMode }), [document.movements, gymMode])
+  const isFirstPlan = needsInitialPlan(scheme, planSetupEligible ?? profile.planSetupEligible)
+  const moveOptions = useMemo(() => trainingMovementOptions(document.movements, { document }), [document])
   const addOptions = useMemo(() => movementPickerOptions(moveOptions, { gymMode }), [moveOptions, gymMode])
   const today = localDate()
   const weekDate = scheme?.weekStart && today < scheme.weekStart ? scheme.weekStart : today
@@ -385,7 +383,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   // 新建的动作此刻还不在 moveOptions 里（档案刚写入，下一帧才有），所以名字可以由调用方直接带上。
   // 组数沿用现有默认逻辑；推荐次数只在编辑行里展示，不写进计划数据，也不替用户编造目标文本。
   const addMove = (id, name = '') => {
-    if (editing.day.moves.some((move) => canonicalMovementId(move.id) === canonicalMovementId(id))) {
+    if (editing.day.moves.some((move) => trainingMovementKey(move.id,document) === trainingMovementKey(id,document))) {
       showToast('这个动作已在当天计划中，可直接调整组数')
       return
     }
@@ -404,9 +402,9 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
     })
   const pickTemplate = () =>
     picker.open({
-      title: generic ? '选择训练计划' : '从模板新建方案',
-      options: templateList(gymMode).map((template) => ({ value: template.key,
-        label: generic && template.key === 'blank' ? '自定义周计划' : template.name, sub: template.description })),
+      title: '从模板新建方案',
+      options: templateList(profile.gymMode === 'generic' ? 'generic' : gymMode).map((template) => ({ value: template.key,
+        label: template.name, sub: template.description })),
       onPick: create,
     })
   const pickMove = () =>
@@ -428,7 +426,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   const openMenu = () => {
     const options = [
       ...(scheme ? [{ value: 'rename', label: `重命名${planWord}` }] : []),
-      { value: 'new', label: generic ? '新建计划' : '从模板新建方案' },
+      { value: 'new', label: '从模板新建方案' },
       { value: 'ai', label: 'AI 模板导入', sub: '复制模板给 AI，再粘贴回来' },
     ]
     if (schemes.length > 1) options.push({ value: 'delete', label: `删除${planWord}`, sub: '删除后无法恢复' })
@@ -463,14 +461,8 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   return (
     <div className="stack" data-editing={editorOpen ? 'true' : undefined}>
       <div className="stack" inert={editorOpen}>
-          {isFirstPlan && <section className="card stack" aria-label="建立周计划">
-            <h2 className="t-head">建立周计划</h2>
-            <p className="t-sub">选现成计划，也可以自己安排每周训练。</p>
-            <button type="button" className="btn btn-primary block" onClick={pickTemplate}>选择现成计划</button>
-            <button type="button" className="btn btn-ghost block" onClick={() => editDate(weekday, scheme, true)}>自定义周计划</button>
-          </section>}
           <FirstPlanNext profileId={profile.id} completedFor={firstPlanSuccess} active={planViewActive} onGoToday={typeof onGoToday === 'function' ? goToday : undefined} />
-          <section className={`card week-calendar${generic ? ' week-calendar-generic' : ''}`} aria-label="周计划日历">
+          <section className="card week-calendar" aria-label="周计划日历">
             <div className="week-calendar-head">
               <h2 className="t-head week-month">{weekMonthLabel(week)}</h2>
               {schemes.length > 1 && (
@@ -517,7 +509,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
               <h3 className="t-head">{planTitle(day)}</h3>
               {!day.isFreeDay && <p className="day-meta">{moves.length} 个动作 · {groupTotal} 组</p>}
             </div>
-            <button type="button" className="icon-btn is-quiet" disabled={!scheme} onClick={() => editDate(weekday)} aria-label={`编辑 ${DAY_NAMES[weekday]}`}>
+            <button type="button" className="icon-btn is-quiet" disabled={!scheme} onClick={() => editDate(weekday, scheme, isFirstPlan)} aria-label={`编辑 ${DAY_NAMES[weekday]}`}>
               <Icon name="edit" size={18} />
             </button>
           </div>

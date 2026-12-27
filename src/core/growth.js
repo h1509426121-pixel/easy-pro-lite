@@ -3,9 +3,8 @@ import { isDistance } from "./movements.js"
 // 且重量与次数都是有效数值；对比键 = 人 + 动作（归一化）+ 器械 + 计重方式 + perSide。
 
 import { canonicalMovementId } from './movements.js'
-import { comparableLoad, equipmentContextKey, loadContextOf } from './loadContext.js'
+import { comparableLoad, equipmentContextKey, loadContextOf, hasUncertainLoadNote } from './loadContext.js'
 
-const NOTE_BLOCK = /估计|回忆为|待确认|待核|重量待补/
 const WEIGHTED = ['total', 'plates', 'dumbbell', 'assisted']
 const UNWEIGHTED = ['body','bar']
 
@@ -15,7 +14,7 @@ export function growthEligible(set, { timed = false } = {}) {
       set.movementId &&
       comparableLoad(set) &&
       set.setType !== 'warmup' &&
-      !NOTE_BLOCK.test(set.note || '') &&
+      !hasUncertainLoadNote(set) &&
       Number.isInteger(set.reps) &&
       set.reps > 0 &&
       (timed || set.reps <= 999) &&
@@ -137,14 +136,15 @@ export function movementSeries(sets, { profileId, movementId, mode = '', metric 
     const value = metric === 'weight' ? set.weight : set.reps
     const usable = metric === 'weight' ? Number.isFinite(value) : Number.isInteger(value) && value > 0
     if (!usable) return
-    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !comparableLoad(set), setId: set.id }
+    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !comparableLoad(set), setId: set.id, ...(hasUncertainLoadNote(set) ? {uncertain:true} : {}) }
     const current = byDay.get(set.day)
     if (!current) {
       byDay.set(set.day, point)
       return
     }
     const better = metric === 'weight' && set.mode === 'assisted' ? value < current.value : value > current.value
-    if (better) byDay.set(set.day, point)
+    // Never let a larger estimated number hide that day's verified measurement.
+    if ((!point.uncertain && current.uncertain) || (!!point.uncertain === !!current.uncertain && better)) byDay.set(set.day, point)
   })
   return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day) || a.index - b.index)
 }

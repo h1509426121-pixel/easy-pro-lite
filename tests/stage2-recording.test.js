@@ -1,5 +1,5 @@
 import { describe,it,expect } from 'vitest'
-import { pendingSaveLabel } from '../src/components/SetSheet.jsx'
+import { pendingSaveLabel, prefillFor } from '../src/components/SetSheet.jsx'
 import { activeTrialRepeatDraft } from '../src/core/setReference.js'
 const day='2026-12-27'
 const context={profileId:'p',movementId:'preset:hack-squat',day,equipmentId:''}
@@ -38,4 +38,11 @@ describe('plain incomplete-record save labels',()=>{
    expect(pendingSaveLabel({mode:'total',weight:null,reps:30,timed:true})).toBe('先存时长，重量后补')
    expect(pendingSaveLabel({mode:'total',weight:null,reps:100,distance:true})).toBe('先存距离，重量后补')
  })
+})
+
+it('does not turn an unconfirmed or estimated active entry into a new verified weight',()=>{
+  const rows=[r('ok'),r('unsure',{note:'重量待确认'})]
+  expect(activeTrialRepeatDraft(doc(rows),context,{day,ids:['ok','unsure']})).toBeNull()
+  expect(prefillFor({aligned:rows[1],today:[]},false)).toEqual({weight:'',reps:'12'})
+  expect(prefillFor({aligned:null,today:rows},false)).toEqual({weight:'',reps:'12'})
 })

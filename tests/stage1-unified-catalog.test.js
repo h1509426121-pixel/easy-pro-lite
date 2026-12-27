@@ -163,12 +163,12 @@ describe('stage 1 compatibility across planned actions and mapped replacements',
       const document={profiles:[profile],plans:[scheme],sets}
       expect(dayPlan(document,'p',day).moves[0].rows.map(x=>x.id)).toEqual(['old','new'])
       expect(dayPlan(document,'p',day).moves[0].done).toBe(2)
-      expect(planSetIntentFields({document,profile,ctx:{profileId:'p',day,planSlotId:oldSlot},day})).toEqual({planSlotId:oldSlot})
-      expect(planSetIntentFields({document,profile,ctx:{profileId:'p',day,planSlotId:wrongScheme},day})).toEqual({planSlotId:null})
+      expect(planSetIntentFields({document,profile,ctx:{profileId:'p',day,planSlotId:oldSlot},day})).toEqual({planIntentVersion:1,planSlotId:oldSlot})
+      expect(planSetIntentFields({document,profile,ctx:{profileId:'p',day,planSlotId:wrongScheme},day})).toEqual({planIntentVersion:1,planSlotId:null})
       const legacyScheme={...scheme,days:{1:{moves:[{...move,id:raw}]}}}
       const reversed={...document,plans:[legacyScheme]}
       expect(dayPlan(reversed,'p',day).moves[0].rows.map(x=>x.id)).toEqual(['old','new'])
-      expect(planSetIntentFields({document:reversed,profile,ctx:{profileId:'p',day,planSlotId:newSlot},day})).toEqual({planSlotId:newSlot})
+      expect(planSetIntentFields({document:reversed,profile,ctx:{profileId:'p',day,planSlotId:newSlot},day})).toEqual({planIntentVersion:1,planSlotId:newSlot})
       expect(sets[0].movementId).toBe(raw)
       expect(sets[0].planSlotId).toBe(oldSlot)
     }

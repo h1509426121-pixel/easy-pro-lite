@@ -3,7 +3,7 @@
 
 import { FREE_DAY, TEMPLATES, cloneTemplateDays } from '../data/planTemplates.js'
 import { DAY_NAMES, isoNow, weekdayNumber } from './date.js'
-import { unifiedMovementCatalogEnabled, canonicalMovementId, MODE_ORDER, isWeightedMode } from './movements.js'
+import { unifiedMovementCatalogEnabled, canonicalMovementId, trainingMovementKey, MODE_ORDER, isWeightedMode } from './movements.js'
 import { makeScheme } from './schema.js'
 import { orderedSets } from './setReference.js'
 
@@ -80,6 +80,10 @@ export function targetSets(move) {
   return matched && Number(matched[1]) > 0 && Number(matched[1]) <= 99 ? Number(matched[1]) : null
 }
 
+/** Identify an untouched default, never turn someone’s chosen rest week into onboarding. */
+export const needsInitialPlan = (scheme, eligible) => eligible === true && scheme?.source === 'blank'
+  && Object.values(scheme.days || {}).every(day => day?.isFreeDay === true && !(day.moves || []).length)
+
 /** 新用户明确完成计划设置，不能在以后真正安排休息时重新显示首次引导。 */
 export function completePlanSetup(document, profileId) {
   if (!document.profiles?.some(profile => profile.id === profileId && profile.planSetupEligible === true)) return document
@@ -107,28 +111,33 @@ const canonicalPlanSlot = (raw, document) => {
 /** Accounting is a stable profile property, not a map display preference. */
 export const usesExplicitPlanIntent = profile => profile?.gymMode === 'generic'
 
+// New writes carry an explicit version. planSlotId alone cannot identify new
+// records: old mapped documents already contain both explicit nulls and slots.
+export const usesVersionedPlanIntent = set => set?.planIntentVersion === 1
+
 /**
- * New generic entries record either the captured plan slot or explicit null
- * (free/unassigned). Missing property remains the legacy record format. Keep
- * saved attribution on same-day edits; changing date clears that attribution.
+ * Explicitly capture the plan task on every NEW local set, even in older
+ * two-person archives. Existing records keep their original shape when
+ * edited in place; moving a record to a different date invalidates the old
+ * task and is an explicit write, not a migration or automatic relinking.
  */
 export function planSetIntentFields({ document, profile, ctx = {}, day, editing }) {
-  const generic = usesExplicitPlanIntent(profile)
-  if (editing) return day !== editing.day && (generic || editing.planSlotId) ? { planSlotId: null } : {}
-  // Legacy profiles that intentionally hide the map already support a
-  // temporary plan-task substitution. Keep that explicit slot behavior while
-  // normal mapped legacy entries keep their original movement fallback.
-  const unassigned = generic ? { planSlotId: null } : {}
+  if (editing) return day !== editing.day ? { planIntentVersion: 1, planSlotId: null } : {}
+  const assigned = planSlotId => ({ planIntentVersion: 1, planSlotId })
+  const unassigned = assigned(null)
   const raw = ctx.planSlotId
   if (ctx.profileId !== profile.id || ctx.day !== day || typeof raw !== 'string' || !raw || raw.length > 1024) return unassigned
   const slot = parsedPlanSlot(raw)
   if (!slot) return unassigned
   const scheme = document.plans.find(entry => isScheme(entry) && entry.profileId === profile.id && entry.id === slot[0])
   const task = scheme && dayOfWeek(scheme, slot[1])
-  // Do not infer a task from the actual movement: an explicit substitution
-  // may intentionally be another movement. Verify the captured task belongs
-  // to the record's owner, and never reassign to a different/current task.
-  return task && !task.isFreeDay && task.moves.some(move => move.id === slot[2] || (unifiedMovementCatalogEnabled(document) && canonicalMovementId(move.id, document) === canonicalMovementId(slot[2], document))) ? { planSlotId: raw } : unassigned
+  // The saved task must be the captured owner's, not the movement or plan
+  // that happens to be displayed when sync/reload finishes.
+  if (!task || task.isFreeDay) return unassigned
+  if (task.moves.some(move => move.id === slot[2])) return assigned(raw)
+  const candidates = task.moves.filter(move => trainingMovementKey(move.id, document) === trainingMovementKey(slot[2], document))
+  if (candidates.length !== 1) return unassigned
+  return assigned(unifiedMovementCatalogEnabled(document) ? raw : planSlotId(scheme, slot[1], candidates[0]))
 }
 
 /** 通用档案的计划完成度只统计有效正式组，待补信息仍保留在明细中。 */
@@ -207,11 +216,11 @@ export function dayPlan(document, profileId, dayIso, overrideWeekday) {
   for (const set of rows) {
     const owner = typeof set.planSlotId === 'string' && set.planSlotId
       ? bySlot.get(set.planSlotId) || byCanonicalSlot?.get(canonicalPlanSlot(set.planSlotId, document))
-      : generic && Object.hasOwn(set, 'planSlotId') ? undefined : ownerForMovement(distinct, set.movementId, document)
+      : (usesVersionedPlanIntent(set) || (generic && Object.hasOwn(set, 'planSlotId'))) ? undefined : ownerForMovement(distinct, set.movementId, document)
     if (owner) byMove.get(owner.id).push(set)
   }
   const moves = distinct.map((move) => ({
-    move, done: generic ? byMove.get(move.id).filter(isCountablePlanSet).length : byMove.get(move.id).length, target: targetSets(move), rows: byMove.get(move.id),
+    move, done: byMove.get(move.id).filter(set => (!generic && !usesVersionedPlanIntent(set)) || isCountablePlanSet(set)).length, target: targetSets(move), rows: byMove.get(move.id),
     canAlt: Boolean(move.altId && ownerForMovement(distinct, move.altId, document) === move),
   }))
   return { weekday, naturalWeekday: natural, dayName: DAY_NAMES[weekday], scheme, day, moves }

@@ -40,6 +40,20 @@ export function buildManifest(dir, builtAt = Date.now(), appVersion = '') {
   return { schema: 1, version: aggregateVersion(files), builtAt, ...(appVersion ? { appVersion } : {}), files }
 }
 
+// Bind the running HTML (including its hashed asset references) to its
+// own immutable local snapshot. Never fetch a remote/cache-racing manifest.
+// Hash before embedding to avoid a self-referential digest. The final OTA
+// manifest then hashes the exact HTML containing this deterministic marker.
+export function embedUpgradeBuildId(dir) {
+  const path=join(dir,'index.html')
+  const raw=readFileSync(path,'utf8').replace(/\n? *<meta name="easy-pro-upgrade-build" content="[0-9a-f]{16}" \/>/g,'')
+  if((raw.match(/<head>/g)||[]).length!==1)throw new Error('Build HTML head missing or ambiguous')
+  writeFileSync(path,raw)
+  const identity=buildManifest(dir,0).version
+  writeFileSync(path,raw.replace('<head>',`<head>\n    <meta name="easy-pro-upgrade-build" content="${identity}" />`))
+  return identity
+}
+
 /** 写出 dist/manifest-ota.json，返回清单对象。 */
 export function writeOtaManifest(dir, builtAt = Date.now(), appVersion = '') {
   const manifest = buildManifest(dir, builtAt, appVersion)

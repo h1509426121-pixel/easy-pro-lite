@@ -38,7 +38,7 @@ describe('entry edits', () => {
     const fresh = { ...before, note: '', reps: '12', weight: '', mode: 'total', perSide: false }
     expect(restoreMapDraft(fresh, before)).toMatchObject(before)
     expect(restoreMapDraft({ ...fresh, equipmentId: 'b' }, before)).toMatchObject({ note: '暂停', reps: '7', weight: '', mode: 'total', perSide: true })
-    expect(restoreMapDraft({ ...fresh, equipmentId: 'b', mode: 'plates' }, before)).toMatchObject({ weight: '35', reps: '7' })
+    expect(restoreMapDraft({ ...fresh, equipmentId: 'b', mode: 'plates' }, before)).toMatchObject({ weight: '', reps: '7' })
   })
   it.each([false, true])('previews the real ordinal when moving a set, including legacy order (%s)', legacy => {
     const row = (id, day, createdAt) => ({ id, day, createdAt: legacy ? undefined : createdAt, profileId: 'p', movementId: 'm', equipmentId: '', mode: 'total', perSide: false })

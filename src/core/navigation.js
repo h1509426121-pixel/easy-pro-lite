@@ -9,11 +9,11 @@ export const trainingTabProgress = position => Math.max(0,Math.min(1,position-SC
 export const isTrainingScreen = page => page===SCREEN.TODAY||page===SCREEN.WEEK
 const setupIntents = new Set(['choose','template','custom'])
 
-// Only a profile explicitly initialized by the new guest flow qualifies.
+// Only a profile with an explicit unconfigured-plan marker qualifies; map and account identity are irrelevant.
 // Recovered/older profiles, configured plans' intentional rest days, and
-// generic profiles without this proof never show first-time plan setup.
+// profiles without this proof never show first-time plan setup.
 export function eligiblePlanSetup(document, profile) {
-  if (profile?.planSetupEligible!==true || profile.gymMode!=='generic') return false
+  if (profile?.planSetupEligible!==true) return false
   const plan=activeScheme(document,profile.id)
   const days=Object.values(plan?.days??{})
   return plan?.source==='blank' && days.length===7 &&

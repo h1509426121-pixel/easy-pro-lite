@@ -12,7 +12,7 @@ try:
         try:
             p.goto(base['URL'])
             btn(p,'平板杠铃卧推').tap()
-            sheet=p.locator('.stage1-set-sheet')
+            sheet=p.locator('.record-set-sheet')
             sheet.get_by_role('spinbutton',name='次数',exact=True).fill('10')
             expect(sheet.locator('.set-save')).to_have_text('先存次数，重量后补')
             sheet.locator('.set-save').tap();wait_count(p,1)

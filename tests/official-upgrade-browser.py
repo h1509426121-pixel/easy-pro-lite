@@ -29,10 +29,13 @@ def data():
  cloud={'endpoint':'https://synthetic-release-fixture.invalid','anonKey':'synthetic-only','roomKey':'a'*64,'cursor':0,'stamps':{},'lastPushAt':'','offline':False}
  return {DB:json.dumps(d,ensure_ascii=False,separators=(',',':')),DEVICE:json.dumps(dev),CLOUD:json.dumps(cloud)}
 def read_snapshot(p):
- return p.evaluate("""()=>new Promise((resolve,reject)=>{
+ version=json.loads((new/'manifest-ota.json').read_text())['appVersion']
+ build=p.locator('meta[name=easy-pro-upgrade-build]').get_attribute('content')
+ key=version+'@'+build
+ return p.evaluate("""key=>new Promise((resolve,reject)=>{
  const req=indexedDB.open('easy-pro-local-upgrade-snapshots',1);req.onerror=()=>reject(req.error);
- req.onsuccess=()=>{const db=req.result;const tx=db.transaction('versions','readonly');const r=tx.objectStore('versions').get('1.0.65');r.onsuccess=()=>{resolve(r.result);db.close()};r.onerror=()=>reject(r.error)}
- })""")
+ req.onsuccess=()=>{const db=req.result;const tx=db.transaction('versions','readonly');const r=tx.objectStore('versions').get(key);r.onsuccess=()=>{resolve(r.result);db.close()};r.onerror=()=>reject(r.error)}
+ })""",key)
 def snapshot_seed(p):
  return {k:local(p,k) for k in (DB,DB+'.bak',DEVICE,CLOUD)}
 with sync_playwright() as pw:
@@ -55,7 +58,8 @@ with sync_playwright() as pw:
   calls.clear()
   which['directory']=new;p.reload()
   expect(btn(p,'切换训练人，当前：乙')).to_be_visible()
-  checkpoint=read_snapshot(p);assert checkpoint['version']=='1.0.65'
+  checkpoint=read_snapshot(p);assert checkpoint['version']==json.loads((new/'manifest-ota.json').read_text())['appVersion']
+  assert checkpoint['buildId']==p.locator('meta[name=easy-pro-upgrade-build]').get_attribute('content')
   saved=dict(checkpoint['entries'])
   assert saved[DB]==baseline[DB] and saved[DEVICE]==baseline[DEVICE] and saved[DB+'.bak']==baseline[DB+'.bak']
   assert CLOUD not in saved
@@ -81,6 +85,16 @@ with sync_playwright() as pw:
  p.add_init_script("""(function(){const d=%s;for(const [k,v] of Object.entries(d))localStorage.setItem(k,v);Object.defineProperty(window,'indexedDB',{value:{open(){throw Error('synthetic storage failure')}}})})()"""%json.dumps(data()))
  p.goto(url)
  expect(p.get_by_role('heading',name='本机备份未完成')).to_be_visible()
+ assert local(p,DB)==data()[DB] and local(p,CLOUD)==data()[CLOUD] and not remote
+ btn(p,'查看可导出的备份').click();expect(btn(p,'导出救援原件')).to_be_visible()
+ with p.expect_download() as download: btn(p,'导出救援原件').click()
+ rescued=json.loads(download.value.path().read_text())
+ assert rescued['format']=='easy-pro-upgrade-rescue-v1' and rescued['historyUnavailable'] and dict(rescued['current']['entries'])[DB]==data()[DB]
+ from hashlib import sha256
+ assert rescued['current']['digest']==sha256(json.dumps(rescued['current']['entries'],ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+ assert CLOUD not in dict(rescued['current']['entries']) and not rescued['snapshots']
+ with p.expect_download() as download: btn(p,'导出可恢复训练文件').click()
+ assert download.value.path().read_text()==data()[DB]
  assert local(p,DB)==data()[DB] and local(p,CLOUD)==data()[CLOUD] and not remote
  print('PASS denied IndexedDB: original storage unchanged and no app/network startup',flush=True)
  c.close();b.close()

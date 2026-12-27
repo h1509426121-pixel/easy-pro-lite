@@ -24,6 +24,8 @@ describe('today action safety',()=>{
  it('header date and shift are explicit independent controls; blank header has no long press action',()=>{
   const onDay=vi.fn()
   env.store.updateDevice=vi.fn()
+  // Only a scheduled plan has days to swap.
+  env.store.document.plans=[{id:'s',entryType:'planScheme',active:true,profileId:'p',days:{[weekdayNumber(day)]:{isFreeDay:true,moves:[]}}}]
   const header=find(render({onDay}),n=>n.type==='header'&&n.props.className==='card day-head')
   expect(header).toBeTruthy()
   for(const prop of ['onClick','onPointerDown','onTouchStart','onMouseDown']) expect(header.props[prop]).toBeUndefined()
@@ -73,30 +75,35 @@ describe('generic new training actions',()=>{
    const profile={id:'p',name:'访客',gymMode:'generic',planSetupEligible:true}
    env.store={document:{...emptyDocument(),profiles:[profile],plans:[{entryType:'planScheme',source:'blank',active:true,profileId:'p',id:'s',days:{[weekdayNumber(day)]:{moves:[],isFreeDay:true}}}]},profile,device:{},commit:vi.fn((next,opts)=>{if(opts?.expectedDocument&&opts.expectedDocument!==env.store.document)return false;env.store.document=next;env.store.profile=next.profiles.find(p=>p.id===profile.id);return true}),updateDevice:vi.fn(patch=>{env.store.device={...env.store.device,...patch}})}
  })
- it('trial expanded rows keep group numbers across equipment/count types, legacy numbering stays separate',()=>{
-   const rows=[
+ it('numbers visible sets by the same equipment/load series, regardless of session actions',()=>{
+   env.store.document.sets=[
      {id:'one',profileId:'p',day,movementId:'preset:bench-press',mode:'total',equipmentId:'',weight:30,reps:10,createdAt:'2026-12-27T01:00:00Z'},
-     {id:'two',profileId:'p',day,movementId:'preset:bench-press',mode:'plates',equipmentId:'',weight:20,reps:10,createdAt:'2026-12-27T01:00:01Z'}
+     {id:'two',profileId:'p',day,movementId:'preset:bench-press',mode:'plates',equipmentId:'',weight:20,reps:10,createdAt:'2026-12-27T01:00:01Z'},
+     {id:'three',profileId:'p',day,movementId:'preset:bench-press',mode:'total',equipmentId:'',weight:30,reps:9,createdAt:'2026-12-27T01:00:03Z'}
    ]
-   env.store.document.sets=rows
-   const getSetRows=view=>find(view,n=>typeof n.type==='function'&&n.type.name==='SetRows')
-   const legacy=getSetRows(render({showPlanSetup:true}))
-   const trial=getSetRows(render({showPlanSetup:true,trialSession:{}}))
-   expect(legacy).toBeTruthy();expect(trial).toBeTruthy()
-   expect(legacy.props.stage1).toBe(false)
-   expect(trial.props.stage1).toBe(true)
-   expect(find(legacy.type(legacy.props),n=>n.props?.['aria-label']==='删除第 2 组')).toBeFalsy()
-   expect(find(trial.type(trial.props),n=>n.props?.['aria-label']==='删除第 2 组')).toBeTruthy()
+   for(const trialSession of [null,{}]){
+     const details=find(render({showPlanSetup:true,trialSession}),n=>n.type?.name==='SetRows')
+     expect(details.type(details.props).props.children.map(x=>find(x,n=>n.props?.['aria-label']?.startsWith('删除第')).props['aria-label']))
+       .toEqual(['删除第 1 组','删除第 1 组','删除第 2 组'])
+   }
  })
- it('explicit new blank user sees plan and direct-training entries; true rest does not',()=>{
-   const onChoosePlan=vi.fn()
-   const blank=render({showPlanSetup:true,onChoosePlan})
-   const choose=find(blank,node=>node.props?.children==='建立训练计划')
-   expect(choose).toBeTruthy(); choose.props.onClick(); expect(onChoosePlan).toHaveBeenCalledOnce()
-   expect(find(blank,node=>node.props?.children==='开始训练')).toBeTruthy()
-   const existing=render({showPlanSetup:false,onChoosePlan})
-   expect(find(existing,node=>node.props?.children==='建立训练计划')).toBeFalsy()
-   expect(find(existing,node=>node.props?.mood==='rest')).toBeTruthy()
+ it.each([['existing',false,null],['guest',true,{}],['returning',true,null]])(
+   'same no-map, no-plan Today for %s: one action picker, no registration, recommended list or setup step',
+   (_,isNew,trialSession)=>{
+     if(!isNew){delete env.store.profile.gymMode;delete env.store.profile.planSetupEligible}
+     env.store.device.gymModeByProfile={p:'generic'}
+     env.store.document.plans=[]
+     const blank=render({showPlanSetup:isNew,trialSession})
+     expect(find(blank,n=>n.props?.children==='自由训练')).toBeTruthy()
+     expect(find(blank,n=>n.props?.mood==='rest')).toBeFalsy()
+     expect(find(blank,n=>n.props?.className==='trial-start-row'||n.props?.children==='建立训练计划')).toBeFalsy()
+     const add=find(blank,n=>n.props?.['aria-label']==='添加动作')
+     expect(add).toBeTruthy()
+     add.props.onClick()
+     expect(env.picker.mock.calls.at(-1)[0]).toMatchObject({title:'选择动作',movementList:true})
+     env.picker.mock.calls.at(-1)[0].onPick('preset:bench-press')
+     expect(onOpenSet).toHaveBeenCalledWith(expect.objectContaining({movementId:'preset:bench-press',equipmentId:'',day}))
+     expect(find(blank,n=>n.props?.['aria-label']==='记其他运动')).toBeTruthy()
  })
  it('only the existing rest card gets the fixed encouragement with the original 112px mascot',()=>{
    const text='好好休息，也是训练的一部分。'
@@ -126,22 +133,21 @@ describe('generic new training actions',()=>{
    add.props.onClick()
    expect(onOpenSet).toHaveBeenCalledWith(expect.objectContaining({movementId:m.id,day}))
  })
- it('trial recording summary uses compact natural wording without changing older page copy',()=>{
+ it('uses the same count and actionable pending label with or without session actions',()=>{
    env.store.document.sets=[
      {id:'complete',profileId:'p',day,movementId:'preset:bench-press',mode:'total',weight:20,reps:10},
      {id:'pending',profileId:'p',day,movementId:'preset:bench-press',mode:'total',weight:null,reps:10}
    ]
-   const trial=render({showPlanSetup:true,trialSession:{}})
-   const old=render({showPlanSetup:true})
-   expect(find(trial,n=>n.props?.className==='day-count-unit').props.children).toEqual([' 组',''])
-   expect(find(old,n=>n.props?.className==='day-count-unit').props.children).toEqual([' 组','完成'])
-   expect(find(trial,n=>n.props?.className?.includes('today-pending')).props.children).toBe('补齐 1 组')
-   expect(find(old,n=>n.props?.className?.includes('today-pending')).props.children.props.children).toEqual([1,' 组待补 · 补记'])
+   for(const trialSession of [null,{}]){
+     const view=render({showPlanSetup:true,trialSession})
+     expect(find(view,n=>n.props?.className==='day-count-unit').props.children).toBe(' 组')
+     expect(find(view,n=>n.props?.className?.includes('today-pending')).props.children).toBe('补齐 1 组')
+   }
  })
  it('keeps free training after a pending group; edits the same saved row, never falsely shows rest or empty management',()=>{
    const blank=render({showPlanSetup:true})
-   const start=find(blank,n=>n.props?.children==='开始训练')
-   expect(start.props.className).toContain('btn-primary')
+   const start=find(blank,n=>n.props?.['aria-label']==='添加动作')
+   expect(start.type).toBe('button')
    start.props.onClick()
    expect(env.picker.mock.calls.at(-1)[0].title).toBe('选择动作')
    const row={id:'p1',profileId:'p',day,movementId:'preset:bench-press',mode:'total',weight:null,reps:12}
@@ -158,6 +164,20 @@ describe('generic new training actions',()=>{
    const done=render({showPlanSetup:true})
    expect(find(done,n=>n.type===SetProgress).props).toMatchObject({done:1,pending:0})
    expect(find(done,n=>n.props?.mood==='rest')).toBeFalsy()
+ })
+ it('passes the active recorded series into plus without offering a map shortcut, and never inherits it from an ended workout',()=>{
+   const row={id:'set-1',profileId:'p',day,movementId:'preset:machine-curl',equipmentId:'eq-07',loadContext:'',mode:'total',perSide:false,weight:13,reps:10,planSlotId:null}
+   env.store.document.sets=[row]
+   const options={showPlanSetup:true,trialSession:{}}
+   env.store.device.friendTrialSessions={p:{active:{day,ids:[row.id]}}}
+   let view=render(options)
+   expect(find(view,n=>n.props?.['aria-label']?.startsWith('定位 器械弯举'))).toBeFalsy()
+   find(view,n=>n.props?.['aria-label']==='器械弯举，记一组').props.onClick()
+   expect(onOpenSet).toHaveBeenLastCalledWith(expect.objectContaining({equipmentId:row.equipmentId,mode:row.mode,perSide:false,repeatFromId:row.id}))
+   env.store.device.friendTrialSessions={}
+   view=render(options)
+   find(view,n=>n.props?.['aria-label']==='器械弯举，记一组').props.onClick()
+   expect(onOpenSet).toHaveBeenLastCalledWith({movementId:row.movementId,equipmentId:'',day,planSlotId:null})
  })
  it('any generic planned movement can be substituted without changing plan; adding a group explicitly pins original slot',()=>{
    const m={id:'preset:bench-press',name:'卧推',targetSets:3}
@@ -226,7 +246,7 @@ describe('generic new training actions',()=>{
    let node=render()
    const add=find(free(node),n=>n.props?.['aria-label']?.endsWith('，记一组'))
    add.props.onClick()
-   expect(onOpenSet).toHaveBeenCalledWith({movementId:m.id,equipmentId:'eq-07',day})
+   expect(onOpenSet).toHaveBeenCalledWith({movementId:m.id,equipmentId:'eq-07',day,planSlotId:null})
    planDetail(node).props.onClick()
    node=render()
    expect(planDetail(node).props['aria-expanded']).toBe(true)

@@ -6,14 +6,14 @@ const ctx={profileId:'p1', movementId, equipmentId:'', day, generic:true, stage1
 const row=(id, extra={})=>({...ctx,id, planSlotId:null, weight:40,reps:10, movementName:'器械推胸',...extra})
 const data=sets=>({sets, profiles:[{id:'p1',gymMode:'generic'}]})
 describe('friend trial recording',()=>{
- it('display ordinal counts one movement but historical references never mix loads',()=>{
+ it('same movement on different machines has separate ordinals and references for every profile',()=>{
    const rows=[row('a',{day:'2026-12-25',weight:42}),row('b',{day:'2026-12-25',weight:44}),row('c',{day:'2026-12-25',loadContext:'machine:B',weight:99}), row('d',{loadContext:'machine:B'}), row('e')]
    const ref=setReference(rows,ctx)
-   expect(ref.ordinal).toBe(3);expect(ref.referenceOrdinal).toBe(2);expect(ref.aligned.id).toBe('b');expect(ref.rows).toHaveLength(2)
+   expect(ref.ordinal).toBe(2);expect(ref.aligned.id).toBe('b');expect(ref.rows).toHaveLength(2)
    expect(setReference(rows,{...ctx,stage1:false}).ordinal).toBe(2)
-   expect(ordinalOnDay(rows,rows.at(-1),{stage1:true})).toBe(2)
+   expect(ordinalOnDay(rows,rows.at(-1),{stage1:true})).toBe(1)
    expect(ordinalOnDay(rows,rows.at(-1))).toBe(1)
-   expect(orderedSetOrdinals(rows,{stage1:true}).at(-1).ordinal).toBe(2)
+   expect(orderedSetOrdinals(rows,{stage1:true}).at(-1).ordinal).toBe(1)
  })
  it('unknown machine cannot inherit prior day; explicit repeat copies latest complete same-day row only',()=>{
    const q={...ctx,loadContext:''}

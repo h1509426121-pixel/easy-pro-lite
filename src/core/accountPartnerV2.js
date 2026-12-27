@@ -3,6 +3,7 @@
 // All methods are opt-in behind the build flag; adoption requires a separate review.
 import { normalizeAccountName } from './accountName.js'
 import { FRIEND_TRIAL_CONFIG } from './friendTrialConfig.js'
+import {validBuddyTrainingSet,hasBuddyTrainingIntent,validBuddyPlanSlot,validBuddyPrior} from './buddyTrainingV2.js'
 
 const ORIGIN = FRIEND_TRIAL_CONFIG.enabled ? FRIEND_TRIAL_CONFIG.origin : 'https://imamiqvdqyhhxbzabnao.supabase.co'
 const PUBLIC_KEY = FRIEND_TRIAL_CONFIG.enabled ? FRIEND_TRIAL_CONFIG.key : 'sb_publishable_fHXqlbBUM2WFbl2mHdja6w_AqmoT0bW'
@@ -35,6 +36,10 @@ const ERROR = Object.freeze({
   ALREADY_LINKED:'你们已经是搭子了。', TOO_MANY_REQUESTS:'邀请过多，请稍后重试。',
   INVALID_REQUEST:'邀请已失效或已处理。', PARTNER_NOT_AUTHORIZED:'对方还没有授权你代记。',
   RATE_LIMITED:'操作过于频繁，请稍后重试。',
+  STAGE2_PLAN_CHANGED:'对方的今日计划已变化，本组尚未保存。',
+  STAGE2_TODAY_ONLY:'只能代记今日训练，本组尚未保存。',
+  INVALID_LITE_LOAD_CONTEXT:'器械或计重方式需要核对，本组尚未保存。',
+  INVALID_LITE_EQUIPMENT:'器械与对方的计划不一致，本组尚未保存。',
 })
 const fail = (code,status=0) => Object.assign(new Error(ERROR[code] || ERROR.SERVICE_UNAVAILABLE),{code,status})
 const assert = (condition,code='INVALID_RESPONSE') => { if(!condition) throw fail(code) }
@@ -51,7 +56,7 @@ function errorFrom(status,body) {
   if(reported.includes('ACCOUNT_NOT_FOUND'))return fail('ACCOUNT_NOT_FOUND',status)
   if(status===404)return fail('RPC_UNAVAILABLE',status)
   if(status===429)return fail('RATE_LIMITED',status)
-  for(const code of ['ACCOUNT_REQUIRED','ACCOUNT_NOT_FOUND','ACCOUNT_NAME_TAKEN','WEAK_PASSWORD','INVALID_RESET_CODE','RESET_PENDING','INVALID_INPUT','SYNC_HEAD_CHANGED','INVALID_TARGET','ALREADY_LINKED','TOO_MANY_REQUESTS','INVALID_REQUEST','PARTNER_NOT_AUTHORIZED']) {
+  for(const code of ['ACCOUNT_REQUIRED','ACCOUNT_NOT_FOUND','ACCOUNT_NAME_TAKEN','WEAK_PASSWORD','INVALID_RESET_CODE','RESET_PENDING','INVALID_INPUT','SYNC_HEAD_CHANGED','STAGE2_PLAN_CHANGED','STAGE2_TODAY_ONLY','INVALID_LITE_LOAD_CONTEXT','INVALID_LITE_EQUIPMENT','INVALID_TARGET','ALREADY_LINKED','TOO_MANY_REQUESTS','INVALID_REQUEST','PARTNER_NOT_AUTHORIZED']) {
     if(reported.includes(code))return fail(code,status)
   }
   if(reported.includes('invalid_credentials')||reported.includes('Invalid login credentials'))return fail('INVALID_CREDENTIALS',status)
@@ -585,7 +590,17 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
       assert(only(data,['owner_id','version'])&&data.version===1,'RPC_UNAVAILABLE')
       // Session lease and owner pinned, never a permission grant. Every RPC
       // independently re-verifies caller and directed server authorization.
-      stage2Lease={lease:c.lease,owner:c.session.user_id};return true
+      let trainingVersion=1
+      try {
+        const capability=owned(take(await rpc(c,'easy_stage2_buddy_training_capability')),c.session.user_id)
+        if(only(capability,['owner_id','version'])&&capability.version===2)trainingVersion=2
+      } catch(error) {
+        if(error?.code!=='RPC_UNAVAILABLE')throw error
+      }
+      stage2Lease={lease:c.lease,owner:c.session.user_id,trainingVersion};return true
+    },
+    stage2BuddyTrainingVersion(expectedOwner) {
+      const c=capture(expectedOwner);assertStage2(c);return stage2Lease.trainingVersion
     },
     async createStage2BuddyCode(expectedOwner) {
       const c=capture(expectedOwner);assertStage2(c)
@@ -613,17 +628,23 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     },
     async stage2BuddyToday(ownerId,expectedOwner) {
       const c=capture(expectedOwner);assertStage2(c);const target=other(ownerId,c)
-      const data=owned(take(await rpc(c,'easy_stage2_buddy_today',{p_owner:target})),target)
+      const v2=stage2Lease.trainingVersion===2
+      const data=owned(take(await rpc(c,v2?'easy_stage2_buddy_today_v2':'easy_stage2_buddy_today',{p_owner:target})),target)
       assert(only(data,['owner_id','actor_id','day','plan','mine'])&&sameID(data.actor_id,c.session.user_id)&&day(data.day)&&Array.isArray(data.plan)&&data.plan.length<=100&&Array.isArray(data.mine)&&data.mine.length<=200)
       const validMetric=p=>only(p,['weight','mode','equipmentId','perSide'])&&Number.isFinite(p.weight)&&p.weight>=0&&LITE_MODES.includes(p.mode)&&safeString(p.equipmentId,100,true)&&typeof p.perSide==='boolean'
-      assert(data.plan.every(p=>only(p,['movementId','name','target','previous'])&&safeString(p.movementId,160)&&safeString(p.name,100,true)&&safeString(p.target,150,true)&&(p.previous===null||validMetric(p.previous))))
+      assert(data.plan.every(p=>only(p,v2?['movementId','name','target','previous','planSlotId']:['movementId','name','target','previous'])&&safeString(p.movementId,160)&&safeString(p.name,100,true)&&safeString(p.target,150,true)&&
+        (v2?validBuddyPlanSlot(p.planSlotId)&&(p.previous===null||validBuddyPrior(p.previous,p.movementId)):(p.previous===null||validMetric(p.previous)))))
       assert(data.mine.every(p=>only(p,['id','revision','movementId','name','weight','reps','mode','equipmentId','perSide'])&&validLiteID(p.id)&&validCursor(p.revision)&&p.revision!=='0'&&safeString(p.movementId,160)&&safeString(p.name,100,true)&&(p.weight===null||Number.isFinite(p.weight)&&p.weight>=0)&&(p.reps===null||Number.isSafeInteger(p.reps)&&p.reps>=0)&&LITE_MODES.includes(p.mode)&&safeString(p.equipmentId,100,true)&&typeof p.perSide==='boolean'))
-      return {day:data.day,plan:data.plan,mine:data.mine}
+      // An old peer endpoint can still show the plan and edit the helper's
+      // records. Its nine-field weight projection has no proven load context.
+      return {day:data.day,plan:v2?data.plan:data.plan.map(p=>({...p,previous:null})),mine:data.mine,trainingVersion:v2?2:1}
     },
     async submitStage2Buddy(ownerId,clientId,set,expectedOwner) {
       const c=capture(expectedOwner);assertStage2(c);const target=other(ownerId,c)
-      assert(typeof clientId==='string'&&/^[A-Za-z0-9:_-]{1,128}$/.test(clientId)&&validLitePartnerSet(set),'INVALID_RECORD')
-      const data=owned(take(await rpc(c,'easy_stage2_buddy_submit',{p_owner:target,p_client_id:clientId,p_set:JSON.parse(JSON.stringify(set))})),target)
+      const extended=hasBuddyTrainingIntent(set)
+      if(extended)assert(stage2Lease.trainingVersion===2,'RPC_UNAVAILABLE')
+      assert(typeof clientId==='string'&&/^[A-Za-z0-9:_-]{1,128}$/.test(clientId)&&(extended?validBuddyTrainingSet(set):validLitePartnerSet(set)),'INVALID_RECORD')
+      const data=owned(take(await rpc(c,extended?'easy_stage2_buddy_submit_v2':'easy_stage2_buddy_submit',{p_owner:target,p_client_id:clientId,p_set:JSON.parse(JSON.stringify(set))})),target)
       assert(only(data,['owner_id','entry_id','duplicate'])&&validLiteID(data.entry_id)&&typeof data.duplicate==='boolean')
       return {owner_id:target,entry_id:data.entry_id,duplicate:data.duplicate}
     },
@@ -631,7 +652,7 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
       const c=capture(expectedOwner);assertStage2(c);const target=other(ownerId,c)
       assert(validLiteID(item)&&validCursor(expected)&&expected!=='0'&&typeof clientId==='string'&&/^[A-Za-z0-9:_-]{1,128}$/.test(clientId)&&
         (weight===null||Number.isFinite(weight)&&weight>=0)&&(reps===null||Number.isSafeInteger(reps)&&reps>=0)&&(weight!==null||reps!==null),'INVALID_RECORD')
-      const data=owned(take(await rpc(c,'easy_stage2_buddy_edit',{p_owner:target,p_item:item,p_expected:expected,p_client_id:clientId,p_weight:weight,p_reps:reps})),target)
+      const data=owned(take(await rpc(c,stage2Lease.trainingVersion===2?'easy_stage2_buddy_edit_v2':'easy_stage2_buddy_edit',{p_owner:target,p_item:item,p_expected:expected,p_client_id:clientId,p_weight:weight,p_reps:reps})),target)
       assert(only(data,['owner_id','entry_id','revision','duplicate'])&&data.entry_id===item&&validCursor(data.revision)&&BigInt(data.revision)>BigInt(expected)&&typeof data.duplicate==='boolean')
       return {owner_id:target,entry_id:item,revision:data.revision,duplicate:data.duplicate}
     },

@@ -3,6 +3,10 @@
 // become comparable just because their name resembles a free-weight exercise.
 import { canonicalMovementId } from './movements.js'
 
+// The original note is retained verbatim. An explicitly uncertain measurement
+// is useful history, but cannot become a verified load in a new record.
+export const hasUncertainLoadNote = row => /待确认|待补|估计|待核|回忆/.test(row?.note || '')
+
 export const FREE_WEIGHT_CONTEXT = 'standard-free-weight'
 const BARBELL = new Set(['bench-press','barbell-curl','barbell-row','barbell-overhead-press','deadlift','barbell-squat','barbell-incline-press','barbell-hip-thrust','barbell-romanian-deadlift'])
 const DUMBBELL = new Set(['hammer-curl','dumbbell-extension','dumbbell-shoulder-press','dumbbell-curl','dumbbell-bench-press','dumbbell-incline-press','dumbbell-row','dumbbell-lateral-raise','goblet-squat','dumbbell-romanian-deadlift','prone-row','db-reverse','wrist','reverse-wrist','farmers-walk','suitcase-carry','dumbbell-fly','dumbbell-bulgarian-split-squat'])
@@ -40,10 +44,10 @@ export const equipmentContextKey = record => record?.equipmentId ? 'equipment:' 
 export const comparableLoad = record => Boolean(record?.equipmentId || record?.mode === 'body' || loadContextOf(record))
 
 /** Optional label choices are derived only from one's own prior records. */
-export function knownMachineContexts(sets, { profileId, movementId, day, stage1 = false }) {
+export function knownMachineContexts(sets, { profileId, movementId, day }) {
   const contexts = new Map()
   for (const row of sets) {
-    if (row.profileId !== profileId || (stage1 ? canonicalMovementId(row.movementId) !== canonicalMovementId(movementId) : row.movementId !== movementId) || row.day > day) continue
+    if (row.profileId !== profileId || canonicalMovementId(row.movementId) !== canonicalMovementId(movementId) || row.day > day) continue
     const context = loadContextOf(row)
     if (!context.startsWith('machine:')) continue
     if (!contexts.has(context) || row.day > contexts.get(context)) contexts.set(context, row.day)

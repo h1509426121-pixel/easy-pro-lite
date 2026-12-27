@@ -4,7 +4,8 @@ import { planTitle, historyTitle } from '../core/trainingTitle.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import '../ux-today.css'
 import '../ux-friend-trial.css'
-import { trialSessionFor, trialStartItems, trialPlanSlot } from '../core/friendTrialSession.js'
+import { FRIEND_TRIAL_STAGE2_ENABLED } from '../core/friendTrialPhase.js'
+import { trialSessionFor } from '../core/friendTrialSession.js'
 
 import { createCustomMovement } from '../components/createMovement.js'
 import DateSheet from '../components/DateSheet.jsx'
@@ -15,14 +16,14 @@ import { movementPickerOptions, recentMovementItems } from '../components/moveme
 import PickerSheet from '../components/PickerSheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
-import { defaultEquipmentForDay, equipmentLabel, equipmentSupports, gymModeFor, resolveEquipmentForMove } from '../core/equipment.js'
-import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, movementOptions } from '../core/movements.js'
-import { dayOfWeek, isCountablePlanSet, lastSessionMovements, planCompletion, planSlotId, rememberDayAlternative, usesExplicitPlanIntent } from '../core/plans.js'
+import { defaultEquipmentForDay, equipmentLabel, equipmentSupports, mapViewFor, resolveEquipmentForMove } from '../core/equipment.js'
+import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, trainingMovementOptions } from '../core/movements.js'
+import { dayOfWeek, isCountablePlanSet, lastSessionMovements, needsInitialPlan, planCompletion, planSlotId, rememberDayAlternative, usesExplicitPlanIntent, usesVersionedPlanIntent } from '../core/plans.js'
 import { dayDecisionProjection, updateGenericDayDecision, usesDurableDayDecisions } from '../core/dayPlanState.js'
 import { isPendingTrainingSet as pendingSet } from '../core/dataProgress.js'
 import { withoutRecord } from '../core/schema.js'
 import { sameEntry } from '../core/entryDraft.js'
-import { orderedSets, ordinalOnDay, preferredMode, activeTrialRepeatDraft } from '../core/setReference.js'
+import { orderedSets, ordinalOnDay, preferredMode, activeTrialRepeatDraft, hasUncertainLoadNote } from '../core/setReference.js'
 import { feedbackForRows } from '../core/trainingFeedback.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { clearDayOverride, clearSkip, rememberDayOverride, rememberSkip, rememberSubstitution } from '../state/session.js'
@@ -39,17 +40,12 @@ export function plannedTargetText(target, groups) {
 }
 
 /** 已记组明细：点一下修改，删除要二次确认。计划动作与今日自由加练共用这一套。 */
-const completionLabel = rows => {
-  const complete = rows.filter(isCountablePlanSet).length
-  const pending = rows.filter(pendingSet).length
-  return { complete, pending }
-}
-function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, confirmId, onEdit, onRemove, generic = false, stage1 = false }) {
+function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, confirmId, onEdit, onRemove }) {
   return (
     <ul className="record-list set-rows">
       {rows.map((set, index) => {
-        // 组序与记组弹层一致：试用版按动作连续计数；原有档案仍按器械及计重方式分组。
-        const ordinal = ordinalOnDay(sets, set, {stage1}) || index + 1
+        // 组序与同一记组弹层一致：只比较同器械、同计重方式的组。
+        const ordinal = ordinalOnDay(sets, set) || index + 1
         // 换过器械时，和当前这台不同的记录行标出器械名称：否则两行「第 1 组 31 kg × 10 次」一模一样，分不清是哪台。
         const rowItem = EQUIPMENT_BY_ID[set.equipmentId]
         const onOther = rowItem && set.equipmentId !== equipmentId
@@ -59,7 +55,7 @@ function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, con
           <li key={set.id}>
             <button type="button" className="record" disabled={!onEdit} onClick={onEdit ? () => onEdit(set.id) : undefined}>
               <span className="equipment-record-title">第 {ordinal} 组{otherMove && <span className="tag">{actualName}</span>}{onOther && <span className="tag">{equipmentLabel(rowItem)}</span>}</span>
-              <span className="t-sub">{describeSet(set)}{generic && pendingSet(set) && <span className="pending-set-label"> · 待补</span>}</span>
+              <span className="t-sub">{describeSet(set)}{pendingSet(set) && <span className="pending-set-label"> · 待补</span>}</span>
             </button>
             <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => onRemove(set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="close" size={18} />}</button>
           </li>
@@ -117,10 +113,10 @@ export function nextIncompleteMove(moves) {
 }
 
 /** 今日训练：保留原有动作列表与记录流程，名称定位、统一管理入口。 */
-export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate, showPlanSetup = false, onChoosePlan, onOpenWeek, trialSession = null }) {
+export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, onOpenReplace, onOpenSport, openPicker, openDate, showPlanSetup = false, trialSession = null }) {
   const { document, profile, device, commit, updateDevice, touch } = useStore()
-  const gymMode = gymModeFor(device, profile)
-  const generic = gymMode === 'generic'
+  const generic = mapViewFor(device, profile, FRIEND_TRIAL_STAGE2_ENABLED) !== 'built-in'
+  const gymMode = generic ? 'generic' : 'mapped'
   const currentFeedback = feedback?.profileId === profile.id && feedback?.day === day ? feedback : null
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
@@ -159,7 +155,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       else next.add(key)
       return next
     })
-  const moveOptions = useMemo(() => movementOptions(document.movements, { gymMode }), [document.movements, gymMode])
+  const moveOptions = useMemo(() => trainingMovementOptions(document.movements, { document, gymMode }), [document, gymMode])
   const freeOptions = useMemo(() => movementPickerOptions(moveOptions, { gymMode }), [moveOptions, gymMode])
   const todaySets = orderedSets(document.sets.filter((set) => set.profileId === profile.id && set.day === day))
   const sports = document.sports.filter((sport) => sport.profileId === profile.id && sport.day === day)
@@ -169,10 +165,9 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   // 过去与已有未来实际记录只看事实，不用当前周计划反向推断。
   const recordView = day < today || (day > today && (todaySets.length > 0 || sports.length > 0))
   const previewOnly = day > today && !recordView
-  const unconfigured = profile.gymMode === 'generic' && isToday && showPlanSetup
-  const emptyFreeTraining = unconfigured && !todaySets.length && !sports.length
-  const countGeneric = profile.gymMode === 'generic'
-  const todayCounts = countGeneric ? completionLabel(todaySets) : { complete: todaySets.length, pending: 0 }
+  // A real rest day—even a full week of deliberate rest—is not a missing plan.
+  const unconfigured = isToday && (!scheduled.scheme || needsInitialPlan(scheduled.scheme, showPlanSetup))
+  const pendingToday = todaySets.filter(pendingSet)
   const plan = recordView ? { ...scheduled, day: { isFreeDay: false, moves: [] }, moves: [] } : scheduled
   // 不改周计划模板，通用档案按具体方案和当天槽位保存。
   const skippedForDay = decisions.skippedForDay
@@ -203,7 +198,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   }
 
   const slotFor = (move) => planSlotId(plan.scheme, plan.weekday, move)
-  const intentFor = (move) => generic || usesExplicitPlanIntent(profile) ? { planSlotId: slotFor(move) } : {}
+  const intentFor = (move) => ({ planSlotId: slotFor(move) })
   const plannedAlternative = (move) => {
     if (!generic) return ''
     const chosen = decisions.alternativeFor(slotFor(move))
@@ -214,8 +209,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     if (durableDay) return saveDayDecision({ type: 'alternative', moveId: move.id, value }, source)
     return updateDevice({ planAlternatives: rememberDayAlternative(device, profile.id, day, slotFor(move), value) })
   }
-  const clearSub = (move, free = false) => {
-    if (free && usesExplicitPlanIntent(profile)) return
+  const clearSub = (move, free = false, explicitFree = false) => {
+    if (free && (explicitFree || usesExplicitPlanIntent(profile))) return
     if (generic) { if (!free) setAlternative(move, ''); return }
     const equipmentId = defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free, gymMode })
     // 固定回当天默认；直接删除覆盖值会再选中刚用过的替换器械。
@@ -227,7 +222,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     onOpenSet({ movementId, equipmentId: '', day, ...intentFor(move) })
   }
 
-  const replaceMove = (move, equipmentId, fromPlan = true) => {
+  const replaceMove = (move, equipmentId, fromPlan = true, explicitFree = false) => {
     if (generic && !fromPlan) return startFree()
     if (generic) {
       picker.open({
@@ -261,10 +256,10 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       equipmentId,
       mode,
       title: move.name,
-      ...(fromPlan ? intentFor(move) : {}),
+      ...(fromPlan ? intentFor(move) : { planSlotId: null }),
       onPick: (picked) => {
-        if (fromPlan || !usesExplicitPlanIntent(profile)) rememberSub(move.id, picked)
-        onOpenSet({ movementId: move.id, equipmentId: picked, day, ...(fromPlan ? intentFor(move) : {}) })
+        if (fromPlan || (!explicitFree && !usesExplicitPlanIntent(profile))) rememberSub(move.id, picked)
+        onOpenSet({ movementId: move.id, equipmentId: picked, day, ...(fromPlan ? intentFor(move) : { planSlotId: null }) })
       },
     })
   }
@@ -294,13 +289,10 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     })
   }
 
-  const trialIntent = movementId => trialSession && isToday ? {
-    planSlotId: trialPlanSlot(activeMoves.map(({move}) => ({ actualId: plannedAlternative(move) || move.id, slotId: slotFor(move) })), movementId, canonicalMovementId)
-  } : {}
   // 自由加练：点触发栏 → 选动作（可搜索、可按部位筛）→ 直接进记组弹层。
   const startFree = () => {
     picker.open({
-      title: countGeneric && unconfigured ? '选择动作' : '选择自由加练动作',
+      title: unconfigured ? '选择动作' : '选择自由加练动作',
       movementList: true,
       enabledArchives: enabledArchiveIds(document, profile.id),
       options: recentMovementItems(freeOptions.items, document.sets, profile.id, day),
@@ -308,22 +300,40 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       searchPlaceholder: '搜索动作，或输入新动作名称',
       onPick: (movementId) => {
         const equipmentId = resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: movementId }, gymMode })
-        onOpenSet({ movementId, equipmentId, day, ...trialIntent(movementId) })
+        onOpenSet({ movementId, equipmentId, day })
       },
       // 新建自定义动作：写进档案并给云同步记一笔，然后直接进记组弹层。
       onCreate: (name) => {
         const created = createCustomMovement({ document, name, commit: next => commit(next, { expectedDocument: document }), touch })
         if (!created) return
         const equipmentId = resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: created.id }, gymMode })
-        onOpenSet({ movementId: created.id, equipmentId, day })
+        onOpenSet({ movementId: created.id, equipmentId, day, planSlotId: null })
       },
     })
   }
 
-  const trialStartMovement = movementId => onOpenSet({ movementId, equipmentId: '', day, profileId: profile.id, ...trialIntent(movementId) })
+  // A row's + may continue that exact series within this workout, even if the
+  // map is hidden. Never use a private device from someone else's history or
+  // override a machine the user explicitly switched to. SetSheet checks again.
+  const addFromRow = (row, movementId, equipmentId, intent = {}) => {
+    const ctx = { movementId, equipmentId, day, ...intent }
+    const active = trialSession && isToday && trialSessionFor(device, profile.id).active
+    if (active?.day === day && row?.profileId === profile.id && row.day === day &&
+      active.ids.includes(row.id) && isCountablePlanSet(row) && !hasUncertainLoadNote(row) &&
+      canonicalMovementId(row.movementId, document) === canonicalMovementId(movementId, document) &&
+      (row.planSlotId ?? null) === (intent.planSlotId ?? null) &&
+      (generic || (row.equipmentId || '') === equipmentId)) {
+      ctx.repeatFromId = row.id
+      ctx.equipmentId = row.equipmentId || ''
+      ctx.mode = row.mode
+      ctx.perSide = Boolean(row.perSide)
+      ctx.loadContext = row.loadContext || ''
+    }
+    onOpenSet(ctx)
+  }
   const trialRepeat = (row, slot = null) => {
     if (!trialSession || !isToday || !row || (row.planSlotId ?? null) !== slot || !isCountablePlanSet(row) ||
-      /待确认|待补|估计|待核|回忆/.test(row.note || '')) return null
+      hasUncertainLoadNote(row)) return null
     const active = trialSessionFor(device,profile.id).active
     if (!active?.ids.includes(row.id)) return null
     return activeTrialRepeatDraft(document, { profileId: profile.id, day, movementId: row.movementId,
@@ -349,7 +359,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     }
     freeGroups[freeIndex.get(key)].push(set)
   }
-  const freeCounts = countGeneric ? completionLabel(freeGroups.flat()) : { complete: freeGroups.reduce((sum, rows) => sum + rows.length, 0), pending: 0 }
+  const freeRows = freeGroups.flat()
+  const freePending = freeRows.filter(pendingSet).length
   const knownOptions = new Set(moveOptions.map(option => option.id))
   const reusableIds = generic && isToday && !plan.moves.length ? lastSessionMovements(document.sets, profile.id, day).filter(id => knownOptions.has(id) &&
     !plan.moves.some(entry => canonicalMovementId(entry.move.id) === id || canonicalMovementId(entry.move.altId) === id || canonicalMovementId(plannedAlternative(entry.move)) === id) &&
@@ -373,7 +384,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   }
 
   if (previewOnly) return (
-    <div className={`stack today-view${countGeneric ? " ux-generic-today" : ""}`}>
+    <div className="stack today-view">
       <header className="card day-head">
         <div className="day-line1">
           <button type="button" className="day-date" aria-haspopup="dialog" onClick={() => date.open({ value: day, onPick: onDay })}>
@@ -393,7 +404,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   )
 
   return (
-    <div className={`stack today-view${countGeneric ? " ux-generic-today" : ""}`}>
+    <div className="stack today-view">
       <header className="card day-head">
         <div className="day-line1">
           {/* 点日期直出日期弹层：选完即切日期，不再先展开一行原生日期框。日期行永远写日历上的星期几。 */}
@@ -406,7 +417,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         {!recordView && overrideWeekday && <p className="t-sub override-hint">按{DAY_NAMES[overrideWeekday]}计划练</p>}
         <div className="day-line2">
           <h2 className="t-head">{recordView ? todaySets.length || sports.length ? historyTitle({ sets: todaySets, sports }) : '无训练记录' : unconfigured ? '自由训练' : planTitle(plan.day)}</h2>
-          {(recordView || unconfigured) && todaySets.length > 0 && <span className="day-count"><strong>{todayCounts.complete}</strong><span className="day-count-unit"> 组{countGeneric && !trialSession ? '完成' : ''}</span></span>}
+          {(recordView || unconfigured) && todaySets.length > 0 && <span className="day-count"><strong>{todaySets.length}</strong><span className="day-count-unit"> 组</span></span>}
           {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}
           {!plan.day.isFreeDay && total > 0 && (
             <ProgressCount className={full ? 'day-count is-full' : 'day-count'} {...(incomplete ? { type: 'button', onClick: jumpToIncomplete, 'aria-label': `定位未完成动作，已完成 ${done}/${total} 组` } : {})}>
@@ -416,7 +427,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
           )}
         </div>
         {recordView && (todaySets.length > 0 || sports.length > 0) && <p className="t-sub">{[freeGroups.length ? `${freeGroups.length} 个动作` : '', sports.length ? `${sports.length} 项其他运动` : ''].filter(Boolean).join(' · ')}</p>}
-        {countGeneric && todayCounts.pending > 0 && <button type="button" className="text-btn today-pending" onClick={() => onOpenSet({ editId: todaySets.filter(pendingSet).at(-1).id })} >{trialSession ? `补齐 ${todayCounts.pending} 组` : <>{todayCounts.pending} 组待补 · 补记</>}</button>}
+        {pendingToday.length > 0 && <button type="button" className="text-btn today-pending" onClick={() => onOpenSet({ editId: pendingToday.at(-1).id })} >{`补齐 ${pendingToday.length} 组`}</button>}
         {/* 计划日一个动作都没有时不画「0 / 0 组」和空进度条：没有目标，就没有进度可言。 */}
         {!plan.day.isFreeDay && total > 0 && (
           <div className="day-progress-wrap">
@@ -444,29 +455,11 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       {isToday && trialSession?.reviews?.length > 0 && <section className="card trial-inline" aria-label="确认训练动作">
         <strong>确认训练动作</strong>
         {trialSession.reviews.map(review => <div key={review.id} className="trial-review-item">
-          <span>{review.name} · 待确认</span>
+          <span>{review.name}{review.day && review.day !== day ? ` · ${listDate(review.day)}` : ''} · 待确认</span>
+          {!review.options.length && <span className="t-sub">原计划已变化，记录已保留</span>}
           {review.options.map(item => <button key={item.slotId} type="button" className="text-btn" onClick={()=>trialSession.onReview(review,item.slotId)}>{item.name}</button>)}
-          <button type="button" className="text-btn" onClick={()=>trialSession.onReview(review,null)}>自由训练</button>
+          <button type="button" className="text-btn" onClick={()=>trialSession.onReview(review,null)}>{review.options.length ? '自由训练' : '不计入计划'}</button>
         </div>)}
-      </section>}
-      {isToday && trialSession?.offer && <section className="card trial-inline">
-        <strong>注册后换手机也不丢</strong>
-        <div className="trial-inline-actions">
-          <button type="button" className="text-btn" onClick={trialSession.onSkip}>暂时跳过</button>
-          <button type="button" className="btn btn-primary" onClick={trialSession.onRegister}>注册账号</button>
-        </div>
-      </section>}
-      {emptyFreeTraining && trialSession && <section className="card trial-start" aria-label="选择动作">
-        {trialStartItems(recentMovementItems(freeOptions.items, document.sets, profile.id, day)).map(item =>
-          <button className="trial-start-row" type="button" key={item.value} onClick={()=>trialStartMovement(item.value)}>
-            <span>{item.label}</span><Icon name="plus" size={18} />
-          </button>)}
-        <button type="button" className="btn btn-primary block" onClick={startFree}>查找动作</button>
-        <button type="button" className="text-btn trial-plan" onClick={onChoosePlan || onOpenWeek}>建立训练计划</button>
-      </section>}
-      {emptyFreeTraining && !trialSession && <section className="card stack free-training-start" aria-label="首次训练">
-        <button type="button" className="btn btn-primary block" onClick={startFree}>开始训练</button>
-        <button type="button" className="text-btn free-plan-choice" onClick={onChoosePlan || onOpenWeek}>建立训练计划</button>
       </section>}
       {plan.day.isFreeDay && !unconfigured && (
         <section className="card rest-card">
@@ -507,7 +500,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                         aria-expanded={item ? undefined : expanded}
                         aria-label={item ? `定位 ${actualName}` : `${actualName}，查看已记录组`}
                         onClick={() => item
-                          ? usesExplicitPlanIntent(profile) ? onLocate(equipmentId, move.id, intentFor(move)) : onLocate(equipmentId, move.id)
+                          ? onLocate(equipmentId, move.id, intentFor(move))
                           : toggleMove(move.id)}
                       >
                         <h3 className="move-name">{actualName}</h3>
@@ -515,7 +508,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                     </div>
                     <button type="button" className="move-detail" aria-expanded={expanded} aria-label={`${actualName}，查看已记录组`} onClick={() => toggleMove(move.id)}>
                       <MoveMeta text={lastText} planned={!last} feedback={last?.id === rowFeedback?.setId ? rowFeedback : null} />
-                      <SetProgress done={moveDone} target={target} feedback={rowFeedback} pending={countGeneric ? rows.filter(pendingSet).length : 0} />
+                      <SetProgress done={moveDone} target={target} feedback={rowFeedback} pending={rows.filter(pendingSet).length} />
                       {substituted && <span className="tag move-sub">{alternative ? `原计划：${move.name}` : '已替换'}</span>}
                     </button>
                   </div>
@@ -524,7 +517,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                       type="button"
                       className="add-set"
                       aria-label={`${actualName}，记一组`}
-                      onClick={() => onOpenSet({ movementId: actualMovementId, equipmentId, day, ...intentFor(move) })}
+                      onClick={() => addFromRow(last, actualMovementId, equipmentId, intentFor(move))}
                     >
                       <Icon name="plus" size={18} />
                     </button>
@@ -532,7 +525,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                 </div>
                 {repeatControls(repeatDraft, actualName, rows)}
                 {rows.length > 0 && <MotionCollapse key={`rows:${profile.id}:${day}`} open={expanded}>
-                  <SetRows stage1={countGeneric && Boolean(trialSession)} generic={countGeneric} rows={rows} sets={document.sets} equipmentId={equipmentId} planMovementId={actualMovementId} customMovements={document.movements} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
+                  <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} planMovementId={actualMovementId} customMovements={document.movements} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
                 </MotionCollapse>}
                 <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions generic={generic} canReplace move={canAlt ? move : { ...move, altId: undefined }} substituted={substituted} canSkip onReplace={() => replaceMove(move, equipmentId)} onReset={() => clearSub(move)} onAlt={() => startAlt(move)} onSkip={() => skipMove(move.id)} /></MotionCollapse>
               </article>
@@ -552,7 +545,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
           {skippedMoves.filter(entry => entry.rows.length > 0).map(({ move, rows }) => (
             <div key={move.id} aria-label={`${move.name} 已记录组`}>
               <p className="t-sub">{move.name} · 已记录 {rows.length} 组</p>
-              <SetRows stage1={countGeneric && Boolean(trialSession)} generic={countGeneric} rows={rows} sets={document.sets} equipmentId="" planMovementId={move.id} customMovements={document.movements}
+              <SetRows rows={rows} sets={document.sets} equipmentId="" planMovementId={move.id} customMovements={document.movements}
                 confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={id => onOpenSet({ editId: id })} onRemove={id => remove('set', id)} />
             </div>
           ))}
@@ -567,8 +560,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         </div>)}
       </section> : <button type="button" className="btn btn-ghost block" onClick={repeatMovements}>复用上次训练动作</button>)}
 
-      {!recordView && !unconfigured && <div className="today-extra-actions" role="group" aria-label="补充训练">
-        {!unconfigured && <button type="button" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={16} />{recordView ? '补录动作' : '自由加练'}</button>}
+      {!recordView && <div className="today-extra-actions" role="group" aria-label="补充训练">
+        <button type="button" onClick={startFree} aria-label={unconfigured ? '添加动作' : '选择自由加练动作'}><Icon name="plus" size={16} />{unconfigured ? '添加动作' : '自由加练'}</button>
         <button type="button" onClick={() => onOpenSport({ day })} aria-label="记其他运动"><Icon name="plus" size={16} />其他运动</button>
       </div>}
 
@@ -576,7 +569,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         {freeGroups.length > 0 && <section className="today-extra" aria-label={recordView || unconfigured ? '训练记录' : '自由加练'}>
           <div className="card-head">
             <h3 className="t-head">{recordView || unconfigured ? '训练记录' : '自由加练'}</h3>
-            {!recordView && !unconfigured && <span className="free-total">{countGeneric ? `${trialSession ? `完成 ${freeCounts.complete} 组` : `${freeCounts.complete} 组完成`}${freeCounts.pending ? ` · ${freeCounts.pending} 组待补` : ''}` : `共 ${freeCounts.complete} 组`}</span>}
+            {!recordView && !unconfigured && <span className="free-total">{`共 ${freeRows.length} 组${freePending ? ` · ${freePending} 组待补` : ''}`}</span>}
           </div>
           {freeGroups.length > 0 && (
             <div className="free-moves" aria-label={recordView ? '历史动作' : '今日自由加练'}>
@@ -587,8 +580,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                 const movementId = last.movementId
                 const knownMovement = typeof movementId === 'string' && Boolean(movementId.trim())
                 const name = knownMovement ? movementName(movementId, document.movements) : '未识别动作'
-                const explicit = usesExplicitPlanIntent(profile)
-                const freeMoveKey = explicit ? `free:${knownMovement ? canonicalMovementId(movementId) : last.id}` : movementId
+                const explicit = usesExplicitPlanIntent(profile) || usesVersionedPlanIntent(last)
+                const freeMoveKey = `free:${knownMovement ? canonicalMovementId(movementId) : last.id}`
                 // For explicit-intent profiles, a same-name free group cannot
                 // inherit or reset the unrelated planned row's device override.
                 const freeEquipmentOverride = explicit ? undefined : subs[movementId]
@@ -607,28 +600,28 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                             className="move-title"
                             aria-expanded={item && !recordView ? undefined : openMoves.has(freeMoveKey)}
                             aria-label={item && !recordView ? `定位 ${name}` : `${name}，查看已记录组`}
-                            onClick={() => item && !recordView ? onLocate(equipmentId, movementId) : toggleMove(freeMoveKey)}
+                            onClick={() => item && !recordView ? onLocate(equipmentId, movementId,{planSlotId:null}) : toggleMove(freeMoveKey)}
                           >
                             <h3 className="move-name">{name}</h3>
                           </button>
                         </div>
                         <button type="button" className="move-detail" aria-expanded={openMoves.has(freeMoveKey)} aria-label={`${name}，查看已记录组`} onClick={() => toggleMove(freeMoveKey)}>
                           <MoveMeta text={describeSet(last)} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
-                          <SetProgress done={countGeneric ? rows.filter(isCountablePlanSet).length : rows.length} target={0} feedback={rowFeedback} pending={countGeneric ? rows.filter(pendingSet).length : 0} />
+                          <SetProgress done={rows.filter(isCountablePlanSet).length} target={0} feedback={rowFeedback} pending={rows.filter(pendingSet).length} />
                           {substituted && <span className="tag move-sub">已替换</span>}
                         </button>
                       </div>
                       <div className="move-icons">
-                        {knownMovement && <button type="button" className="add-set" aria-label={`${name}，记一组`} onClick={() => onOpenSet({ movementId, equipmentId: generic ? '' : equipmentId, day })}>
+                        {knownMovement && <button type="button" className="add-set" aria-label={`${name}，记一组`} onClick={() => addFromRow(last, movementId, generic ? '' : equipmentId, { planSlotId: null })}>
                           <Icon name="plus" size={18} />
                         </button>}
                       </div>
                     </div>
                     {repeatControls(repeatDraft, name, rows)}
                     <MotionCollapse key={`rows:${profile.id}:${day}`} open={openMoves.has(freeMoveKey)}>
-                      <SetRows stage1={countGeneric && Boolean(trialSession)} generic={countGeneric} rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={knownMovement ? (id) => onOpenSet({ editId: id }) : undefined} onRemove={(id) => remove('set', id)} />
+                      <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={knownMovement ? (id) => onOpenSet({ editId: id }) : undefined} onRemove={(id) => remove('set', id)} />
                     </MotionCollapse>
-                    {knownMovement && <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions generic={generic} move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId, false)} onReset={() => clearSub(move, true)} /></MotionCollapse>}
+                    {knownMovement && <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions generic={generic} move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId, false, explicit)} onReset={() => clearSub(move, true, explicit)} /></MotionCollapse>}
                   </article>
                 )
               })}
@@ -656,12 +649,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         </section>}
       </div>}
 
-      {unconfigured && <div className="today-extra-actions" role="group" aria-label="补充训练">
-        {!emptyFreeTraining && <button type="button" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={16} />添加动作</button>}
-        <button type="button" onClick={() => onOpenSport({day})} aria-label="记其他运动"><Icon name="plus" size={16} />其他运动</button>
-      </div>}
       {recordView && <div className="today-extra-actions" role="group" aria-label="补充训练">
-        <button type="button" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={16} />{recordView ? '补录动作' : '自由加练'}</button>
+        <button type="button" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={16} />补录动作</button>
         <button type="button" onClick={() => onOpenSport({ day })} aria-label="记其他运动"><Icon name="plus" size={16} />其他运动</button>
       </div>}
 

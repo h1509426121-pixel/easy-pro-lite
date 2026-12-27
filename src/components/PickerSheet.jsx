@@ -31,6 +31,19 @@ export function filterPickerOptions(options, { query = '', filter = '', movement
   return matches.sort((a, b) => Number(exactChoice(b, text)) - Number(exactChoice(a, text)))
 }
 
+/** For the shared training catalogue, prefer known actions over lookalike
+ * custom rows without blocking an intentionally distinct new action. */
+export function createPickerAction(query, options, { filter = '', movementList = false, enabledArchives, value } = {}) {
+  const name = createCandidate(query, options)
+  if (!String(query ?? '').trim()) return {name:'',kind:'none'}
+  if (!movementList || !options.some(option => option.trainingChoice)) return {name,kind:name ? 'primary' : 'none'}
+  const all = filterPickerOptions(options, {query,movementList,enabledArchives,value})
+  const current = filter ? filterPickerOptions(options,{query,filter,movementList,enabledArchives,value}) : all
+  if (all.length && !current.length) return {name:'',kind:'show-all'}
+  if (!name) return {name:'',kind:'none'}
+  return {name,kind:all.length ? 'secondary' : 'primary'}
+}
+
 /**
  * 通用底部选择器：全站不再用原生 <select>。
  * options: [{ value, label, sub?, badge?, category? }]；选项超过 8 条自动出搜索框；
@@ -45,11 +58,12 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   const searchRef = useRef(null)
   // 能新建时搜索框必须一直在：它就是新动作名字的输入框。
   const showSearch = onCreate ? true : (search ?? options.length > 8)
-  const candidate = onCreate ? createCandidate(query, options) : ''
   const visible = useMemo(
     () => filterPickerOptions(options, {query, filter, movementList, enabledArchives, value}),
     [options, query, filter, movementList, enabledArchives, value],
   )
+  const creation = onCreate ? createPickerAction(query, options, {filter,movementList,enabledArchives,value}) : {name:'',kind:'none'}
+  const candidate = creation.name
   const groups = useMemo(() => {
     if (filters.length) return [['', visible]]
     const map = new Map()
@@ -73,7 +87,10 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   // 带搜索或部位筛选的选择器固定成三段（顶部工具区 / 中间滚动区 / 底部操作栏）：
   // 切任何部位，弹窗、胶囊条与「新增动作」都纹丝不动，不会随列表条数上下跳。
   const tall = showSearch || filters.length > 0
-  const genericPicker = movementList && options.some(option => option.genericDiscovery)
+  // Training and plan editors always use the established sheet/chips. Search
+  // metadata is independent of the visual layout. Other consumers are unchanged.
+  const trainingPicker = movementList && options.some(option => option.trainingChoice)
+  const genericPicker = movementList && options.some(option => option.genericDiscovery && !option.trainingChoice)
   // When the search and action list already explain the task, use one toolbar.
   // Sheet still retains its accessible dialog name. Existing legacy sheets keep their header.
   const compactActionPicker = genericPicker && showSearch && title === '选择动作'
@@ -90,7 +107,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
     </button>
   )
   const list = visible.length === 0 ? (
-    <p className="empty">没有匹配的选项</p>
+    <p className="empty">{trainingPicker ? '没有找到匹配动作' : '没有匹配的选项'}</p>
   ) : (
     groups.map(([category, items]) => {
       const grouped = movementList && !query.trim() && !(filter && items.some(option => option.genericDiscovery))
@@ -116,13 +133,17 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
       </div>
     })
   )
-  // 只在搜不到、输入了新动作名时出现「新增并选择」，平时不放只会跳光标闪屏的占位按钮。
-  const createButton = onCreate && candidate ? (
-    <button type="button" className="btn btn-primary picker-create" onClick={create}>{`新增并选择 “${candidate}”`}</button>
+  // If a selected muscle hides known matches, offer those before making a duplicate.
+  const createButton = creation.kind === 'show-all' ? (
+    <button type="button" className="btn btn-primary picker-create" onClick={() => setFilter('')}>查看全部匹配动作</button>
+  ) : candidate ? (
+    <button type="button" className={creation.kind === 'secondary' ? 'btn text-btn picker-create' : 'btn btn-primary picker-create'} onClick={create}>
+      {creation.kind === 'secondary' ? `没有合适的动作？新增“${candidate}”` : `新增并选择 “${candidate}”`}
+    </button>
   ) : null
 
   return (
-    <Sheet open={open} onClose={onClose} label={title} className={[tall ? 'sheet-tall' : '', genericPicker ? 'ux-generic-picker' : '', compactActionPicker ? 'ux-compact-action-picker' : ''].filter(Boolean).join(' ')}>
+    <Sheet open={open} onClose={onClose} label={title} className={[tall ? 'sheet-tall' : '', genericPicker ? 'ux-generic-picker' : '', trainingPicker ? 'ux-training-picker' : '', compactActionPicker ? 'ux-compact-action-picker' : ''].filter(Boolean).join(' ')}>
       {!compactActionPicker && <header className="sheet-head">
         <h2 className="t-head">{title}</h2>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>

@@ -12,6 +12,7 @@ import {StoreProvider} from '../state/StoreContext.jsx'
 import {GUEST_ORIGIN_KEY} from '../core/freshOnboarding.js'
 import {isTrialGuest,trialAdoption,trialRegistrationIntent,trialArchive} from '../core/trialGuest.js'
 import {STORE_KEY} from '../core/store.js'
+import {exportBackup,parseBackup} from '../core/schema.js'
 import {CLOUD_KEY,loadCloudState} from '../core/cloudSync.js'
 import {ACCOUNT_PARTNER_V2_ENABLED,ACCOUNT_USERNAME_V4_ENABLED,ACCOUNT_PARTNER_SESSION_KEY,ACCOUNT_PARTNER_LEASE_KEY,createAccountPartnerV2} from '../core/accountPartnerV2.js'
 import {exportAccountBackup} from '../core/accountScope.js'
@@ -92,7 +93,7 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  const state=useSyncExternalStore(controller.subscribe,controller.snapshot,controller.snapshot)
  const [recordClient]=useState(()=>createFormalPartnerDraftAdapter({api,getScope:()=>controller.snapshot().scope,getPartners:()=>controller.snapshot().partners}))
  const [stage2CapabilityScope,setStage2CapabilityScope]=useState(null)
- const [stage2RecordClient]=useState(()=>createFormalPartnerDraftAdapter({api:{localIdentity:()=>api.localIdentity(),submitLiteRecord:(...args)=>api.submitStage2Buddy(...args)},getScope:()=>controller.snapshot().scope,getPartners:()=>controller.snapshot().partners}))
+ const [stage2RecordClient]=useState(()=>createFormalPartnerDraftAdapter({api:{localIdentity:()=>api.localIdentity(),submitLiteRecord:(...args)=>api.submitStage2Buddy(...args)},trainingVersion:owner=>api.stage2BuddyTrainingVersion?.(owner),getScope:()=>controller.snapshot().scope,getPartners:()=>controller.snapshot().partners}))
  useEffect(()=>{
    const scope=state.scope
    setStage2CapabilityScope(null)
@@ -277,7 +278,14 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
      if(trialGuest&&!trialJournal&&!archive&&trialIntent?.accountName===state.account?.accountName)return <main className="page-inner stack"><h1 className="t-title">继续保存本机训练？</h1><p className="t-sub">仅在账号没有训练记录时保存，不覆盖其他记录。</p><button className="btn btn-primary" onClick={async()=>{try{await controller.continueTrialSignup({confirm:true});setError('')}catch(e){setError(e.message)}}}>继续保存本机训练</button><button className="text-btn" onClick={async()=>{try{await controller.restoreExistingUsername();setError('')}catch(e){setError(e.message)}}}>仅恢复账号记录</button><button className="text-btn" onClick={logout}>返回本机训练</button>{error&&<p role="alert">{error}</p>}</main>
      if(trialGuest)return <main className="page-inner stack"><h1 className="t-title">进入已有账号？</h1><p className="t-sub">本机训练不会自动合并或覆盖账号记录。</p><button className="btn btn-primary" onClick={async()=>{try{await controller.restoreExistingUsername();setError('')}catch(e){setError(e.message)}}}>恢复账号记录</button><button className="text-btn" onClick={logout}>返回本机训练</button>{error&&<p role="alert">{error}</p>}</main>
      if(!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号档案待核对</h1><p className="t-sub">原有记录保留，请稍后重试。</p><button className="text-btn" onClick={logout}>返回本机训练</button></main>
-     if(!accountEntry)return <main className="page-inner stack"><h1 className="t-title">进入个人账号？</h1><p className="t-sub">本机记录保留，不会转移到此账号。</p><button className="btn btn-primary" type="button" onClick={async()=>{try{await controller.bootstrapUsername({preserveLegacy:true});setError('')}catch(e){setError(e.message)}}}>进入账号</button><button className="text-btn" onClick={logout}>返回本机训练</button>{error&&<p className="error" role="alert">{error}</p>}</main>
+     if(!accountEntry)return <main className="page-inner stack"><h1 className="t-title">进入个人账号？</h1>
+       <p className="t-sub">本机记录保留。无法核对全部记录属于此账号，因此暂不转入。退出登录后仍可继续本机训练。</p>
+       <button className="btn btn-primary" type="button" onClick={async()=>{try{await controller.bootstrapUsername({preserveLegacy:true});setError('')}catch(e){setError(e.message)}}}>进入账号</button>
+       <button className="btn btn-ghost" type="button" onClick={()=>{try{downloadPersonalAccountBackup(exportBackup(parseBackup(storage.getItem(STORE_KEY))), 'easy-pro-local-training-backup.json');setError('')}catch(e){setError(e?.message||'无法导出，请返回本机训练后导出。')}}}>先导出本机备份</button>
+       <button className="text-btn" onClick={logout}>返回本机训练</button>
+       <p className="t-cap">如需将旧记录带入账号，请保存备份并联系维护者核对归属。</p>
+       {error&&<p className="error" role="alert">{error}</p>}
+     </main>
      return <main className="page-inner stack"><h1 className="t-title">{bootstrapError?'未能恢复训练记录':'正在准备训练'}</h1>
        {bootstrapError&&<><p className="t-sub" role="alert">{bootstrapError}</p><button className="btn btn-primary" onClick={()=>setBootstrapRetry(x=>x+1)}>重试</button><button className="text-btn" onClick={logout}>返回登录</button></>}
      </main>
@@ -309,6 +317,7 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  const scoped=state.scope
  const legacyState=safeLegacyCloud(storage)
  const blocked=legacyState?.roomKey!==''
+ const canAdoptTrialNow=()=>Boolean(FRIEND_PRODUCT_STAGE1_ENABLED&&isTrialGuest(storage)&&!trialArchive(storage)&&trialAdoption(storage)?.phase!=='complete')
  const trialLocal=trialGuest&&!state.account&&!archive&&trialJournal?.phase!=='complete'
  const stage2Mode=FRIEND_TRIAL_STAGE2_ENABLED&&usernameAccount&&scoped?.ownerId===scoped?.profileId
  const stage2Cap=stage2Mode&&scoped?.active&&stage2CapabilityScope===scoped
@@ -328,16 +337,17 @@ friendTrialGuest:trialLocal,friendTrialAccount:FRIEND_PRODUCT_STAGE1_ENABLED&&Bo
    enabled:true,blocked,legacyUnknown:legacyState===null,account:state.account,partners:state.partners,links:state.links,bindingRequired:state.bindingRequired,
    resumeSettings:scoped&&state.account&&!state.bindingRequired?resumeSettings:null,
    onResumeSettingsConsumed:()=>setResumeSettings(null),
+   localArchiveOnly:!state.account&&!blocked&&!trialLocal&&storage.getItem(STORE_KEY)!==null,
    settingsAccountName:archive?.accountName||trialJournal?.accountName||trialIntent?.accountName,
    onResetPassword:usernameEnabled&&typeof api.resetPassword==='function'?(name,code,password)=>api.resetPassword(name,code,password):undefined,
    onSettingsAuthenticate:async(origin,mode,name,password)=>{
      if(!['backup','buddies'].includes(origin)||!['login','register'].includes(mode)||state.account)throw Error('账号状态已变化，请重新打开。')
      setResumeSettings(origin)
-     try{if(trialLocal)await submitTrial(name,password,mode);else await (mode==='register'?controller.register(name,password):controller.login(name,password))}
+     try{if(canAdoptTrialNow())await submitTrial(name,password,mode);else await (mode==='register'?controller.register(name,password):controller.login(name,password))}
      catch(e){setResumeSettings(null);throw e}
    },
    onRenameAccount:backupAvailable&&scoped?name=>controller.renameAccount(name):undefined,
-   onLogin:trialLocal?(a,p)=>submitTrial(a,p,'login'):(a,p)=>controller.login(a,p),onRegister:typeof api.register==='function'&&!(trialGuest&&(archive||trialJournal?.phase==='complete'))?(trialLocal?(a,p)=>submitTrial(a,p,'register'):(a,p)=>controller.register(a,p)):undefined,onInvite:stage2Mode?undefined:n=>controller.invite(n),onUpgrade:stage2Mode?undefined:p=>controller.upgrade(p),onRespond:stage2Mode?undefined:(l,a)=>controller.respond(l,a),onCancel:stage2Mode?undefined:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
+   onLogin:(a,p)=>canAdoptTrialNow()?submitTrial(a,p,'login'):controller.login(a,p),onRegister:typeof api.register==='function'&&!(trialGuest&&(archive||trialJournal?.phase==='complete'))?((a,p)=>canAdoptTrialNow()?submitTrial(a,p,'register'):controller.register(a,p)):undefined,onInvite:stage2Mode?undefined:n=>controller.invite(n),onUpgrade:stage2Mode?undefined:p=>controller.upgrade(p),onRespond:stage2Mode?undefined:(l,a)=>controller.respond(l,a),onCancel:stage2Mode?undefined:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
    recordClient:scoped?(stage2Mode?(stage2Cap?stage2RecordClient:null):recordClient):null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>downloadPersonalAccountBackup(exportAccountBackup({scope:scoped})):undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
    usernameEnabled:autoSyncAvailable,backupV3Available:!usernameAccount&&backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,
    onEnrollPair:!state.account&&protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,

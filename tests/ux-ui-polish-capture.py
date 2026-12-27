@@ -133,7 +133,7 @@ def free(browser,w,h,th):
         click(p,'数据');capture(p,'08-data-pending',w,th)
         if a.stage=='after':
             growth_empty(p)
-            zone=p.locator('.data-page--generic');expect(zone.locator('.data-pending-card summary')).to_have_text('1 组待补')
+            zone=p.locator('.data-page');expect(zone.locator('.data-pending-card summary')).to_have_text('1 组待补')
             expect(zone.locator('.data-summary-card').first).to_contain_text('0 组完成')
         click(p,'训练历史');dlg=p.get_by_role('dialog',name='训练历史')
         expect(dlg).to_be_visible();capture(p,'09-history',w,th)
@@ -143,8 +143,9 @@ def free(browser,w,h,th):
         p.reload();expect(b(p,'设置')).to_be_visible();click(p,'数据');capture(p,'10-data-complete',w,th)
         if a.stage=='after':
             growth_empty(p)
-            zone=p.locator('.data-page--generic');expect(zone).to_be_visible()
-            expect(zone.locator('.data-summary-card').first).to_contain_text('1 组完成')
+            zone=p.locator('.data-page');expect(zone).to_be_visible()
+            expect(zone.locator('.data-summary-card .data-summary-meta').first).to_have_text('1 组')
+            expect(zone.locator('.data-summary-completed')).to_have_count(0)
             expect(zone.locator('.data-pending-card summary')).to_have_count(0)
         click(p,'地图');expect(b(p,'启用这份地图')).to_be_visible();capture(p,'11-map-generic',w,th);click(p,'训练')
         b(p,'设置').click();capture(p,'12-settings',w,th)

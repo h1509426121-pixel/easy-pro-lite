@@ -44,14 +44,21 @@ def test(browser,shared):
             if shared:p.screenshot(path=str(out/'buddy-shared-choice.png'),animations='disabled')
         if shared:
             assert raw(p,ROOM)==old_cloud and raw(p,DB)==original and not calls
-            p.get_by_role('button',name='改用个人账号',exact=False).click()
-            expect(p.get_by_role('group',name='确认关闭共享同步')).to_be_visible()
-            assert raw(p,ROOM)==old_cloud and not calls
+            expect(p.get_by_text('暂不能添加新搭子',exact=True)).to_be_visible()
+            expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_have_count(0)
+            assert raw(p,ROOM)==old_cloud and not calls and raw(p,DB)==original
+            # An explicit, separate synchronization-management action remains
+            # available for owners who really want to stop their old room.
+            p.get_by_role('button',name='查看同步设置',exact=True).click()
+            p.get_by_role('button',name='关闭同步',exact=True).click()
             p.get_by_role('button',name='取消',exact=True).click()
             assert raw(p,ROOM)==old_cloud and raw(p,DB)==original
-            p.get_by_role('button',name='改用个人账号',exact=False).click()
+            p.get_by_role('button',name='关闭同步',exact=True).click()
             p.get_by_role('button',name='确认关闭',exact=True).click()
             assert doc(p,ROOM)['roomKey']==''
+            p.get_by_role('button',name='返回',exact=True).click()
+            p.get_by_role('button',name='训练搭子',exact=False).click()
+            p.get_by_role('button',name='添加搭子',exact=False).click()
         expect(p.get_by_label('账号名',exact=True)).to_have_attribute('placeholder','输入账号名')
         assert not calls and raw(p,DB)==original
         if evidence and not shared:p.screenshot(path=str(out/'buddy-username-login.png'),animations='disabled')

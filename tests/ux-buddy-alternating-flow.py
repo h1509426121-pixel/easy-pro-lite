@@ -65,7 +65,26 @@ try:
     after=body['p_after'];rs=[{k:v for k,v in r.items() if k!='owner'} for r in records if r['owner']==actor and int(r['cursor'])>int(after)][:body['p_limit']];return out({'owner_id':actor,'records':rs,'server_cursor':rs[-1]['cursor'] if rs else after})
    return out({'message':'RPC_UNAVAILABLE'},404)
   def open_login(i):
-   ctx=browser.new_context(viewport={'width':375,'height':780});ctx.route('**/*',handler);p=ctx.new_page();p.set_default_timeout(20000);p.on('pageerror',lambda e:errors.append(str(e)));p.goto(url);complete_first_launch(p);p.get_by_role('button',name='设置',exact=True).click();p.get_by_role('button',name='训练搭子',exact=False).click();p.get_by_role('button',name='开启训练搭子').click();p.get_by_label('已有账号').fill(phones[i]);p.get_by_label('密码').fill('synthetic-password');p.get_by_role('button',name='登录并开启').click();expect(p.get_by_role('heading',name='确认自己的训练档案')).to_be_visible();p.get_by_role('button',name='开启个人训练档案',exact=True).or_(p.get_by_role('button',name='使用空白个人档案（原记录保留）',exact=True)).click();expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible();expect(p.get_by_role('button',name='切换训练人，当前：'+names[i])).to_have_count(0);return ctx,p
+   ctx=browser.new_context(viewport={'width':375,'height':780},service_workers='block')
+   ctx.route('**/*',handler)
+   p=ctx.new_page();p.set_default_timeout(20000);p.on('pageerror',lambda e:errors.append(str(e)));p.goto(url)
+   # Older non-release builds still have the nickname setup; the unified
+   # local entry reaches the same home directly.
+   if p.get_by_role('heading',name='怎么称呼你？').is_visible():complete_first_launch(p)
+   expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible()
+   p.get_by_role('button',name='设置',exact=True).click()
+   p.get_by_role('button',name='训练搭子',exact=False).click()
+   p.get_by_role('button',name='添加搭子',exact=True).click()
+   expect(p.get_by_role('heading',name='登录账号',exact=True)).to_be_visible()
+   p.get_by_label('账号名',exact=True).fill(phones[i]);p.get_by_label('密码',exact=True).fill('synthetic-password')
+   p.get_by_role('button',name='登录',exact=True).click()
+   expect(p.get_by_role('heading',name='确认自己的训练档案')).to_be_visible()
+   p.get_by_role('button',name='开启个人训练档案',exact=True).or_(p.get_by_role('button',name='使用空白个人档案（原记录保留）',exact=True)).click()
+   expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible()
+   # The unified login resumes the initiating settings leaf on success.
+   if p.get_by_role('dialog',name='设置').is_visible():p.get_by_role('dialog',name='设置').get_by_role('button',name='关闭',exact=True).click()
+   expect(p.get_by_role('button',name='切换训练人，当前：'+names[i])).to_have_count(0)
+   return ctx,p
   def selector(p,i):p.get_by_role('button',name='切换训练人，当前：'+names[i]).click();expect(p.get_by_role('heading',name='选择训练人')).to_be_visible()
   def settings_buddy(p):
    p.get_by_role('button',name='设置',exact=True).click()
@@ -100,7 +119,7 @@ try:
   def verify_values(dlg,w,r):
    x=dlg.get_by_role('spinbutton');expect(x).to_have_count(2);expect(x.nth(0)).to_have_value(str(w));expect(x.nth(1)).to_have_value(str(r))
   def quick(dlg):return dlg.get_by_role('button',name='保存并帮乙记',exact=True)
-  def quick_pending(dlg):return dlg.get_by_role('button',name='保存待补并帮乙记',exact=True)
+  def quick_pending(dlg):return dlg.get_by_role('button',name='先保存并帮乙记',exact=True)
   def any_quick(dlg):
    # Both legal labels must be absent if there is no uniquely authorized peer.
    return dlg.get_by_role('button',name='保存并帮乙记',exact=True).or_(quick_pending(dlg))
@@ -124,7 +143,7 @@ try:
   # 2. Normal own save with an authorized buddy remains normal, does not open partner modal.
   close_dlg(a,'选择训练人');os=open_own(a)
   expect(os.get_by_role('spinbutton').nth(0)).to_have_value('')
-  expect(os.get_by_role('button',name='保存为待补',exact=True)).to_be_visible()
+  expect(os.get_by_role('button',name='先存次数，重量后补',exact=True)).to_be_visible()
   expect(quick_pending(os)).to_be_visible();expect(quick(os)).to_have_count(0)
   # Entering a valid weight must update both labels before any commit occurs.
   set_values(os,20,5)
@@ -236,7 +255,7 @@ try:
   close_dlg(a,'选择训练人');os=open_own(a,'平板杠铃卧推')
   set_values(os,33,9);expect(quick(os)).to_be_visible()
   os.get_by_role('spinbutton').nth(0).fill('')
-  expect(os.get_by_role('button',name='保存为待补',exact=True)).to_be_visible()
+  expect(os.get_by_role('button',name='先存次数，重量后补',exact=True)).to_be_visible()
   expect(quick_pending(os)).to_be_visible();expect(quick(os)).to_have_count(0)
   before=own_sets(a,ids[0]);before_peers=len(records)
   quick_pending(os).click();bd=buddy_dlg(a)

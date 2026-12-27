@@ -25,7 +25,16 @@ export function TrainingModeChoice({ screenRef, busy = false, error = '', onBack
   </main>
 }
 
-export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLogin, initialLogin = false, defaultAccountName, onResetPassword, trialSignup=false, onCancel, settingsAuth=false, usernameMode=true, onAuthTitle, onAuthBusy }) {
+/** Recovery codes are issued by the operator after private verification.
+ * The app does not request a code, or transmit reset credentials as feedback. */
+export function RecoveryInstructions({settingsAvailable=false}){
+  return <div className="t-sub stack" aria-label="怎样找回密码">
+    <p>{settingsAvailable?'在设置的「反馈建议」或「帮助与反馈」留言写账号名并请求找回密码，或私下联系发给你 Easy Pro 的朋友。':'私下联系发给你 Easy Pro 的朋友，请他帮忙联系维护者。'}</p>
+    <p>核对本人身份后获取重置码（15 分钟有效）。不要在反馈中填写密码或重置码。</p>
+  </div>
+}
+
+export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLogin, initialLogin = false, defaultAccountName, onResetPassword, trialSignup=false, onCancel, settingsAuth=false, localArchiveOnly=false, usernameMode=true, onAuthTitle, onAuthBusy }) {
   // An account submission is not a nickname and must never fall back to local creation.
   const accountMode = typeof onRegister === 'function' || typeof onLogin === 'function'
   const startInLogin = typeof onLogin === 'function' && (initialLogin === true || typeof onRegister !== 'function')
@@ -257,7 +266,8 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
   // Settings uses the exact same credential, validation and reset handlers as
   // onboarding; the enclosing drawer owns navigation and theme.
   if (settingsAuth && accountMode) return <form className="card stack settings-auth-form" onSubmit={resetting?resetPassword:start} noValidate data-editing={busy?'true':undefined}>
-    {resetting&&<p className="t-sub">联系维护者获取重置码（15 分钟有效）。</p>}
+    {resetting&&<RecoveryInstructions settingsAvailable/>}
+    {!resetting&&localArchiveOnly&&<p className="t-sub">本机旧记录不会自动转入账号，退出登录后仍可使用。</p>}
     <input className="input" name="username" aria-label="账号名" autoComplete="username" enterKeyHint="next" autoCapitalize="none" spellCheck={false}
       placeholder={usernameMode?'输入账号名':'11位数字账号'} value={nickname} inputMode={!usernameMode?'numeric':undefined} disabled={busy}
       onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}} onChange={event=>{setNickname(event.target.value);setError('')}}/>
@@ -282,7 +292,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
     <div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>
     <form className="welcome-form" onSubmit={resetPassword} noValidate>
       <h1 className="t-title">重置密码</h1>
-      <p className="t-sub">{trialSignup?'联系维护者获取恢复码（15 分钟有效）。':'联系维护者获取重置码。'}</p>
+      <RecoveryInstructions/>
       <input className="input" name="username" aria-label="账号名" autoComplete="username" enterKeyHint="next"
         autoCapitalize="none" spellCheck={false} placeholder="输入账号名" value={nickname} disabled={busy}
         onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}}

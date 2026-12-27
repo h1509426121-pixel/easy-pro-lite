@@ -1,7 +1,7 @@
 // Optional, private profile-owned map. A tile is a recording shortcut and a
 // position only; it never changes a previously saved station or load context.
 import { canonicalMovementId, personalGymMovementIdentity, movementName, MODE_ORDER } from './movements.js'
-import { loadContextOf, machineContext, FREE_WEIGHT_CONTEXT } from './loadContext.js'
+import { loadContextOf, machineContext, FREE_WEIGHT_CONTEXT, hasUncertainLoadNote, knownMachineContexts } from './loadContext.js'
 import { orderedSets } from './setReference.js'
 
 export const PERSONAL_GYM_COLUMNS=3
@@ -53,9 +53,18 @@ export function personalGymCandidates(document,profileId,day){
       if(!knownContexts.has(movementId))knownContexts.set(movementId,new Set())
       knownContexts.get(movementId).add(loadContext)
     }
-    if(candidates.has(key))continue
+    // A complete recent unlabelled set may be READ on the naming screen.
+    // Never persist an inferred machine, copy a load, or cross counting modes.
+    const reference=!row.equipmentId&&!row.loadContext&&row.mode!=='body'&&
+      Number.isFinite(row.weight)&&row.weight>=0&&Number.isInteger(row.reps)&&row.reps>0
+      ? {day:row.day,movementId:row.movementId,mode:row.mode,weight:row.weight,reps:row.reps,perSide:Boolean(row.perSide),...(hasUncertainLoadNote(row)?{uncertain:true}:{})} : null
+    if(candidates.has(key)){
+      const existing=candidates.get(key)
+      if(existing.needsLabel&&!existing.reference&&reference&&existing.mode===mode)existing.reference=reference
+      continue
+    }
     const label=loadContext.startsWith('machine:')?loadContext.slice(8):name
-    candidates.set(key,{key,movementId,name,label,loadContext,mode,needsLabel:!loadContext&&mode!=='body'})
+    candidates.set(key,{key,movementId,name,label,loadContext,mode,needsLabel:!loadContext&&mode!=='body',...(reference?{reference}:{})})
   }
   const registered=new Set(personalGymMapFor(profile).stations.map(tileKey))
   return [...candidates.values()].filter(c=>!registered.has(c.key)).map(c=>({...c,usedContexts:[...(knownContexts.get(c.movementId)||[])]}))
@@ -116,7 +125,22 @@ export function personalStationContext(document,profileId,tile,day){
   if(!saved)return null
   const rows=orderedSets((document.sets||[]).filter(row=>row.profileId===profileId&&!row.equipmentId&&row.day<=day&&
     canonicalMovementId(row.movementId, document)===canonicalMovementId(saved.movementId, document)&&loadContextOf(row)===saved.loadContext&&
-    MODE_ORDER.includes(row.mode)&&(saved.mode==='body'?row.mode==='body':row.mode!=='body')))
+    !hasUncertainLoadNote(row)&&MODE_ORDER.includes(row.mode)&&(saved.mode==='body'?row.mode==='body':row.mode!=='body')))
     .sort((a,b)=>a.day.localeCompare(b.day))
   return {movementId:saved.movementId,day,loadContext:saved.loadContext,initialMode:rows.at(-1)?.mode||saved.mode,personalGym:true}
+}
+
+/** All explicitly named stations belonging to this action and profile are choices,
+ * even before their first recorded set. A choice is not an inference about history. */
+export function personalMachineChoices(document,profileId,movementId,day){
+  const profile=document.profiles?.find(p=>p.id===profileId)
+  if(!profile)return []
+  const choices=new Map(knownMachineContexts(document.sets||[],{profileId,movementId,day}).map(c=>[c.value,c]))
+  for(const tile of personalGymMapFor(profile).stations){
+    if(!tile.loadContext.startsWith('machine:')||
+      canonicalMovementId(tile.movementId,document)!==canonicalMovementId(movementId,document))continue
+    const context=personalStationContext(document,profileId,tile,day)
+    choices.set(tile.loadContext,{value:tile.loadContext,label:tile.label,mode:context.initialMode})
+  }
+  return [...choices.values()]
 }

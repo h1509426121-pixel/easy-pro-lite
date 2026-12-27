@@ -948,7 +948,7 @@ describe('统一弹层容器', () => {
   it('底部弹层统一走 Sheet：遮罩 + 顶部小横条 + 进场类名，内容原样在里面', () => {
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())
     expect(html).toContain('class="sheet-backdrop"')
-    expect(html).toContain('class="sheet is-entering"')
+    expect(html).toContain('class="sheet is-entering record-set-sheet"')
     expect(html).toContain('sheet-grabber')
     expect(html).toContain('aria-label="记组"')
     expect(html).toContain('平板杠铃卧推')

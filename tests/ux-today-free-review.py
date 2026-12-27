@@ -4,10 +4,11 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from threading import Thread
 from os import environ
+import re
 from playwright.sync_api import sync_playwright,expect
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*_): pass
-server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(Path(__file__).resolve().parents[1]/'dist')))
+server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(Path(environ.get('QA_DIST',Path(__file__).resolve().parents[1]/'dist')).resolve())))
 Thread(target=server.serve_forever,daemon=True).start()
 base=f'http://127.0.0.1:{server.server_port}/'
 out=Path(environ.get('EVIDENCE_DIR','/tmp/easypro-today-evidence'));out.mkdir(parents=True,exist_ok=True)
@@ -27,27 +28,29 @@ try:
       ctx.route('**/*',route)
       p=ctx.new_page();p.set_default_timeout(7000);p.on('pageerror',lambda e:errors.append(str(e)))
       p.clock.set_fixed_time('2026-12-14T12:00:00+08:00');p.goto(base)
-      p.get_by_role('textbox',name='昵称').fill('合成训练访客')
-      p.get_by_role('button',name='开始使用',exact=True).click()
-      p.get_by_role('button',name='自由训练',exact=True).click()
+      # Older opt-in builds retain the named onboarding; release opens on Today.
+      first=p.get_by_role('textbox',name='昵称');entry=p.get_by_role('button',name='添加动作',exact=True)
+      expect(first.or_(entry).first).to_be_visible()
+      if first.is_visible():
+        first.fill('合成训练访客');p.get_by_role('button',name='开始使用',exact=True).click();p.get_by_role('button',name='自由训练',exact=True).click()
       expect(p.locator('[data-screen=today] h2').filter(has_text='自由训练')).to_be_visible()
       expect(p.locator('.rest-card')).to_have_count(0)
-      assert 'btn-primary' in p.get_by_role('button',name='开始训练',exact=True).get_attribute('class')
+      expect(p.locator('.today-extra-actions').get_by_role('button',name='添加动作',exact=True)).to_be_visible()
       screen(p,f'{width}-{theme}-free-first.png')
-      p.get_by_role('button',name='开始训练',exact=True).click()
+      p.get_by_role('button',name='添加动作',exact=True).click()
       expect(p.get_by_role('dialog',name='选择动作',exact=True)).to_be_visible()
-      rail=p.locator('.picker-parts-rail')
+      rail=p.get_by_role('group',name='动作训练部位',exact=True)
       sizes=rail.locator('button').evaluate_all('(elements)=>elements.map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])')
       assert all(x>=43.9 and y>=43.9 for x,y in sizes),sizes
       assert rail.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
-      expect(rail.get_by_role('button',name='腿部')).to_be_in_viewport()
+      expect(rail.get_by_role('button',name=re.compile('^腿(部)?$'))).to_be_in_viewport()
       screen(p,f'{width}-{theme}-picker.png')
       p.get_by_label('搜索动作，或输入新动作名称',exact=True).fill('平板杠铃卧推')
       p.get_by_role('dialog',name='选择动作').get_by_role('button',name='平板杠铃卧推',exact=False).first.click()
       weight=p.locator('.metric-input').first
       expect(weight).to_have_value('')
       expect(weight).to_have_attribute('placeholder','–')
-      expect(p.locator('.set-save')).to_have_text('保存为待补')
+      expect(p.locator('.set-save')).to_have_text('先存次数，重量后补')
       screen(p,f'{width}-{theme}-empty-weight.png')
       p.locator('.set-save').click()
       p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length===1")
@@ -58,7 +61,7 @@ try:
       expect(p.locator('[data-screen=today] h2').filter(has_text='自由训练')).to_be_visible()
       expect(p.locator('.rest-card')).to_have_count(0)
       expect(p.locator('.today-manage-toggle')).to_have_count(0)
-      expect(p.locator('.today-pending')).to_contain_text('1 组待补')
+      expect(p.locator('.today-pending')).to_contain_text('补齐 1 组')
       screen(p,f'{width}-{theme}-saved-pending.png')
       p.locator('.today-pending').click()
       p.locator('.metric-input').first.fill('0')

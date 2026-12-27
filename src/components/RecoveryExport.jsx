@@ -19,12 +19,12 @@ export function ReadableBackupButton({ trainingDocument }) {
 }
 
 /** 异常原件不是可导入备份；下载不可用的 WebView 也能手动复制。 */
-function RecoveryRawActions({ text, label, primary = false }) {
+export function RecoveryRawActions({ text, label, primary = false, filename, mimeType='text/plain;charset=utf-8', rawLabel='异常原件文本' }) {
   const [showRaw, setShowRaw] = useState(false)
   const [downloadError, setDownloadError] = useState(false)
   const download = () => {
     try {
-      saveText(text, 'easy-pro-recovery-original-' + localDate() + '.txt', 'text/plain;charset=utf-8')
+      saveText(text, filename || ('easy-pro-recovery-original-' + localDate() + '.txt'), mimeType)
       setDownloadError(false)
     } catch {
       setDownloadError(true)
@@ -35,7 +35,7 @@ function RecoveryRawActions({ text, label, primary = false }) {
     {downloadError && <p className="error" role="status">无法下载，请展开下方原文手动复制。</p>}
     <details onToggle={e => setShowRaw(e.currentTarget.open)}>
       <summary>无法下载？手动复制原件</summary>
-      {showRaw && <textarea aria-label="异常原件文本" style={{ width: '100%' }} rows={5} readOnly spellCheck={false}
+      {showRaw && <textarea aria-label={rawLabel} style={{ width: '100%' }} rows={5} readOnly spellCheck={false}
         value={text} onFocus={e => e.target.select()} />}
     </details>
   </>

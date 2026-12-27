@@ -88,7 +88,6 @@ export function HistoryMonthPicker({ year, month, minMonth, maxMonth, recordedMo
  */
 export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, onOpenSet, onOpenSport, onOpenBody }) {
   const { document, profile, commit } = useStore()
-  const generic = profile.gymMode === 'generic'
   const { close, isOpen } = layers
   // 挂载看 isMounted（关掉后还要留一小会儿播退场动画），逻辑开关仍然看 isOpen；单测的假 layers 没有 isMounted 就退回 isOpen。
   const shown = (id) => (layers.isMounted ? layers.isMounted(id) : isOpen(id))
@@ -213,6 +212,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
         label: listDate(point.day, today),
         value: point.value,
         unmarked: point.unmarked,
+        uncertain:point.uncertain,
       }))
     : []
   const otherModeCount = chartShown
@@ -280,7 +280,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
       )}
 
       {historyShown && (
-        <Sheet open={isOpen('history')} onClose={() => close('history')} label="训练历史" className={[days.length ? 'history-sheet' : '', generic ? 'data-history-sheet--generic' : ''].filter(Boolean).join(' ')}>
+        <Sheet open={isOpen('history')} onClose={() => close('history')} label="训练历史" className={days.length ? 'history-sheet' : ''}>
           <header className="sheet-head">
             <h2 className="t-head">训练历史</h2>
             <button type="button" className="icon-btn" onClick={() => close('history')} aria-label="关闭"><Icon name="close" size={18} /></button>
@@ -321,42 +321,31 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                     </summary>
                     {openDays.has(entry.day) && (
                       <ul className="record-list">
-                        {(generic ? orderedSetOrdinals(entry.sets) : entry.sets.map(set => ({set}))).map(({set, ordinal}) => {
+                        {orderedSetOrdinals(entry.sets).map(({set, ordinal}) => {
                           const item = EQUIPMENT_BY_ID[set.equipmentId]
                           const knownMovement = typeof set.movementId === 'string' && Boolean(set.movementId.trim())
                           const currentName = knownMovement ? movementName(set.movementId, document.movements) : '未识别动作'
                           const name = ['自定义动作','未命名动作',''].includes(currentName) ? set.movementName || currentName : currentName
+                          const station = item ? equipmentLabel(item) : loadContextLabel(set)
+                          const namedStation = item || loadContextOf(set).startsWith('machine:') ? station : ''
                           const score = describeSet(set)
-                          const pending = generic && isPendingTrainingSet(set)
-                          const editLabel = `编辑 ${set.day} 第 ${ordinal} 组，${name}，${score}${pending ? '，待补' : ''}`
+                          const pending = isPendingTrainingSet(set)
+                          const editLabel = `编辑 ${set.day} 第 ${ordinal} 组，${name}，${score}${namedStation ? `，${namedStation}` : ''}${pending ? '，待补' : ''}`
                           return (
                             <li key={set.id}>
-                              <button type="button" className="record" disabled={!knownMovement} onClick={knownMovement ? () => onOpenSet({ editId: set.id, profileId: profile.id }) : undefined} aria-label={generic && knownMovement ? editLabel : undefined}>
+                              <button type="button" className="record" disabled={!knownMovement} onClick={knownMovement ? () => onOpenSet({ editId: set.id, profileId: profile.id }) : undefined} aria-label={knownMovement ? editLabel : undefined}>
                                 {/* 带上器械名称：同一个动作在两台器械上练过，行长得一模一样就分不出是哪台。 */}
-                                {generic ? <>
-                                  <span className="record-history-copy list-main">
-                                    <span className="equipment-record-title">{name}{item && <span className="tag">{equipmentLabel(item)}</span>}</span>
-                                    <span className="t-sub">{score}{pending && ' · 待补'}</span>
-                                  </span>
-                                  {knownMovement && <Icon name="edit" className="record-edit-cue" size={16} />}
-                                </> : <>
-                                  <span className="equipment-record-title">{name}{item && <span className="tag">{equipmentLabel(item)}</span>}</span>
-                                  <span className="t-sub">{score}</span>
-                                </>}
+                                <span className="equipment-record-title">{name}{station && <span className="tag">{station}</span>}</span>
+                                <span className="t-sub">{score}{set.setType === 'warmup' && ' · 热身'}{pending && ' · 待补'}</span>
                               </button>
                             </li>
                           )
                         })}
                         {entry.sports.map((sport) => (
                           <li key={sport.id}>
-                            <button type="button" className="record" onClick={() => onOpenSport({ id: sport.id, profileId: profile.id })} aria-label={generic ? `编辑 ${sport.day} ${sport.sportName}` : undefined}>
-                              {generic ? <>
-                                <span className="list-main record-history-copy"><span>{sport.sportName}</span><span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span></span>
-                                <Icon name="edit" className="record-edit-cue" size={16} />
-                              </> : <>
-                                <span>{sport.sportName}</span>
-                                <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span>
-                              </>}
+                            <button type="button" className="record" onClick={() => onOpenSport({ id: sport.id, profileId: profile.id })} aria-label={`编辑 ${sport.day} ${sport.sportName}`}>
+                              <span>{sport.sportName}</span>
+                              <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span>
                             </button>
                           </li>
                         ))}
@@ -404,6 +393,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <LineChart points={chartPoints} connectPoints={!unknownLoad} unit={chartKey === 'weight' ? weightUnit(chartMode) : isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : chart.set.perSide ? ' 次/侧' : ' 次'} emptyText="没有可画的记录" />
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
             {chartPoints.some((point) => point.unmarked) && <p className="t-sub">{unknownLoad ? '未区分机器的记录点只供查找历史，不连接成趋势或用于进步判断。' : '空心点是未标器械的历史记录，只作参考，不参与进步对比。'}</p>}
+            {chartPoints.some(point=>point.uncertain) && <p className="t-sub">待确认记录只作参考，不用于趋势或进步对比。</p>}
             {comparisonBasis !== null && <p className="t-sub">{chartKey === 'reps' ? `同重量 ${comparisonBasis}${weightUnit(chartMode)}` : `同次数 ${comparisonBasis}${chart.set.perSide ? ' 次/侧' : ' 次'}`} · 进步对比口径</p>}
             {otherModeCount > 0 && <p className="t-sub">仅显示同器械、同计重方式的记录，另有 {otherModeCount} 组未合并。</p>}
           </div>

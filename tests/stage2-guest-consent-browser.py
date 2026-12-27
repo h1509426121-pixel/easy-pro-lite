@@ -56,7 +56,7 @@ def main(browser):
     assert_exact(p,{},source)
     # Account's own data distinct from declined local guest.
     base['select_machine_curl'](p)
-    sheet=p.locator('.stage1-set-sheet')
+    sheet=p.locator('.record-set-sheet')
     sheet.get_by_role('spinbutton',name='重量',exact=True).fill('20')
     sheet.get_by_role('spinbutton',name='次数',exact=True).fill('10')
     sheet.locator('.set-save').click();base['wait_count'](p,1,scope)

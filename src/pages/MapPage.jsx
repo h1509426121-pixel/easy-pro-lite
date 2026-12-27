@@ -7,7 +7,7 @@ import { mapPlanReplacementAllowed } from '../core/dayPlanState.js'
 import EquipmentCard from '../components/EquipmentCard.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import Icon from '../components/Icon.jsx'
-import { categoryOf, equipmentLabel, gymModeFor, gymModePatchFor, mapBodyCategories, filterEquipment } from '../core/equipment.js'
+import { categoryOf, equipmentLabel, mapViewFor, mapVisibilityPatchFor, mapBodyCategories, filterEquipment } from '../core/equipment.js'
 import { suppressGestureClick } from '../core/gestureClick.js'
 import { exactMovementForEquipment, physicalEquipmentChoices } from '../core/movementPresentation.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, isTrainingStation } from '../core/movements.js'
@@ -143,31 +143,37 @@ function LayoutPreview() {
 /** 「地图」页：视口自管单指平移 + 双指缩放（touch-action: none），不与页面滚动冲突。 */
 export default function MapPage(props) {
   const { profile, device, updateDevice } = useStore()
-  if (FRIEND_TRIAL_STAGE2_ENABLED && profile?.gymMode === 'generic') return <PersonalGymPage key={profile.id} {...props} />
-  if (gymModeFor(device, profile) === 'generic') {
+  const view = mapViewFor(device, profile, FRIEND_TRIAL_STAGE2_ENABLED)
+  const changeVisible = visible => {
+    if (updateDevice(mapVisibilityPatchFor(device, profile, visible, FRIEND_TRIAL_STAGE2_ENABLED)) && !visible) props.layers?.close?.('equipment')
+  }
+  if (view === 'personal' || view === 'personal-empty') {
+    return <PersonalGymPage key={profile.id} {...props} onHideMap={() => changeVisible(false)} />
+  }
+  if (view === 'built-in-hidden' || view === 'personal-hidden') {
     const onReturn = props.pick ? props.onCancelPick : props.onReturnToTraining
+    const personal = view === 'personal-hidden'
     return (
       <div className="page-inner stack">
         <section className="card stack map-choice-card">
-          <h2 className="t-head">健身房地图</h2>
-          <p className="t-sub">与实际场馆布局一致时再启用。其他场馆可直接训练。</p>
-          <LayoutPreview />
+          <h2 className="t-head">{personal ? '我的健身房' : '健身房地图'}</h2>
+          <p className="t-sub">{personal ? '地图已收起，器械和记录都还在。' : '与实际场馆布局一致时再启用。其他场馆可直接训练。'}</p>
+          {!personal && <LayoutPreview />}
           {typeof onReturn === 'function' && <button type="button" className="btn btn-primary" onClick={onReturn}>返回训练</button>}
-          <button type="button" className="btn btn-ghost" onClick={() => updateDevice(gymModePatchFor(device, profile, 'mapped'))}>启用这份地图</button>
+          <button type="button" className="btn btn-ghost" onClick={() => changeVisible(true)}>{personal ? '显示我的地图' : '启用这份地图'}</button>
         </section>
       </div>
     )
   }
-  const optional = profile?.gymMode === 'generic' || Object.hasOwn(device.gymModeByProfile || {}, profile?.id)
-  const disableMap = optional ? () => {
-    if (updateDevice(gymModePatchFor(device, profile, 'generic'))) props.layers?.close?.('equipment')
-  } : undefined
-  return <MappedGymPage {...props} onDisableMap={disableMap} compactOverview={profile?.gymMode === 'generic'} />
+  // Keep non-release builds and their historical layout untouched.
+  const canHide = FRIEND_TRIAL_STAGE2_ENABLED || profile?.gymMode === 'generic' || Object.hasOwn(device.gymModeByProfile || {}, profile?.id)
+  return <MappedGymPage {...props} onDisableMap={canHide ? () => changeVisible(false) : undefined} compactOverview={profile?.gymMode === 'generic'} />
 }
 
 export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement, onDisableMap, compactOverview = false }) {
   const { profile, document, device } = useStore()
   const { open, close, isOpen } = layers
+  const equipmentOpen = isOpen('equipment')
   const allowReplacement = useMemo(() => Boolean(pick) || mapPlanReplacementAllowed(document, device, profile, focus, day), [pick, document, device, profile, focus, day])
   const content = PORTRAIT_FLOOR
   // 筛选、搜索词、选中的器械跟训练人走，地图的物理视角在同一健身房共用。
@@ -365,7 +371,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   useEffect(() => {
     if (!focus?.equipmentId || !ready || handled.current === focus.nonce || !isTrainingStation(focus.equipmentId)) return
     handled.current = focus.nonce
-    planCardOrigin.current = focus.planSlotId ? focus.nonce : null
+    planCardOrigin.current = Object.hasOwn(focus, 'planSlotId') ? focus.nonce : null
     setSearchMove('')
     setSelectedId(focus.equipmentId)
     setSelectionNonce(n => n + 1)
@@ -375,19 +381,21 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
 
   useLayoutEffect(() => {
     const pending = pendingCenter.current
-    if (!pending || pending.id !== selectedId || !isOpen('equipment')) return
+    if (!pending || pending.id !== selectedId || !equipmentOpen) return
     pendingCenter.current = null
     centerAboveCard(pending.id, pending.zoom)
-  }, [selectionNonce, selectedId, isOpen])
+  }, [selectionNonce, selectedId, equipmentOpen])
  
   useEffect(() => {
-    if (isOpen('equipment')) return
+    // Only reset on a real close, not an unrelated render with a new
+    // isOpen callback while a location request is opening the card.
+    if (equipmentOpen) return
     planCardOrigin.current = null
     pendingCenter.current = null
     setSelectedId('')
     // 卡片关掉后按整个视口把地图夹回原位：开卡时为了给卡片让位把它挪偏了，全览下又拖不回去。
     commit(settle(transformRef.current))
-  }, [isOpen])
+  }, [equipmentOpen])
 
   // 换人仍关闭旧档案器械详情，保留地图的合法缩放和位置。
   useEffect(() => {

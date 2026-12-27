@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { MANIFEST_NAME, aggregateVersion, buildManifest, listBuildFiles, writeOtaManifest } from '../scripts/write-ota-manifest.mjs'
+import { MANIFEST_NAME, aggregateVersion, buildManifest, listBuildFiles, writeOtaManifest, embedUpgradeBuildId } from '../scripts/write-ota-manifest.mjs'
 
 const roots = []
 const sha256 = (content) => createHash('sha256').update(content).digest('hex')
@@ -75,4 +75,24 @@ describe('热更新清单 manifest-ota.json', () => {
     // 再跑一次版本不变：网页版与 APK 走同一套产物，两边的清单必须一致
     expect(buildManifest(dir).version).toBe(written.version)
   })
+})
+
+it('embeds a deterministic identity of the entire local artifact in the matching HTML, independent of clock or online manifest',()=>{
+ const folder=mkdtempSync(join(tmpdir(),'easy-pre-upgrade-identity-'))
+ try {
+  writeFileSync(join(folder,'index.html'),'<html><head></head><body></body></html>')
+  writeFileSync(join(folder,'app.js'),'old')
+  const one=embedUpgradeBuildId(folder)
+  expect(one).toMatch(/^[0-9a-f]{16}$/)
+  const html=()=>readFileSync(join(folder,'index.html'),'utf8')
+  expect(html()).toContain('name="easy-pro-upgrade-build" content="'+one+'"')
+  expect(embedUpgradeBuildId(folder)).toBe(one)
+  expect(html().match(/easy-pro-upgrade-build/g)).toHaveLength(1)
+  writeFileSync(join(folder,'app.js'),'new same semantic version')
+  const two=embedUpgradeBuildId(folder)
+  expect(two).not.toBe(one)
+  expect(html()).toContain('name="easy-pro-upgrade-build" content="'+two+'"')
+  const manifest=writeOtaManifest(folder,1,'1.0.65')
+  expect(manifest.files['index.html']).toBe(buildManifest(folder).files['index.html'])
+ } finally {rmSync(folder,{recursive:true,force:true})}
 })

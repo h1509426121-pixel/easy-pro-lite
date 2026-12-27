@@ -73,14 +73,17 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const last = points.length - 1
   const xs = chartCoordinates(points)
   const ys = points.map((point) => (max === min ? PAD.top + plotH / 2 : PAD.top + plotH - ((point.value - min) / span) * plotH))
-  const path = points.map((_, index) => `${index ? 'L' : 'M'}${xs[index].toFixed(1)} ${ys[index].toFixed(1)}`).join(' ')
-  const lastText = `${round(points[last].value)}${unit}`
+  const path = points.flatMap((point, index) => {
+    if (point.uncertain) return []
+    return `${index && !points[index-1].uncertain ? 'L' : 'M'}${xs[index].toFixed(1)} ${ys[index].toFixed(1)}`
+  }).join(' ')
+  const lastText = `${round(points[last].value)}${unit}${points[last].uncertain?' · 待确认':''}`
   const baseline = labelBaseline(xs, ys, lastText)
   // 标签被挤到折线上沿、离终点很远时，用一条细引线把它和终点连起来，免得被读成旁边那个峰的值。
   const detached = Math.abs(baseline - ys[last]) > 24
   // 点太密（一百多组）时圆点会连成一片把趋势盖住：只留折线，外加空心点与最后一个点。
   const dense = points.length > 40
-  const dotVisible = (index) => points[index].unmarked || index === last || (!dense && (index === 0 || Math.min(xs[index] - xs[index - 1], xs[index + 1] - xs[index]) >= 7))
+  const dotVisible = (index) => (points[index].unmarked || points[index].uncertain) || index === last || (!dense && (index === 0 || Math.min(xs[index] - xs[index - 1], xs[index + 1] - xs[index]) >= 7))
   const active = selected >= 0 && selected < points.length ? points[selected] : null
   const preview = (event) => {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -117,18 +120,18 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
     setSelected(i => event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.max(0, Math.min(last, (i < 0 ? last : i) + (event.key === 'ArrowLeft' ? -1 : 1))))
   }
 
-  const chartLabel = connectPoints ? '趋势折线图' : '历史记录散点图'
+  const chartLabel = connectPoints && path.includes('L') ? '趋势折线图' : '历史记录散点图'
   return (
-    <svg className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" tabIndex={0} aria-label={active ? `${chartLabel}，${active.label}：${round(active.value)}${unit}` : `${chartLabel}，可滑动或使用左右方向键查看数据`}
+    <svg className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" tabIndex={0} aria-label={active ? `${chartLabel}，${active.label}：${round(active.value)}${unit}${active.uncertain?' · 待确认':''}` : `${chartLabel}，可滑动或使用左右方向键查看数据`}
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)} onPointerLeave={event => { if (!gesture.current?.moving) finish(event, true) }} onKeyDown={key}>
       <line className="chart-axis" x1={PAD.left} x2={WIDTH - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} />
       <line className="chart-axis" x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={PAD.top + plotH} />
       <text className="chart-label" x={PAD.left - 5} y={PAD.top + 4} textAnchor="end">{round(max)}</text>
       <text className="chart-label" x={PAD.left - 5} y={PAD.top + plotH} textAnchor="end">{round(min)}</text>
-      {last > 0 && connectPoints && <path className="chart-line" d={path} />}
+      {last > 0 && connectPoints && path.includes('L') && <path className="chart-line" d={path} />}
       {points.map((point, index) =>
         !dotVisible(index) ? null : (
-          <circle key={`${point.label}-${index}`} className={point.unmarked ? 'chart-dot is-unmarked' : 'chart-dot'} cx={xs[index]} cy={ys[index]} r="3" />
+          <circle key={`${point.label}-${index}`} className={(point.unmarked || point.uncertain) ? 'chart-dot is-unmarked' : 'chart-dot'} cx={xs[index]} cy={ys[index]} r="3" />
         ),
       )}
       <text className="chart-label" x={PAD.left} y={HEIGHT - 6}>{points[0].label}</text>
@@ -146,7 +149,7 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       {active && <g pointerEvents="none" aria-hidden="true">
         <line className="chart-scrub-line" x1={xs[selected]} x2={xs[selected]} y1={PAD.top} y2={PAD.top + plotH} />
         <circle className="chart-scrub-point" cx={xs[selected]} cy={ys[selected]} r="5" />
-        <text className="chart-scrub-value" x={WIDTH / 2} y="15" textAnchor="middle">{active.label} · {round(active.value)}{unit}</text>
+        <text className="chart-scrub-value" x={WIDTH / 2} y="15" textAnchor="middle">{active.label} · {round(active.value)}{unit}{active.uncertain?' · 待确认':''}</text>
       </g>}
     </svg>
   )

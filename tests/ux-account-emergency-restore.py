@@ -64,7 +64,7 @@ try:
    # Use a new record from the verified cached owner. No RPC is allowed.
    before_calls=len(f['calls'])
    base['select_machine_curl'](p) if btn(p,'查找动作').is_visible() else btn(p,'器械弯举，记一组').click()
-   sheet=p.locator('.stage1-set-sheet')
+   sheet=p.locator('.record-set-sheet')
    sheet.get_by_role('spinbutton',name='重量',exact=True).fill('27')
    sheet.get_by_role('spinbutton',name='次数',exact=True).fill('11')
    sheet.locator('.set-save').click();base['wait_count'](p,3,scope)

@@ -1,5 +1,6 @@
 // Immutable local pre-upgrade checkpoint. Do not rotate the existing .bak,
 // use LocalStorage quota twice, copy credentials, or touch a cloud endpoint.
+import { parseBackup, TRAINING_ARRAYS } from './schema.js'
 const DB_NAME = 'easy-pro-local-upgrade-snapshots'
 const STORE = 'versions'
 const FORMAT = 'easy-pro-pre-upgrade-v1'
@@ -36,8 +37,19 @@ const entryShape = entries => Array.isArray(entries) && entries.length > 0 &&
   entries.every(row=>Array.isArray(row)&&row.length===2&&isUpgradeDataKey(row[0])&&typeof row[1]==='string') &&
   new Set(entries.map(row=>row[0])).size===entries.length
 
-async function validSnapshot(value, version) {
-  return value?.format===FORMAT && value.version===version && entryShape(value.entries) &&
+const validVersion = version => typeof version==='string' && /^\d+\.\d+\.\d+$/.test(version)
+const validBuild = buildId => typeof buildId==='string' && /^[0-9a-f]{16}$/.test(buildId)
+export function upgradeSnapshotKey(version,buildId) {
+  check(validVersion(version) && validBuild(buildId))
+  return version+'@'+buildId
+}
+async function validSnapshot(value, version, buildId) {
+  // Old semantic-version-only entries have no build identity and are
+  // recoverable, never proof that a current build made its own checkpoint.
+  const keys=['format','version','createdAt','entries','digest',...(buildId===undefined?[]:['buildId'])]
+  return value?.format===FORMAT && value.version===version && value.buildId===buildId &&
+    Object.keys(value).length===keys.length && keys.every(k=>Object.hasOwn(value,k)) &&
+    typeof value.createdAt==='string' && entryShape(value.entries) &&
     typeof value.digest==='string' && value.digest===await digest(value.entries)
 }
 
@@ -61,29 +73,110 @@ const transaction = async (indexedDB, mode, action) => {
     })
   } finally { db.close() }
 }
-export function upgradeSnapshotPersistence(version, indexedDB = globalThis.indexedDB) {
+export function upgradeSnapshotPersistence(version,buildId,indexedDB = globalThis.indexedDB) {
+  const key=upgradeSnapshotKey(version,buildId)
   return {
-    read:()=>transaction(indexedDB,'readonly',store=>store.get(version)),
-    add:value=>transaction(indexedDB,'readwrite',store=>store.add(value,version)),
+    read:()=>transaction(indexedDB,'readonly',store=>store.get(key)),
+    add:value=>transaction(indexedDB,'readwrite',store=>store.add(value,key)),
   }
 }
-export async function ensureUpgradeSnapshot({store,listKeys,version,canWrite,persistence=upgradeSnapshotPersistence(version)}) {
-  check(canWrite() && /^\d+\.\d+\.\d+$/.test(version))
+export async function ensureUpgradeSnapshot({store,listKeys,version,buildId,canWrite,persistence}) {
+  upgradeSnapshotKey(version,buildId)
+  check(canWrite())
+  const storage=persistence||upgradeSnapshotPersistence(version,buildId)
   const entries=captureUpgradeEntries(store,listKeys)
   if(!entries.length)return {status:'empty'}
   check(entryShape(entries))
-  const existing = await persistence.read()
+  const existing = await storage.read()
   check(canWrite())
   if(existing!==undefined){
-    check(await validSnapshot(existing,version))
+    check(await validSnapshot(existing,version,buildId))
     check(canWrite())
     return {status:'existing',snapshot:existing}
   }
-  const snapshot = {format:FORMAT,version,createdAt:new Date().toISOString(),entries,digest:await digest(entries)}
+  const snapshot = {format:FORMAT,version,buildId,createdAt:new Date().toISOString(),entries,digest:await digest(entries)}
   check(canWrite() && encoded(entries)===encoded(captureUpgradeEntries(store,listKeys)))
-  await persistence.add(snapshot)
-  const verified = await persistence.read()
-  check(canWrite() && await validSnapshot(verified,version) && encoded(verified)===encoded(snapshot))
+  await storage.add(snapshot)
+  const verified = await storage.read()
+  check(canWrite() && await validSnapshot(verified,version,buildId) && encoded(verified)===encoded(snapshot))
   check(canWrite() && encoded(entries)===encoded(captureUpgradeEntries(store,listKeys)))
   return {status:'created',snapshot:verified}
+}
+
+// Read-only cursor; a missing DB is not created by the rescue operation.
+async function readStoredCheckpoints(indexedDB=globalThis.indexedDB) {
+  const db=await new Promise((resolve,reject)=>{
+    const request=indexedDB.open(DB_NAME,1)
+    request.onupgradeneeded=()=>request.transaction.abort()
+    request.onsuccess=()=>resolve(request.result)
+    request.onerror=()=>reject(request.error)
+    request.onblocked=()=>reject(new Error('本机备份被另一个页面占用'))
+  })
+  try {
+    return await new Promise((resolve,reject)=>{
+      const rows=[],tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).openCursor()
+      req.onsuccess=()=>{const cursor=req.result;if(cursor){rows.push([cursor.key,cursor.value]);cursor.continue()}}
+      tx.oncomplete=()=>resolve(rows)
+      tx.onabort=()=>reject(tx.error)
+      tx.onerror=()=>reject(tx.error)
+    })
+  } finally {db.close()}
+}
+
+function readableMain(entries) {
+  // Require a complete, self-consistent primary, not a guessed repair or
+  // current preference/name that could point at a previous device user.
+  const raw=entries.find(([key])=>key===DOC)?.[1]
+  if(!raw)return null
+  try{
+    const parsed=JSON.parse(raw)
+    if(parsed._schemaVersion!==1 || !TRAINING_ARRAYS.every(k=>Array.isArray(parsed[k])) || !parsed.profiles.length)return null
+    parseBackup(raw)
+    return {raw,profileIds:parsed.profiles.map(p=>p.id).sort(),groups:parsed.sets.length}
+  }catch{return null}
+}
+const localRescueEntries=entries=>entries.filter(([key])=>legacyDataKey(key))
+const accountContext=listKeys=>listKeys().some(key=>typeof key==='string'&&(SCOPE.test(key) ||
+  /^(easy-pro-v2-account-(auth|lease)-v1|easy-pro-v4-(account-entry|last-verified-name)|easy-pro-account-v2-reviewed-bindings)$/.test(key)))
+async function localRescueCheckpoint(key,snapshot,main){
+  // Historical original files may contain unverified owners or isolated raw
+  // data from earlier accidents. Only the verified matching primary leaves
+  // the gate; other checkpoint entries remain intact inside IndexedDB.
+  const entries=[[DOC,main.raw]]
+  return {key,snapshot:{format:'easy-pro-upgrade-rescue-subset-v1',version:snapshot.version,
+    ...(snapshot.buildId?{buildId:snapshot.buildId}:{}),createdAt:snapshot.createdAt,
+    entries,digest:await digest(entries)}}
+}
+
+// A manually requested rescue never attempts a storage write or adopts a
+// prior snapshot. Current original bytes and past checkpoints are separate.
+// This gate runs before account identity verification; export only non-account
+// legacy data. Original account-scoped immutable copies remain inside IDB.
+export async function createUpgradeRescue({store,listKeys,version,buildId,canWrite,readSnapshots=readStoredCheckpoints}) {
+  check(canWrite())
+  const allEntries=captureUpgradeEntries(store,listKeys)
+  check(entryShape(allEntries))
+  const entries=localRescueEntries(allEntries)
+  const current={entries,digest:await digest(entries)}
+  let historyUnavailable=false,skippedSnapshots=0,stored=[]
+  const ambiguousAccount=accountContext(listKeys)
+  const verifiedCurrent=ambiguousAccount?null:readableMain(entries)
+  let accountDataExcluded=ambiguousAccount||allEntries.length!==entries.length,historyWithheld=false
+  try{stored=await readSnapshots()}catch{historyUnavailable=true}
+  const snapshots=[],history=[]
+  for(const [key,snapshot] of stored){
+    const parts=typeof key==='string' && key.match(/^(\d+\.\d+\.\d+)(?:@([0-9a-f]{16}))?$/)
+    if(!parts || !await validSnapshot(snapshot,parts[1],parts[2])){skippedSnapshots++;continue}
+    if(snapshot.entries.some(([name])=>!legacyDataKey(name)))accountDataExcluded=true
+    const main=readableMain(snapshot.entries)
+    if(!verifiedCurrent||!main||encoded(main.profileIds)!==encoded(verifiedCurrent.profileIds)){historyWithheld=true;continue}
+    const derived=await localRescueCheckpoint(key,snapshot,main)
+    snapshots.push(derived)
+    history.push({key,createdAt:snapshot.createdAt,groups:main.groups,raw:main.raw})
+  }
+  check(canWrite() && ambiguousAccount===accountContext(listKeys) && encoded(allEntries)===encoded(captureUpgradeEntries(store,listKeys)))
+  history.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))
+  return {raw:JSON.stringify({format:'easy-pro-upgrade-rescue-v1',version,buildId:validBuild(buildId)?buildId:null,current,
+    snapshots,historyUnavailable,skippedSnapshots,accountDataExcluded,historyWithheld},null,2),readable:verifiedCurrent?.raw||null,
+    history,historyUnavailable,skippedSnapshots,accountDataExcluded,historyWithheld,hasLocalData:Boolean(entries.length||snapshots.length)}
 }

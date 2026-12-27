@@ -60,19 +60,21 @@ def no_network():
     assert not f['calls'] and not f['unknown'],(f['calls'],f['unknown'])
 
 def select_machine_curl(p):
-    btn(p,'查找动作').click()
+    btn(p,'添加动作').click()
     p.get_by_role('searchbox',name='搜索动作，或输入新动作名称',exact=True).fill('器械弯举')
     p.locator('.movement-picker-body').get_by_role('button',name='器械弯举',exact=False).first.click()
 def save_first(p):
     select_machine_curl(p)
-    edit=p.locator('.stage1-set-sheet');expect(edit).to_be_visible()
+    edit=p.locator('.record-set-sheet');expect(edit).to_be_visible()
     expect(edit.get_by_role('spinbutton',name='重量',exact=True)).to_be_visible()
     expect(edit.get_by_role('spinbutton',name='次数',exact=True)).to_be_visible()
     expect(edit.locator('.metric-unit').filter(has_text='总重')).to_be_visible()
+    edit.locator('.more-options summary').click()
     for mode,unit in [('单侧挂片','每侧'),('每只哑铃','每只'),('重量','总重')]:
-        btn(p,'修改计重方式').click()
+        btn(p,'计重方式').click()
         p.locator('.list-row').filter(has_text=mode).first.click()
         expect(edit.locator('.metric-unit').filter(has_text=unit)).to_be_visible()
+    edit.locator('.more-options summary').click()
     screenshot(p,'02-record-first')
     edit.get_by_role('spinbutton',name='重量',exact=True).fill('20')
     edit.get_by_role('spinbutton',name='次数',exact=True).fill('10')
@@ -88,7 +90,7 @@ def manual_offline_group(p):
     # No active workout after finish/restore: stage two intentionally hides
     # quick-repeat; '+' starts a new record without reusing untagged context.
     btn(p,'器械弯举，记一组').click()
-    edit=p.locator('.stage1-set-sheet')
+    edit=p.locator('.record-set-sheet')
     edit.get_by_role('spinbutton',name='重量',exact=True).fill('20')
     edit.get_by_role('spinbutton',name='次数',exact=True).fill('10')
     edit.locator('.set-save').click()
@@ -148,7 +150,7 @@ def main(browser):
     try:
         now=datetime(2026,12,27,8,0,tzinfo=timezone.utc)
         a.clock.set_fixed_time(now)
-        a.goto(URL);expect(btn(a,'查找动作')).to_be_visible();check_today_page(a);no_network()
+        a.goto(URL);expect(btn(a,'添加动作')).to_be_visible();check_today_page(a);no_network()
         assert local(a)['profiles'][0]['name']=='我' and raw(a,GUEST) and local(a)['sets']==[]
         assert a.get_by_role('heading',name='注册账号',exact=True).count()==0
         screenshot(a,'01-guest-first-launch')

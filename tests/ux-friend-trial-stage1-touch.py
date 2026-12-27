@@ -25,13 +25,15 @@ try:
             for theme in ['light','dark']:
                 c,p=qa.ctx_page(b,width,theme)
                 try:
-                    p.goto(qa.URL);expect(qa.btn(p,'查找动作')).to_be_visible();align(p,'today')
+                    p.goto(qa.URL);expect(qa.btn(p,'添加动作')).to_be_visible();align(p,'today')
                     p.screenshot(path=str(folder/f'{width}-{theme}-first.png'),animations='disabled')
                     swipe(c,p,(width-50,650),(50,650))
                     expect(p.get_by_role('tab',name='周计划',exact=True)).to_have_attribute('aria-selected','true');align(p,'week')
                     swipe(c,p,(50,650),(width-50,650))
                     expect(p.get_by_role('tab',name='今日训练',exact=True)).to_have_attribute('aria-selected','true');align(p,'today')
-                    qa.btn(p,'平板杠铃卧推').tap()
+                    qa.btn(p,'添加动作').tap()
+                    p.get_by_role('searchbox',name='搜索动作，或输入新动作名称').fill('平板杠铃卧推')
+                    p.locator('.movement-picker-body').get_by_role('button',name='平板杠铃卧推',exact=False).first.tap()
                     p.get_by_role('spinbutton',name='重量',exact=True).fill('20')
                     p.get_by_role('spinbutton',name='次数',exact=True).fill('10')
                     p.set_viewport_size({'width':width,'height':480})
@@ -45,7 +47,7 @@ try:
                     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                     assert not qa.f['calls'] and not qa.f['page_errors'] and not qa.f['unknown']
                     p.screenshot(path=str(folder/f'{width}-{theme}-recorded.png'),animations='disabled')
-                    print(f'PASS {width} {theme}: direct suggestion, CDP touch swipes, short viewport save, touch repeat/undo',flush=True)
+                    print(f'PASS {width} {theme}: shared action picker, CDP touch swipes, short viewport save, touch repeat/undo',flush=True)
                 finally:c.close()
         b.close()
 finally:qa.f['server'].shutdown();qa.f['server'].server_close()
