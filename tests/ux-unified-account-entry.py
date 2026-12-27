@@ -67,6 +67,9 @@ try:
     box=p.locator('.settings-auth-form button[type=submit]').bounding_box();assert box and box['height']>=44 and box['y']>=0 and box['y']+box['height']<=481,box
     p.set_viewport_size({'width':w,'height':790})
     btn(p,'忘记密码？').click();title(p,'重置密码');expect(p.get_by_label('重置码')).to_be_visible()
+    expect(p.get_by_label('怎样找回密码')).to_contain_text('反馈建议')
+    expect(p.get_by_label('怎样找回密码')).to_contain_text('15 分钟有效')
+    expect(p.get_by_label('怎样找回密码')).to_contain_text('不要在反馈中填写密码或重置码')
     btn(p,'返回登录').click();form(p);expect(p.get_by_label('密码',exact=True)).to_have_value('')
     btn(p,'没有账号？注册').click();title(p,'注册账号');capture(p,f'{w}-{t}-register')
     btn(p,'返回').click();form(p)
@@ -88,10 +91,17 @@ try:
    capture(p,'legacy-shared' if shared else 'legacy-local')
    p.get_by_text('添加搭子',exact=True).click()
    if shared:
-    p.get_by_text('改用个人账号',exact=True).click()
-    expect(p.get_by_role('group',name='确认关闭共享同步')).to_be_visible()
-    btn(p,'取消').click();assert raw(p,CLOUD)==cloud
+    expect(p.get_by_text('暂不能添加新搭子',exact=True)).to_be_visible()
+    expect(p.get_by_text('现有训练和共享不受影响。',exact=False)).to_be_visible()
+    expect(p.get_by_text('改用个人账号',exact=True)).to_have_count(0)
+    expect(p.get_by_role('group',name='确认关闭共享同步')).to_have_count(0)
+    assert raw(p,CLOUD)==cloud
     expect(p.locator('.settings-auth-form')).to_have_count(0)
+    capture(p,'legacy-shared-invite-blocked')
+    btn(p,'查看同步设置').click();title(p,'数据与同步')
+    expect(btn(p,'关闭同步')).to_be_visible()
+    btn(p,'关闭同步').click();expect(p.get_by_role('group',name='确认关闭同步')).to_be_visible()
+    btn(p,'取消').click();assert raw(p,CLOUD)==cloud
     btn(p,'返回').click();title(p,'设置')
    else:
     form(p);capture(p,'legacy-login')

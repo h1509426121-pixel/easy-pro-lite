@@ -187,12 +187,14 @@ def upgrade(b,w,t):
   prev=value(p,DB);cfg=value(p,CLOUD);device=value(p,DEV);backup=value(p,DB+'.bak')
   old_version=json.loads((OLD/'manifest-ota.json').read_text())['appVersion']
   new_version=json.loads((DIST/'manifest-ota.json').read_text())['appVersion']
+  old_build=p.locator('meta[name=easy-pro-upgrade-build]').get_attribute('content') if p.locator('meta[name=easy-pro-upgrade-build]').count() else None
   origin['dir']=DIST;p.reload();opened(p)
-  if old_version!=new_version:
+  new_build=p.locator('meta[name=easy-pro-upgrade-build]').get_attribute('content')
+  if (old_version,old_build)!=(new_version,new_build):
    saved=p.evaluate('''v=>new Promise((ok,bad)=>{const r=indexedDB.open("easy-pro-local-upgrade-snapshots",1);
      r.onerror=()=>bad(r.error);r.onsuccess=()=>{const db=r.result,req=db.transaction("versions","readonly").objectStore("versions").get(v);
-     req.onsuccess=()=>{ok(req.result);db.close()};req.onerror=()=>bad(req.error)}})''',new_version)
-   assert saved and saved.get('version')==new_version,(old_version,new_version,saved)
+     req.onsuccess=()=>{ok(req.result);db.close()};req.onerror=()=>bad(req.error)}})''',new_version+'@'+new_build)
+   assert saved and saved.get('version')==new_version and saved.get('buildId')==new_build,(old_version,new_version,saved)
    pairs=dict(saved['entries']);assert pairs[DB]==prev and pairs[DEV]==device and pairs.get(DB+'.bak')==backup and CLOUD not in pairs
    print(f'PASS pre-write backup {old_version} -> {new_version}: original store/device/recovery bytes, no cloud material',flush=True)
   expect(btn(p,'切换训练人，当前：乙')).to_be_visible();assert value(p,DB)==prev and value(p,CLOUD)==cfg

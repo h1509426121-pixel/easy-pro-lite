@@ -121,7 +121,10 @@ export function updateGenericDayDecision(document,device,profileId,day,command) 
 /** Map focus is not plan authority unless it still names a real task on the
  * current generic profile's effective day. Legacy mapped UX remains unchanged. */
 export function mapPlanReplacementAllowed(document, device, profile, focus, day) {
-  if (!usesDurableDayDecisions(profile)) return true
+  // Only an older focus with no captured intent retains mapped legacy
+  // behavior. Explicit free cannot update a planned station; both profiles
+  // must still validate a captured task/date before applying replacement.
+  if (!usesDurableDayDecisions(profile) && !Object.hasOwn(focus || {}, 'planSlotId')) return true
   if (focus?.profileId !== profile.id || focus.day !== day || typeof focus.planSlotId !== 'string' || !focus.planSlotId) return false
   const {plan} = dayDecisionProjection(document, device, profile.id, day)
   return plan.moves.some(({move}) => planSlotId(plan.scheme, plan.weekday, move) === focus.planSlotId

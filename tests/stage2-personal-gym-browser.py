@@ -123,5 +123,33 @@ try:
   expect(p.locator('.map-viewport')).to_be_visible()
   assert p.locator('.map-viewport [data-eq]').evaluate_all('(rows)=>rows.map(r=>r.outerHTML)')==stations
   assert read(p)==before and not calls
-  c.close();browser.close();print('PASS original 45 stations, storage and training preserved after hide/reload/reopen',flush=True)
+  c.close();print('PASS original 45 stations, storage and training preserved after hide/reload/reopen',flush=True)
+  f=fixture()
+  f['sets'][1]['note']='回忆'
+  c,p,calls=start(f,375,'light')
+  before=read(p)['sets']
+  p.get_by_role('button',name='添加器械',exact=True).click()
+  p.get_by_role('button',name='添加 倒蹬 倒蹬').click()
+  expect(p.get_by_text('未标器械的记录：2026-12-14 · 31 kg 总重 × 10 次 · 待确认')).to_be_visible()
+  expect(p.get_by_text('旧记录保留原样，下一组起使用此名称。')).to_be_visible()
+  p.get_by_role('textbox',name='器械名称').fill('新腿举器械')
+  p.get_by_role('button',name='添加',exact=True).click()
+  expect(p.get_by_role('button',name='新腿举器械',exact=True)).to_be_visible()
+  assert read(p)['sets']==before
+  p.get_by_role('button',name='训练',exact=True).click()
+  p.get_by_role('button',name='倒蹬，记一组',exact=True).click()
+  form=p.locator('.record-set-sheet')
+  expect(form.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('')
+  form.get_by_role('button',name='器械标记（选填）').click()
+  p.get_by_role('button',name='新腿举器械',exact=True).click()
+  expect(form.get_by_role('button',name='器械标记（选填）')).to_contain_text('新腿举器械')
+  expect(form.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('')
+  expect(form.locator('.metric-unit').first).to_have_text('kg 总重')
+  form.get_by_role('spinbutton',name='重量',exact=True).fill('32')
+  form.locator('.set-save').click()
+  expect(form).to_have_count(0)
+  saved=read(p)['sets']
+  assert saved[:-1]==before and saved[-1]['loadContext']=='machine:新腿举器械' and saved[-1]['weight']==32
+  assert not calls,calls
+  c.close();browser.close();print('PASS named but unrecorded own map station appears in ordinary record chooser, uncertain old loads remain untouched',flush=True)
 finally:server.shutdown()

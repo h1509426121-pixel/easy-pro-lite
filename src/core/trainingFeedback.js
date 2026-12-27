@@ -4,11 +4,10 @@ import { localDate } from './date.js'
 import { growthDelta, growthEligible, growthKey } from './growth.js'
 import { isTimed, isWeightedMode } from './movements.js'
 import { dayDecisionProjection } from './dayPlanState.js'
-import { comparableLoad } from './loadContext.js'
+import { comparableLoad, hasUncertainLoadNote } from './loadContext.js'
 
-const uncertain = /估计|回忆为|待确认|待核|重量待补/
 const validReps = (set) => Number.isInteger(set?.reps) && set.reps > 0 && set.reps <= 999
-const usable = (set) => validReps(set) && set.setType !== 'warmup' && !uncertain.test(set.note || '') &&
+const usable = (set) => validReps(set) && set.setType !== 'warmup' && !hasUncertainLoadNote(set) &&
   (!isWeightedMode(set.mode) || (Number.isFinite(set.weight) && set.weight >= 0))
 const amount = (n) => Math.round(n * 100) / 100
 const weightUnit = (mode) => mode === 'plates' ? ' kg/侧' : mode === 'dumbbell' ? ' kg/只' : ' kg'

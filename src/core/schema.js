@@ -152,7 +152,7 @@ function setCreatedAt() {
   return new Date(lastSetCreatedAt).toISOString()
 }
 
-export function makeSet({ profileId, day, movementId, movementName, equipmentId = '', mode, weight = null, reps = null, perSide = false, note = '', loadContext, planSlotId }) {
+export function makeSet({ profileId, day, movementId, movementName, equipmentId = '', mode, weight = null, reps = null, perSide = false, note = '', loadContext, planSlotId, planIntentVersion }) {
   const context = loadContextOf({ movementId, equipmentId, mode, loadContext })
   return {
     id: newId(),
@@ -168,7 +168,8 @@ export function makeSet({ profileId, day, movementId, movementName, equipmentId 
     perSide: Boolean(perSide),
     note: note || '',
     ...(context ? { loadContext: context } : {}),
-    ...(planSlotId === null || (typeof planSlotId === 'string' && planSlotId.length > 0 && planSlotId.length <= 1024) ? { planSlotId } : {}),
+    ...(planIntentVersion === 1 ? { planIntentVersion: 1 } : {}),
+    ...(planSlotId === null || (typeof planSlotId === 'string' && planSlotId.length > 0 && planSlotId.length <= 1024) ? { planSlotId } : planIntentVersion === 1 ? { planSlotId: null } : {}),
     updatedAt: isoNow(),
   }
 }

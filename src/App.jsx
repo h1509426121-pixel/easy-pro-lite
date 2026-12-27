@@ -25,7 +25,7 @@ import { mapPlanReplacementAllowed, dayDecisionProjection } from './core/dayPlan
 import { sameEntry } from './core/entryDraft.js'
 import { formalInboxPaused } from './core/formalPartnerTransport.js'
 import { createTrainingFeedback, trainingHaptic } from './core/trainingFeedback.js'
-import { makeSet, withSet, patchSet } from './core/schema.js'
+import { makeSet, withSet, patchSet, validCalendarDay } from './core/schema.js'
 import { planSetIntentFields, planSlotId } from './core/plans.js'
 import { trialSessionFor, markTrialSaved, finishTrialSession, undoTrialSaved, dismissTrialReview, committedTrialUndo, trialReminderDue, touchTrialSession, commonTrainingSessionEnabled, uniqueOpenedPlanSlot } from './core/friendTrialSession.js'
 import { recordUsage, flushUsageReports, readUsageSharing } from './core/experienceMetrics.js'
@@ -47,17 +47,69 @@ const MapPage = lazy(() => import('./pages/MapPage.jsx'))
 
 const THEME_COLORS = { light: '#F6F4EF', dark: '#151311' }
 
+/** Match the actual record date, not today's calendar. The caller decides
+ * whether a new entry is eligible for automatic matching; historical
+ * reviews are separately constrained by their originally captured slot IDs.
+ */
+export function matchingPlanSlotsForRecord(doc, device, row) {
+  if (!row || !validCalendarDay(row.day) || !doc.profiles.some(profile => profile.id === row.profileId) ||
+      typeof row.movementId !== 'string' || !row.movementId) return []
+  const decisions = dayDecisionProjection(doc, device, row.profileId, row.day)
+  const key = trainingMovementKey(row.movementId, doc)
+  const choices = decisions.plan.moves.filter(({move}) => !decisions.skippedForDay[move.id]).map(({move}) => {
+    const slotId = planSlotId(decisions.plan.scheme, decisions.plan.weekday, move)
+    const selected = decisions.alternativeFor(slotId)
+    return {move, slotId, selected, actual: selected || move.id}
+  })
+  const direct = choices.filter(item => trainingMovementKey(item.actual, doc) === key)
+  // Preserve the old configured alternate fallback only when there is no
+  // direct/explicitly selected task. More than one alternate stays ambiguous.
+  const candidates = direct.length ? direct : choices.filter(item => !item.selected && item.move.altId &&
+    trainingMovementKey(item.move.altId, doc) === key)
+  return candidates.map(({slotId,move}) => ({slotId, name:move.name}))
+}
+
+export function safeCapturedReviewSlots(doc, device, row, captured, profileId = row?.profileId) {
+  if (!row || row.profileId !== profileId || row.planSlotId || captured?.id !== row.id ||
+      captured?.day !== row.day || !Array.isArray(captured.slots)) return []
+  return matchingPlanSlotsForRecord(doc, device, row).filter(slot => captured.slots.includes(slot.slotId))
+}
+
+/** All NEW set-opening paths use a single intent resolver. A historical edit
+ * or explicit free/plan input is never reinterpreted as a new matching task. */
+export function resolveSetPlanContext(doc, device, ctx, today) {
+  if (!ctx || ctx.editId || ctx.day !== today || Object.hasOwn(ctx, 'planSlotId') ||
+      Array.isArray(ctx.planReviewSlots)) return ctx
+  const slots = matchingPlanSlotsForRecord(doc,device,ctx)
+  return {...ctx, ...uniqueOpenedPlanSlot(ctx,today,slots),
+    ...(slots.length > 1 ? {planReviewSlots:slots.map(item=>item.slotId)} : {})}
+}
+
+/** A different actual movement cannot inherit the plan slot of the previous
+ * one. Explicit free stays free; an ordinary new movement resolves afresh. */
+export function differentReplacementContext(pending, equipmentId, movementId, day) {
+  return { profileId:pending.profileId, movementId, equipmentId, day:pending.day || day,
+    ...(pending.planSlotId === null && pending.planMatchOnDifferentMove !== true && !Array.isArray(pending.planReviewSlots) ? {planSlotId:null} : {}) }
+}
+
+/** A null plan slot is not proof of ambiguity: only the captured choices from
+ * a multi-match entry may prompt review (including a saved pending set). */
+export const capturedReviewCandidates = (record, candidates) =>
+  !record || record.planSlotId || !Array.isArray(candidates) || candidates.length < 2 ? [] :
+    [...new Set(candidates.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 1024))]
+
 /** 从地图开始记组：带上训练页正在看的那一天——补录历史时不能悄悄记到系统今天。 */
-export const startSetFromMap = (day, equipmentId, movementId, { focus, originNonce, profileId, selectedDay } = {}) => ({
-  movementId, equipmentId, day: day || localDate(),
-  // Only the card opened by this explicit plan locate can carry its task.
-  // Selecting an ordinary card/other action or a stale day does not infer one.
-  ...(typeof focus?.planSlotId === 'string' && focus.planSlotId &&
-      originNonce != null && originNonce === focus.nonce && profileId === focus.profileId &&
-      focus.day === day && selectedDay === day && equipmentId === focus.equipmentId &&
-      canonicalMovementId(movementId) === canonicalMovementId(focus.moveId)
-    ? { planSlotId: focus.planSlotId } : {}),
-})
+export const startSetFromMap = (day, equipmentId, movementId, { focus, originNonce, profileId, selectedDay } = {}) => {
+  // The exact originating card may carry either an explicit plan task or
+  // explicit free intent. A stale captured card must never silently bind a
+  // different/new plan. Other, independently opened cards are normal entries.
+  const captured = focus && Object.hasOwn(focus, 'planSlotId') && originNonce != null && originNonce === focus.nonce
+  const exact = captured && profileId === focus.profileId && focus.day === day && selectedDay === day &&
+    equipmentId === focus.equipmentId && canonicalMovementId(movementId) === canonicalMovementId(focus.moveId)
+  return { movementId, equipmentId, day: day || localDate(),
+    ...(captured ? {planSlotId: exact && typeof focus.planSlotId === 'string' && focus.planSlotId ? focus.planSlotId : null} : {}) }
+}
+
 
 /**
  * 「去地图自选其他器械」：换器械弹层和可能压在它下面的记组弹层一起关掉（不关的话记组会盖住地图和顶部提示条），
@@ -71,6 +123,8 @@ export const beginMapPick = ({ close, pending, day }) => {
 
 const mapDraft = (pending) => ({
   ...(Object.hasOwn(pending, 'planSlotId') ? { planSlotId: pending.planSlotId } : {}),
+  ...(Array.isArray(pending.planReviewSlots) ? { planReviewSlots: pending.planReviewSlots } : {}),
+  ...(pending.planMatchOnDifferentMove === true ? { planMatchOnDifferentMove: true } : {}),
   ...(pending.draft ? { draft: { ...pending.draft } } : {}),
   ...(pending.editBaseline ? { editBaseline: { ...pending.editBaseline } } : {}),
 })
@@ -318,29 +372,25 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   }
   const trialState = trialSessionFor(trialDevice.current, profile.id)
   const trialActive = trialEnabled ? trialState.active : null
-  const matchingTrialSlots = (doc, row) => {
-    if (!row || row.day !== localDate()) return []
-    const decisions = dayDecisionProjection(doc, trialDevice.current, row.profileId, row.day)
-    return decisions.plan.moves.flatMap(({move}) => {
-      const slotId = planSlotId(decisions.plan.scheme, decisions.plan.weekday, move)
-      const actual = decisions.alternativeFor(slotId) || move.id
-      return !decisions.skippedForDay[move.id] && trainingMovementKey(actual,doc) === trainingMovementKey(row.movementId,doc) ? [{slotId,name:move.name}] : []
-    })
-  }
   const trialReviews = trialEnabled && !trialActive ? trialState.review.flatMap(item => {
     const row = trainingDocument.sets.find(set => set.id === item.id && set.profileId === profile.id && set.day === item.day && !set.planSlotId)
     if (!row) return []
-    return [{ id:row.id, name:movementName(row.movementId,trainingDocument.movements), options:matchingTrialSlots(trainingDocument,row).filter(slot=>item.slots.includes(slot.slotId)), baseline:row }]
+    return [{ id:row.id, day:row.day, name:movementName(row.movementId,trainingDocument.movements),
+      options:safeCapturedReviewSlots(trainingDocument,trialDevice.current,row,item,profile.id), baseline:row }]
   }) : []
   const confirmTrialReview = (review, slotId) => {
     if (!trialEnabled || anyOpen || currentOwner.current !== profile.id) return
     const doc = getCurrentDocument()
     const row = doc.sets.find(set => set.id === review.id && set.profileId === profile.id && !set.planSlotId)
     if (!sameEntry(row, review.baseline)) { showToast('记录已变化，请重新核对'); return }
-    if (slotId) {
-      const stored = trialSessionFor(trialDevice.current,profile.id).review.find(item=>item.id===row.id)
-      if (!stored?.slots.includes(slotId) || !matchingTrialSlots(doc,row).some(item=>item.slotId===slotId)) { showToast('计划已变化，请重新核对'); return }
-      if (!commit(patchSet(doc,row.id,{planSlotId:slotId}),{expectedDocument:doc})) return
+    const stored = trialSessionFor(trialDevice.current,profile.id).review.find(item=>item.id===row.id && item.day===row.day)
+    if (!stored || (slotId && !safeCapturedReviewSlots(doc,trialDevice.current,row,stored,profile.id).some(item=>item.slotId===slotId))) {
+      showToast('计划已变化，请重新核对'); return
+    }
+    // Explicitly resolving a pre-version ambiguous row is a user edit; mark
+    // only this row so even a confirmed free choice cannot fall back again.
+    if (slotId || row.planIntentVersion !== 1 || row.planSlotId !== null) {
+      if (!commit(patchSet(doc,row.id,{planIntentVersion:1,planSlotId:slotId || null}),{expectedDocument:doc})) return
     }
     updateTrial(dismissTrialReview(trialDevice.current,profile.id,row.id))
     showToast('已确认')
@@ -404,7 +454,9 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     if (nextCtx) {
       const history = pending.returnHistory && pending.profileId === currentOwner.current
       setTrainingFeedback(null)
-      setSetCtx({ ...nextCtx, profileId: pending.profileId, nonce: ++setSequence.current })
+      const pinned = {...nextCtx, profileId:pending.profileId}
+      setSetCtx({ ...(pending.profileId === currentOwner.current
+        ? resolveSetPlanContext(trainingDocument,trialDevice.current,pinned,localDate()) : pinned), nonce: ++setSequence.current })
       const tail = history ? ['history', 'set'] : ['set']
       if (!replaceTail('map-pick', tail)) {
         // Profile/layer lifecycle may have closed the map layer already.
@@ -508,14 +560,18 @@ function TrainingApp({buddyService, initialPlanIntent}) {
 
   const onTrainingSaved = (event, ordinaryMessage, saved = null) => {
     if (trialEnabled && !event) setTrialUndo(null)
-    if (trialEnabled && event?.profileId === currentOwner.current && event?.day === localDate()) {
+    const record = saved?.record || (event && getCurrentDocument().sets.find(row=>row.id===event.setId))
+    // Review only slots captured for an ambiguous entry. An explicitly free
+    // continuation is null too, but has no review metadata. Keep the original
+    // candidate list; later review filters it against the live owner/plan.
+    const slots = capturedReviewCandidates(record, saved?.planReviewSlots ?? event?.planReviewSlots)
+    const sessionEvent = event || (slots.length > 1 && record ? {setId:record.id,profileId:record.profileId,day:record.day} : null)
+    if (trialEnabled && sessionEvent?.profileId === currentOwner.current && sessionEvent?.day === localDate()) {
       checkedTrialSessions.current.add(profile.id)
-      const record = saved?.record || getCurrentDocument().sets.find(row=>row.id===event.setId)
-      const slots = record && !record.planSlotId ? matchingTrialSlots(getCurrentDocument(),record).map(slot=>slot.slotId) : []
-      const patch = markTrialSaved(trialDevice.current, profile.id, event, localDate(), slots)
+      const patch = markTrialSaved(trialDevice.current, profile.id, sessionEvent, localDate(), slots)
       if (patch) updateTrial(patch)
       setTrialRemind('')
-      if (saved?.record?.id === event.setId && typeof saved.undo === 'function') {
+      if (event && saved?.record?.id === event.setId && typeof saved.undo === 'function') {
         setTrialUndo({ id:event.setId, profileId:event.profileId, day:event.day, undo:saved.undo })
       } else setTrialUndo(null)
     }
@@ -554,9 +610,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
       return
     }
     setTrainingFeedback(null)
-    const slots = !pinned.editId && pinned.day === localDate() && !Object.hasOwn(pinned,'planSlotId')
-      ? matchingTrialSlots(trainingDocument, {...pinned,movementId}) : []
-    setSetCtx({ ...pinned, ...uniqueOpenedPlanSlot(pinned, localDate(), slots), nonce: ++setSequence.current })
+    setSetCtx({ ...resolveSetPlanContext(trainingDocument,trialDevice.current,pinned,localDate()), nonce: ++setSequence.current })
     open('set')
   }
   // Only after the local save has committed and the user explicitly tapped
@@ -627,7 +681,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const locate = (equipmentId, moveId = '', intent = {}) => {
     if (profile.id !== currentOwner.current) return
     setMapFocus({ equipmentId, moveId, day, profileId: profile.id, nonce: Date.now(),
-      ...(typeof intent.planSlotId === 'string' ? { planSlotId: intent.planSlotId } : {}) })
+      ...(Object.hasOwn(intent, 'planSlotId') ? { planSlotId: intent.planSlotId } : {}) })
     setScreen(SCREEN.MAP)
   }
 
@@ -647,7 +701,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     if (!choice || (!choice.sameMove && replaceCtx.editId)) return
     close('replace')
     if (choice.sameMove) replaceCtx.onPick(equipmentId)
-    else openSet({ movementId: choice.movementId, equipmentId, day: replaceCtx.day || day })
+    else openSet(differentReplacementContext(replaceCtx,equipmentId,choice.movementId,day))
   }
 
   // 换器械弹窗里的「去地图自选其他器械」：关掉弹层、切到地图进入替换器械选择态。
@@ -676,11 +730,16 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     // 从编辑页去地图选器械期间，记录也可能被另一台设备删除。
     // 不为已失效的编辑目标写入替换设置；返回同一记组入口显示不可用提示。
     const currentEdit = pending.editId && trainingDocument.sets.find((set) => set.id === pending.editId && set.profileId === profile.id)
-    if (choice.sameMove && (profile.gymMode !== 'generic' || pending.planSlotId || currentEdit?.planSlotId) &&
+    const targeted = Object.hasOwn(pending, 'planSlotId')
+      ? Boolean(pending.planSlotId)
+      : currentEdit?.planIntentVersion === 1
+        ? Boolean(currentEdit.planSlotId)
+        : Boolean(currentEdit?.planSlotId || profile.gymMode !== 'generic')
+    if (choice.sameMove && targeted &&
       (!pending.editId || (currentEdit && (!pending.editBaseline || sameEntry(pending.editBaseline, currentEdit))))) {
       updateDevice({ subs: rememberSubstitution(device, profile.id, pending.day, pending.movementId, equipmentId) })
     }
-    finishMapPick(pending, choice.sameMove ? pickedSetContext(pending, equipmentId) : startSetFromMap(pending.day, equipmentId, choice.movementId))
+    finishMapPick(pending, choice.sameMove ? pickedSetContext(pending, equipmentId) : differentReplacementContext(pending,equipmentId,choice.movementId,day))
   }
 
   return (

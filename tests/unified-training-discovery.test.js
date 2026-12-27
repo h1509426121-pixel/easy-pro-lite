@@ -37,8 +37,8 @@ it('new planned set writes legacy slot ID without reassigning another owner, amb
  const doc={...old,plans:[scheme],sets:[legacy]},saved=JSON.stringify(doc)
  const ctx={profileId:profile.id,day,planSlotId:JSON.stringify(['s',1,logical])}
  const fields=plans.planSetIntentFields({document:doc,profile,ctx,day})
- expect(fields).toEqual({planSlotId:JSON.stringify(['s',1,raw])})
- expect(plans.planSetIntentFields({document:doc,profile,ctx:{...ctx,profileId:'yu'},day})).toEqual({})
+ expect(fields).toEqual({planIntentVersion:1,planSlotId:JSON.stringify(['s',1,raw])})
+ expect(plans.planSetIntentFields({document:doc,profile,ctx:{...ctx,profileId:'yu'},day})).toEqual({planIntentVersion:1,planSlotId:null})
  expect(plans.dayPlan(doc,'he',day).moves[0].done).toBe(0)
  expect(plans.dayPlan({...doc,sets:[legacy,{...legacy,id:'new',...fields}]},'he',day).moves[0].done).toBe(1)
  expect(JSON.stringify(doc)).toBe(saved)

@@ -3,12 +3,14 @@ import { listDate, localDate } from '../core/date.js'
 import { displayedInput, inputDraftValue, parseEntryNumber } from '../core/entryDraft.js'
 import { equipmentLabel, equipmentSupports } from '../core/equipment.js'
 import {
-  EQUIPMENT, MODE_ORDER, defaultMode, equipmentAlias, isDistance, isPerSide, isTimed, isWeightedMode,
+  EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, MODE_ORDER, defaultMode, trainingDefaultMode, trainingMovementOptions, equipmentAlias, isDistance, isPerSide, isTimed, isWeightedMode,
   modeLabel, movementOptions, weightFieldLabel, weightIncrement,
 } from '../core/movements.js'
 import { newId, validCalendarDay } from '../core/schema.js'
-import { FREE_WEIGHT_CONTEXT, machineContext, weightModeUnit } from '../core/loadContext.js'
+import { FREE_WEIGHT_CONTEXT, machineContext, loadContextOf, standardFreeWeight, weightModeUnit } from '../core/loadContext.js'
 import { assertLitePartnerSet, validateLitePartnerAck } from '../core/partnerNativeCodec.js'
+import { assertBuddyTrainingSet, validBuddyPlanSlot, hasBuddyTrainingIntent } from '../core/buddyTrainingV2.js'
+import { hasUncertainLoadNote } from '../core/setReference.js'
 import { useStepHold } from '../hooks/useStepHold.js'
 import Icon from './Icon.jsx'
 import MonthCalendar from './MonthCalendar.jsx'
@@ -34,7 +36,10 @@ export function standalonePartnerMovement(movementId) {
 const text = (value) => typeof value === 'string' ? value.trim() : ''
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isRecordBuddy = buddy => typeof buddy?.id === 'string' && UUID.test(buddy.id) && buddy.allow === true
-const resolveDraftMove = draft => partnerOptions().find(move => move.id === draft.movementId) ||
+const v2Options=()=>trainingMovementOptions([],{document:{profiles:[{id:'portable',gymMode:'generic'}]}})
+const resolveDraftMove = draft => (draft.planIntentVersion===1
+  ? v2Options().find(move=>move.id===draft.movementId)||((Object.hasOwn(PRESET_BY_ID,draft.movementId)||draft.movementId?.startsWith('equipment:')&&Object.hasOwn(EQUIPMENT_BY_ID,draft.movementId.slice(10)))&&{id:draft.movementId,name:text(draft.movementName)})
+  : partnerOptions().find(move => move.id === draft.movementId)) ||
   (typeof draft.movementId === 'string' && draft.movementId.startsWith('custom:') && draft.movementId.length>7 && text(draft.movementName)
     ? {id:draft.movementId,name:text(draft.movementName)} : null)
 
@@ -51,8 +56,10 @@ export function partnerRecordPayload(draft, today = localDate()) {
   if (reps !== null && (!Number.isSafeInteger(reps) || reps < 0)) throw new Error('请输入有效的次数、时长或距离')
   if (weight === null && reps === null) throw new Error('请至少填写重量或次数')
   const note = text(draft.note)
-  return assertLitePartnerSet({ day: draft.day, movementId: move.id, movementName: move.name, equipmentId: draft.equipmentId || '',
-    mode: draft.mode, weight, reps, perSide: !isTimed(move.id) && !isDistance(move.id) && Boolean(draft.perSide), note })
+  const base = { day: draft.day, movementId: move.id, movementName: move.name, equipmentId: draft.equipmentId || '',
+    mode: draft.mode, weight, reps, perSide: !isTimed(move.id) && !isDistance(move.id) && Boolean(draft.perSide), note }
+  return draft.planIntentVersion===1 ? assertBuddyTrainingSet({...base,planIntentVersion:1,planSlotId:draft.planSlotId,
+    ...(draft.loadContext?{loadContext:draft.loadContext}:{})}) : assertLitePartnerSet(base)
 }
 
 const terminalError = error => {
@@ -81,7 +88,7 @@ function restoredPending(raw) {
   if (!raw || !text(raw.clientId) || !raw.payload || Object.keys(raw).length !== 2) throw new Error('invalid pending draft')
   // Preserve the exact previously-sent native payload, including a future
   // catalogue ID unknown to this build. A retry does not recalculate the draft.
-  const payload = assertLitePartnerSet(raw.payload)
+  const payload = hasBuddyTrainingIntent(raw.payload) ? assertBuddyTrainingSet(raw.payload) : assertLitePartnerSet(raw.payload)
   return { clientId: raw.clientId, payload: Object.freeze(payload) }
 }
 
@@ -109,6 +116,7 @@ export function createPartnerRecordSession(client, ownerId, { makeId = newId, co
   const update = fields => { state = { ...state, ...fields }; listeners.forEach(fn => fn()) }
   return {
     getSnapshot: () => state,
+    getTrainingVersion: () => client?.getTrainingVersion?.()===2?2:1,
     subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn) },
     async save(buddy, draft, eventDetail = 0) {
       if (!isRecordBuddy(buddy) || buddy.id !== ownerId || typeof client?.submit !== 'function' || state.busy || state.blocked || state.cooldown || eventDetail > 1) return false
@@ -150,6 +158,21 @@ export function createPartnerRecordSession(client, ownerId, { makeId = newId, co
         if (cooldownMs) setTimeout(() => update({ cooldown: false }), cooldownMs)
         return true
       } catch (error) {
+        // These versioned transactional RPC errors prove this exact request
+        // did not create a row (receipt replay is checked first). Retain the
+        // user's entered form values, allow correction under a new client ID.
+        // Network errors, unknown ACKs, auth loss and failed disk clears must
+        // retain the original pending bytes and never generate another ID.
+        if(!acknowledged&&pending.payload.planIntentVersion===1&&scopeMatches()&&
+          ['STAGE2_PLAN_CHANGED','STAGE2_TODAY_ONLY','INVALID_LITE_LOAD_CONTEXT','INVALID_LITE_EQUIPMENT'].includes(error?.code)){
+          try{
+            if(client.clearDraft(ownerId,pending.clientId,scope)===true){
+              update({pending:null,busy:false,error:error.message==='对方的今日计划已变化，本组尚未保存。'
+                ? '对方的今日计划已变化。本组未保存，可返回刷新计划或选择自由加练。' : error.message})
+              return false
+            }
+          }catch{/* keep the durable original on storage failure */}
+        }
         const blocked = terminalError(error) || !scopeMatches()
         update({ busy: false, blocked, error: blocked ? '搭子授权或登录身份已失效，请返回核对；不再提交。' : acknowledged
           ? '本组已收到，但本机未能完成确认清理。请重试确认，仍使用原编号。'
@@ -216,10 +239,26 @@ const neutralPartnerDraft = (source, day) => {
   return { ...freshDraft(), ...context, mode: defaultMode(context.movementId),
     perSide: !isTimed(context.movementId) && !isDistance(context.movementId) && isPerSide(context.movementId) }
 }
-export function partnerInitialDraft(state, initialContext, today = localDate()) {
+export function partnerInitialDraft(state, initialContext, today = localDate(), trainingVersion = 1) {
   if (state.pending) return fromPending(state.pending.payload)
   const context = initialContext ? partnerMovementContext(initialContext, today) : null
   const previous = state.lastConfirmed
+  if(trainingVersion===2) {
+    const exact=initialContext?.day===today&&initialContext.planIntentVersion===1&&validBuddyPlanSlot(initialContext.planSlotId)
+      ? resolveDraftMove(initialContext):null
+    const slot=exact?initialContext.planSlotId:null
+    const chosen=exact||context&&resolveDraftMove({...context,planIntentVersion:1})
+    // The only history automatically reused is this same recipient's just
+    // confirmed action and explicit slot. Helper's own context is never copied.
+    if(previous?.day===today&&previous.planIntentVersion===1&&previous.planSlotId===slot&&
+       chosen?.id===previous.movementId&&!hasUncertainLoadNote(previous)&&!previous.equipmentId&&
+       (previous.mode==='body'||previous.loadContext===FREE_WEIGHT_CONTEXT&&standardFreeWeight(chosen.id,previous.mode)&&loadContextOf(previous)===previous.loadContext)&&
+       Number.isSafeInteger(previous.reps)&&previous.reps>0&&(!isWeightedMode(previous.mode)||Number.isFinite(previous.weight)))
+      return {...fromPending(previous),note:''}
+    const mode=chosen?trainingDefaultMode(chosen.id):'total'
+    return {...freshDraft(),day:today,...(chosen?{movementId:chosen.id,movementName:chosen.name,mode,perSide:!isTimed(chosen.id)&&!isDistance(chosen.id)&&isPerSide(chosen.id)}:{}),
+      planIntentVersion:1,planSlotId:slot,loadContext:standardFreeWeight(chosen?.id,mode)?FREE_WEIGHT_CONTEXT:''}
+  }
   const recent = previous?.day === today && resolveDraftMove(previous) ? previous : null
   // Reuse only the exact target's already ACKed generic action. Historical
   // station-bound receipts remain intact but aren't assumptions for a new group.
@@ -287,7 +326,8 @@ export default function PartnerRecordSheet({ buddy, client, open, onClose, layer
 
 function PartnerRecordForm({ buddy, session, open, onClose, layers, initialContext, onNextOwnSet, todayOnly=false }) {
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot)
-  const [draft, setDraft] = useState(() => partnerInitialDraft(state, initialContext))
+  const trainingVersion=todayOnly?session.getTrainingVersion():1
+  const [draft, setDraft] = useState(() => partnerInitialDraft(state, initialContext,localDate(),trainingVersion))
   const openedSaved = useRef(state.saved)
   const savedInThisForm = state.saved > openedSaved.current
   const [picker, setPicker] = useState(null)
@@ -332,9 +372,9 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
     setDraft(current => ({ ...current, [field]: stepped(current[field], delta) }))
   }
   const chooseMove = () => {
-    const catalogue = movementPickerOptions(standaloneOptions(), {gymMode:'generic'})
+    const catalogue = movementPickerOptions(trainingVersion===2?v2Options():standaloneOptions(), {gymMode:'generic'})
     return showPicker({
-    title: '选择动作', value: draft.movementId, options: todayOnly ? catalogue.items.filter(item=>String(item.value??item.id).startsWith('preset:')) : catalogue.items, filters: catalogue.filters,
+    title: '选择动作', value: draft.movementId, options: todayOnly&&trainingVersion!==2 ? catalogue.items.filter(item=>String(item.value??item.id).startsWith('preset:')) : catalogue.items, filters: catalogue.filters,
     movementList: true, searchPlaceholder: '搜索动作',
     onCreate: todayOnly ? undefined : name => {
       if ([...text(name)].length > 100) { setMessage('动作名称最多100字'); return }
@@ -342,21 +382,38 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
     },
     onPick: movementId => {
       if (movementId === draft.movementId) return
-      const selected = standalonePartnerMovement(movementId)
-      if (selected) patch(selected)
+      if(trainingVersion===2){
+        const selected=v2Options().find(move=>move.id===movementId)
+        if(!selected)return
+        const mode=trainingDefaultMode(movementId)
+        patch({...freshDraft(),day:draft.day,movementId,movementName:selected.name,mode,perSide:!isTimed(movementId)&&!isDistance(movementId)&&isPerSide(movementId),
+          planIntentVersion:1,planSlotId:null,loadContext:standardFreeWeight(movementId,mode)?FREE_WEIGHT_CONTEXT:''})
+      }else{
+        const selected = standalonePartnerMovement(movementId)
+        if(selected)patch(selected)
+      }
     },
   })
   }
   // Only an exact pending historical receipt may still show a mapped station.
   // Once its retry is confirmed, a new group must start with neutral target data.
   useEffect(() => {
-    if (savedInThisForm && !state.pending) setDraft(current => current.equipmentId || current.movementId.startsWith('equipment:')
+    if (!savedInThisForm || state.pending) return
+    if(trainingVersion===2){
+      // Repeat in the still-open form is a deliberate same station/action
+      // operation. Uncertain or incomplete values never become defaults.
+      const confirmed=state.lastConfirmed
+      if(!confirmed)return
+      const trusted=!hasUncertainLoadNote(confirmed)&&Number.isSafeInteger(confirmed.reps)&&confirmed.reps>0&&
+        (!isWeightedMode(confirmed.mode)||Number.isFinite(confirmed.weight)&&Boolean(confirmed.equipmentId||loadContextOf(confirmed)))
+      setDraft(current=>({...current,note:'',...(!trusted?{weight:'',reps:''}:{})}))
+    }else setDraft(current => current.equipmentId || current.movementId.startsWith('equipment:')
       ? neutralPartnerDraft(current, current.day) : current)
   }, [state.saved, state.pending, savedInThisForm])
-  const clearEquipment = () => patch(neutralPartnerDraft(draft, draft.day))
+  const clearEquipment = () => patch({...neutralPartnerDraft(draft, draft.day),...(trainingVersion===2?{loadContext:'',planSlotId:draft.planSlotId}:{})})
   const chooseDate = () => showPicker({ kind: 'date', value: draft.day, onPick: day => patch({ day }) })
   const chooseMode = () => showPicker({ title: '计重方式', value: draft.mode, options: MODE_ORDER.map(mode => ({ value: mode, label: modeLabel(mode) })),
-    onPick: mode => { if (mode !== draft.mode) patch({ mode, weight: '' }) },
+    onPick: mode => { if (mode !== draft.mode) patch({ mode, weight: '', ...(trainingVersion===2?{loadContext:standardFreeWeight(draft.movementId,mode)?FREE_WEIGHT_CONTEXT:''}:{}) }) },
   })
   const save = event => {
     if (latest.current.open === false) return
@@ -381,9 +438,16 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
           <Metric label={repLabel} unit={repUnit} value={draft.reps} step={1} disabled={locked} controls={controls} inputRef={repsField} onChange={reps => patch({ reps })} onStep={delta => stepField('reps', delta)} />
           {draft.equipmentId && <div className="set-equipment-row"><div className="set-equipment-info"><span className="set-equipment-name">{equipment ? equipmentLabel(equipment) : '原器械'}</span></div>
             <button type="button" className="text-btn set-equipment-change" disabled={locked} onClick={clearEquipment}>取消器械</button></div>}
+          {trainingVersion===2&&draft.planSlotId&&<button type="button" className="text-btn" disabled={locked} onClick={()=>patch({planSlotId:null})}>作为自由加练记录</button>}
           <details className="more more-options"><summary><span>更多选项</span><Icon name="chevronDown" size={16} /></summary>
             <div className="field"><span>日期</span><button type="button" className="picker-btn" aria-label="日期" disabled={locked||todayOnly} onClick={chooseDate}><span className="picker-label"><Icon name="calendar" size={16} /> {listDate(draft.day)}</span><Icon name="chevronDown" size={16} /></button></div>
             <div className="field"><span>计重方式</span><button type="button" className="picker-btn" aria-label="计重方式" disabled={locked} onClick={chooseMode}><span className="picker-label">{modeLabel(draft.mode)}</span><Icon name="chevronDown" size={16} /></button></div>
+            {trainingVersion===2&&draft.mode!=='body'&&!draft.equipmentId&&
+              (standardFreeWeight(draft.movementId,draft.mode)
+                ? <label className="check"><input type="checkbox" checked={draft.loadContext===FREE_WEIGHT_CONTEXT} disabled={locked} onChange={event=>patch({loadContext:event.target.checked?FREE_WEIGHT_CONTEXT:'',weight:''})}/>自由重量</label>
+                : <label className="field"><span>器械名称（可不填）</span><input className="input" maxLength={40} disabled={locked}
+                   value={typeof draft.loadContext==='string'&&draft.loadContext.startsWith('machine:')?draft.loadContext.slice(8):''}
+                   placeholder="例如 A 区推肩机" onChange={event=>patch({loadContext:machineContext(event.target.value),weight:''})}/></label>)}
             {!timed && !distance && <label className="check"><input type="checkbox" checked={draft.perSide} disabled={locked} onChange={event => { if (event.target.checked !== draft.perSide) patch({ perSide: event.target.checked, reps: '' }) }} />每侧分别计数</label>}
             <label className="field"><span>备注</span><input className="input" placeholder="可不填" disabled={locked} maxLength={1000} value={draft.note} onChange={event => patch({ note: event.target.value })} /></label>
           </details>

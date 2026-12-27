@@ -173,6 +173,7 @@ export default function MapPage(props) {
 export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, onStartSet, onUseAsReplacement, onDisableMap, compactOverview = false }) {
   const { profile, document, device } = useStore()
   const { open, close, isOpen } = layers
+  const equipmentOpen = isOpen('equipment')
   const allowReplacement = useMemo(() => Boolean(pick) || mapPlanReplacementAllowed(document, device, profile, focus, day), [pick, document, device, profile, focus, day])
   const content = PORTRAIT_FLOOR
   // 筛选、搜索词、选中的器械跟训练人走，地图的物理视角在同一健身房共用。
@@ -370,7 +371,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   useEffect(() => {
     if (!focus?.equipmentId || !ready || handled.current === focus.nonce || !isTrainingStation(focus.equipmentId)) return
     handled.current = focus.nonce
-    planCardOrigin.current = focus.planSlotId ? focus.nonce : null
+    planCardOrigin.current = Object.hasOwn(focus, 'planSlotId') ? focus.nonce : null
     setSearchMove('')
     setSelectedId(focus.equipmentId)
     setSelectionNonce(n => n + 1)
@@ -380,19 +381,21 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
 
   useLayoutEffect(() => {
     const pending = pendingCenter.current
-    if (!pending || pending.id !== selectedId || !isOpen('equipment')) return
+    if (!pending || pending.id !== selectedId || !equipmentOpen) return
     pendingCenter.current = null
     centerAboveCard(pending.id, pending.zoom)
-  }, [selectionNonce, selectedId, isOpen])
+  }, [selectionNonce, selectedId, equipmentOpen])
  
   useEffect(() => {
-    if (isOpen('equipment')) return
+    // Only reset on a real close, not an unrelated render with a new
+    // isOpen callback while a location request is opening the card.
+    if (equipmentOpen) return
     planCardOrigin.current = null
     pendingCenter.current = null
     setSelectedId('')
     // 卡片关掉后按整个视口把地图夹回原位：开卡时为了给卡片让位把它挪偏了，全览下又拖不回去。
     commit(settle(transformRef.current))
-  }, [isOpen])
+  }, [equipmentOpen])
 
   // 换人仍关闭旧档案器械详情，保留地图的合法缩放和位置。
   useEffect(() => {

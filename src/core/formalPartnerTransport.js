@@ -5,6 +5,7 @@ import { ACCOUNT_DRAFT_KEY, ACCOUNT_SYNC_KEY } from './accountScope.js'
 import { DEVICE_KEY, STORE_KEY } from './store.js'
 import { TRAINING_ARRAYS, validateDocument } from './schema.js'
 import { validLitePartnerSet } from './accountPartnerV2.js'
+import { assertBuddyTrainingSet, hasBuddyTrainingIntent } from './buddyTrainingV2.js'
 import { encodeLitePartnerSubmit, validateLitePartnerAck, decodeLitePartnerRecord, decodeLitePartnerPull, isLitePartnerCursor } from './partnerNativeCodec.js'
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -42,6 +43,12 @@ function writeCAS(scope,key,before,next,max) {
   return raw
 }
 function canonicalDraft(ownerId,helperId,clientId,payload) {
+  // Preserve every byte of an extended pending operation even when its server
+  // capability becomes unavailable. Never downgrade it to the old endpoint.
+  if(hasBuddyTrainingIntent(payload)){
+    if(!uuid(ownerId)||!uuid(helperId)||ownerId===helperId||typeof clientId!=='string'||!/^[A-Za-z0-9:_-]{1,128}$/.test(clientId))fail('代记所属账号无法核对。','INVALID_RECORD')
+    return {ownerId,clientId,payload:assertBuddyTrainingSet(payload)}
+  }
   if(typeof clientId!=='string'||/[\u0000-\u001f\u007f-\u009f]/.test(clientId)||!validLitePartnerSet(payload))fail('训练组格式不正确，未发送。','INVALID_RECORD')
   const encoded=encodeLitePartnerSubmit({ownerId,helperId,clientId,payload})
   if(!encoded.ok)fail('训练组或所属账号无法核对，未发送。','INVALID_RECORD')
@@ -66,7 +73,7 @@ const draftFlights=new Map()
 /** The UI may persist one exact uncertain submission per target account. An
  * unconfirmed ACK pins its client ID/payload even after reload or permission
  * changes. Other account scopes cannot inspect or clear it. */
-export function createFormalPartnerDraftAdapter({api,getScope,getPartners}={}) {
+export function createFormalPartnerDraftAdapter({api,getScope,getPartners,trainingVersion}={}) {
   const current=(expected)=>{
     const scope=getScope?.();guard(scope,api)
     if(expected!==undefined&&expected!==scope.ownerId)stale()
@@ -101,6 +108,7 @@ export function createFormalPartnerDraftAdapter({api,getScope,getPartners}={}) {
   }
   return Object.freeze({
     getDraftScope(){try{return current().ownerId}catch{return null}},
+    getTrainingVersion(){try{return trainingVersion?.(current().ownerId)===2?2:1}catch{return 1}},
     loadDraft(ownerId,expectedScope){
       const scope=current(expectedScope);target(scope,ownerId)
       const row=readDrafts(scope).box.rows.find(r=>r.ownerId===ownerId)

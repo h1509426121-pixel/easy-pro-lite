@@ -21,13 +21,14 @@ import {
   movementName,
   weightIncrement,
 } from '../core/movements.js'
-import { ownerForMovement, planSetIntentFields, planSlotId, usesExplicitPlanIntent } from '../core/plans.js'
+import { ownerForMovement, planSetIntentFields, planSlotId, usesExplicitPlanIntent, usesVersionedPlanIntent } from '../core/plans.js'
 import { dayDecisionProjection } from '../core/dayPlanState.js'
 import { isPendingTrainingSet } from '../core/dataProgress.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, hasUncertainLoadNote, fallbackReference, preferredMode, preferredPerSide, setReference, activeTrialRepeatDraft } from '../core/setReference.js'
-import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, knownMachineContexts, equipmentContextKey, comparableLoad, weightModeUnit } from '../core/loadContext.js'
+import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, equipmentContextKey, comparableLoad, weightModeUnit } from '../core/loadContext.js'
 import { FRIEND_TRIAL_STAGE2_ENABLED } from '../core/friendTrialPhase.js'
+import { personalMachineChoices } from '../core/personalGymMap.js'
 import { trialSessionFor } from '../core/friendTrialSession.js'
 import { createTrainingFeedback } from '../core/trainingFeedback.js'
 import { recordUsage } from '../core/experienceMetrics.js'
@@ -135,7 +136,7 @@ export function pendingSaveLabel({mode,weight,reps,timed=false,distance=false}) 
 export const shortSet = (set) => {
   const weight = set.mode === 'bar' ? '空杆' : set.mode === 'body' ? '自重' : Number.isFinite(set.weight) ? set.weight : '重量未填'
   const reps = Number.isInteger(set.reps) ? set.reps : isDistance(set.movementId) ? '距离未填' : isTimed(set.movementId) ? '时长未填' : '次数未填'
-  return `${weight}×${reps}${isDistance(set.movementId) && Number.isInteger(set.reps) ? '米' : ''}`
+  return `${weight}×${reps}${isDistance(set.movementId) && Number.isInteger(set.reps) ? '米' : ''}${hasUncertainLoadNote(set) ? '（待确认）' : ''}`
 }
 
 /** 保存成功的提示文案：修改只说「已更新第 N 组」；新记一组在有提升时带上正向差值。 */
@@ -157,7 +158,7 @@ export function planEquipmentSubs({ document, device, profileId, set }) {
   if (!set?.equipmentId || mapViewFor(device, document.profiles?.find(p => p.id === profileId), FRIEND_TRIAL_STAGE2_ENABLED) !== 'built-in') return null
   const {plan} = dayDecisionProjection(document, device, profileId, set.day)
   const entries = plan.moves
-  const intentBased = usesExplicitPlanIntent(document.profiles?.find(p => p.id === profileId))
+  const intentBased = usesVersionedPlanIntent(set) || usesExplicitPlanIntent(document.profiles?.find(p => p.id === profileId))
   const owner = intentBased ? null : ownerForMovement(entries.map(({ move }) => move), set.movementId)
   const entry = intentBased
     ? entries.find(({ move }) => planSlotId(plan.scheme, plan.weekday, move) === set.planSlotId)
@@ -369,7 +370,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   // measurement is a saveable pending group. Zero weight is a real measurement.
   const pendingDraft = !draftError(weight, reps)
     && isPendingTrainingSet({ mode: draft.mode, weight, reps, setType: editing?.setType })
-  const diff = compareToAligned(ref.aligned, { weight, reps })
+  const diff = compareToAligned(ref.aligned, { weight, reps, note:draft.note })
   const item = EQUIPMENT_BY_ID[draft.equipmentId]
   // 只有相对上次真的变了才给差值胶囊；持平时不显示任何噪音。
   const changed = diff ? [diff.weight, diff.reps].filter((value) => value !== null && value !== 0) : []
@@ -401,12 +402,16 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     })
 
   const contextLabel = loadContextLabel({ ...draft, movementId })
+  const machineChoices = useMemo(()=>personalMachineChoices(document, ownerId, movementId, draft.day),[document,ownerId,movementId,draft.day])
   const chooseContext = () => picker.open({
     title: '器械标记（选填）',
     value: draft.loadContext || '',
-    options: [{ value: '', label: '不指定；只记训练' }, ...knownMachineContexts(document.sets, { profileId: ownerId, movementId, day: draft.day })],
+    options: [{ value: '', label: '不指定；只记训练' }, ...machineChoices],
     searchPlaceholder: '搜索或输入本台器械的简称',
-    onPick: loadContext => retarget({ loadContext }),
+    onPick: loadContext => {
+      const mode = !editing && machineChoices.find(c=>c.value===loadContext)?.mode
+      retarget({loadContext,...(mode?{mode}:{})})
+    },
     onCreate: label => {
       const loadContext = machineContext(label)
       if (loadContext) retarget({ loadContext })
@@ -456,16 +461,17 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     // 真实记录已落盘；反馈失败也不能阻止记组弹层退出。
     let transitioned = false
     try {
-      const subs = planEquipmentSubs({ document, device, profileId: ownerId, set: fields })
+      const subs = planEquipmentSubs({ document, device, profileId: ownerId, set: { ...editing, ...fields } })
       if (subs) updateDevice({ subs })
       const message = pendingDraft ? '已保存待补' : savedToast({ editing: Boolean(editing), ordinal: ref.ordinal })
       const event = record && !pendingDraft ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
+      const reviewSlots = record && !record.planSlotId && draft.day === ctx.day && Array.isArray(ctx.planReviewSlots) && ctx.planReviewSlots.length > 1 ? ctx.planReviewSlots : null
       // commit() may stamp a different sync version; compare against the
       // immutable row actually committed, not the pre-commit makeSet draft.
-      const committedRecord = record && !pendingDraft && typeof getCurrentDocument === 'function'
+      const committedRecord = record && (!pendingDraft || reviewSlots) && typeof getCurrentDocument === 'function'
         ? getCurrentDocument().sets.find(row => row.id === record.id && row.profileId === ownerId)
         : null
-      const undo = committedRecord ? () => {
+      const undo = committedRecord && !pendingDraft ? () => {
         const current = getCurrentDocument()
         const savedRecord = current.sets.find(row => row.id === committedRecord.id && row.profileId === ownerId)
         if (!sameEntry(committedRecord, savedRecord)) { showToast('记录已变化，无法撤销'); return false }
@@ -474,7 +480,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       // Keep the established two-argument contract for legacy callers and
       // pending/edit saves. Only completed new saves carry undo metadata.
       if (onTrainingSaved) {
-        if (undo) onTrainingSaved(event, message, {record:committedRecord,undo})
+        if (undo || (committedRecord && reviewSlots)) onTrainingSaved(event, message, {record:committedRecord,...(undo ? {undo} : {}),...(reviewSlots ? {planReviewSlots:reviewSlots} : {})})
         else onTrainingSaved(event, message)
       }
       else showToast(message)
@@ -518,13 +524,13 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             <summary>
               <span>{ref.aligned ? `上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组` : '上次没有同条件记录'}</span>
               <span className="ref-bar-right">
-                <strong>{describeSet(ref.aligned || fallback)}</strong>
+                <strong>{describeSet(ref.aligned || fallback)}{hasUncertainLoadNote(ref.aligned || fallback)?' · 待确认':''}</strong>
                 <Icon name="chevronDown" size={16} />
               </span>
             </summary>
             <div className="ref-panel">
               {ref.rows.length > 1 && <p className="ref-line ref-ladder">上次全轮：{ref.rows.map(shortSet).join(' · ')}</p>}
-              {fallback && draft.weight === '' && (
+              {fallback && !hasUncertainLoadNote(fallback) && draft.weight === '' && (
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost fill-btn"
@@ -533,7 +539,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
                   沿用 {shortDate(fallback.day)} {fallback.equipmentId ? '其他器械' : '未标器械'}：{describeSet(fallback)}
                 </button>
               )}
-              {fallback && draft.weight !== '' && <p className="ref-line">其他器械参考：{shortDate(fallback.day)} · {describeSet(fallback)}</p>}
+              {fallback && (draft.weight !== '' || hasUncertainLoadNote(fallback)) && <p className="ref-line">其他器械参考：{shortDate(fallback.day)} · {describeSet(fallback)}{hasUncertainLoadNote(fallback)?' · 待确认':''}</p>}
               {changed.length > 0 && (
                 <p className="diff-row">
                   {diff.weight !== null && diff.weight !== 0 && <span className={weightIsProgress ? 'pill is-up' : 'pill'}>{signed(diff.weight, weightUnit)}</span>}
@@ -543,7 +549,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             </div>
           </details> : <div className="ref-bar ref-static">
             <span>{`上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组`}</span>
-            <span className="ref-bar-right"><strong>{describeSet(ref.aligned)}</strong></span>
+            <span className="ref-bar-right"><strong>{describeSet(ref.aligned)}{hasUncertainLoadNote(ref.aligned)?' · 待确认':''}</strong></span>
           </div>)}
           {weighted && (
             <MetricRow
@@ -577,9 +583,9 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             </div>
             {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
             {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，同时带走草稿及编辑基线。 */}
-            {!generic && <button type="button" className="text-btn set-equipment-change" disabled={ownerMismatch} onClick={() => onReplace({ profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', draft: { ...draft, manual: { ...manual.current } }, ...planSetIntentFields({ document, profile, ctx: { ...ctx, profileId: ownerId }, day: draft.day, editing }), ...(baseline ? { editBaseline: baseline } : {}), onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>}
+            {!generic && <button type="button" className="text-btn set-equipment-change" disabled={ownerMismatch} onClick={() => onReplace({ profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', draft: { ...draft, manual: { ...manual.current } }, ...planSetIntentFields({ document, profile, ctx: { ...ctx, profileId: ownerId }, day: draft.day, editing }), ...(draft.day === ctx.day && Array.isArray(ctx.planReviewSlots) ? { planReviewSlots: ctx.planReviewSlots } : {}), ...(!editing && !Object.hasOwn(ctx,'planSlotId') ? { planMatchOnDifferentMove:true } : {}), ...(baseline ? { editBaseline: baseline } : {}), onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>}
           </div>}
-          {generic && !draft.equipmentId && draft.mode !== 'body' && !standardFreeWeight(movementId, draft.mode) && (
+          {generic && !draft.equipmentId && draft.mode !== 'body' && (!standardFreeWeight(movementId, draft.mode) || machineChoices.length > 0 || contextLabel && draft.loadContext !== FREE_WEIGHT_CONTEXT) && (
             <div className="set-context-row">
               <button type="button" className="text-btn" disabled={ownerMismatch} onClick={chooseContext} aria-label="器械标记（选填）">
                 {contextLabel ? `器械：${contextLabel} · 更换` : '标记本次器械（选填）'}

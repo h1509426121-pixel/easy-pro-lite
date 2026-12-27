@@ -42,7 +42,7 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
     <ProtectedPairEnrollment enabled={Boolean(service.onEnrollPair)} onEnroll={service.onEnrollPair}/>
   </section>
   const legacyPanel = 'legacy-optin'
-  const legacyExpanded = service.blocked && (panel==='legacy-optin'||panel==='legacy-confirm')
+  const legacyExpanded = service.blocked && panel===legacyPanel
   // The displayed names are local training profiles, not verified account grants.
   const legacyPeople = legacyProfiles.length ? legacyProfiles : [{id:'legacy',name:'原有协作'}]
   const legacyStatus = service.legacyUnknown ? '待核对' : service.blocked ? '共享中' : '本机'
@@ -62,8 +62,12 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
   if(service.blocked)return <section className="group stack">
     {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
     {legacyCompatibility&&legacyRows}
-    {(!legacyCompatibility||panel==='legacy-optin'||panel==='legacy-confirm')&&<ul className="list-group"><li><button type="button" className="list-row" disabled={busy||!service.onResolveLegacy} onClick={()=>service.legacyUnknown?run(()=>service.onResolveLegacy()):setPanel('legacy-confirm')}><span className="list-main"><span className="list-title">{service.legacyUnknown?'核对同步':'改用个人账号'}</span><span className="t-sub">{service.legacyUnknown?'原记录保留。':'会关闭现有共享同步。'}</span></span><Icon name="chevron" size={16}/></button></li></ul>}
-    {panel==='legacy-confirm'&&!service.legacyUnknown&&<div className="card stack" role="group" aria-label="确认关闭共享同步"><h3 className="t-head">关闭共享同步？</h3><p className="t-sub">本机记录保留，关闭后不能从设置重新连接。</p><div className="row"><button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>setPanel('legacy-optin')}>取消</button><button type="button" className="btn btn-danger is-confirm" disabled={busy} onClick={()=>run(async()=>{if(await service.onResolveLegacy()===false)throw Error('未能关闭旧同步，原记录仍保留。');onOpenLogin?.()})}>确认关闭</button></div></div>}
+    {(!legacyCompatibility||legacyExpanded)&&<div className="card stack" role="status">
+      <p className="t-body">暂不能添加新搭子</p>
+      <p className="t-sub">{service.legacyUnknown?'原同步状态待核对，训练记录保留。':'原共享账号身份未核对。现有训练和共享不受影响。'}</p>
+      {service.legacyUnknown&&!service.onOpenLegacySync&&service.onResolveLegacy&&<button type="button" className="text-btn" disabled={busy} onClick={()=>run(()=>service.onResolveLegacy())}>核对同步</button>}
+      {service.onOpenLegacySync&&<button type="button" className="text-btn" onClick={service.onOpenLegacySync}>查看同步设置</button>}
+    </div>}
     {error&&<p className="error" role="alert">{error}</p>}
   </section>
   const authenticated=Boolean(service.account)

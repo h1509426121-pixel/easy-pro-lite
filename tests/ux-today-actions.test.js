@@ -177,7 +177,7 @@ describe('generic new training actions',()=>{
    env.store.device.friendTrialSessions={}
    view=render(options)
    find(view,n=>n.props?.['aria-label']==='器械弯举，记一组').props.onClick()
-   expect(onOpenSet).toHaveBeenLastCalledWith({movementId:row.movementId,equipmentId:'',day})
+   expect(onOpenSet).toHaveBeenLastCalledWith({movementId:row.movementId,equipmentId:'',day,planSlotId:null})
  })
  it('any generic planned movement can be substituted without changing plan; adding a group explicitly pins original slot',()=>{
    const m={id:'preset:bench-press',name:'卧推',targetSets:3}
@@ -246,7 +246,7 @@ describe('generic new training actions',()=>{
    let node=render()
    const add=find(free(node),n=>n.props?.['aria-label']?.endsWith('，记一组'))
    add.props.onClick()
-   expect(onOpenSet).toHaveBeenCalledWith({movementId:m.id,equipmentId:'eq-07',day})
+   expect(onOpenSet).toHaveBeenCalledWith({movementId:m.id,equipmentId:'eq-07',day,planSlotId:null})
    planDetail(node).props.onClick()
    node=render()
    expect(planDetail(node).props['aria-expanded']).toBe(true)

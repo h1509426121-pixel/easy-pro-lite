@@ -36,6 +36,21 @@ function room() {
 }
 
 describe('independent synthetic convergence scenarios',()=>{
+  it('preserves new plan-intent metadata across legacy shared-room sync without rewriting historical rows',async()=>{
+    instant(T0);const cloud=room(), original=initial()
+    const historical={...record('legacy',10,T0),mode:'total',weight:null,day:'2026-12-23'}
+    original.document.sets=[historical]
+    let a=await cloud.sync(original), b=await cloud.sync(initial())
+    const planned={...record('planned',10,T1),movementId:'preset:bench-press',day:'2026-12-24',mode:'total',weight:20,planIntentVersion:1,planSlotId:JSON.stringify(['legacy-plan',4,'preset:bench-press'])}
+    const free={...planned,id:'free',planSlotId:null,loadContext:'machine:测试器械'}
+    instant(T1);a.document.sets.push(planned,free);cloud.loseNextResponse()
+    await expect(cloud.sync(a)).rejects.toThrow('response lost')
+    a=await cloud.sync(a);b=await cloud.sync(b)
+    for(const device of [a,b])expect(device.document.sets).toEqual([historical,planned,free])
+    expect(cloud.rows.get('set:legacy').payload).toEqual(historical)
+    expect(cloud.rows.get('set:planned').payload).toEqual(planned)
+    expect(cloud.rows.get('set:free').payload).toEqual(free)
+  })
   it('same-millisecond edits: the already committed row wins on the second device',async()=>{
     instant(T0); const cloud=room(); let a=await cloud.sync(initial()), b=await cloud.sync(initial())
     instant(T1); a.document.sets=[record('s',5)]; b.document.sets=[record('s',9)]

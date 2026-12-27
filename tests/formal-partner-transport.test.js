@@ -337,3 +337,19 @@ describe('mixed-version preset quarantine recovery',()=>{
   }
  })
 })
+
+it('extended Stage2 operation retains the exact slot, version and context after lost ACK and v1 capability loss',async()=>{
+ const f=fixture(),client=f.drafts()
+ const extended={...payload,planIntentVersion:1,planSlotId:JSON.stringify(['scheme:target',5,payload.movementId]),loadContext:'standard-free-weight'}
+ const pending={clientId:'extended-id',payload:extended}
+ f.api.submitLiteRecord.mockRejectedValueOnce(Error('network')).mockRejectedValueOnce(Object.assign(Error('version unavailable'),{code:'RPC_UNAVAILABLE'}))
+ await expect(client.submit(B,pending.clientId,pending.payload,A)).rejects.toThrow('network')
+ const restored=f.drafts()
+ expect(restored.loadDraft(B,A)).toStrictEqual(pending)
+ await expect(restored.submit(B,pending.clientId,pending.payload,A)).rejects.toThrow('version unavailable')
+ expect(restored.loadDraft(B,A)).toStrictEqual(pending)
+ await expect(restored.submit(B,pending.clientId,payload,A)).rejects.toThrow()
+ expect(f.api.submitLiteRecord).toHaveBeenCalledTimes(2)
+ await expect(restored.submit(B,pending.clientId,pending.payload,A)).resolves.toMatchObject({owner_id:B})
+ expect(restored.loadDraft(B,A)).toBeNull()
+})

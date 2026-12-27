@@ -92,7 +92,8 @@ export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTrainin
       {adding&&<section className="card stack personal-gym-add">
         <div className="personal-gym-heading"><h3 className="t-head">{naming?'器械名称':'练过的器械'}</h3><button type="button" className="text-btn" onClick={naming?()=>{setNaming(null);setError('')}:finishAdd}>{naming?'返回':'完成'}</button></div>
         {naming?<form className="stack" onSubmit={addNamed}>
-          {naming.reference&&<p className="t-sub">未标器械的记录：{naming.reference.day} · {describeSet(naming.reference,{explicitTotal:true})}</p>}
+          {naming.reference&&<p className="t-sub">未标器械的记录：{naming.reference.day} · {describeSet(naming.reference,{explicitTotal:true})}{naming.reference.uncertain?' · 待确认':''}</p>}
+          <p className="t-sub">旧记录保留原样，下一组起使用此名称。</p>
           <input aria-label="器械名称" className="input" value={label} maxLength={40} onChange={e=>setLabel(e.target.value)} placeholder="给这台器械起个名字"/>
           <button type="submit" className="btn btn-primary" disabled={!label.trim()}>添加</button>
         </form>:<>

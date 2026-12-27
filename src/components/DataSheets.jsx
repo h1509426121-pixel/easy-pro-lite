@@ -212,6 +212,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
         label: listDate(point.day, today),
         value: point.value,
         unmarked: point.unmarked,
+        uncertain:point.uncertain,
       }))
     : []
   const otherModeCount = chartShown
@@ -392,6 +393,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <LineChart points={chartPoints} connectPoints={!unknownLoad} unit={chartKey === 'weight' ? weightUnit(chartMode) : isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : chart.set.perSide ? ' 次/侧' : ' 次'} emptyText="没有可画的记录" />
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
             {chartPoints.some((point) => point.unmarked) && <p className="t-sub">{unknownLoad ? '未区分机器的记录点只供查找历史，不连接成趋势或用于进步判断。' : '空心点是未标器械的历史记录，只作参考，不参与进步对比。'}</p>}
+            {chartPoints.some(point=>point.uncertain) && <p className="t-sub">待确认记录只作参考，不用于趋势或进步对比。</p>}
             {comparisonBasis !== null && <p className="t-sub">{chartKey === 'reps' ? `同重量 ${comparisonBasis}${weightUnit(chartMode)}` : `同次数 ${comparisonBasis}${chart.set.perSide ? ' 次/侧' : ' 次'}`} · 进步对比口径</p>}
             {otherModeCount > 0 && <p className="t-sub">仅显示同器械、同计重方式的记录，另有 {otherModeCount} 组未合并。</p>}
           </div>

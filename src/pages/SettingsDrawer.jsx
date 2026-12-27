@@ -306,6 +306,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
     }
     if (importText(preview.text, { expectedDocument: target.expectedDocument, expectedCloud: target.expectedCloud })) {
       selection.clear()
+      buddyService?.onLegacyScopeChanged?.()
       onClose()
     } else {
       selection.clear()
@@ -439,7 +440,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           )}
 
           {view === 'buddies' && buddyService?.enabled && (
-            <TrainingBuddies service={{ ...buddyService, onResolveLegacy: buddyService.legacyUnknown ? () => { enter('sync'); return true } : buddyService.onResolveLegacy }}
+            <TrainingBuddies service={{ ...buddyService, onResolveLegacy: undefined, onOpenLegacySync: showLegacySync ? () => enter('sync') : undefined }}
               showHeading={false} onOpenLogin={()=>openLogin('buddies')} initialInvite={inviteOnReturn} legacyCompatibility={legacyCollaboration} legacyProfiles={document.profiles.filter(entry=>entry.id!==profile.id)} />
           )}
 
@@ -489,7 +490,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               {!formalAccount && !showLegacySync && !showPrivateBackup && <p className="t-sub">记录只保存在本机。换手机前请导出备份文件。</p>}
               {(formalAccount&&buddyService?.account || canLogin&&!showLegacySync&&!buddyService?.blocked || stage2Settings&&(buddyService?.guestArchive||buddyService?.offlineOwner) || showPrivateBackup&&buddyService?.account) && <ul className="list-group">
                 {formalAccount&&buddyService?.account&&<li><button type="button" className="list-row" onClick={()=>{setAccountProfileFromBackup(true);enter('profiles')}}><span className="list-main"><span className="list-title">我的账号</span></span><span className="list-side">{accountName||buddyService.account.accountName||buddyService.account.displayName}</span><Icon name="chevron" size={16}/></button></li>}
-                {!formalAccount&&canLogin&&!showLegacySync&&!buddyService?.blocked&&<li><button type="button" className="list-row" onClick={()=>openLogin('backup')}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">可开启云备份</span></span><Icon name="chevron" size={16}/></button></li>}
+                {!formalAccount&&canLogin&&!showLegacySync&&!buddyService?.blocked&&<li><button type="button" className="list-row" onClick={()=>openLogin('backup')}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">{buddyService.localArchiveOnly?'本机旧记录不会自动转入':'可开启云备份'}</span></span><Icon name="chevron" size={16}/></button></li>}
                 {stage2Settings && buddyService?.guestArchive && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">本机记录</span><span className="t-sub">账号内的记录仍保留，登录后查看。</span></span></div></li>}
                 {stage2Settings && buddyService?.offlineOwner && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">离线记录</span></span>{buddyService.online&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li>}
                 {showPrivateBackup && buddyService?.account && <PrivateBackupPanel service={buddyService} />}
@@ -544,7 +545,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
             defaultAccountName={buddyService.settingsAccountName} onAuthTitle={setAuthTitle} onAuthBusy={markAuthBusy}
             onLogin={(name,password)=>buddyService.onSettingsAuthenticate?buddyService.onSettingsAuthenticate(authOrigin,'login',name,password):buddyService.onLogin(name,password)}
             onRegister={buddyService.onRegister?(name,password)=>buddyService.onSettingsAuthenticate?buddyService.onSettingsAuthenticate(authOrigin,'register',name,password):buddyService.onRegister(name,password):undefined}
-            onResetPassword={buddyService.onResetPassword}/>}
+            onResetPassword={buddyService.onResetPassword} localArchiveOnly={Boolean(buddyService.localArchiveOnly)}/>}
 
           {view === 'feedback' && (<>
             <ExperiencePanel sendFeedback={sendFeedback} readUsageSharing={readUsageSharing} setUsageSharing={setUsageSharing} markUsageNoticeShown={markUsageNoticeShown} noticeActive={open} />

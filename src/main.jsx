@@ -1,4 +1,4 @@
-import { Component, StrictMode, useEffect } from 'react'
+import { Component, StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import FreshOnboarding from './components/FreshOnboarding.jsx'
@@ -13,8 +13,9 @@ import './ux-onboarding.css'
 import { singleWriterPage, guardStorage, StorageAccessError } from './core/singleWriter.js'
 import { STORE_KEY, BACKUP_KEY, DEVICE_KEY, CORRUPT_KEY } from './core/store.js'
 import { CLOUD_KEY } from './core/cloudSync.js'
-import { ensureUpgradeSnapshot } from './core/upgradeSnapshot.js'
+import { createUpgradeRescue, ensureUpgradeSnapshot } from './core/upgradeSnapshot.js'
 import { version } from '../package.json'
+import { RecoveryRawActions } from './components/RecoveryExport.jsx'
 import { installSystemBars } from './hooks/systemBars.js'
 
 installSystemBars()
@@ -29,6 +30,54 @@ function GateMessage({ title, detail, action, label }) {
   return <main className="boot" style={{maxWidth:480,margin:'12vh auto',lineHeight:1.6}}>
     <h1 style={{fontSize:22}}>{title}</h1><p>{detail}</p>
     <button type="button" onClick={action}>{label}</button>
+  </main>
+}
+
+// Failed checkpoint leaves the app writer and sync host unmounted. Explicit
+// export only; no rescue UI operation alters the current or historical copy.
+function UpgradeRecoveryGate({ loadRescue }) {
+  useEffect(() => { window.EasyProShell?.markReady?.() }, [])
+  const [rescue,setRescue]=useState(null)
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  const prepare=async()=>{
+    if(busy)return
+    setBusy(true);setError('');setRescue(null)
+    try {setRescue(await loadRescue())}
+    catch {setError('暂时无法完整读取本机记录。请保留原数据，检查设备存储后重试。')}
+    finally {setBusy(false)}
+  }
+  return <main className="boot stack" style={{maxWidth:480,margin:'8vh auto',lineHeight:1.6,padding:16}}>
+    <h1 className="t-title">本机备份未完成</h1>
+    <p>原训练数据仍保留，暂未启动同步或写入。请勿清除应用数据。</p>
+    <button type="button" className="btn btn-primary" onClick={()=>window.location.reload()}>重新检查</button>
+    <button type="button" className="btn btn-ghost" disabled={busy} onClick={prepare}>{busy?'正在读取…':'查看可导出的备份'}</button>
+    {error&&<p role="status" className="error">{error}</p>}
+    {rescue&&<>
+      {rescue.hasLocalData&&<>
+        <p className="t-sub">救援原件是当前本机旧档与历史备份中可核对的本机部分，不能直接导入。</p>
+        <RecoveryRawActions text={rescue.raw} label="导出救援原件" filename="easy-pro-upgrade-rescue.json"
+          mimeType="application/json" rawLabel="救援原件文本" />
+      </>}
+      {rescue.accountDataExcluded&&<p className="t-sub">个人账号档案未导出，原备份仍保留。应用恢复正常后，请登录本人账号，再使用账号备份与恢复。</p>}
+      {(rescue.historyUnavailable||rescue.skippedSnapshots>0||rescue.historyWithheld)&&<p className="t-sub">部分历史备份暂时无法核对，原件未删除。救援文件已保留当前可读数据。</p>}
+      {rescue.readable&&<>
+        <p className="t-sub">已核对完整的本机训练文件，可在应用恢复正常后使用「从文件恢复」手动选择。不会自动覆盖现有记录。</p>
+        <RecoveryRawActions text={rescue.readable} label="导出可恢复训练文件" filename="easy-pro-training-backup.json"
+          mimeType="application/json" rawLabel="训练备份文本" />
+      </>}
+      {rescue.history.length>0&&<details>
+        <summary>已核对的历史训练文件</summary>
+        <div className="stack">
+          <p className="t-sub">历史文件不含之后新增的记录。请核对组数后再决定是否从文件恢复。</p>
+          {rescue.history.map(item=><section key={item.key} className="stack">
+            <p>{item.key.split('@')[0]} · {item.groups} 组 · {item.createdAt.slice(0,10)}</p>
+            <RecoveryRawActions text={item.raw} label={`导出这份历史文件（${item.groups}组）`}
+              filename={`easy-pro-training-backup-${item.key}.json`} mimeType="application/json" rawLabel="历史训练备份文本" />
+          </section>)}
+        </div>
+      </details>}
+    </>}
   </main>
 }
 
@@ -74,10 +123,14 @@ const gate = singleWriterPage({
     // Official update only: the exclusive writer lock is already held.
     // Do this before StoreProvider normalizes data, rotates .bak, or starts sync.
     if (import.meta.env.VITE_EASY_FRIEND_RELEASE === 'true' && !fresh) {
+      // Vite's dev server has no immutable deployment artifact. Do not
+      // accept a missing build marker in a production bundle.
+      const buildId=import.meta.env.DEV?'0000000000000000':document.querySelector('meta[name=easy-pro-upgrade-build]')?.content
+      const options={store:storage,listKeys,version,buildId,canWrite}
       try {
-        await ensureUpgradeSnapshot({store:storage,listKeys,version,canWrite})
+        await ensureUpgradeSnapshot(options)
       } catch {
-        if (canWrite()) root.render(<GateMessage title="本机备份未完成" detail="原训练数据仍保留，暂未启动同步或写入。请检查设备存储后重试，不要清除应用数据。" action={()=>window.location.reload()} label="重新检查" />)
+        if (canWrite()) root.render(<UpgradeRecoveryGate loadRescue={()=>createUpgradeRescue(options)} />)
         return
       }
       if(!canWrite())return

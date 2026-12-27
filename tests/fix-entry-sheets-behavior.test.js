@@ -197,6 +197,17 @@ describe('generic pending save affordance and feedback',()=>{
     expect(env.store.commit.mock.calls[0][0].sets.at(-1)).toMatchObject({weight:null,reps:12})
     expect(notify).toHaveBeenCalledWith(null,'已保存待补')
   })
+  it('preserves explicit ambiguity for pending saves without producing a progress or haptic event',()=>{
+    generic()
+    const notify=vi.fn(), choices=['["old",1,"move-a"]','["old",1,"move-b"]']
+    env.store.getCurrentDocument=()=>env.store.document
+    env.store.commit=vi.fn(next=>{env.store.document=next;return true})
+    save(render(SetSheet,{...ctx,planReviewSlots:choices},{onTrainingSaved:notify}))
+    const row=env.store.document.sets.at(-1)
+    expect(row).toMatchObject({planIntentVersion:1,planSlotId:null,weight:null})
+    expect(notify).toHaveBeenCalledWith(null,'已保存待补',{record:row,planReviewSlots:choices})
+    expect(row).not.toHaveProperty('planReviewSlots')
+  })
   it('the plus form inherits the actual active workout counting mode and values',()=>{
     vi.stubEnv('VITE_EASY_FRIEND_TRIAL_STAGE1','true')
     try {
@@ -354,7 +365,7 @@ describe('an existing current-session physical station while the map is hidden',
       const saved=env.store.commit.mock.calls[0][0].sets
       expect(saved[0]).toBe(row)
       expect(saved[1]).toMatchObject({profileId,equipmentId,movementId,mode:'plates',weight:40,reps:7})
-      expect(saved[1]).not.toHaveProperty('planSlotId')
+      expect(saved[1]).toMatchObject({planIntentVersion:1,planSlotId:null})
       expect(saved[1].id).not.toBe(row.id)
     }
   })
@@ -368,5 +379,19 @@ it('the original standalone leg-raise defaults to bodyweight without requiring t
   const old={...fields,...ctx,id:'original',equipmentId:'',mode:'total',weight:7,reps:6}
   env.store.document.sets=[old]
   expect(find(render(SetSheet,{editId:old.id}),p=>p.inputMode==='decimal').props.value).toBe(7)
+  expect(env.store.commit).not.toHaveBeenCalled()
+})
+
+it('explicitly choosing an own newly named map station offers its mode and does not auto-copy an unidentified historical load',()=>{
+  const movementId='preset:machine-shoulder-press',ctx={day:localDate(),movementId,equipmentId:''}
+  env.store.profile={id:'p',gymMode:'generic',gymMap:{version:1,stations:[{id:'gym-station:new',movementId,label:'新命名',loadContext:'machine:新命名',mode:'plates',x:0,y:0}]}}
+  env.store.document.profiles=[env.store.profile]
+  env.store.document.sets=[{...fields,...ctx,id:'unknown',weight:77,reps:5,mode:'plates'}]
+  const view=render(SetSheet,ctx)
+  find(view,p=>p['aria-label']==='器械标记（选填）').props.onClick()
+  expect(env.picker.options).toContainEqual(expect.objectContaining({value:'machine:新命名',label:'新命名'}))
+  env.picker.onPick('machine:新命名')
+  expect(find(render(SetSheet,ctx),p=>p.inputMode==='decimal').props).toMatchObject({value:'',unit:'kg 每侧'})
+  expect(env.store.document.sets[0]).not.toHaveProperty('loadContext')
   expect(env.store.commit).not.toHaveBeenCalled()
 })

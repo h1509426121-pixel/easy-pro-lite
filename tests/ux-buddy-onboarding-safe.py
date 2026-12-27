@@ -27,7 +27,7 @@ try:
    c.route('**/*',route);p=c.new_page();p.set_default_timeout(12000)
    if legacy:seed_legacy(p)
    p.goto(url)
-   if not legacy:complete_first_launch(p)
+   if not legacy and p.get_by_role('heading',name='怎么称呼你？').is_visible():complete_first_launch(p)
    expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible();return c,p,calls
   def seed(p,v,fail=False):
    p.evaluate('([key,v])=>localStorage.setItem(key, JSON.stringify(v))',[cloudkey,v]);p.reload();expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible()
@@ -36,16 +36,20 @@ try:
   for w in [320,375,430]:
    c,p,calls=page(w,legacy=True);seed(p,room);before=p.evaluate(f"JSON.parse(localStorage.getItem('{dbkey}'))");select(p)
    assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey']
-   expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_be_visible()
+   expect(p.get_by_text('暂不能添加新搭子',exact=True)).to_be_visible()
+   expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_have_count(0)
+   expect(p.get_by_label('账号名',exact=True)).to_have_count(0)
    assert p.evaluate('document.documentElement.scrollWidth===innerWidth')
-   p.get_by_role('button',name='改用个人账号',exact=False).click();p.get_by_role('button',name='确认关闭',exact=True).click();expect(p.get_by_label('已有账号')).to_be_visible()
-   assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==''
+   p.get_by_role('button',name='查看同步设置').click()
+   p.get_by_role('button',name='关闭同步',exact=True).click()
+   p.get_by_role('button',name='取消',exact=True).click()
+   assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey']
    after=p.evaluate(f"JSON.parse(localStorage.getItem('{dbkey}'))")
    assert before['profiles']==after['profiles'] and before['sets']==after['sets']
    assert not any('/auth/v1/' in x for x in calls)
-   print(f'PASS ROOT-BR-{w}: explicit one-tap disconnect opens login, preserves local records, no auth on tap, no overflow'); c.close()
-  c,p,calls=page(legacy=True);seed(p,room,True);select(p);p.get_by_role('button',name='改用个人账号',exact=False).click();p.get_by_role('button',name='确认关闭',exact=True).click();expect(p.get_by_role('alert').filter(has_text='未能关闭旧同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey'];expect(p.get_by_label('已有账号')).to_have_count(0);print('PASS ROOT-BR-04: disk failure leaves old room and blocks login');c.close()
-  c,p,calls=page(legacy=True);seed(p,{'roomKey':123});select(p);expect(p.get_by_role('button',name='核对同步',exact=False)).to_be_visible();p.get_by_role('button',name='核对同步',exact=False).click();expect(p.get_by_role('heading',name='数据与同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==123;print('PASS ROOT-BR-05: corrupt legacy config routes review without modifying it');c.close()
-  c,p,calls=page();select(p);p.get_by_role('button',name='开启训练搭子').click();expect(p.get_by_label('已有账号')).to_be_visible();assert not any('/auth/v1/' in x for x in calls);print('PASS ROOT-BR-06: local-only user opens sign-in without network');c.close()
+   print(f'PASS ROOT-BR-{w}: invitation restricted, old management still available, cancel leaves exact records and room, no auth, no overflow'); c.close()
+  c,p,calls=page(legacy=True);seed(p,room,True);select(p);p.get_by_role('button',name='查看同步设置').click();p.get_by_role('button',name='关闭同步',exact=True).click();p.get_by_role('button',name='确认关闭',exact=True).click();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey'];expect(p.get_by_label('账号名',exact=True)).to_have_count(0);print('PASS ROOT-BR-04: disk failure leaves old room and blocks login');c.close()
+  c,p,calls=page(legacy=True);seed(p,{'roomKey':123});select(p);p.get_by_role('button',name='查看同步设置',exact=True).click();expect(p.get_by_role('heading',name='数据与同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==123;print('PASS ROOT-BR-05: corrupt legacy config routes review without modifying it');c.close()
+  c,p,calls=page();select(p);p.get_by_role('button',name='添加搭子').click();expect(p.get_by_label('账号名',exact=True)).to_be_visible();assert not any('/auth/v1/' in x for x in calls);print('PASS ROOT-BR-06: local-only user opens sign-in without network');c.close()
   b.close()
 finally:server.shutdown()

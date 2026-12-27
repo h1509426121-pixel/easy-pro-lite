@@ -2,7 +2,7 @@
 // 对齐范围：同人 + 同动作（归一化后）+ 同器械 + 同计重方式 + 同 perSide；组序 = 数组顺序。
 
 import { canonicalMovementId, MODE_ORDER, isWeightedMode } from './movements.js'
-import { comparableLoad, equipmentContextKey, loadContextOf } from './loadContext.js'
+import { comparableLoad, equipmentContextKey, loadContextOf, hasUncertainLoadNote } from './loadContext.js'
 
 const keyOf = (record) => JSON.stringify([record.profileId, canonicalMovementId(record.movementId), equipmentContextKey(record), record.mode, Boolean(record.perSide)])
 
@@ -116,7 +116,7 @@ export function preferredSet(sets, ctx) {
   let best = null
   for (const set of orderedSets(sets)) {
     if (JSON.stringify([set.profileId, canonicalMovementId(set.movementId), equipmentContextKey(set)]) !== key) continue
-    if (day && set.day > day) continue
+    if (day && set.day > day || hasUncertainLoadNote(set)) continue
     if (mode && set.mode !== mode) continue
     if (!best || set.day >= best.day) best = set
   }
@@ -133,7 +133,7 @@ export const preferredPerSide = (sets, ctx, fallback = false) => {
 
 /** 与对齐组相比的差值：重量、次数各自变化；null 表示无法比较。 */
 export function compareToAligned(aligned, draft) {
-  if (!aligned) return null
+  if (!aligned || hasUncertainLoadNote(aligned) || hasUncertainLoadNote(draft)) return null
   const weight =
     Number.isFinite(aligned.weight) && Number.isFinite(draft.weight) ? Math.round((draft.weight - aligned.weight) * 100) / 100 : null
   const reps = Number.isInteger(aligned.reps) && Number.isInteger(draft.reps) ? draft.reps - aligned.reps : null
@@ -144,7 +144,7 @@ export function compareToAligned(aligned, draft) {
  * older session or another person's data. Optional context/mode constraints
  * preserve an explicit machine, counting mode or rep convention. The new
  * record must be made with makeSet, not a clone of the previous record ID. */
-export const hasUncertainLoadNote = row => /待确认|待补|估计|待核|回忆/.test(row?.note || '')
+export { hasUncertainLoadNote } from './loadContext.js'
 
 export function quickRepeatDraft(document, ctx) {
   const { profileId, movementId, day, equipmentId = '', planSlotId = null } = ctx

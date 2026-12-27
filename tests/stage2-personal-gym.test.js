@@ -72,3 +72,19 @@ describe('personal map remains optional and independent of training conditions',
    expect(validateDocument({...doc,profiles:[{...profile,gymMode:'mapped',gymMap:a}]})).toBeTruthy()
  })
 })
+
+it('a hand-entered station is offered by its exact name before the first set, never by changing the old rows',async()=>{
+  const {personalMachineChoices}=await import('../src/core/personalGymMap.js')
+  const unknown={...row('historic',machine,'plates'),note:'回忆 20kg'}
+  const doc={...fixture,sets:[unknown,...fixture.sets.filter(r=>r.profileId==='q')]}
+  const c=personalGymCandidates(doc,'p',day)[0]
+  expect(c.reference).toMatchObject({weight:20,reps:10,uncertain:true})
+  const map=add(empty,c,'新器械','gym-station:untrained')
+  const snapshot=JSON.stringify(doc.sets)
+  const withMap=updatePersonalGymMap(doc,'p',map)
+  expect(personalMachineChoices(withMap,'p',machine,day)).toEqual([{value:'machine:新器械',label:'新器械',mode:'plates'}])
+  expect(personalMachineChoices(withMap,'q',machine,day).map(c=>c.value)).not.toContain('machine:新器械')
+  expect(personalMachineChoices(withMap,'p','preset:machine-chest-press',day)).toEqual([])
+  expect(JSON.stringify(withMap.sets)).toBe(snapshot)
+  expect(personalStationContext(withMap,'p',map.stations[0],day).initialMode).toBe('plates')
+})

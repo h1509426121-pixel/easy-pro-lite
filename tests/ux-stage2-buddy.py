@@ -1,6 +1,6 @@
 """Actual Chromium app UI with synthetic injected collaborator; all external requests blocked."""
 from playwright.sync_api import sync_playwright,expect
-import os
+import os,json
 url=os.getenv('STAGE2_BUDDY_HARNESS','http://127.0.0.1:4177/tests/stage2-buddy-harness.html')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
@@ -14,11 +14,12 @@ with sync_playwright() as p:
  expect(d.get_by_text('未授权人')).to_have_count(0)
  d.get_by_role('button',name='搭子乙',exact=False).click()
  expect(q.get_by_role('heading',name='正在给 搭子乙 记训练')).to_be_visible()
- expect(q.get_by_text('上次重量 40 kg',exact=False)).to_be_visible()
+ expect(q.get_by_text('上次确认 · 40 kg 总重 × 8 次',exact=False)).to_be_visible()
  expect(q.get_by_role('navigation',name='主导航')).to_have_count(0)
  q.get_by_role('button',name='记组',exact=True).click()
  dlg=q.get_by_role('dialog',name='训练搭子代记')
  expect(dlg.get_by_role('heading',name='帮 搭子乙 记一组')).to_be_visible()
+ expect(dlg.get_by_role('spinbutton').nth(0)).to_have_value('') # remote reference is not a prefill
  dlg.get_by_role('spinbutton').nth(0).fill('20')
  dlg.get_by_role('spinbutton').nth(1).fill('8')
  dlg.get_by_role('button',name='提交一组').click()
@@ -32,6 +33,9 @@ with sync_playwright() as p:
  expect(q.get_by_text('22 kg 总重 × 8 次',exact=True)).to_be_visible()
  assert q.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length")==0
  assert q.evaluate("window.events.filter(x=>x.type==='submit').length")==1
+ submitted=q.evaluate("window.events.find(x=>x.type==='submit')")
+ assert submitted['owner']=='00000000-0000-4000-8000-000000000002' and submitted['data']['planIntentVersion']==1 and json.loads(submitted['data']['planSlotId'])[0]=='scheme:default:'+submitted['owner']
+ assert submitted['data']['loadContext']=='standard-free-weight'
  assert q.evaluate("window.events.filter(x=>x.type==='edit').length")==1
  q.get_by_role('button',name='切回给自己记').click()
  expect(q.get_by_role('button',name='给谁记，当前：自己')).to_be_visible()
@@ -48,11 +52,15 @@ with sync_playwright() as p:
  c,q=open_page('?disabled=1');q.get_by_role('button',name='给谁记，当前：自己').click()
  expect(q.get_by_role('dialog',name='给谁记').get_by_text('搭子乙')).to_have_count(0)
  c.close()
+ c,q=open_page('?v1=1');q.get_by_role('button',name='给谁记，当前：自己').click()
+ q.get_by_role('dialog',name='给谁记').get_by_role('button',name='搭子乙',exact=False).click()
+ expect(q.get_by_role('heading',name='今日已同步计划')).to_be_visible();expect(q.get_by_text('99 kg',exact=False)).to_have_count(0)
+ c.close()
  c,q=open_page('?units=1')
  q.get_by_role('button',name='给谁记，当前：自己').click()
  q.get_by_role('dialog',name='给谁记').get_by_role('button',name='搭子乙',exact=False).click()
  # Actual displayed values and metadata from the seeded buddy records, not mock assertions.
- for phrase in ['上次重量 20 kg/侧（原器械）','上次重量 12 kg/只','上次重量 助力 25 kg',
+ for phrase in ['上次确认 · 20 kg/侧 × 10 次（原器械）','上次确认 · 12 kg/只 × 30 米（自由重量）','上次确认 · 助力 25 kg × 6 次（助力器械）',
                 '20 kg/侧 × 10 次','自重 × 40 秒','12 kg/只 × 30 米','10 kg/只 × 每侧 8 次',
                 '助力 25 kg × 6 次','空杆 × 10 次','自重 × 时长未填']:
   expect(q.get_by_text(phrase,exact=True)).to_be_visible()

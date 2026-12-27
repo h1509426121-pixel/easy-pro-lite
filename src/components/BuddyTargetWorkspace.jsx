@@ -2,8 +2,8 @@ import {useEffect,useRef,useState} from 'react'
 import Icon from './Icon.jsx'
 import { newId } from '../core/schema.js'
 import { parseEntryNumber } from '../core/entryDraft.js'
-import {describeSet,describeSetWeight,isDistance,isTimed,isWeightedMode} from '../core/movements.js'
-import {weightModeUnit} from '../core/loadContext.js'
+import {describeSet,isDistance,isTimed,isWeightedMode} from '../core/movements.js'
+import {loadContextLabel,weightModeUnit} from '../core/loadContext.js'
 function EditAuthoredSet({row,onSave,onCancel}){
  const [weight,setWeight]=useState(row.weight??''),[reps,setReps]=useState(row.reps??''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const operation=useRef(null),running=useRef(false)
@@ -45,7 +45,7 @@ export default function BuddyTargetWorkspace({target,onRecord,onOwn,onToday,onEd
   {error&&<div className="card stack"><p className="t-sub">{error}</p><button type="button" className="btn btn-ghost" onClick={()=>setRetry(r=>r+1)}>重新读取</button></div>}
   {projection&&<>
    <section className="group stack"><h3 className="t-head">今日已同步计划</h3>
-    {projection.plan.length===0?<p className="t-sub">暂无固定动作，可以自由记组。</p>:<ul className="list-group">{projection.plan.map((move,i)=><li key={move.movementId+':'+i}><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{move.name||move.movementId}</span><span className="t-sub">{move.target}</span>{move.previous&&<span className="t-sub">{isWeightedMode(move.previous.mode)?'上次重量':'上次'} {describeSetWeight(move.previous,{explicitTotal:true})}{move.previous.equipmentId?'（原器械）':''}</span>}</span><button type="button" className="btn btn-sm btn-primary" onClick={()=>onRecord({day:projection.day,movementId:move.movementId,movementName:move.name})}>记组</button></div></li>)}</ul>}
+    {projection.plan.length===0?<p className="t-sub">暂无固定动作，可以自由记组。</p>:<ul className="list-group">{projection.plan.map((move,i)=><li key={move.movementId+':'+i}><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{move.name||move.movementId}</span><span className="t-sub">{move.target}</span>{projection.trainingVersion===2&&move.previous&&<span className="t-sub">上次确认 · {describeSet({...move.previous,movementId:move.movementId},{explicitTotal:true})}{move.previous.equipmentId?'（原器械）':loadContextLabel({...move.previous,movementId:move.movementId})?'（'+loadContextLabel({...move.previous,movementId:move.movementId})+'）':''}</span>}</span><button type="button" className="btn btn-sm btn-primary" onClick={()=>onRecord({day:projection.day,movementId:move.movementId,movementName:move.name,...(projection.trainingVersion===2?{planIntentVersion:1,planSlotId:move.planSlotId}:{})})}>记组</button></div></li>)}</ul>}
    </section>
    <section className="group stack"><h3 className="t-head">我代记的组</h3>
     {projection.mine.length===0?<p className="t-sub">还没有你代记的训练组。</p>:<ul className="list-group">{projection.mine.map(row=><li key={row.id}><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{row.name||row.movementId}</span><span className="t-sub">{describeSet(row,{explicitTotal:true})}</span></span><button type="button" className="text-btn" onClick={()=>setEditing(row)} disabled={!onEdit}>修改</button></div></li>)}</ul>}
