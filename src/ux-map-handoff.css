@@ -25,7 +25,7 @@
 }
 
 .map-tools > .chips--parts > .chip {
-  font-size: .875rem;
+  font-size: var(--fs-sub);
 }
 
 /* Ordinary outlines only; the original single-equipment pick remains 2.5.

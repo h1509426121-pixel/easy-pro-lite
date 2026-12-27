@@ -90,7 +90,7 @@ def run(browser,w,t):
   assert len(original)>=40
   check(css(p,'.station[data-eq] rect','stroke-width') in ('0.7px','0.7'),'器械普通描边0.7',w,t)
   if t=='light':check(css(p,'.station[data-eq] rect','stroke')=='rgb(224, 220, 211)','器械浅色边框',w,t)
-  check(css(p,'.map-tools .chip','font-size')=='14px','地图筛选14px',w,t)
+  check(css(p,'.map-tools .chip','font-size')=='13px','地图筛选13px',w,t)
   chip_sizes=p.locator('.map-tools .chips--parts .chip').evaluate_all('els=>els.map(e=>({w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height}))')
   check(len(chip_sizes)==8 and all(x['w']>=43.9 and x['h']>=43.9 for x in chip_sizes),'八个筛选触控热区≥44px',w,t)
   result.append(capture(p,w,t,'05-地图总览',original))

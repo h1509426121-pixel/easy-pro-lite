@@ -35,7 +35,7 @@ describe('地图最终交接的展示微调', () => {
     expect(css).toMatch(/\.map-page \.map-search-row \.map-search-icon\s*\{[^}]*left:\s*12px;[^}]*pointer-events:\s*none;/s)
     expect(css).toMatch(/\.map-page \.map-search-row \.search-box > \.input\s*\{[^}]*padding-left:\s*40px;[^}]*background:\s*var\(--surface\)/s)
     expect(css).toMatch(/\.map-tools > \.chips--parts\s*\{[^}]*--choice-groove:\s*var\(--surface-2\);[^}]*--choice-ceramic:\s*var\(--track-on\);[^}]*--choice-shadow:\s*var\(--shadow-seg\);[^}]*\}/s)
-    expect(css).toMatch(/\.map-tools > \.chips--parts > \.chip\s*\{[^}]*font-size:\s*\.875rem;/s)
+    expect(css).toMatch(/\.map-tools > \.chips--parts > \.chip\s*\{[^}]*font-size:\s*var\(--fs-sub\);/s)
     expect(css).toMatch(/\.map-page \.portrait-map \.station:not\(\.is-selected\) rect\s*\{[^}]*stroke-width:\s*0\.7;/s)
     expect(css).not.toMatch(/\.is-dim|\.is-filtered-match/)
   })
