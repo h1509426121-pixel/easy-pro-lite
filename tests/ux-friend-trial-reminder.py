@@ -36,10 +36,10 @@ try:
       open_at(started+timedelta(hours=4,milliseconds=1));expect(reminder).to_be_visible()
       button(p,'继续记录').click();expect(reminder).to_have_count(0);p.reload();expect(reminder).to_have_count(0)
       open_at(started+timedelta(hours=8,milliseconds=2));expect(reminder).to_be_visible()
-      button(p,'结束训练').click();expect(p.get_by_text('注册后换手机也不丢',exact=True)).to_be_visible()
-      button(p,'暂时跳过').click();p.reload();expect(reminder).to_have_count(0)
+      button(p,'结束训练').click();expect(p.get_by_text('注册后换手机也不丢',exact=True)).to_have_count(0)
+      p.reload();expect(reminder).to_have_count(0)
       assert records(p)==saved and not calls and not errors,(calls,errors)
-      print(f'PASS {width} {theme}: immediate, midnight, 4h exact, >4h, continue resets, finish/skip preserved')
+      print(f'PASS {width} {theme}: immediate, midnight, 4h exact, >4h, continue resets, finish preserved without signup prompt')
       c.close()
     b.close()
 finally:

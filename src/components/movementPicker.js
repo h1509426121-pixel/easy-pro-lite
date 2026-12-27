@@ -16,6 +16,18 @@ const genericTypeTerms = (id, name) => {
   if (/杠铃/.test(name)) return ['杠铃','自由重量']
   return []
 }
+// Discovery synonyms only: equipment descriptions can match more than one
+// exercise and must not silently become canonical action identities.
+const genericCommonTerms = {
+  'preset:pec-deck-fly':['夹胸机','蝴蝶夹胸'],
+  'preset:leg-press':['蹬腿机','腿举机'],
+  'preset:lat-pulldown':['下拉机','高位下拉机'],
+  'preset:seated-cable-row':['坐姿划船'],
+  'preset:machine-chest-press':['推胸机','胸推机'],
+  'preset:machine-shoulder-press':['推肩机','肩推机'],
+  'preset:hip-adduction':['夹腿机','大腿内侧'],
+  'preset:hip-abduction':['开腿机','大腿外侧'],
+}
 const genericPartTerms = {
   胸部:['胸','胸肌'], 背部:['背','背肌'], 肩部:['肩','肩肌'], 手臂:['臂','手臂'],
   腹部:['腹','腹肌','核心'], 臀部:['臀','臀肌'], 腿部:['腿','腿部'],
@@ -57,7 +69,7 @@ export function movementPickerOptions(options, { gymMode } = {}) {
     const id = canonicalMovementId(option.id)
     const category = partLabel(option)
     const equipment = generic ? [] : EQUIPMENT.filter(item => equipmentMoves(item.id).includes(id) || id === 'equipment:' + item.id)
-    const neutral = generic ? [...genericTypeTerms(id, option.name), ...(genericPartTerms[category] || [])] : []
+    const neutral = generic ? [...genericTypeTerms(id, option.name), ...(genericPartTerms[category] || []), ...(genericCommonTerms[id] || [])] : []
     const searchTerms = [...new Set([...movementKeywords(id), ...neutral, ...equipment.flatMap(item => [item.name, item.actionName, ...(item.searchAliases || [])]).filter(Boolean)])]
     const customCollision = generic && option.id.startsWith('custom:') && builtInNames.has(normalizeName(option.name))
     return { value: option.id, label: option.name, category, ...(generic ? { genericDiscovery: true } : {}), ...(customCollision ? { sub: '自定义动作' } : {}), ...(aliases.length ? { aliases } : {}), ...(searchTerms.length ? { searchTerms } : {}) }

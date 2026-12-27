@@ -31,6 +31,20 @@ export function filterPickerOptions(options, { query = '', filter = '', movement
   return matches.sort((a, b) => Number(exactChoice(b, text)) - Number(exactChoice(a, text)))
 }
 
+/** Generically searched actions are preferred over creating lookalikes.
+ * Legacy pickers keep their existing exact-name creation behavior. */
+export function createPickerAction(query, options, { filter = '', movementList = false, enabledArchives, value } = {}) {
+  const name = createCandidate(query, options)
+  if (!String(query ?? '').trim()) return { name: '', kind: 'none' }
+  const generic = movementList && options.some(option => option.genericDiscovery)
+  if (!generic) return { name, kind: name ? 'primary' : 'none' }
+  const all = filterPickerOptions(options, { query, movementList, enabledArchives, value })
+  const current = filter ? filterPickerOptions(options, { query, filter, movementList, enabledArchives, value }) : all
+  if (all.length && !current.length) return {name:'', kind:'show-all'}
+  if (!name) return {name:'',kind:'none'}
+  return {name,kind:all.length ? 'secondary' : 'primary'}
+}
+
 /**
  * 通用底部选择器：全站不再用原生 <select>。
  * options: [{ value, label, sub?, badge?, category? }]；选项超过 8 条自动出搜索框；
@@ -45,11 +59,12 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   const searchRef = useRef(null)
   // 能新建时搜索框必须一直在：它就是新动作名字的输入框。
   const showSearch = onCreate ? true : (search ?? options.length > 8)
-  const candidate = onCreate ? createCandidate(query, options) : ''
   const visible = useMemo(
     () => filterPickerOptions(options, {query, filter, movementList, enabledArchives, value}),
     [options, query, filter, movementList, enabledArchives, value],
   )
+  const creation = onCreate ? createPickerAction(query, options, { filter, movementList, enabledArchives, value }) : {name:'',kind:'none'}
+  const candidate = creation.name
   const groups = useMemo(() => {
     if (filters.length) return [['', visible]]
     const map = new Map()
@@ -90,7 +105,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
     </button>
   )
   const list = visible.length === 0 ? (
-    <p className="empty">没有匹配的选项</p>
+    <p className="empty">{genericPicker ? '没有找到匹配动作' : '没有匹配的选项'}</p>
   ) : (
     groups.map(([category, items]) => {
       const grouped = movementList && !query.trim() && !(filter && items.some(option => option.genericDiscovery))
@@ -116,9 +131,14 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
       </div>
     })
   )
-  // 只在搜不到、输入了新动作名时出现「新增并选择」，平时不放只会跳光标闪屏的占位按钮。
-  const createButton = onCreate && candidate ? (
-    <button type="button" className="btn btn-primary picker-create" onClick={create}>{`新增并选择 “${candidate}”`}</button>
+  // Existing choices are primary; a visibly separate custom action is available
+  // if none of the suggested results is suitable. Never guess a movement.
+  const createButton = creation.kind === 'show-all' ? (
+    <button type="button" className="btn btn-primary picker-create" onClick={() => setFilter('')}>查看全部匹配动作</button>
+  ) : candidate ? (
+    <button type="button" className={creation.kind === 'secondary' ? 'btn text-btn picker-create' : 'btn btn-primary picker-create'} onClick={create}>
+      {creation.kind === 'secondary' ? `没有合适的动作？新增“${candidate}”` : `新增并选择 “${candidate}”`}
+    </button>
   ) : null
 
   return (
@@ -134,7 +154,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
             {showSearch && (
               <div className={compactActionPicker ? "picker-search-row" : "picker-search-wrap"}><label className="picker-search">
                 <Icon name="search" size={16} />
-                <input ref={searchRef} className="input" type="search" value={query} placeholder={compactActionPicker ? '搜索或新增动作' : searchPlaceholder} aria-label={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
+                <input ref={searchRef} className="input" type="search" value={query} placeholder={compactActionPicker ? '搜索动作' : searchPlaceholder} aria-label={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
                 {/* 清空后把焦点还给输入框：软键盘不收起，可以接着打下一个词。 */}
                 {query && (
                   <button type="button" className="icon-btn is-quiet" onClick={() => { setQuery(''); searchRef.current?.focus() }} aria-label="清空搜索">
