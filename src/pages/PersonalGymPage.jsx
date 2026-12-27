@@ -65,7 +65,7 @@ function StationPicker({candidates,available,open,onClose,onSave,error}){
   </Sheet>
 }
 
-export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTraining,onStartPersonalSet,onHideMap,layers}){
+export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTraining,onStartPersonalSet,layers}){
   const {document,profile,commit}=useStore()
   const [arranging,setArranging]=useState(false)
   const [selected,setSelected]=useState('')
@@ -160,8 +160,7 @@ export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTrainin
         <button type="button" className="btn btn-primary" onClick={()=>canAdd?showAdd():onReturnToTraining?.()}>{canAdd?'添加器械':'开始训练'}</button>
       </section>}
       {map.stations.length>0&&<section className="card stack personal-gym-card" data-editing={arranging?'true':undefined}>
-        {arranging&&<div className="row personal-gym-controls"><p className="t-sub">{active?'选个新位置':'拖动或点选器械'}</p>
-          {!active&&onHideMap&&<button type="button" className="text-btn" onClick={onHideMap}>收起地图</button>}
+        {arranging&&<div className="row personal-gym-controls"><p className="t-sub">{active?'选个新位置':'拖动器械，或点选后移到空位'}</p>
           {active&&<button type="button" className="text-btn" onClick={rename}>改名</button>}
           {active&&<button type="button" className="text-btn is-danger" onClick={()=>{if(persist(removePersonalStation(map,active.id)))setSelected('')}}>移除</button>}
         </div>}
@@ -173,7 +172,7 @@ export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTrainin
             return <button key={index} type="button" data-gym-cell={index} className={'personal-gym-cell'+(tile?'':' is-empty')+(tile?.id===selected?' is-selected':'')+(dragTarget===index?' is-drop-target':'')} aria-pressed={arranging?tile?.id===selected:undefined}
               aria-label={tile?tile.label:'位置 '+(index+1)} onClick={()=>clickCell(tile,x,y)}
               onPointerDown={e=>dragStart(e,tile)} onPointerMove={dragMove} onPointerUp={e=>dragEnd(e)} onPointerCancel={e=>dragEnd(e,true)} onLostPointerCapture={e=>dragEnd(e,true)}>
-              {tile?tile.label:'＋'}
+              {tile?tile.label:''}
             </button>
           })}
         </div>

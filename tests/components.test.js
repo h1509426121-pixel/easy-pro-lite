@@ -1143,17 +1143,18 @@ describe('顺手度与自由加练', () => {
     expect(render(h(PickerSheet, { title: '切换方案', options, onPick: noop, onClose: noop }))).not.toContain('新增动作')
   })
 
-  it('记组预填：有历史仍严格对齐上次第 N 组；无历史但今天记过就沿用今天上一组；全新动作只给 12 次', () => {
+  it('记组预填：有历史仍严格对齐上次第 N 组；无历史但今天记过就沿用今天上一组；全新动作留空等待真实输入', () => {
     expect(prefillFor({ aligned: { weight: 42.5, reps: 12 }, today: [] }, false)).toEqual({ weight: 42.5, reps: 12 })
     expect(prefillFor({ aligned: null, today: [{ weight: 40, reps: 10 }, { weight: 42.5, reps: 11 }] }, false)).toEqual({ weight: 42.5, reps: 11 })
-    expect(prefillFor({ aligned: null, today: [] }, false)).toEqual({ weight: '', reps: '12' })
+    expect(prefillFor({ aligned: null, today: [] }, false)).toEqual({ weight: '', reps: '' })
     // 计时动作的时长不猜
     expect(prefillFor({ aligned: null, today: [] }, true)).toEqual({ weight: '', reps: '' })
 
-    // 全新动作的第 1 组：重量留空，次数给 12
+    // 全新动作的第 1 组：重量和次数均留空
     const fresh = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), newDeviceDocument())
     expect(fresh).not.toContain('class="ref-bar"')
-    expect(fresh).toContain('value="12"')
+    expect(fresh).not.toContain('value="12"')
+    expect(fresh).toMatch(/class="btn btn-lg btn-primary set-save" disabled=""/)
 
     // 今天已经记过两组、没有历史：第 3 组沿用今天上一组
     let document = newDeviceDocument()

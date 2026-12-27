@@ -148,7 +148,7 @@ export default function MapPage(props) {
     if (updateDevice(mapVisibilityPatchFor(device, profile, visible, FRIEND_TRIAL_STAGE2_ENABLED)) && !visible) props.layers?.close?.('equipment')
   }
   if (view === 'personal' || view === 'personal-empty') {
-    return <PersonalGymPage key={profile.id} {...props} onHideMap={() => changeVisible(false)} />
+    return <PersonalGymPage key={profile.id} {...props} />
   }
   if (view === 'built-in-hidden' || view === 'personal-hidden') {
     const onReturn = props.pick ? props.onCancelPick : props.onReturnToTraining

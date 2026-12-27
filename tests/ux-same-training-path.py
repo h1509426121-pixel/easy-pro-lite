@@ -118,10 +118,12 @@ def scene(b,w,t,friend,hasmap):
     expect(btn(p,'试验哑铃')).to_be_visible();btn(p,'试验哑铃').click()
     sheet=p.get_by_role('dialog',name='记组');expect(sheet).to_be_visible()
     assert '每只' in sheet.inner_text() and sheet.get_by_role('spinbutton',name='重量',exact=True).input_value()=='12.5'
-    btn(p,'关闭').click();btn(p,'调整位置').click();hide='收起地图';show='显示我的地图'
+    btn(p,'关闭').click();btn(p,'调整位置').click();expect(btn(p,'收起地图')).to_have_count(0);btn(p,'完成').click();show='显示我的地图'
+    p.evaluate("""id=>{const k='easy-pro-device-v1',d=JSON.parse(localStorage.getItem(k))||{};d.personalMapHiddenByProfile={...d.personalMapHiddenByProfile,[id]:true};localStorage.setItem(k,JSON.stringify(d))}""",pid);p.reload();opened(p);btn(p,'地图').click()
    else:
     expect(p.get_by_role('searchbox',name='搜索器械')).to_be_visible();hide='关闭这份地图';show='启用这份地图'
-   btn(p,hide).click();expect(btn(p,show)).to_be_visible();p.reload();opened(p);btn(p,'地图').click();expect(btn(p,show)).to_be_visible()
+   if not friend:btn(p,hide).click()
+   expect(btn(p,show)).to_be_visible();p.reload();opened(p);btn(p,'地图').click();expect(btn(p,show)).to_be_visible()
    btn(p,show).click();expect(btn(p,'试验哑铃') if friend else btn(p,hide)).to_be_visible();assert value(p,DB)==keep
   assert not remote and not errors,(errors,remote)
  finally:c.close()

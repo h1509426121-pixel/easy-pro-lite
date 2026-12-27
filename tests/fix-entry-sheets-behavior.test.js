@@ -191,8 +191,12 @@ describe('generic pending save affordance and feedback',()=>{
     generic()
     const notify=vi.fn()
     const view=render(SetSheet,ctx,{onTrainingSaved:notify})
-    expect(label(view)).toBe('先存次数，重量后补')
-    save(view)
+    expect(button(view).props.disabled).toBe(true)
+    save(view);expect(env.store.commit).not.toHaveBeenCalled()
+    find(view,p=>p.label==='次数'&&p.unit).props.onChange('12')
+    const entered=render(SetSheet,ctx,{onTrainingSaved:notify})
+    expect(label(entered)).toBe('先存次数，重量后补')
+    save(entered)
     expect(env.store.commit).toHaveBeenCalledOnce()
     expect(env.store.commit.mock.calls[0][0].sets.at(-1)).toMatchObject({weight:null,reps:12})
     expect(notify).toHaveBeenCalledWith(null,'已保存待补')
@@ -202,6 +206,8 @@ describe('generic pending save affordance and feedback',()=>{
     const notify=vi.fn(), choices=['["old",1,"move-a"]','["old",1,"move-b"]']
     env.store.getCurrentDocument=()=>env.store.document
     env.store.commit=vi.fn(next=>{env.store.document=next;return true})
+    const pending=render(SetSheet,{...ctx,planReviewSlots:choices},{onTrainingSaved:notify})
+    find(pending,p=>p.label==='次数'&&p.unit).props.onChange('12')
     save(render(SetSheet,{...ctx,planReviewSlots:choices},{onTrainingSaved:notify}))
     const row=env.store.document.sets.at(-1)
     expect(row).toMatchObject({planIntentVersion:1,planSlotId:null,weight:null})
@@ -250,8 +256,10 @@ describe('generic pending save affordance and feedback',()=>{
       generic()
       const notify=vi.fn()
       const view=render(SetSheet,ctx,{onTrainingSaved:notify})
-      expect(label(view)).toBe('先存次数，重量后补')
-      save(view)
+      find(view,p=>p.label==='次数'&&p.unit).props.onChange('12')
+      const entered=render(SetSheet,ctx,{onTrainingSaved:notify})
+      expect(label(entered)).toBe('先存次数，重量后补')
+      save(entered)
       expect(notify).toHaveBeenCalledWith(null,'已保存待补')
       expect(notify.mock.calls[0]).toHaveLength(2)
     } finally { vi.unstubAllEnvs() }
@@ -269,6 +277,7 @@ describe('generic pending save affordance and feedback',()=>{
       const notify=vi.fn()
       const view=render(SetSheet,ctx,{onTrainingSaved:notify})
       find(view,p=>p.label==='重量'&&p.unit).props.onChange('25')
+      find(view,p=>p.label==='次数'&&p.unit).props.onChange('12')
       save(render(SetSheet,ctx,{onTrainingSaved:notify}))
       const {record,undo}=notify.mock.calls[0][2]
       expect(record).toEqual(durable.sets[0])
@@ -284,6 +293,7 @@ describe('generic pending save affordance and feedback',()=>{
     generic()
     const view=render(SetSheet,ctx)
     find(view,p=>p.label==='重量'&&p.unit).props.onChange('0')
+    find(view,p=>p.label==='次数'&&p.unit).props.onChange('12')
     expect(label(render(SetSheet,ctx))).toMatch(/^保存第/)
     env.slots=[]
     env.store.document.sets=[{...fields,equipmentId:'',id:'warm',weight:0,reps:10,setType:'warmup'}]
@@ -293,6 +303,9 @@ describe('generic pending save affordance and feedback',()=>{
     expect(label(render(SetSheet,edit))).toBe('先存重量，次数后补')
   })
   it('legacy training also explains exactly what an incomplete save contains',()=>{
+    const view=render(SetSheet,{...ctx,equipmentId:'eq-29'})
+    expect(button(view).props.disabled).toBe(true)
+    find(view,p=>p.label==='次数'&&p.unit).props.onChange('12')
     expect(label(render(SetSheet,{...ctx,equipmentId:'eq-29'}))).toBe('先存次数，重量后补')
   })
 })

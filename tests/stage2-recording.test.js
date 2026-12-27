@@ -43,6 +43,6 @@ describe('plain incomplete-record save labels',()=>{
 it('does not turn an unconfirmed or estimated active entry into a new verified weight',()=>{
   const rows=[r('ok'),r('unsure',{note:'重量待确认'})]
   expect(activeTrialRepeatDraft(doc(rows),context,{day,ids:['ok','unsure'],startedAt:Date.now()})).toBeNull()
-  expect(prefillFor({aligned:rows[1],today:[]},false)).toEqual({weight:'',reps:'12'})
-  expect(prefillFor({aligned:null,today:rows},false)).toEqual({weight:'',reps:'12'})
+  expect(prefillFor({aligned:rows[1],today:[]},false)).toEqual({weight:'',reps:''})
+  expect(prefillFor({aligned:null,today:rows},false)).toEqual({weight:'',reps:''})
 })

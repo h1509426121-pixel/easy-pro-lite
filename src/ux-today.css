@@ -100,3 +100,9 @@
   border-radius: var(--radius-btn); font-size: var(--fs-body); font-weight: 600;
 }
 .today-view .initial-free-actions > button + button::before { display: none; }
+
+/* Untouched plans are neither rest days nor scheduled workouts. */
+.week-calendar .week-day.is-unplanned .day-dot { visibility: hidden; }
+.week-day-content .week-first-add { min-height: var(--tap); padding-inline: 14px; flex: none; }
+
+.today-view .day-count[data-breakdown] { flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; text-align: right; }

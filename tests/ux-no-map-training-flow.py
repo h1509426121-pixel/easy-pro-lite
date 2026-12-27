@@ -83,7 +83,7 @@ def training(browser,width,theme):
         # Create the actual today plan. The previous same-movement free
         # groups cannot retroactively become plan completion.
         p.get_by_role('tab',name='周计划').click()
-        btn(p,'编辑 周一').click();btn(p,'添加动作').click()
+        p.locator('.week-day-content').get_by_role('button',name='添加动作',exact=True).click();p.get_by_role('dialog',name='编辑计划').get_by_role('button',name='添加动作',exact=True).click()
         dlg=p.get_by_role('dialog',name='添加动作')
         expect(dlg.get_by_role('button',name=re.compile(BENCH)).first).to_be_visible()
         action_picker(p,BENCH);btn(p,'保存计划').click()
@@ -123,7 +123,7 @@ def reuse(browser):
     try:
         btn(p,'添加动作').click();action_picker(p,BENCH);prior=save(p,30,10,BENCH_ID)
         btn(p,'添加动作').click();action_picker(p,CURL);save(p,12,8,CURL_ID)
-        btn(p,'结束训练').click()
+        expect(btn(p,'结束训练')).to_have_count(0)
         p.clock.set_fixed_time(DAY+'T12:00:00+08:00');p.reload()
         expect(btn(p,'复用上次训练动作')).to_be_visible();assert count(p)==2
         btn(p,'复用上次训练动作').click()

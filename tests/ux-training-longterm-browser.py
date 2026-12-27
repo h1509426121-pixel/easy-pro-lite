@@ -72,7 +72,6 @@ def save(page,weight,reps,**fields):
     return row
 
 def end(page):
-    btn(page,'结束训练').click()
     expect(btn(page,'结束训练')).to_have_count(0)
 
 def longterm(browser, width, theme):

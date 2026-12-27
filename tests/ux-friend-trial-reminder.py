@@ -1,4 +1,4 @@
-"""Isolated real mobile Chromium: end reminder strict four-hour boundary / rollover."""
+"""Isolated real mobile Chromium: automatic session boundary and rollover without a reminder."""
 import os, threading
 from pathlib import Path
 from functools import partial
@@ -24,22 +24,22 @@ try:
       started=datetime(2026,12,27,23,50,tzinfo=timezone(timedelta(hours=8)))
       def open_at(when):
         p.clock.set_fixed_time(when);p.reload()
-        expect(button(p,'结束训练')).to_be_visible()
+        expect(button(p,'结束训练')).to_have_count(0)
       p.clock.set_fixed_time(started);p.goto(url)
-      button(p,'平板杠铃卧推').click()
+      button(p,'添加动作').click();p.get_by_role('searchbox').fill('平板杠铃卧推');p.get_by_role('button',name='平板杠铃卧推',exact=False).first.click()
       p.get_by_role('spinbutton',name='重量').fill('20');p.get_by_role('spinbutton',name='次数').fill('10')
-      button(p,'保存').click();p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length===1")
+      p.locator('.set-save').click();p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length===1")
       saved=records(p);reminder=p.get_by_text('上次训练还没结束',exact=True)
       open_at(started);expect(reminder).to_have_count(0)
       open_at(started+timedelta(minutes=15));expect(reminder).to_have_count(0) # new date alone does not count
       open_at(started+timedelta(hours=4));expect(reminder).to_have_count(0)
-      open_at(started+timedelta(hours=4,milliseconds=1));expect(reminder).to_be_visible()
-      button(p,'继续记录').click();expect(reminder).to_have_count(0);p.reload();expect(reminder).to_have_count(0)
-      open_at(started+timedelta(hours=8,milliseconds=2));expect(reminder).to_be_visible()
-      button(p,'结束训练').click();expect(p.get_by_text('注册后换手机也不丢',exact=True)).to_be_visible()
-      button(p,'暂时跳过').click();p.reload();expect(reminder).to_have_count(0)
+      open_at(started+timedelta(hours=4,milliseconds=1));expect(reminder).to_have_count(0)
+      expect(button(p,'继续记录')).to_have_count(0);p.reload();expect(reminder).to_have_count(0)
+      open_at(started+timedelta(hours=8,milliseconds=2));expect(reminder).to_have_count(0)
+      expect(button(p,'结束训练')).to_have_count(0);expect(p.get_by_text('注册后换手机也不丢',exact=True)).to_have_count(0)
+      p.reload();expect(reminder).to_have_count(0)
       assert records(p)==saved and not calls and not errors,(calls,errors)
-      print(f'PASS {width} {theme}: immediate, midnight, 4h exact, >4h, continue resets, finish/skip preserved')
+      print(f'PASS {width} {theme}: immediate, midnight, 4h exact, >4h, no reminder/finish or signup, records retained')
       c.close()
     b.close()
 finally:

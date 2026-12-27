@@ -172,6 +172,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   // equally direct on that day; keep plan-day swapping available if configured.
   const freeTraining = unconfigured || (isToday && !scheduled.day.isFreeDay && !scheduled.moves.length)
   const pendingToday = todaySets.filter(pendingSet)
+  const completedToday = todaySets.filter(isCountablePlanSet).length
+  const warmupToday = todaySets.length - completedToday - pendingToday.length
   const plan = recordView ? { ...scheduled, day: { isFreeDay: false, moves: [] }, moves: [] } : scheduled
   // 不改周计划模板，通用档案按具体方案和当天槽位保存。
   const skippedForDay = decisions.skippedForDay
@@ -427,7 +429,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         {!recordView && overrideWeekday && <p className="t-sub override-hint">按{DAY_NAMES[overrideWeekday]}计划练</p>}
         <div className="day-line2">
           <h2 className="t-head">{recordView ? todaySets.length || sports.length ? historyTitle({ sets: todaySets, sports }) : '无训练记录' : freeTraining ? '自由训练' : planTitle(plan.day)}</h2>
-          {(recordView || freeTraining) && todaySets.length > 0 && <span className="day-count"><strong>{todaySets.length}</strong><span className="day-count-unit"> 组</span></span>}
+          {(recordView || freeTraining) && todaySets.length > 0 && <span className="day-count" data-breakdown={pendingToday.length || warmupToday ? true : undefined}><strong>{completedToday}</strong><span className="day-count-unit">{pendingToday.length || warmupToday ? [' 组完成',pendingToday.length ? `${pendingToday.length} 组待补` : '',warmupToday ? `${warmupToday} 组热身` : ''].filter(Boolean).join(' · ') : ' 组'}</span></span>}
           {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}
           {!plan.day.isFreeDay && total > 0 && (
             <ProgressCount className={full ? 'day-count is-full' : 'day-count'} {...(incomplete ? { type: 'button', onClick: jumpToIncomplete, 'aria-label': `定位未完成动作，已完成 ${done}/${total} 组` } : {})}>
@@ -455,13 +457,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         )}
       </header>
 
-      {isToday && trialSession?.remind && <section className="card trial-inline" role="status">
-        <strong>上次训练还没结束</strong>
-        <div className="trial-inline-actions">
-          <button className="text-btn" type="button" onClick={trialSession.onEnd}>结束训练</button>
-          <button className="btn btn-primary" type="button" onClick={trialSession.onContinue}>继续记录</button>
-        </div>
-      </section>}
       {isToday && trialSession?.reviews?.length > 0 && <section className="card trial-inline" aria-label="确认训练动作">
         <strong>确认训练动作</strong>
         {trialSession.reviews.map(review => <div key={review.id} className="trial-review-item">
@@ -667,7 +662,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         <button type="button" onClick={() => onOpenSport({ day })} aria-label="记其他运动"><Icon name="plus" size={16} />其他运动</button>
       </div>}
 
-      {isToday && trialSession?.active && !trialSession.remind && <button className="btn btn-ghost block trial-finish" type="button" onClick={trialSession.onEnd}>结束训练</button>}
       {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}
     </div>

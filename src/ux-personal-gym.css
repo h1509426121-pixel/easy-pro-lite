@@ -30,3 +30,7 @@
 .personal-gym-choice-name { padding:0 12px 12px; }
 .personal-gym-choice-name .input,.personal-gym-rename .input { width:100%; }
 .personal-gym-rename { min-height:0; display:flex; flex-direction:column; }
+
+/* Empty edit cells are move destinations, not add buttons. */
+.personal-gym-card[data-editing="true"] .personal-gym-cell.is-empty { background: transparent; border-color: var(--line); }
+.personal-gym-card[data-editing="true"]:has(.personal-gym-cell.is-selected) .personal-gym-cell.is-empty { border-color: var(--ink-3); }

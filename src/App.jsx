@@ -28,7 +28,7 @@ import { createTrainingFeedback, trainingHaptic } from './core/trainingFeedback.
 import { makeSet, withSet, patchSet, validCalendarDay } from './core/schema.js'
 import { planSetIntentFields, planSlotId } from './core/plans.js'
 import { trialSessionFresh } from './core/trainingSessionTiming.js'
-import { trialSessionFor, markTrialSaved, finishTrialSession, undoTrialSaved, dismissTrialReview, committedTrialUndo, trialReminderDue, touchTrialSession, commonTrainingSessionEnabled, uniqueOpenedPlanSlot } from './core/friendTrialSession.js'
+import { trialSessionFor, markTrialSaved, finishTrialSession, undoTrialSaved, dismissTrialReview, committedTrialUndo, commonTrainingSessionEnabled, uniqueOpenedPlanSlot } from './core/friendTrialSession.js'
 import { recordUsage, flushUsageReports, readUsageSharing } from './core/experienceMetrics.js'
 import { sendUsageReport } from './core/experienceTransport.js'
 import { screenUsageMetric } from './core/experienceFlow.js'
@@ -343,27 +343,6 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const trialEnabled = commonTrainingSessionEnabled(FRIEND_PRODUCT_STAGE1_ENABLED, profile, peerMode)
   const trialDevice = useRef(device)
   trialDevice.current = device
-  const [trialRemind, setTrialRemind] = useState(() => trialEnabled && trialReminderDue(device, profile.id) ? profile.id : '')
-  const checkedTrialSessions = useRef(new Set())
-  useEffect(() => {
-    if (!trialEnabled || checkedTrialSessions.current.has(profile.id)) return
-    checkedTrialSessions.current.add(profile.id)
-    if (trialReminderDue(device, profile.id)) setTrialRemind(profile.id)
-  }, [trialEnabled, profile.id, device])
-  // Mobile WebViews can resume without remounting. Check only on return
-  // from the background, and never interrupt an open record/editor sheet.
-  const trialWasHidden = useRef(false)
-  useEffect(() => {
-    if (!trialEnabled) return
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') { trialWasHidden.current = true; return }
-      if (!trialWasHidden.current) return
-      trialWasHidden.current = false
-      if (!anyOpen && trialReminderDue(trialDevice.current, profile.id)) setTrialRemind(profile.id)
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [trialEnabled, profile.id, anyOpen])
   const [trialUndo, setTrialUndo] = useState(null)
   const trialRepeatTime = useRef(0)
   const updateTrial = patch => {
@@ -371,9 +350,29 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     trialDevice.current = { ...trialDevice.current, ...patch }
     return true
   }
+  useEffect(() => {
+    if (!trialEnabled || anyOpen) return
+    const retire = () => {
+      if (currentOwner.current !== profile.id) return
+      const active = trialSessionFor(trialDevice.current,profile.id).active
+      if (active && (active.day !== localDate() || !trialSessionFresh(active))) {
+        const finished = finishTrialSession(trialDevice.current,profile.id,false)
+        if (finished) updateTrial(finished.patch)
+      }
+    }
+    // Resume/refresh or a long idle period ends only ephemeral repeat eligibility.
+    // The actual set rows and any unresolved plan attribution stay intact.
+    retire()
+    const active = trialSessionFor(trialDevice.current,profile.id).active
+    const delay = active ? Math.max(1,(active.lastActivityAt ?? active.startedAt) + 4*60*60*1000 - Date.now() + 1) : null
+    const timer = delay !== null && Number.isFinite(delay) ? setTimeout(retire,delay) : null
+    const onVisibility = () => { if (document.visibilityState === 'visible') retire() }
+    document.addEventListener('visibilitychange',onVisibility)
+    return () => { if (timer !== null) clearTimeout(timer);document.removeEventListener('visibilitychange',onVisibility) }
+  }, [trialEnabled, profile.id, anyOpen, device])
   const trialState = trialSessionFor(trialDevice.current, profile.id)
-  const trialActive = trialEnabled ? trialState.active : null
-  const trialReviews = trialEnabled && !trialActive ? trialState.review.flatMap(item => {
+  // Ambiguous plan attribution remains an optional inline review, even without a finish button.
+  const trialReviews = trialEnabled ? trialState.review.flatMap(item => {
     const row = trainingDocument.sets.find(set => set.id === item.id && set.profileId === profile.id && set.day === item.day && !set.planSlotId)
     if (!row) return []
     return [{ id:row.id, day:row.day, name:movementName(row.movementId,trainingDocument.movements),
@@ -395,20 +394,6 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     }
     updateTrial(dismissTrialReview(trialDevice.current,profile.id,row.id))
     showToast('已确认')
-  }
-  const trialCanEnd = Boolean(trialActive?.ids.some(id => trainingDocument.sets.some(row => row.id===id && row.profileId===profile.id && row.day===trialActive.day)))
-  const endTrial = () => {
-    if (!trialEnabled || currentOwner.current !== profile.id || anyOpen) return
-    const finished = finishTrialSession(trialDevice.current, profile.id, false)
-    if (!finished || !updateTrial(finished.patch)) return
-    setTrialRemind('')
-    setTrialUndo(null)
-    showToast(trialCanEnd ? (trialActive?.day===localDate() ? '今天练得不错！' : '训练完成！') : '已结束训练')
-  }
-  const continueTrial = () => {
-    if (!trialEnabled || anyOpen || currentOwner.current !== profile.id) return
-    const touched = touchTrialSession(trialDevice.current, profile.id)
-    if (touched && updateTrial(touched)) setTrialRemind('')
   }
   const undoTrial = () => {
     const candidate = trialUndo
@@ -570,10 +555,8 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     const slots = capturedReviewCandidates(record, saved?.planReviewSlots ?? event?.planReviewSlots)
     const sessionEvent = event || (slots.length > 1 && record ? {setId:record.id,profileId:record.profileId,day:record.day} : null)
     if (trialEnabled && sessionEvent?.profileId === currentOwner.current && sessionEvent?.day === localDate()) {
-      checkedTrialSessions.current.add(profile.id)
       const patch = markTrialSaved(trialDevice.current, profile.id, sessionEvent, localDate(), slots)
       if (patch) updateTrial(patch)
-      setTrialRemind('')
       if (event && saved?.record?.id === event.setId && typeof saved.undo === 'function') {
         setTrialUndo({ id:event.setId, profileId:event.profileId, day:event.day, undo:saved.undo })
       } else setTrialUndo(null)
@@ -593,10 +576,9 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     // A repeat button may have been rendered before the phone was idle for
     // four hours. Recheck the boundary at the click, not only at render.
     if (!trialSessionFresh(trialSessionFor(trialDevice.current, profile.id).active)) {
-      if (trialReminderDue(trialDevice.current, profile.id)) {
-        setTrialRemind(profile.id)
-        showToast('上次训练已间隔较久，请重新记组或继续记录')
-      } else showToast('训练状态已变化，请重新记组')
+      const finished = finishTrialSession(trialDevice.current, profile.id, false)
+      if (finished) updateTrial(finished.patch)
+      showToast('训练状态已变化，请重新记组')
       return false
     }
     const intent = planSetIntentFields({ document: source, profile, ctx: draft, day })
@@ -779,12 +761,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
         </section>
         <TrainingPage feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
           trialSession={trialEnabled ? {
-            active: trialCanEnd,
-            remind: trialCanEnd && trialRemind===profile.id,
-            offer: false,
             undoId: trialUndo?.profileId===profile.id && trialUndo?.day===day ? trialUndo.id : null,
-            onContinue:continueTrial,
-            onEnd:endTrial,
             onUndo:undoTrial,
             onRepeat:repeatTrialSet,
             reviews:trialReviews,onReview:confirmTrialReview,
@@ -817,7 +794,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
       {/* 弹层用 isMounted 挂载：关掉后还会多留一小会儿播退场动画，open 则告诉它现在该不该退场。 */}
       {target&&isMounted(TRAINING_BUDDY_SELECTOR_LAYER)&&<RecordingTargetSelector targets={targetOptions} currentId={target.id} onSelect={chooseRecordingTarget} onClose={()=>close(TRAINING_BUDDY_SELECTOR_LAYER)} open={isOpen(TRAINING_BUDDY_SELECTOR_LAYER)}/>}
       {!target&&buddyService?.enabled && isMounted(TRAINING_BUDDY_SELECTOR_LAYER) && <TrainingBuddySelector profiles={trainingDocument.profiles} currentId={profile.id} onSelect={switchProfile} service={selectorService} layers={layers} />}
-      {isMounted('settings') && <SettingsDrawer initialSettingsView={returnedSettings} open={isOpen('settings')} layers={layers} onClose={() => {setReturnedSettings(null);close('settings')}} onOpenMyGym={() => { close('settings'); goScreen(SCREEN.MAP) }} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} buddyService={selectorService || (buddyService?.offlineOwner ? buddyService : null)} />}
+      {isMounted('settings') && <SettingsDrawer initialSettingsView={returnedSettings} open={isOpen('settings')} layers={layers} onClose={() => {setReturnedSettings(null);close('settings')}} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} buddyService={selectorService || (buddyService?.offlineOwner ? buddyService : null)} />}
       {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id+':'+recordNonce} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')} initialContext={recordContext?.target} todayOnly={buddyService.stage2Buddy} onNextOwnSet={recordContext?.own ? nextOwnAfterBuddy : undefined}/> }
       {isMounted('set') && setCtx && (
         <SetSheet

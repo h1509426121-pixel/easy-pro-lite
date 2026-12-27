@@ -20,11 +20,16 @@ export function effectiveTrainingSummary(document, profileId, today) {
   const effective = { sets: sets.filter(isCountablePlanSet), sports }
   const counts = source => ({ week: weekStats(source, profileId, today), total: totalStats(source, profileId, today) })
   const completed = counts(effective)
+  const pending = sets.filter(isPendingTrainingSet)
+  const completeWarmups = sets.filter(set => set.setType === "warmup" && !isPendingTrainingSet(set))
   return {
     ...completed,
     recorded: sets.length === effective.sets.length ? completed : counts({ sets, sports }),
     saved: sets.length,
-    pending: sets.filter(isPendingTrainingSet).length,
+    pending: pending.length,
+    pendingWeek: weekStats({sets:pending,sports:[]},profileId,today).sets,
+    completeWarmups: completeWarmups.length,
+    completeWarmupsWeek: weekStats({sets:completeWarmups,sports:[]},profileId,today).sets,
     warmups: sets.filter(set => set.setType === 'warmup').length,
   }
 }

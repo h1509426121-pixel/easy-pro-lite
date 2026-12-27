@@ -72,8 +72,9 @@ try:
     if width==375 and theme=='light':
      snapshot=read(p)
      p.get_by_role('button',name='调整位置').click()
-     p.get_by_role('button',name='收起地图').click()
-     expect(p.get_by_role('button',name='显示我的地图')).to_be_visible()
+     expect(p.get_by_role('button',name='收起地图')).to_have_count(0)
+     p.get_by_role('button',name='完成').click()
+     p.evaluate("""() => {const k='easy-pro-device-v1',d=JSON.parse(localStorage.getItem(k))||{};d.personalMapHiddenByProfile={...d.personalMapHiddenByProfile,p:true};localStorage.setItem(k,JSON.stringify(d))}""")
      p.reload();p.get_by_role('button',name='地图',exact=True).click()
      p.get_by_role('button',name='显示我的地图').click()
      expect(p.get_by_role('button',name='新腿举器械',exact=True)).to_be_visible()

@@ -113,12 +113,12 @@ export { skipClickAfterHold } from '../hooks/useStepHold.js'
 /**
  * 预填：有历史就严格对齐上次的第 N 组（递增负荷习惯不动）；
  * 没有历史但今天已经记过前面几组，就沿用今天上一组，少点几下；
- * 全新动作的第 1 组只给次数 12，重量留给用户输入；计时动作的时长不猜。
+ * 全新动作没有可靠历史，不猜任何数值；用户明确输入后才保存。
  */
 export const prefillFor = (ref, timed) => {
   const last = ref.aligned || (!ref.unconfirmed && ref.today.at(-1))
   if (last && !hasUncertainLoadNote(last)) return { weight: last.weight ?? '', reps: last.reps ?? '' }
-  return { weight: '', reps: timed ? '' : '12' }
+  return { weight: '', reps: '' }
 }
 
 /** State exactly which measurement can be saved now and which is missing. */
@@ -371,6 +371,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   // The stored generic profile, not a map display preference, owns accounting.
   // An invalid input still follows existing validation; an intentionally blank
   // measurement is a saveable pending group. Zero weight is a real measurement.
+  const emptyDraft = weight === null && reps === null
   const pendingDraft = !draftError(weight, reps)
     && isPendingTrainingSet({ mode: draft.mode, weight, reps, setType: editing?.setType })
   const diff = compareToAligned(ref.aligned, { weight, reps, note:draft.note })
@@ -622,8 +623,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         {(ownerMismatch || error || (ctx.editId && !editing)) && <p className="error sheet-inline-error" role="alert">{ownerMismatch ? '原训练人已切换或删除，本次草稿不会记入其他档案。' : error || conflictMessage}</p>}
         <footer className={'sheet-foot set-foot' + (quickBuddyAvailable ? ' buddy-quick-foot' : '')}>
           {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} disabled={ownerMismatch} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(ctx.editId && !editing)} onClick={() => save()}>{pendingDraft ? pendingSaveLabel({mode:draft.mode,weight,reps,timed,distance}) : `保存第${ref.ordinal}组`}</button>
-          {quickBuddyAvailable && <button type="button" className="btn btn-ghost" disabled={ownerMismatch} onClick={() => save(true)}>{pendingDraft ? `先保存并帮${quickBuddyName}记` : `保存并帮${quickBuddyName}记`}</button>}
+          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || emptyDraft || Boolean(ctx.editId && !editing)} onClick={() => save()}>{pendingDraft ? pendingSaveLabel({mode:draft.mode,weight,reps,timed,distance}) : `保存第${ref.ordinal}组`}</button>
+          {quickBuddyAvailable && <button type="button" className="btn btn-ghost" disabled={ownerMismatch || emptyDraft} onClick={() => save(true)}>{pendingDraft ? `先保存并帮${quickBuddyName}记` : `保存并帮${quickBuddyName}记`}</button>}
         </footer>
       </Sheet>
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}

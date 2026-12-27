@@ -42,6 +42,7 @@ describe('approved training handoff: local styles and exact geometry',()=>{
    includes('.week-calendar .week-day.is-active','background: var(--cal-selected-bg)','color: var(--accent-text)')
    includes('.week-calendar .week-day.is-active strong','color: var(--accent-text)')
    includes('.week-day-content .card-head .icon-btn','min-width: var(--tap)','min-height: var(--tap)')
-   expect(todayCss).not.toContain('.day-dot')
+   includes('.week-calendar .week-day.is-unplanned .day-dot','visibility: hidden')
+   expect(todayCss.match(/[^{}]*\.day-dot\s*\{/g)).toEqual([expect.stringContaining('.is-unplanned .day-dot')])
  })
 })

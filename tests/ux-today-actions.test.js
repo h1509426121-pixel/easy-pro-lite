@@ -189,7 +189,7 @@ describe('generic new training actions',()=>{
    ]
    for(const trialSession of [null,{}]){
      const view=render({showPlanSetup:true,trialSession})
-     expect(find(view,n=>n.props?.className==='day-count-unit').props.children).toBe(' 组')
+     expect(find(view,n=>n.props?.className==='day-count-unit').props.children).toBe(' 组完成 · 1 组待补')
      expect(find(view,n=>n.props?.className?.includes('today-pending')).props.children).toBe('补齐 1 组')
    }
  })

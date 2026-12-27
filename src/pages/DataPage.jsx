@@ -59,14 +59,13 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
         <section className="card data-summary-card" aria-label="本周训练">
           <p className="t-sub">本周训练</p>
           <p className="data-summary-value"><strong className="t-display">{week.days}</strong><span className="unit">天</span></p>
-          <p className="t-sub data-summary-meta">{week.sets} 组</p>
-          {week.sets !== summary.week.sets && <p className="t-cap data-summary-completed">{summary.week.sets} 组完成</p>}
+          <p className="t-sub data-summary-meta">{week.sets === summary.week.sets ? `${week.sets} 组` : [`${summary.week.sets}组完成`, summary.pendingWeek ? `${summary.pendingWeek}组待补` : '', summary.completeWarmupsWeek ? `${summary.completeWarmupsWeek}组热身` : ''].filter(Boolean).join(' · ')}</p>
         </section>
         <section className="card data-summary-card" aria-label="累计训练">
           <p className="t-sub">累计训练</p>
           <p className="data-summary-value"><strong className="t-display">{total.days}</strong><span className="unit">天</span></p>
-          <p className="t-sub data-summary-meta">{total.sets} 组{total.weeks > 0 && ` · ${total.weeks} 周`}</p>
-          {total.sets !== summary.total.sets && <p className="t-cap"><span className="data-summary-completed">{summary.total.sets} 组完成</span>{summary.warmups > 0 && ` · 热身 ${summary.warmups} 组`}</p>}
+          <p className="t-sub data-summary-meta">{total.sets === summary.total.sets ? `${total.sets} 组${total.weeks > 0 ? ` · ${total.weeks} 周` : ''}` : [`${summary.total.sets}组完成`,summary.pending ? `${summary.pending}组待补` : '',summary.completeWarmups ? `${summary.completeWarmups}组热身` : ''].filter(Boolean).join(' · ')}</p>
+          {total.sets !== summary.total.sets && total.weeks > 0 && <p className="t-cap">累计 {total.weeks} 周</p>}
           {total.sports > 0 && <p className="t-cap data-summary-sports">其他运动 {total.sports} 项</p>}
         </section>
       </div>
@@ -108,10 +107,10 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
           })}
         </div> : <p className="t-sub body-empty">还没有身体数据</p>}
         {(futureBodyCount > 0 || datedBody.invalid.length > 0) && <p className="t-cap" role="status">有 {futureBodyCount + datedBody.invalid.length} 条未来或日期异常记录，未计入统计，可在全部身体数据中核对。</p>}
-        <button type="button" className="entry-row" onClick={onOpenBodyDetail}>
+        {(datedBody.valid.length > 0 || datedBody.invalid.length > 0) && <button type="button" className="entry-row" onClick={onOpenBodyDetail}>
           <span>全部身体数据</span>
           <Icon name="chevron" size={16} />
-        </button>
+        </button>}
       </section>
 
       <section className="card data-history-card">

@@ -11,6 +11,7 @@ try:
         browser=pw.chromium.launch(executable_path=environ.get('CHROMIUM_PATH') or None,args=['--no-sandbox','--disable-dev-shm-usage'])
         context,p=base['ctx_page'](browser)
         try:
+            p.clock.set_fixed_time("2026-12-28T09:00:00+08:00")
             p.goto(url)
             btn(p,'添加动作').click()
             p.get_by_role('searchbox',name='搜索动作，或输入新动作名称',exact=True).fill('哈克深蹲')
@@ -40,7 +41,10 @@ try:
             wait_count(p,3)
             last=list(rows(p).values())[-1]
             assert last['mode']=='plates' and last['weight']==25 and last['reps']==9 and not last.get('loadContext')
-            btn(p,'结束训练').click()
+            expect(btn(p,'结束训练')).to_have_count(0)
+            from datetime import datetime,timedelta
+            # Use a known same-day timestamp before opening the original session below.
+            p.clock.set_fixed_time(datetime.fromisoformat(last['createdAt']).astimezone()+timedelta(hours=5));p.reload()
             expect(btn(p,'哈克深蹲，再记一组与刚才相同')).to_have_count(0)
             expect(btn(p,'暂时跳过')).to_have_count(0)
             expect(p.get_by_text('注册后换手机也不丢',exact=True)).to_have_count(0)

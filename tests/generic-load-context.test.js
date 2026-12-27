@@ -80,7 +80,7 @@ it.each(['待补','待核','待确认','估计','回忆','回忆为'])('explicit
   expect(quickRepeatDraft({profiles:[{id:'p1'}],sets:[recent]},recent)).toBeNull()
   expect(compareToAligned({...prior,note},recent)).toBeNull()
   expect(compareToAligned(prior,recent)).toBeNull()
-  expect(prefillFor({aligned:recent,today:[]},false)).toEqual({weight:'',reps:'12'})
+  expect(prefillFor({aligned:recent,today:[]},false)).toEqual({weight:'',reps:''})
   expect(movementSeries([prior,recent],{...fields}).at(-1)).toMatchObject({setId:recent.id,uncertain:true,value:25})
 })
 

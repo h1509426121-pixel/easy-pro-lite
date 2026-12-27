@@ -491,9 +491,9 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
               {WEEKDAYS.map((index) => {
                 const iso = week[index]
                 const entry = dayOfWeek(scheme, index)
-                const classes = ['week-day', entry.isFreeDay ? 'is-rest' : '', index === weekday ? 'is-active' : '', iso === today ? 'is-today' : ''].filter(Boolean).join(' ')
+                const classes = ['week-day', isFirstPlan ? 'is-unplanned' : entry.isFreeDay ? 'is-rest' : '', index === weekday ? 'is-active' : '', iso === today ? 'is-today' : ''].filter(Boolean).join(' ')
                 return (
-                  <button key={index} type="button" role="tab" aria-label={`${fullDate(iso)} ${DAY_NAMES[index]} · ${entry.isFreeDay ? '自由日' : '训练日'}`} aria-selected={index === weekday} aria-current={iso === today ? 'date' : undefined} className={classes} onClick={() => leave({ type: 'day', index })}>
+                  <button key={index} type="button" role="tab" aria-label={`${fullDate(iso)} ${DAY_NAMES[index]} · ${isFirstPlan ? '未安排' : entry.isFreeDay ? '自由日' : '训练日'}`} aria-selected={index === weekday} aria-current={iso === today ? 'date' : undefined} className={classes} onClick={() => leave({ type: 'day', index })}>
                     <span aria-hidden="true">{DAY_NAMES[index].slice(1)}</span>
                     <strong>{Number(iso.slice(8))}</strong>
                     <i className="day-dot" aria-hidden="true" />
@@ -506,11 +506,11 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
         <section key={weekday} className="card week-day-content">
           <div className="card-head">
             <div>
-              <h3 className="t-head">{planTitle(day)}</h3>
+              <h3 className="t-head">{isFirstPlan ? '未安排' : planTitle(day)}</h3>
               {!day.isFreeDay && <p className="day-meta">{moves.length} 个动作 · {groupTotal} 组</p>}
             </div>
-            <button type="button" className="icon-btn is-quiet" disabled={!scheme} onClick={() => editDate(weekday, scheme, isFirstPlan)} aria-label={`编辑 ${DAY_NAMES[weekday]}`}>
-              <Icon name="edit" size={18} />
+            <button type="button" className={isFirstPlan ? "btn btn-sm btn-primary week-first-add" : "icon-btn is-quiet"} disabled={!scheme} onClick={() => editDate(weekday, scheme, isFirstPlan)} aria-label={isFirstPlan ? "添加动作" : `编辑 ${DAY_NAMES[weekday]}`}>
+              {isFirstPlan ? "+ 添加动作" : <Icon name="edit" size={18} />}
             </button>
           </div>
           {visibleNote.trim() && <p className="t-sub day-plan-note">{visibleNote}</p>}

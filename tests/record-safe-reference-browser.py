@@ -95,7 +95,7 @@ def alignment(b,w,theme):
         name='平板杠铃卧推'
         add(p,name);number(p,'重量').fill('40');number(p,'次数').fill('8');one=save(p)
         move_sheet(p,name);number(p,'重量').fill('50');number(p,'次数').fill('6');two=save(p)
-        btn(p,'结束训练').click()
+        expect(btn(p,'结束训练')).to_have_count(0)
         p.clock.set_fixed_time(start+timedelta(days=1));p.reload()
         # Reopen from ordinary action picker, no machine/map configuration.
         add(p,name)

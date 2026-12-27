@@ -103,7 +103,7 @@ def owner_settings(p):
     btn(p,'设置').click()
     main=p.locator('[data-settings-view=main]')
     expect(main).to_be_visible()
-    assert main.locator('.list-row .list-title').all_text_contents()==['账号与备份','训练搭子','我的健身房','外观','帮助与反馈']
+    assert main.locator('.list-row .list-title').all_text_contents()==['账号与备份','训练搭子','外观','帮助与反馈']
     expect(main.get_by_text(f['NAME'],exact=True)).to_be_visible()
     p.get_by_text('账号与备份',exact=True).click()
     expect(p.get_by_text('我的账号',exact=True)).to_be_visible()
@@ -171,13 +171,13 @@ def main(browser):
         expect(a.get_by_text('上次训练还没结束',exact=True)).to_have_count(0)
         after_four=now+timedelta(hours=4,milliseconds=1)
         a.clock.set_fixed_time(after_four)
-        a.reload();expect(a.get_by_text('上次训练还没结束',exact=True)).to_be_visible()
+        a.reload();expect(a.get_by_text('上次训练还没结束',exact=True)).to_have_count(0)
         screenshot(a,'04-reopen-unfinished')
-        btn(a,'继续记录').click();assert sets(a)==saved_guest;no_network()
-        btn(a,'结束训练').click();expect(a.get_by_text('注册后换手机也不丢',exact=True)).to_have_count(0)
+        expect(btn(a,'继续记录')).to_have_count(0);assert sets(a)==saved_guest;no_network()
+        expect(btn(a,'结束训练')).to_have_count(0);expect(a.get_by_text('注册后换手机也不丢',exact=True)).to_have_count(0)
         screenshot(a,'05-after-workout')
         assert sets(a)==saved_guest;no_network()
-        print('PASS 2: offline recording preserved, reminder after four hours, no signup interruption',flush=True)
+        print('PASS 2: offline recording preserved, session elapsed without reminder, no signup interruption',flush=True)
 
         source_raw=raw(a);signup(a)
         # Either a visible failure or a quick automatic receipt reconciliation

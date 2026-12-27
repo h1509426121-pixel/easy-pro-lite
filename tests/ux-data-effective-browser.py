@@ -30,7 +30,7 @@ with sync_playwright() as pw:
         for movement in ("平板杠铃卧推","杠铃深蹲","平板杠铃卧推"):
             start=page.get_by_role('button',name='开始训练',exact=True)
             if start.is_visible(): start.click()
-            else: page.get_by_role('button',name='选择自由加练动作',exact=True).click()
+            else: page.get_by_role('button',name='添加动作',exact=True).or_(page.get_by_role('button',name='选择自由加练动作',exact=True)).click()
             page.get_by_role('searchbox',name='搜索动作，或输入新动作名称',exact=True).fill(movement)
             print('searched',flush=True)
             page.locator('.movement-picker-body').get_by_role('button',name=movement,exact=False).first.click()
@@ -42,8 +42,8 @@ with sync_playwright() as pw:
         original=rows()
         assert len(original)==3
         page.get_by_role('button',name='数据',exact=True).click()
-        expect(page.locator('.data-summary-card[aria-label="累计训练"] .data-summary-meta')).to_contain_text('3 组')
-        expect(page.locator('.data-summary-card[aria-label="累计训练"] .data-summary-completed')).to_have_text('0 组完成')
+        expect(page.locator('.data-summary-card[aria-label="累计训练"] .data-summary-meta')).to_contain_text('3组待补')
+        expect(page.locator('.data-summary-card[aria-label="累计训练"] .data-summary-meta')).to_contain_text('0组完成')
         expect(page.locator('.data-pending-card')).to_contain_text('3 组待补')
         expect(page.locator('.data-growth-card .empty-state')).to_have_text('还没有新纪录')
         expect(page.locator('.data-growth-card .mascot')).to_have_attribute('style','--mascot-size: 72px;')
@@ -61,7 +61,7 @@ with sync_playwright() as pw:
         page.get_by_role('spinbutton',name='重量',exact=True).fill('40')
         page.locator('.set-save').click()
         expect(page.locator('.set-save')).to_have_count(0)
-        expect(page.locator('.data-summary-card[aria-label="累计训练"] .data-summary-completed')).to_have_text('1 组完成')
+        expect(page.locator('.data-summary-card[aria-label="累计训练"] .data-summary-meta')).to_contain_text('1组完成')
         expect(page.locator('.data-pending-card')).to_contain_text('2 组待补')
         changed=rows()
         assert len(changed)==3
@@ -70,7 +70,7 @@ with sync_playwright() as pw:
         assert all(r['day']==old['day'] and r['reps']==old['reps'] and r['movementId']==old['movementId'] and r['profileId']==old['profileId'] for r,old in zip(changed,original))
         page.reload()
         page.get_by_role('button',name='数据',exact=True).click()
-        expect(page.locator('.data-summary-card[aria-label="累计训练"] .data-summary-completed')).to_have_text('1 组完成')
+        expect(page.locator('.data-summary-card[aria-label="累计训练"] .data-summary-meta')).to_contain_text('1组完成')
         expect(page.locator('.data-pending-card')).to_contain_text('2 组待补')
         page.wait_for_timeout(400); page.screenshot(animations="disabled",path=str(evidence/f'{width}-{theme}-after.png'))
         page.get_by_role('button',name='训练历史',exact=True).click()

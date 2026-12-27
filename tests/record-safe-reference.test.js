@@ -15,7 +15,7 @@ describe('no-map history is useful without assuming the resistance scale', () =>
     expect(readOnlyLoadReference([row('current',{day:base.day}),...rows],{...base,activeIds:['current']})?.id).toBe('unknown')
     const ref = setReference(rows,base)
     expect(ref.aligned).toBeNull()
-    expect(prefillFor(ref,false)).toEqual({weight:'',reps:'12'})
+    expect(prefillFor(ref,false)).toEqual({weight:'',reps:''})
     expect(growthDelta(row('new',{day:base.day,weight:40}),rows)).toBeNull()
   })
   it('returns latest same-unit record from another explicitly named station, without claiming comparability', () => {

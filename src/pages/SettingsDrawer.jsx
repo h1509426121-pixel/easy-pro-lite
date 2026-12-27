@@ -49,7 +49,7 @@ const profileDeleteSignature = (document, id) => JSON.stringify([
 const cloudScopeChanged = (before, current) => ['roomKey', 'endpoint', 'anonKey', 'offline'].some(key => before[key] !== current[key])
 
 /** 设置抽屉：主列表只放单行入口与状态摘要，低频操作进二级子视图；系统返回键先退回主列表。 */
-export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup, buddyService, onOpenMyGym, initialSettingsView }) {
+export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup, buddyService, initialSettingsView }) {
   const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, syncNow, disconnectCloud } = useStore()
   // Stage2 changes only independent friend-trial profiles, never the original pair.
   const stage2Settings = FRIEND_TRIAL_STAGE2_ENABLED && Boolean(buddyService?.friendTrialGuest || buddyService?.friendTrialAccount || buddyService?.guestArchive) && profile.gymMode === 'generic' && !buddyService?.protectedPair
@@ -338,7 +338,6 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
             <ul className="list-group" aria-label="设置选项">
               {row('账号与备份', buddyService?.account ? (accountName || buddyService.account.accountName || '已登录') : '仅本机', 'backup')}
               {row('训练搭子', buddyService?.offlineOwner ? '联网后使用' : buddyStatus, 'buddies')}
-              <li><button type="button" className="list-row" onClick={onOpenMyGym}><span className="list-main"><span className="list-title">我的健身房</span></span><Icon name="chevron" size={16} className="list-arrow" /></button></li>
               <li><div className="list-row list-row--passive" data-theme-row><span className="list-main"><span className="list-title">外观</span></span><ChipGroup label="外观" variant="compact" value={device.theme} onPick={(value) => updateDevice({ theme: value })} items={THEMES.map(([value, label]) => ({ value, label }))}/></div></li>
               {row('帮助与反馈', '', 'feedback')}
             </ul>
