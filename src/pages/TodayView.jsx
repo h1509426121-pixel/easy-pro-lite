@@ -46,7 +46,7 @@ const completionLabel = rows => {
 }
 function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, confirmId, onEdit, onRemove, generic = false, stage1 = false }) {
   return (
-    <ul className="record-list">
+    <ul className="record-list set-rows">
       {rows.map((set, index) => {
         // 组序与记组弹层一致：试用版按动作连续计数；原有档案仍按器械及计重方式分组。
         const ordinal = ordinalOnDay(sets, set, {stage1}) || index + 1
@@ -471,6 +471,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       {plan.day.isFreeDay && !unconfigured && (
         <section className="card rest-card">
           <MascotIllustration mood="rest" size={112} />
+          <p className="t-sub">好好休息，也是训练的一部分。</p>
         </section>
       )}
 

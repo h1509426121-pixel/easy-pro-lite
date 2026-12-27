@@ -1,14 +1,53 @@
-/* UX review: generic training only; the legacy mapped pair preserves row geometry. */
-.ux-generic-today .move { padding-block: 9px; }
-.ux-generic-today .move-line { align-items: center; }
-.ux-generic-today .move-main { min-height: 0; gap: 4px; }
-.ux-generic-today .move-heading { min-height: 1.375em; }
-.ux-generic-today .move-name { font-size: 1rem; line-height: 1.375; }
-.ux-generic-today .move-detail { gap: 2px; }
-.ux-generic-today .move-last { font-size: var(--fs-sub); line-height: 1.53846; }
-.ux-generic-today .set-progress { grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--space-inline, 8px); min-height: 1.125em; }
-.ux-generic-today .set-progress-text { font-size: var(--fs-sub); line-height: 1.38462; white-space: normal; }
-.ux-generic-today .move-icons { align-self: center; margin-top: 0; }
+/* Approved fine UI handoff: planned, free and recorded workout rows share one
+   visual rhythm. Keep all hit targets, data and React event handling unchanged. */
+.today-view .move { padding-block: 10px; }
+.today-view .move-line { align-items: center; }
+.today-view .move-main { min-height: 0; gap: 4px; }
+.today-view .move-heading { min-height: 0; }
+.today-view .move-name { font-size: 1rem; font-weight: 600; line-height: 1.35; }
+.today-view .move-detail { gap: 4px; }
+.today-view .move-last {
+  font-size: .875rem; line-height: 1.35; font-variant-numeric: tabular-nums;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.today-view .move-meta.is-target .move-last { font-size: var(--fs-sub); color: var(--ink-3); }
+.today-view .set-progress {
+  /* Use the label's intrinsic width for ordinary counts; cap its column so
+     long pending labels and enlarged text can wrap without squeezing bars. */
+  grid-template-columns: fit-content(65%) minmax(0, 1fr);
+  column-gap: 10px; row-gap: 4px; min-height: 1.125em;
+}
+.today-view .set-progress-text {
+  font-size: var(--fs-cap); line-height: 1.35; white-space: normal; overflow-wrap: anywhere;
+}
+.today-view .set-progress-bars { gap: 4px; }
+.today-view .set-progress-bars > i { width: 16px; height: 4px; }
+.today-view .continuous-track { max-width: 100%; }
+.today-view .move-icons { align-self: center; margin-top: 0; }
+
+/* Preserve the existing set-list and delete/edit affordances. Keep amount and
+   reps together on ordinary widths; long tags and large text can wrap. */
+.today-view .set-rows .record { gap: 8px; padding-block: 6px; font-variant-numeric: tabular-nums; }
+.today-view .set-rows .record > .equipment-record-title { min-width: 0; overflow-wrap: anywhere; }
+.today-view .set-rows .record > .t-sub { min-width: 0; overflow-wrap: anywhere; }
+
+/* Week calendar only. The seven dates, plan navigation and filled/empty
+   markers still come from the same WeekPlanView logic and original styles. */
+.card.week-calendar { padding: 6px 8px 12px; }
+.week-calendar .week-calendar-head { padding: 2px 4px 8px 8px; }
+.week-calendar .week-day { padding: 7px 0; gap: 4px; }
+.week-calendar .week-day strong { font-size: 1rem; font-weight: 600; }
+.week-calendar .week-day.is-active { background: var(--cal-selected-bg); color: var(--accent-text); }
+.week-calendar .week-day.is-active strong { color: var(--accent-text); }
+.week-day-content .card-head .icon-btn { min-width: var(--tap); min-height: var(--tap); flex: none; }
+.week-day-content .card-head .icon-btn.is-quiet::after { inset: 0; }
+@media (max-width: 374px) {
+  /* Seven 44px targets fit the 360px reference viewport without horizontal
+     scrolling; keep the original grid and no clipped date labels. */
+  .week-calendar .week-strip { gap: 0; }
+}
+
+/* Existing generic-specific pending and picker rules are deliberately kept. */
 .ux-generic-today .pending-set-label { color: var(--ink-2); font-size: var(--fs-sub); line-height: 1.38462; }
 .ux-generic-today .today-pending { align-self: start; min-height: 44px; text-align: left; }
 .free-training-start .free-plan-choice { align-self: center; min-height: 44px; }

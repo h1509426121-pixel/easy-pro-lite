@@ -17,3 +17,39 @@
 .data-history-sheet--generic .record-history-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .data-history-sheet--generic .record-history-copy .t-sub { text-align: left; overflow-wrap: anywhere; }
 .data-history-sheet--generic .record { min-height: 48px; }
+
+/* Handoff refinements: scoped to the data page and the shared GrowthList used
+   by both Recent Progress and All Progress. Keep page structure and typography
+   tokens unchanged elsewhere. */
+.track .panel[data-screen="data"] { padding-top: 4px; }
+.page-inner.data-page { gap: 14px; }
+.data-page .data-summary-grid { gap: 14px; }
+.data-page .data-summary-card { gap: 5px; }
+.data-page .data-summary-value { gap: 6px; font-variant-numeric: tabular-nums; flex-wrap: wrap; row-gap: 0; }
+.data-page .data-summary-value .t-display { font-size: var(--fs-display); font-weight: 700; letter-spacing: -0.025em; min-width: 0; overflow-wrap: anywhere; }
+.data-page .data-summary-meta, .data-page .data-summary-sports { color: var(--ink-3); }
+.data-page .data-summary-sports { margin-top: 0; }
+
+.data-page .data-growth-card { padding-top: 14px; padding-bottom: 8px; }
+.data-page .data-growth-card .card-head { margin-bottom: 6px; }
+/* GrowthList is shared by the home preview and the all-progress sheet.
+   The generic list rules remain unchanged; only this list gets the new rhythm. */
+.data-growth-list li .record { min-height: 56px; padding-block: 6px; }
+.data-growth-list .record .list-main { gap: 2px; }
+.data-growth-list .record .list-title { font-weight: 500; overflow-wrap: anywhere; }
+.data-growth-list .record .growth-date { color: var(--ink-3); }
+.data-growth-list .record .delta { color: var(--ok); font-variant-numeric: tabular-nums; align-items: baseline; }
+.data-growth-list .delta .delta-num { font-size: 1.125rem; font-weight: 600; color: inherit; text-align: right; }
+.data-growth-list .delta .delta-unit {
+  font-size: var(--fs-cap);
+  color: inherit;
+  flex: 0 0 3em;
+  width: 3em;
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+.data-page .data-body-card { padding-top: 12px; padding-bottom: 6px; }
+.data-page .data-body-card .body-grid { margin-top: 10px; }
+.data-page .data-body-card .body-cell strong { font-size: 1.375rem; line-height: 1.4; min-width: 0; overflow-wrap: anywhere; }
+.data-page .data-body-card .body-value { column-gap: 4px; }

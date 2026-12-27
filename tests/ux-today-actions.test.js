@@ -98,6 +98,34 @@ describe('generic new training actions',()=>{
    expect(find(existing,node=>node.props?.children==='建立训练计划')).toBeFalsy()
    expect(find(existing,node=>node.props?.mood==='rest')).toBeTruthy()
  })
+ it('only the existing rest card gets the fixed encouragement with the original 112px mascot',()=>{
+   const text='好好休息，也是训练的一部分。'
+   const blank=render({showPlanSetup:true})
+   expect(find(blank,n=>n.props?.children===text)).toBeFalsy()
+   const rest=render({showPlanSetup:false})
+   const card=find(rest,n=>n.props?.className==='card rest-card')
+   expect(card).toBeTruthy()
+   expect(find(card,n=>n.props?.mood==='rest').props.size).toBe(112)
+   const copy=find(card,n=>n.props?.children===text)
+   expect(copy).toBeTruthy()
+   expect(copy.props.className).toBe('t-sub')
+   const m={id:'preset:bench-press',name:'卧推',targetSets:3}
+   env.store.document.plans[0].days[weekdayNumber(day)]={moves:[m],isFreeDay:false}
+   expect(find(render(),n=>n.props?.children===text)).toBeFalsy()
+ })
+ it.each([0,2,3,4])('keeps the same functional plus button for %i out of 3 groups',count=>{
+   const m={id:'preset:bench-press',name:'卧推',targetSets:3}
+   env.store.document.plans[0].days[weekdayNumber(day)]={moves:[m],isFreeDay:false}
+   const slot=planSlotId(env.store.document.plans[0],weekdayNumber(day),m)
+   env.store.document.sets=Array.from({length:count},(_,index)=>({id:'set'+index,profileId:'p',day,movementId:m.id,mode:'total',weight:25,reps:10,planSlotId:slot}))
+   const node=render()
+   expect(find(node,n=>n.type===SetProgress).props).toMatchObject({done:count,target:3})
+   const add=find(node,n=>n.props?.['aria-label']==='卧推，记一组')
+   expect(add.props.className).toBe('add-set')
+   expect(add.props.disabled).not.toBe(true)
+   add.props.onClick()
+   expect(onOpenSet).toHaveBeenCalledWith(expect.objectContaining({movementId:m.id,day}))
+ })
  it('trial recording summary uses compact natural wording without changing older page copy',()=>{
    env.store.document.sets=[
      {id:'complete',profileId:'p',day,movementId:'preset:bench-press',mode:'total',weight:20,reps:10},

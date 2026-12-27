@@ -15,6 +15,7 @@ import { PORTRAIT_FLOOR, PORTRAIT_STAIRS, nameTypography, portraitBounds, presen
 import { useStore } from '../state/StoreContext.jsx'
 import useProfileScoped from '../hooks/useProfileScoped.js'
 import '../ux-settings.css'
+import '../ux-map-handoff.css'
 
 const DEFAULT_SIZE = { width: 390, height: 592 }
 const stationClass = (id, visibleIds, selectedId) => ['station', visibleIds.has(id) ? '' : 'is-dim', id === selectedId ? 'is-selected' : ''].filter(Boolean).join(' ')
@@ -473,6 +474,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
       <div className="map-tools">
         <div className="map-search-row">
           <div className="search-box">
+            <Icon name="search" size={20} className="map-search-icon" />
             <input className="input" type="search" value={query} placeholder="搜器械或动作" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
             {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
           </div>

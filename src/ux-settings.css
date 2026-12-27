@@ -48,3 +48,31 @@
 /* At extreme type sizes reclaim only a few pixels of inline padding, so the
    three compact options fit on one row even at 320px/200% text. */
 .drawer-body[data-settings-view="main"] [data-theme-row] .chip { padding-inline: clamp(5px, calc(18px - .5em), 8px); }
+
+/* Main settings only: retain its existing profile, groups and entry actions. */
+.drawer-body[data-settings-view="main"] { gap: 18px; }
+.drawer-body[data-settings-view="main"] > .group .group-title { margin: 0 0 8px 2px; color: var(--ink-3); }
+.drawer-body[data-settings-view="main"] > .profile-card .avatar { width: 44px; height: 44px; font-size: 1.125rem; }
+.drawer-body[data-settings-view="main"] > .profile-card .list-main { gap: 3px; }
+.drawer-body[data-settings-view="main"] > .profile-card .list-title { font-size: 1rem; font-weight: 600; }
+.drawer-body[data-settings-view="main"] .list-row { min-height: 52px; }
+.drawer-body[data-settings-view="main"] .list-group > li + li {
+  position: relative;
+  border-top: 0;
+}
+.drawer-body[data-settings-view="main"] .list-group > li + li::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--pad) auto;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+/* Use the same flat segmented material as the map filter. Scope the variables
+   to appearance, including both the JS floating thumb and first-paint fallback. */
+.drawer-body[data-settings-view="main"] [data-theme-row] > .chips--compact {
+  --choice-groove: var(--surface-2);
+  --choice-groove-shadow: none;
+  --choice-ceramic: var(--track-on);
+  --choice-shadow: var(--shadow-seg);
+}
