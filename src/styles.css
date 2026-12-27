@@ -335,6 +335,14 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 /* 暖灰浅槽 + 陶瓷浮片：所有同类选择器统一材质、字号与交互。槽外的空白是热区，保持 44px。
    单行全显，不横滑；较长标签仍按自然网格换行。只有浮片跟手移动，松手才提交选择。 */
 .chips { position: relative; isolation: isolate; display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; min-width: 0; margin: 0; touch-action: pan-y; --choice-radius: 999px; }
+/* All secondary category rails share the map's approved matte material.
+   Action tiles keep their separate primary-action visual treatment. */
+:is(.chips--parts, .chips--metrics, .chips--sports, .chips--segmented, .chips--compact, .picker-parts-rail) {
+  --choice-groove: var(--surface-2);
+  --choice-groove-shadow: none;
+  --choice-ceramic: var(--track-on);
+  --choice-shadow: var(--shadow-seg);
+}
 .chips::before { content: ''; position: absolute; z-index: -1; inset: 2px 0; border-radius: var(--choice-radius); background: var(--choice-groove); box-shadow: var(--choice-groove-shadow); pointer-events: none; }
 .chips[data-multiline="true"], .chips--sports, .chips--actions { --choice-radius: 13px; }
 .chips[data-multiline="false"] { --choice-radius: 999px; }

@@ -68,11 +68,3 @@
   background: var(--line);
   pointer-events: none;
 }
-/* Use the same flat segmented material as the map filter. Scope the variables
-   to appearance, including both the JS floating thumb and first-paint fallback. */
-.drawer-body[data-settings-view="main"] [data-theme-row] > .chips--compact {
-  --choice-groove: var(--surface-2);
-  --choice-groove-shadow: none;
-  --choice-ceramic: var(--track-on);
-  --choice-shadow: var(--shadow-seg);
-}

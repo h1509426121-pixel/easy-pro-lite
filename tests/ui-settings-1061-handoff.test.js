@@ -25,8 +25,8 @@ describe('confirmed UI handoff: main settings only', () => {
     expect(divider).toMatch(/background:\s*var\(--line\)/)
     expect(divider).toMatch(/pointer-events:\s*none/)
   })
-  it('keeps the existing chip interaction but flattens the material locally', () => {
-    const theme = rules('[data-theme-row] > .chips--compact')
+  it('keeps the existing chip interaction but uses the shared flat material', () => {
+    const theme = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8').match(/:is\(\.chips--parts,[^)]*\.chips--compact,[^)]*\)\s*\{([^}]*)\}/s)[1]
     expect(theme).toMatch(/--choice-groove:\s*var\(--surface-2\)/)
     expect(theme).toMatch(/--choice-groove-shadow:\s*none/)
     expect(theme).toMatch(/--choice-ceramic:\s*var\(--track-on\)/)
