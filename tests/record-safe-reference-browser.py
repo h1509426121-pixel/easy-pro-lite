@@ -110,12 +110,33 @@ def alignment(b,w,theme):
         assert not calls and not errors,(calls,errors)
         print(f'PASS {w} {theme}: confirmed free weights, prior N=1/2, continued values use latest active group without erasing prior-N reference',flush=True)
     finally:c.close()
+def clock_rollback(b):
+    c,p,calls,errors=begin(b,390,'dark')
+    try:
+        name='坐姿器械推胸'
+        add(p,name);number(p,'重量').fill('60');number(p,'次数').fill('10');one=save(p)
+        repeat=btn(p,name+'，再记一组与刚才相同')
+        expect(repeat).to_be_visible()
+        # User/device clock moves backwards by an hour in the same calendar day.
+        p.clock.set_fixed_time(start-timedelta(hours=1))
+        repeat.click()
+        assert records(p)==[one], 'future timestamp must not auto-record a set'
+        move_sheet(p,name);expect(number(p,'重量')).to_have_value('')
+        number(p,'重量').fill('47');number(p,'次数').fill('9');two=save(p)
+        assert records(p)==[one,two]
+        ids=p.evaluate("Object.values(JSON.parse(localStorage.getItem('easy-pro-device-v1')).friendTrialSessions)[0].active.ids")
+        assert ids==[two['id']],ids
+        assert not calls and not errors,(calls,errors)
+        print('PASS same-day clock rollback: no phantom repeat, fresh manual record, original bytes intact',flush=True)
+    finally:c.close()
 try:
     with sync_playwright() as pw:
         b=pw.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--disable-dev-shm-usage'])
-        for w,theme in [(320,'light'),(375,'dark'),(390,'light'),(430,'dark')]:
-            stale(b,w,theme)
-            alignment(b,w,theme)
+        if os.environ.get('CLOCK_ROLLBACK_ONLY')!='1':
+            for w,theme in [(320,'light'),(375,'dark'),(390,'light'),(430,'dark')]:
+                stale(b,w,theme)
+                alignment(b,w,theme)
+        clock_rollback(b)
         b.close()
 finally:
     server.shutdown();server.server_close()

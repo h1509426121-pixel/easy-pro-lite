@@ -2,7 +2,7 @@
 // 对齐范围：同人 + 同动作（归一化后）+ 同器械 + 同计重方式 + 同 perSide；组序 = 数组顺序。
 
 import { canonicalMovementId, MODE_ORDER, isWeightedMode } from './movements.js'
-import { trialSessionExpired } from './trainingSessionTiming.js'
+import { trialSessionFresh } from './trainingSessionTiming.js'
 import { comparableLoad, equipmentContextKey, loadContextOf, hasUncertainLoadNote } from './loadContext.js'
 
 const keyOf = (record) => JSON.stringify([record.profileId, canonicalMovementId(record.movementId), equipmentContextKey(record), record.mode, Boolean(record.perSide)])
@@ -188,7 +188,7 @@ export function quickRepeatDraft(document, ctx) {
  * earlier workouts today nor prior dates may be used to infer an unknown
  * station's weight. Explicit equipment/mode/context still constrain copies. */
 export function activeTrialRepeatDraft(document, ctx, active) {
-  if (!active || active.day !== ctx.day || !Array.isArray(active.ids) || !active.ids.length || trialSessionExpired(active)) return null
+  if (!active || active.day !== ctx.day || !Array.isArray(active.ids) || !active.ids.length || !trialSessionFresh(active)) return null
   const activeIds = new Set(active.ids)
   return quickRepeatDraft({...document,sets:document.sets.filter(set=>activeIds.has(set.id))},ctx)
 }

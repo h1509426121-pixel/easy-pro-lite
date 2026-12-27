@@ -2,10 +2,18 @@
 // Invalid legacy markers are not proof of an expired or continued workout.
 const TRIAL_REMINDER_DELAY = 4 * 60 * 60 * 1000
 export const validSessionTimestamp = value => Number.isSafeInteger(value) && value > 0
-export function trialSessionExpired(active, now = Date.now()) {
-  if (!active) return false
+function sessionAge(active, now) {
+  if (!active) return null
   const last = Object.hasOwn(active, 'lastActivityAt') ? active.lastActivityAt : active.startedAt
-  return validSessionTimestamp(last) && validSessionTimestamp(now) &&
-    (!Object.hasOwn(active, 'startedAt') || (validSessionTimestamp(active.startedAt) && active.startedAt <= last)) &&
-    now - last > TRIAL_REMINDER_DELAY
+  if (!validSessionTimestamp(last) || !validSessionTimestamp(now) || now < last ||
+      (Object.hasOwn(active, 'startedAt') && (!validSessionTimestamp(active.startedAt) || active.startedAt > last))) return null
+  return now - last
+}
+export function trialSessionExpired(active, now = Date.now()) {
+  const age = sessionAge(active, now)
+  return age !== null && age > TRIAL_REMINDER_DELAY
+}
+export function trialSessionFresh(active, now = Date.now()) {
+  const age = sessionAge(active, now)
+  return age !== null && age <= TRIAL_REMINDER_DELAY
 }

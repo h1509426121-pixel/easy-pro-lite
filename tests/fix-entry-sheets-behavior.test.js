@@ -217,7 +217,7 @@ describe('generic pending save affordance and feedback',()=>{
       const entry={...fields,day:today,movementId,equipmentId:'',id:'first',
         weight:20,reps:10,mode:'plates',planSlotId:null}
       env.store.document.sets=[entry]
-      env.store.device.friendTrialSessions={p:{active:{day:today,ids:['first']}}}
+      env.store.device.friendTrialSessions={p:{active:{day:today,ids:['first'],startedAt:Date.now()}}}
       const ctx={movementId,day:today,equipmentId:''}
       const view=render(SetSheet,ctx)
       expect(find(view,p=>p.label==='重量'&&p.unit).props).toMatchObject({value:20,unit:'kg 每侧'})
@@ -236,7 +236,7 @@ describe('generic pending save affordance and feedback',()=>{
       const entry={...fields,day:today,movementId,equipmentId:'',id:'latest',
         weight:20,reps:10,mode:'plates',planSlotId:null,loadContext:'machine:甲'}
       env.store.document.sets=[entry]
-      env.store.device.friendTrialSessions={p:{active:{day:today,ids:['latest']}}}
+      env.store.device.friendTrialSessions={p:{active:{day:today,ids:['latest'],startedAt:Date.now()}}}
       const ctx={movementId,day:today,equipmentId:'',loadContext:'machine:乙',initialMode:'plates'}
       const view=render(SetSheet,ctx)
       expect(find(view,p=>p.label==='重量'&&p.unit).props).toMatchObject({value:'',unit:'kg 每侧'})
@@ -319,7 +319,7 @@ describe('one set form for both old and new trainees',()=>{
     const ctx={...context,...extra}
     const old=row({equipmentId:ctx.equipmentId,...(ctx.loadContext ? {loadContext:ctx.loadContext} : {})})
     env.store.document.sets=[old]
-    env.store.device.friendTrialSessions={p:{active:{day:ctx.day,ids:[old.id]}}}
+    env.store.device.friendTrialSessions={p:{active:{day:ctx.day,ids:[old.id],startedAt:Date.now()}}}
     const frozen=JSON.stringify(env.store.document)
     const view=render(SetSheet,ctx,{friendProductRecording:false})
     expect(find(view,p=>p.label==='重量'&&p.unit)?.props).toMatchObject({value:30,unit:'kg 每侧'})
@@ -356,7 +356,7 @@ describe('an existing current-session physical station while the map is hidden',
     if(kind==='another-day')row.day='2020-02-02'
     env.store.document.sets=[row]
     env.store.device.gymModeByProfile={p:'generic'}
-    env.store.device.friendTrialSessions={p:{active:kind==='ended'?null:{day,ids:['previous']}}}
+    env.store.device.friendTrialSessions={p:{active:kind==='ended'?null:{day,ids:['previous'],startedAt:Date.now()}}}
     const ctx={profileId,day,movementId,equipmentId,mode:'plates',repeatFromId:row.id}
     const view=render(SetSheet,ctx)
     expect(find(view,p=>p.inputMode==='decimal').props.value).toBe(expected?40:'')

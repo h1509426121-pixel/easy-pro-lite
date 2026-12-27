@@ -193,5 +193,22 @@ try:
   saved=read(p)['sets']
   assert saved[:-1]==before and saved[-1]['loadContext']=='machine:新腿举器械' and saved[-1]['weight']==32
   assert not calls,calls
-  c.close();browser.close();print('PASS named but unrecorded own map station appears in ordinary record chooser, uncertain old loads remain untouched',flush=True)
+  c.close();print('PASS named but unrecorded own map station appears in ordinary record chooser, uncertain old loads remain untouched',flush=True)
+  # A friend with history from a different gym must be able to map a new
+  # physical station directly, without first adding the previous location.
+  prior=fixture()
+  prior['sets']=[row('oldgym','preset:machine-shoulder-press','器械推肩','machine:老健身房推肩机','total',25)]
+  c,p,calls=start(prior,390,'dark')
+  before=read(p)['sets']
+  p.get_by_role('button',name='添加器械',exact=True).click()
+  dlg=p.get_by_role('dialog',name='添加器械')
+  dlg.get_by_role('searchbox').fill('推肩机')
+  expect(dlg.get_by_role('button',name='添加 老健身房推肩机 器械推肩')).to_be_visible()
+  dlg.get_by_role('button',name='添加 推肩机 器械推肩',exact=True).click()
+  dlg.get_by_role('textbox',name='器械名称').fill('新健身房推肩机')
+  dlg.get_by_role('button',name='添加',exact=True).click()
+  expect(p.get_by_role('button',name='新健身房推肩机',exact=True)).to_be_visible()
+  assert len(read(p)['profiles'][0]['gymMap']['stations'])==1
+  assert read(p)['sets']==before and not calls
+  c.close();browser.close();print('PASS new gym machine can be added directly even with same-action history at old gym',flush=True)
 finally:server.shutdown()

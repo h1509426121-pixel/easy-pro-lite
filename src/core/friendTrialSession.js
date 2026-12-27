@@ -1,5 +1,5 @@
 import { sameEntry } from './entryDraft.js'
-import { trialSessionExpired, validSessionTimestamp as validTimestamp } from './trainingSessionTiming.js'
+import { trialSessionExpired, trialSessionFresh, validSessionTimestamp as validTimestamp } from './trainingSessionTiming.js'
 import { withoutRecord, validCalendarDay } from './schema.js'
 
 // Optional recording conveniences use the same local profile rules for all
@@ -51,7 +51,7 @@ export function markTrialSaved(device, profileId, event, today, slots = []) {
   const now = Date.now()
   // Ordinary saves never require finishing a prior session. If it is stale,
   // start fresh; only a deliberate Continue keeps those old active IDs.
-  const continuing = state.active?.day === today && !trialSessionExpired(state.active, now)
+  const continuing = state.active?.day === today && trialSessionFresh(state.active, now)
   if (state.active?.ids.includes(event.setId)) return null
   const ids = continuing ? state.active.ids : []
   const review = slots.length > 1 ? [...state.review, {id:event.setId,day:today,slots}] : state.review

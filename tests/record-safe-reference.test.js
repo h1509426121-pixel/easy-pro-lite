@@ -57,8 +57,8 @@ describe('continuation remains scoped to an explicitly active workout',()=>{
   it('does not transfer when explicit physical or load context changes',()=>{
     const a=row('a',{day:base.day,loadContext:'machine:A'})
     const doc={profiles:[{id:'p'}],sets:[a]}
-    expect(activeTrialRepeatDraft(doc,{...base,loadContext:'machine:B'},{day:base.day,ids:[a.id]})).toBeNull()
-    expect(activeTrialRepeatDraft(doc,{...base,loadContext:'machine:A'},{day:base.day,ids:[a.id]})).toMatchObject({weight:30,reps:8})
+    expect(activeTrialRepeatDraft(doc,{...base,loadContext:'machine:B'},{day:base.day,ids:[a.id],startedAt:Date.now()})).toBeNull()
+    expect(activeTrialRepeatDraft(doc,{...base,loadContext:'machine:A'},{day:base.day,ids:[a.id],startedAt:Date.now()})).toMatchObject({weight:30,reps:8})
   })
 })
 
@@ -81,4 +81,16 @@ it('new ordinary free weights are comparable only with correct modes and explici
 it('time and distance are explicitly labelled in the compact previous-session summary',()=>{
  expect(shortSet({movementId:'preset:plank',mode:'body',reps:45})).toBe('自重×45秒')
  expect(shortSet({movementId:'preset:farmers-walk',mode:'dumbbell',weight:15,reps:30})).toBe('15×30米')
+})
+
+it('does not carry anonymous loads across an unprovable session timestamp or a clock rollback',()=>{
+ const a=row('a',{day:base.day}),b=row('b',{day:base.day})
+ const doc={profiles:[{id:'p'}],sets:[a,b]}
+ const now=Date.now()
+ for(const active of [{day:base.day,ids:['a']},{day:base.day,ids:['a'],startedAt:now+60_000,lastActivityAt:now+60_000}]){
+  expect(activeTrialRepeatDraft(doc,base,active)).toBeNull()
+  const old={friendTrialSessions:{p:{active}}}
+  const saved=markTrialSaved(old,'p',{setId:b.id,profileId:'p',day:base.day},base.day)
+  expect(trialSessionFor(saved,'p').active.ids).toEqual(['b'])
+ }
 })

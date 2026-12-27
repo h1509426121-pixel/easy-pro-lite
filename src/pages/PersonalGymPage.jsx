@@ -88,7 +88,11 @@ export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTrainin
   }
   const showAdd=()=>{setPickerNonce(n=>n+1);setError('');layers.open(ADD_LAYER)}
   const finishAdd=()=>{setError('');layers.close(ADD_LAYER)}
-  const add=choices=>{if(persist(addPersonalStations(map,choices)))finishAdd()}
+  const add=choices=>{
+    const next=addPersonalStations(map,choices,candidates)
+    if(!next){setError('器械或名称有变化，请重新选择或改名。');return}
+    if(persist(next))finishAdd()
+  }
   const rename=()=>{
     if(!active)return
     setLabel(active.label);setError('');layers.open(RENAME_LAYER)

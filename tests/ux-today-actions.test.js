@@ -218,7 +218,7 @@ describe('generic new training actions',()=>{
    const row={id:'set-1',profileId:'p',day,movementId:'preset:machine-curl',equipmentId:'eq-07',loadContext:'',mode:'total',perSide:false,weight:13,reps:10,planSlotId:null}
    env.store.document.sets=[row]
    const options={showPlanSetup:true,trialSession:{}}
-   env.store.device.friendTrialSessions={p:{active:{day,ids:[row.id]}}}
+   env.store.device.friendTrialSessions={p:{active:{day,ids:[row.id],startedAt:Date.now()}}}
    let view=render(options)
    expect(find(view,n=>n.props?.['aria-label']?.startsWith('定位 器械弯举'))).toBeFalsy()
    find(view,n=>n.props?.['aria-label']==='器械弯举，记一组').props.onClick()

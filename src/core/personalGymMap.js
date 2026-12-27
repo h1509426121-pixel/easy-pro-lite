@@ -96,7 +96,10 @@ export function personalGymAddChoices(document,profileId,day){
   const profile=document?.profiles?.find(p=>p.id===profileId)
   if(profile?.gymMode!=='generic')return []
   const map=personalGymMapFor(profile), recent=personalGymCandidates(document,profileId,day)
-  const represented=new Set(recent.map(c=>personalGymMovementIdentity(c.movementId)))
+  // A named prior machine is just one possible location. Keep a prospective
+  // new location available without requiring the user to map the old machine.
+  // An unmarked/free/body candidate already provides the appropriate shortcut.
+  const represented=new Set(recent.filter(c=>!c.loadContext.startsWith('machine:')).map(c=>personalGymMovementIdentity(c.movementId)))
   const registered=new Set(map.stations.map(tileKey))
   // Do not let a newly named shortcut collide with a machine recorded on a
   // different day (including a future-dated row). No names from other owners.
@@ -164,12 +167,21 @@ export function addPersonalStation(map,candidate,{label='',id=defaultStationId()
 }
 
 /** Batch save is all-or-nothing. Preserve occupied positions and history. */
-export function addPersonalStations(map,choices){
+export function addPersonalStations(map,choices,currentChoices){
   if(!validatePersonalGymMap(map)||!Array.isArray(choices)||!choices.length||map.stations.length+choices.length>PERSONAL_GYM_LIMIT)return null
+  const live=currentChoices===undefined?null:Array.isArray(currentChoices)?new Map(currentChoices.map(c=>[c.key,c])):null
+  if(currentChoices!==undefined&&!live)return null
   let next=map
   for(const entry of choices){
     if(!entry||typeof entry!=='object')return null
-    next=addPersonalStation(next,entry.candidate,{label:entry.label,id:entry.id})
+    const opened=entry.candidate
+    const candidate=live?live.get(opened?.key):opened
+    // A selection can outlive a remote history refresh. Revalidate the
+    // context, mode and now-used names; never silently pick the new scale.
+    if(!candidate || (live && (candidate.movementId!==opened?.movementId ||
+       candidate.mode!==opened?.mode || candidate.loadContext!==opened?.loadContext ||
+       candidate.needsLabel!==opened?.needsLabel)))return null
+    next=addPersonalStation(next,candidate,{label:entry.label,id:entry.id})
     if(!next)return null
   }
   return next

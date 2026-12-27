@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import '../ux-today.css'
 import '../ux-friend-trial.css'
 import { FRIEND_TRIAL_STAGE2_ENABLED } from '../core/friendTrialPhase.js'
-import { trialReminderDue, trialSessionFor } from '../core/friendTrialSession.js'
+import { trialSessionFor } from '../core/friendTrialSession.js'
+import { trialSessionFresh } from '../core/trainingSessionTiming.js'
 
 import { createCustomMovement } from '../components/createMovement.js'
 import DateSheet from '../components/DateSheet.jsx'
@@ -320,7 +321,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   // override a machine the user explicitly switched to. SetSheet checks again.
   const addFromRow = (row, movementId, equipmentId, intent = {}) => {
     const ctx = { movementId, equipmentId, day, ...intent }
-    const active = trialSession && isToday && !trialReminderDue(device, profile.id) && trialSessionFor(device, profile.id).active
+    const session = trialSessionFor(device, profile.id).active
+    const active = trialSession && isToday && trialSessionFresh(session) ? session : null
     if (active?.day === day && row?.profileId === profile.id && row.day === day &&
       active.ids.includes(row.id) && isCountablePlanSet(row) && !hasUncertainLoadNote(row) &&
       canonicalMovementId(row.movementId, document) === canonicalMovementId(movementId, document) &&

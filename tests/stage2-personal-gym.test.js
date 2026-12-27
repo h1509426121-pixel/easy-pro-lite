@@ -154,3 +154,31 @@ it('allows another separately named fixed machine, but never duplicates a free-w
  expect(newMap.stations).toHaveLength(3)
  expect(newMap.stations[2].loadContext).not.toBe(newMap.stations[0].loadContext)
 })
+
+it('offers a different new fixed machine without forcing the user to add a previously used machine first',async()=>{
+ const {personalGymAddChoices,addPersonalStations}=await import('../src/core/personalGymMap.js')
+ const doc={...fixture,sets:[row('prior-only',machine,'total','machine:老健身房推肩机')]}
+ const choices=personalGymAddChoices(doc,'p',day)
+ const known=choices.find(c=>c.movementId===machine&&c.loadContext==='machine:老健身房推肩机')
+ const ordinary=choices.find(c=>c.movementId===machine&&c.needsLabel)
+ expect(known).toBeTruthy()
+ expect(ordinary).toMatchObject({loadContext:'',usedContexts:['machine:老健身房推肩机']})
+ const map=addPersonalStations(empty,[{candidate:ordinary,label:'新健身房推肩机'}],choices)
+ expect(map.stations).toHaveLength(1)
+ expect(map.stations[0].loadContext).toBe('machine:新健身房推肩机')
+ expect(doc.sets[0].loadContext).toBe('machine:老健身房推肩机')
+})
+
+it('rechecks pending multi-select against fresh machine identities after history is synced while the panel is open',async()=>{
+ const {personalGymAddChoices,addPersonalStations}=await import('../src/core/personalGymMap.js')
+ const opened={...fixture,sets:[]}
+ const stale=personalGymAddChoices(opened,'p',day).find(c=>c.movementId===machine)
+ const synced={...opened,sets:[row('newly-synced',machine,'total','machine:新到的旧器械')]}
+ const current=personalGymAddChoices(synced,'p',day)
+ const chosen=[{candidate:stale,label:'新到的旧器械',id:'gym-station:pending'}]
+ expect(addPersonalStations(empty,chosen,current)).toBeNull()
+ expect(empty.stations).toHaveLength(0)
+ expect(synced.sets[0].loadContext).toBe('machine:新到的旧器械')
+ const safe=addPersonalStations(empty,[{...chosen[0],label:'另一台新器械'}],current)
+ expect(safe.stations[0].loadContext).toBe('machine:另一台新器械')
+})

@@ -29,7 +29,8 @@ import { compareToAligned, hasUncertainLoadNote, readOnlyLoadReference, preferre
 import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, equipmentContextKey, comparableLoad, weightModeUnit } from '../core/loadContext.js'
 import { FRIEND_TRIAL_STAGE2_ENABLED } from '../core/friendTrialPhase.js'
 import { personalMachineChoices } from '../core/personalGymMap.js'
-import { trialSessionFor, trialReminderDue } from '../core/friendTrialSession.js'
+import { trialSessionFor } from '../core/friendTrialSession.js'
+import { trialSessionFresh } from '../core/trainingSessionTiming.js'
 import { createTrainingFeedback } from '../core/trainingFeedback.js'
 import { recordUsage } from '../core/experienceMetrics.js'
 import { createSetExperience } from '../core/experienceFlow.js'
@@ -224,8 +225,9 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
 
   // A '+' on an actual current-workout row may carry its original physical
   // station even when the map is hidden; never trust a naked stale map ID.
-  const active = !ctx.draft && ownerId === profile.id && ctx.day === localDate() && !trialReminderDue(device, ownerId)
-    ? trialSessionFor(device, ownerId).active : null
+  const session = trialSessionFor(device, ownerId).active
+  const active = !ctx.draft && ownerId === profile.id && ctx.day === localDate() && trialSessionFresh(session)
+    ? session : null
   const source = ctx.repeatFromId && active?.day === ctx.day && active.ids.includes(ctx.repeatFromId)
     ? document.sets.find(row => row.id === ctx.repeatFromId && row.profileId === ownerId && row.day === ctx.day &&
         canonicalMovementId(row.movementId) === canonicalMovementId(movementId) &&
