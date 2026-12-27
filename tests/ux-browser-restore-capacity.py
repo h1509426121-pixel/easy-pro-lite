@@ -103,7 +103,7 @@ def choose_import(page,path,count):
 
 def append_one(page,doc,count):
     page.get_by_role('button',name='选择自由加练动作',exact=True).click()
-    page.get_by_placeholder('搜索动作，或输入新动作名称').fill('哑铃弯举')
+    page.get_by_role('searchbox',name='搜索动作，或输入新动作名称',exact=True).fill('哑铃弯举')
     page.locator('.movement-picker-body').get_by_role('button',name='哑铃弯举',exact=False).first.click()
     page.get_by_role('spinbutton',name='每只',exact=True).fill('12')
     page.get_by_role('spinbutton',name='次数',exact=True).fill('9')

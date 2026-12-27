@@ -101,7 +101,7 @@ def fresh(browser,width,theme):
         p.get_by_role('button',name='训练',exact=True).click()
         # Entire fresh user path: free exercise without station, save, restart.
         p.get_by_role('button',name='开始训练',exact=True).click()
-        p.get_by_placeholder('搜索动作，或输入新动作名称').fill('哑铃弯举')
+        p.get_by_role('searchbox',name='搜索动作，或输入新动作名称',exact=True).fill('哑铃弯举')
         p.get_by_role('button',name='哑铃弯举',exact=False).first.click()
         p.get_by_role('spinbutton',name='次数').fill('9')
         p.locator('.set-save').click()

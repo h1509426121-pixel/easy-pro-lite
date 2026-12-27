@@ -55,7 +55,7 @@ class TestShell(unittest.TestCase):
         seed_legacy(page)
         page.goto(self.url)
         page.get_by_role("button", name="选择自由加练动作", exact=True).click()
-        page.get_by_placeholder("搜索动作，或输入新动作名称").fill("哑铃弯举")
+        page.get_by_role("searchbox",name="搜索动作，或输入新动作名称",exact=True).fill("哑铃弯举")
         page.get_by_role("button", name="哑铃弯举", exact=False).first.click()
         page.get_by_text("更多选项", exact=True).click()
         page.get_by_placeholder("可不填").fill("synthetic-unsaved-note")

@@ -13,15 +13,22 @@
 .ux-generic-today .today-pending { align-self: start; min-height: 44px; text-align: left; }
 .free-training-start .free-plan-choice { align-self: center; min-height: 44px; }
 .ux-generic-picker .picker-search .input::placeholder, .ux-generic-set-sheet .metric-input::placeholder { color: var(--ink-2); opacity: 1; }
+.ux-generic-picker .sheet-tools { container-type: inline-size; }
+.ux-compact-action-picker .sheet-tools { padding-top: 4px; }
+.ux-compact-action-picker .picker-search-row { display: flex; align-items: center; gap: 4px; }
+.ux-compact-action-picker .picker-search-row .picker-search { flex: 1; min-width: 0; }
+.ux-compact-action-picker .picker-close { flex: none; min-width: 44px; min-height: 44px; }
 .ux-generic-picker .picker-parts-rail {
-  display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x pan-y;
-  min-width: 0; max-width: 100%; background: var(--choice-groove); border-radius: 999px;
-  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-width: 0; max-width: 100%; background: var(--choice-groove); border-radius: 16px;
 }
-.ux-generic-picker .picker-parts-rail::-webkit-scrollbar { display: none; }
 .ux-generic-picker .picker-parts-rail > button {
-  flex: 1 0 44px; min-height: 44px; border: 0; border-radius: 999px;
+  min-width: 44px; min-height: 44px; border: 0; border-radius: 16px;
   padding: 4px; background: transparent; color: var(--ink-2); font: inherit;
-  font-size: var(--fs-sub); white-space: nowrap; touch-action: pan-x pan-y;
+  font-size: var(--fs-sub); white-space: normal; overflow-wrap: anywhere;
+}
+@container (min-width: 352px) and (min-width: 25em) {
+  .ux-generic-picker .picker-parts-rail { grid-template-columns: repeat(8, minmax(0, 1fr)); border-radius: 999px; }
+  .ux-generic-picker .picker-parts-rail > button { border-radius: 999px; }
 }
 .ux-generic-picker .picker-parts-rail > button[aria-pressed="true"] { color: var(--ink); background: var(--surface); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }

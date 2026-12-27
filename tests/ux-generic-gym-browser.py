@@ -88,7 +88,7 @@ try:
     historical=[r for r in rows(p) if r['id']=='historic-mapped'][0]
     assert historical['equipmentId']=='eq-26' and historical['weight']==31
     p.get_by_role('button',name='选择自由加练动作').click()
-    p.get_by_placeholder('搜索动作，或输入新动作名称').fill('我的个性化动作')
+    p.get_by_role('searchbox',name='搜索动作，或输入新动作名称',exact=True).fill('我的个性化动作')
     p.get_by_role('button',name='新增并选择 “我的个性化动作”').click()
     expect(p.locator('.set-equipment-row')).to_have_count(0)
     save(p,'10','11')

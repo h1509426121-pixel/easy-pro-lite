@@ -101,6 +101,18 @@ def free(browser,w,h,th):
         capture(p,'02-choice',w,th);click(p,'自由训练');expect(b(p,'开始训练')).to_be_visible()
         capture(p,'03-free-home',w,th);click(p,'开始训练')
         search=p.get_by_role('dialog').last.locator('input').first;expect(search).to_be_visible()
+        if a.stage=='after':
+            picker=p.get_by_role('dialog',name='选择动作')
+            expect(picker.get_by_role('heading',name='选择动作')).to_have_count(0)
+            expect(picker.get_by_role('button',name='关闭')).to_be_visible()
+            parts=picker.locator('.picker-parts-rail')
+            sizes=parts.locator('button').evaluate_all('''els=>els.map(e=>{const r=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();return {label:e.innerText,w:r.width,h:r.height,left:r.left,right:r.right,min:p.left,max:p.right,textFits:e.scrollWidth<=e.clientWidth+1}})''')
+            assert len(sizes)==8 and all(x['w']>=43.9 and x['h']>=43.9 and x['left']>=x['min']-1 and x['right']<=x['max']+1 and x['textFits'] for x in sizes),sizes
+            assert parts.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+            parts.get_by_role('button',name='腿部').click()
+            expect(parts.get_by_role('button',name='腿部')).to_have_attribute('aria-pressed','true')
+            parts.get_by_role('button',name='全部').click()
+            expect(parts.get_by_role('button',name='全部')).to_have_attribute('aria-pressed','true')
         capture(p,'04-movement-picker',w,th)
         rail=p.locator('.chips--parts').last
         if rail.count() and rail.is_visible():

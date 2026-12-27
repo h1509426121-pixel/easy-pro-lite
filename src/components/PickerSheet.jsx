@@ -74,6 +74,9 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   // 切任何部位，弹窗、胶囊条与「新增动作」都纹丝不动，不会随列表条数上下跳。
   const tall = showSearch || filters.length > 0
   const genericPicker = movementList && options.some(option => option.genericDiscovery)
+  // When the search and action list already explain the task, use one toolbar.
+  // Sheet still retains its accessible dialog name. Existing legacy sheets keep their header.
+  const compactActionPicker = genericPicker && showSearch && title === '选择动作'
   const partItems = [{ value: '', label: '全部' }, ...filters.map((entry) => ({ value: entry, label: entry, shortLabel: bodyCategoryShortLabel(entry) }))]
   const pickPart = entry => setFilter(filter === entry ? '' : entry)
   const row = option => (
@@ -119,26 +122,26 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   ) : null
 
   return (
-    <Sheet open={open} onClose={onClose} label={title} className={[tall ? 'sheet-tall' : '', genericPicker ? 'ux-generic-picker' : ''].filter(Boolean).join(' ')}>
-      <header className="sheet-head">
+    <Sheet open={open} onClose={onClose} label={title} className={[tall ? 'sheet-tall' : '', genericPicker ? 'ux-generic-picker' : '', compactActionPicker ? 'ux-compact-action-picker' : ''].filter(Boolean).join(' ')}>
+      {!compactActionPicker && <header className="sheet-head">
         <h2 className="t-head">{title}</h2>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
-      </header>
+      </header>}
       {tall ? (
         <>
           {/* 顶部固定工具区：不随列表滚动，搜索框与胶囊之间留出清楚的一档。 */}
           <div className="sheet-tools">
             {showSearch && (
-              <label className="picker-search">
+              <div className={compactActionPicker ? "picker-search-row" : "picker-search-wrap"}><label className="picker-search">
                 <Icon name="search" size={16} />
-                <input ref={searchRef} className="input" type="search" value={query} placeholder={searchPlaceholder} aria-label={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
+                <input ref={searchRef} className="input" type="search" value={query} placeholder={compactActionPicker ? '搜索或新增动作' : searchPlaceholder} aria-label={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
                 {/* 清空后把焦点还给输入框：软键盘不收起，可以接着打下一个词。 */}
                 {query && (
                   <button type="button" className="icon-btn is-quiet" onClick={() => { setQuery(''); searchRef.current?.focus() }} aria-label="清空搜索">
                     <Icon name="close" size={16} />
                   </button>
                 )}
-              </label>
+              </label>{compactActionPicker && <button type="button" className="icon-btn picker-close" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>}</div>
             )}
             {filters.length > 0 && (
               genericPicker ? <div className="picker-parts-rail" role="group" aria-label="动作训练部位">

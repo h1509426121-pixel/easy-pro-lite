@@ -39,13 +39,10 @@ try:
       rail=p.locator('.picker-parts-rail')
       sizes=rail.locator('button').evaluate_all('(elements)=>elements.map(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height])')
       assert all(x>=43.9 and y>=43.9 for x,y in sizes),sizes
-      if width==320:
-        assert rail.evaluate('(e)=>e.scrollWidth>e.clientWidth')
-        rail.evaluate('(e)=>e.scrollLeft=e.scrollWidth')
-        assert rail.evaluate('(e)=>e.scrollLeft>0')
-        rail.evaluate('(e)=>e.scrollLeft=0')
+      assert rail.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+      expect(rail.get_by_role('button',name='腿部')).to_be_in_viewport()
       screen(p,f'{width}-{theme}-picker.png')
-      p.get_by_placeholder('搜索动作，或输入新动作名称').fill('平板杠铃卧推')
+      p.get_by_label('搜索动作，或输入新动作名称',exact=True).fill('平板杠铃卧推')
       p.get_by_role('dialog',name='选择动作').get_by_role('button',name='平板杠铃卧推',exact=False).first.click()
       weight=p.locator('.metric-input').first
       expect(weight).to_have_value('')

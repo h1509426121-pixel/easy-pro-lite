@@ -48,7 +48,7 @@ class TestKeyboardEntry(unittest.TestCase):
         seed_legacy(p)
         p.goto(self.url)
         p.get_by_role('button',name='选择自由加练动作').click()
-        p.get_by_placeholder('搜索动作，或输入新动作名称').fill('平板支撑')
+        p.get_by_role('searchbox',name='搜索动作，或输入新动作名称',exact=True).fill('平板支撑')
         p.get_by_role('button',name='平板支撑',exact=False).first.click()
         before = len(self.rows())
         expect(p.locator('.set-body input[type=number]')).to_have_count(1)

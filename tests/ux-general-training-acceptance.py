@@ -58,7 +58,7 @@ try:
             # Explicitly free training of the SAME movement must remain a
             # real group, without adding credit to the replacement slot.
             p.get_by_role('button',name='选择自由加练动作').click()
-            p.get_by_placeholder('搜索动作，或输入新动作名称').fill('哑铃高脚杯深蹲')
+            p.get_by_role('searchbox',name='搜索动作，或输入新动作名称',exact=True).fill('哑铃高脚杯深蹲')
             p.get_by_role('dialog',name='选择自由加练动作').get_by_role('button',name='哑铃高脚杯深蹲',exact=False).first.click()
             p.get_by_role('spinbutton').first.fill('12')
             p.get_by_role('spinbutton',name='次数',exact=True).fill('10')

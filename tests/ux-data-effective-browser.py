@@ -31,7 +31,7 @@ with sync_playwright() as pw:
             start=page.get_by_role('button',name='开始训练',exact=True)
             if start.is_visible(): start.click()
             else: page.get_by_role('button',name='选择自由加练动作',exact=True).click()
-            page.get_by_placeholder('搜索动作，或输入新动作名称').fill(movement)
+            page.get_by_role('searchbox',name='搜索动作，或输入新动作名称',exact=True).fill(movement)
             print('searched',flush=True)
             page.locator('.movement-picker-body').get_by_role('button',name=movement,exact=False).first.click()
             page.get_by_role('spinbutton',name='重量',exact=True).fill('')
