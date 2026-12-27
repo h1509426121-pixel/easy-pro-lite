@@ -27,16 +27,23 @@ it('only exact recipient plan hint enters new draft; no stale previous from anot
 
 it('candidate SQL public movement key/name and station tables equal JS catalogue; no drifting aliases',async()=>{
  const {readFileSync}=await import('node:fs')
- const {trainingMovementOptions,trainingMovementKey,EQUIPMENT,isTrainingStation,equipmentMoves}=await import('../src/core/movements.js')
+ const {trainingMovementOptions,trainingMovementKey,TRAINING_PRESETS,EQUIPMENT,isTrainingStation,equipmentMoves}=await import('../src/core/movements.js')
  const document={profiles:[{id:'portable',gymMode:'generic'}]}
  const choices=trainingMovementOptions([],{document})
  const sql=readFileSync(new URL('../scripts/sql/easy_stage2_buddy_training_v2.sql',import.meta.url),'utf8')
+ const migration=readFileSync(new URL('../scripts/sql/easy_stage2_training_catalog_extension.sql',import.meta.url),'utf8')
  const literal=x=>"'"+x.replace(/'/g,"''")+"'"
  const names=sql.split('select case easy_stage2_private.training_key(mid) ')[1].split(' else null end')[0]
- expect(choices).toHaveLength(104)
+ expect(choices).toHaveLength(116)
  expect((names.match(/ when |^when /g)||[]).length).toBe(104)
+ const extendedNames=migration.split('select case easy_stage2_private.training_key(mid) ')[1].split(' else null end')[0]
+ expect((extendedNames.match(/ when |^when /g)||[]).length).toBe(116)
+ expect(TRAINING_PRESETS).toHaveLength(12)
+ const legacyIds=new Set(TRAINING_PRESETS.map(p=>p.id))
  for(const row of choices){
-  expect(names).toContain('when '+literal(trainingMovementKey(row.id,document))+' then '+literal(row.name))
+  const expected='when '+literal(trainingMovementKey(row.id,document))+' then '+literal(row.name)
+  expect(extendedNames).toContain(expected)
+  if(!legacyIds.has(row.id))expect(names).toContain(expected)
  }
  for(const station of EQUIPMENT){
   const row=sql.split('\n').find(line=>line.startsWith(' when '+literal(station.id)+' then easy_stage2_private.training_key(movement) in '))

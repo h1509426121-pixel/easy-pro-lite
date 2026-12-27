@@ -37,7 +37,7 @@ try:
    p=c.new_page();p.clock.install(time=day+'T12:00:00');p.set_default_timeout(7000);p.goto(url)
    p.get_by_role('button',name='地图',exact=True).click()
    return c,p,outside
-  for width in (320,375,430):
+  for width in (320,375,390,430):
    for theme in ('light','dark'):
     c,p,calls=start(fixture(),width,theme)
     expect(p.locator('[data-personal-gym]')).to_be_visible()
@@ -45,6 +45,7 @@ try:
     before=read(p)
     p.get_by_role('button',name='添加器械',exact=True).click()
     p.get_by_role('button',name='添加 黄机 器械推肩').click()
+    p.get_by_role('button',name='添加',exact=True).click()
     expect(p.get_by_role('button',name='黄机',exact=True)).to_be_visible()
     p.get_by_role('button',name='＋ 添加器械').click()
     p.get_by_role('button',name='添加 倒蹬 倒蹬').click()
@@ -63,6 +64,8 @@ try:
     assert [(s['x'],s['y']) for s in map['stations']]==[(2,2),(1,0)],map
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
     assert p.locator('.personal-gym-grid').evaluate('(el)=>el.scrollWidth<=el.clientWidth+1')
+    expect(p.locator('.personal-gym-cell.is-empty')).to_have_count(0)
+    assert p.locator('.personal-gym-cell.is-placeholder').evaluate_all('(cells)=>cells.every(c=>getComputedStyle(c).visibility==="hidden")')
     p.reload();p.get_by_role('button',name='地图',exact=True).click()
     expect(p.get_by_role('button',name='黄机',exact=True)).to_be_visible()
     assert read(p)['profiles'][0]['gymMap']==map
@@ -104,10 +107,49 @@ try:
     c.close();print(f'PASS personal gym build/reposition/reload: {width}px {theme}',flush=True)
   c,p,calls=start(fixture(empty=True),375,'light')
   expect(p.get_by_text('这里还没有器械')).to_be_visible()
-  p.get_by_role('button',name='开始训练',exact=True).click()
+  p.get_by_role('button',name='训练',exact=True).click()
   expect(p.locator('[data-screen=today]')).to_have_attribute('aria-hidden','false')
   assert 'gymMap' not in read(p)['profiles'][0]
-  c.close();print('PASS blank map is optional',flush=True)
+  p.get_by_role('button',name='地图',exact=True).click()
+  p.get_by_role('button',name='添加器械',exact=True).click()
+  picker=p.get_by_role('dialog',name='添加器械',exact=True)
+  expect(picker).to_be_visible()
+  # Native/browser back closes the sheet without writing anything.
+  p.evaluate('history.back()');expect(picker).to_have_count(0)
+  assert 'gymMap' not in read(p)['profiles'][0]
+  p.get_by_role('button',name='添加器械',exact=True).click()
+  picker.get_by_role('searchbox',name='搜索器械或动作').fill('杠铃卧推')
+  picker.get_by_role('button',name='添加 卧推架 平板杠铃卧推',exact=True).click()
+  picker.get_by_role('textbox',name='器械名称').fill('卧推架A')
+  picker.get_by_role('searchbox',name='搜索器械或动作').fill('腿举')
+  picker.get_by_role('button',name='添加 腿举机 倒蹬',exact=True).click()
+  picker.get_by_role('textbox',name='器械名称').fill('新腿举')
+  picker.get_by_role('button',name='添加 2 台器械',exact=True).click()
+  expect(picker).to_have_count(0)
+  expect(p.get_by_role('button',name='卧推架A',exact=True)).to_be_visible()
+  expect(p.get_by_role('button',name='新腿举',exact=True)).to_be_visible()
+  old=read(p)
+  assert [(s['label'],s['x'],s['y'],s['loadContext']) for s in old['profiles'][0]['gymMap']['stations']]==[('卧推架A',0,0,'standard-free-weight'),('新腿举',1,0,'machine:新腿举')]
+  assert not old['sets']
+  p.get_by_role('button',name='调整位置',exact=True).click()
+  a=p.get_by_role('button',name='卧推架A',exact=True).bounding_box()
+  b=p.get_by_role('button',name='新腿举',exact=True).bounding_box()
+  p.mouse.move(a['x']+a['width']/2,a['y']+a['height']/2);p.mouse.down()
+  p.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2,steps=8);p.mouse.up()
+  stations=read(p)['profiles'][0]['gymMap']['stations']
+  assert [(s['x'],s['y']) for s in stations]==[(1,0),(0,0)],stations
+  p.get_by_role('button',name='卧推架A',exact=True).click()
+  p.get_by_role('button',name='改名',exact=True).click()
+  p.get_by_role('dialog',name='器械改名').get_by_role('textbox',name='器械名称').fill('1号卧推架')
+  p.get_by_role('dialog',name='器械改名').get_by_role('button',name='保存',exact=True).click()
+  expect(p.get_by_role('button',name='1号卧推架',exact=True)).to_be_visible()
+  actual=read(p)['profiles'][0]['gymMap']['stations'][0]
+  assert actual['id']==stations[0]['id'] and actual['loadContext']==stations[0]['loadContext'] and (actual['x'],actual['y'])==(1,0)
+  p.get_by_role('button',name='完成',exact=True).click()
+  assert read(p)['sets']==old['sets'] and read(p)['plans']==old['plans']
+  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+  assert not calls,calls
+  c.close();print('PASS blank map optional; common station search, multi-select and naming; drag swap and rename keep identity and history',flush=True)
   c,p,calls=start(fixture(generic=False),375,'light')
   expect(p.locator('.map-viewport')).to_be_visible()
   expect(p.locator('[data-personal-gym]')).to_have_count(0)
@@ -151,5 +193,22 @@ try:
   saved=read(p)['sets']
   assert saved[:-1]==before and saved[-1]['loadContext']=='machine:新腿举器械' and saved[-1]['weight']==32
   assert not calls,calls
-  c.close();browser.close();print('PASS named but unrecorded own map station appears in ordinary record chooser, uncertain old loads remain untouched',flush=True)
+  c.close();print('PASS named but unrecorded own map station appears in ordinary record chooser, uncertain old loads remain untouched',flush=True)
+  # A friend with history from a different gym must be able to map a new
+  # physical station directly, without first adding the previous location.
+  prior=fixture()
+  prior['sets']=[row('oldgym','preset:machine-shoulder-press','器械推肩','machine:老健身房推肩机','total',25)]
+  c,p,calls=start(prior,390,'dark')
+  before=read(p)['sets']
+  p.get_by_role('button',name='添加器械',exact=True).click()
+  dlg=p.get_by_role('dialog',name='添加器械')
+  dlg.get_by_role('searchbox').fill('推肩机')
+  expect(dlg.get_by_role('button',name='添加 老健身房推肩机 器械推肩')).to_be_visible()
+  dlg.get_by_role('button',name='添加 推肩机 器械推肩',exact=True).click()
+  dlg.get_by_role('textbox',name='器械名称').fill('新健身房推肩机')
+  dlg.get_by_role('button',name='添加',exact=True).click()
+  expect(p.get_by_role('button',name='新健身房推肩机',exact=True)).to_be_visible()
+  assert len(read(p)['profiles'][0]['gymMap']['stations'])==1
+  assert read(p)['sets']==before and not calls
+  c.close();browser.close();print('PASS new gym machine can be added directly even with same-action history at old gym',flush=True)
 finally:server.shutdown()

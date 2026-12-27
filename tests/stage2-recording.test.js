@@ -8,7 +8,7 @@ const doc=sets=>({sets,profiles:[{id:'p',gymMode:'generic'}]})
 describe('active-session continuation defaults',()=>{
  it('continues actual mode, weight, reps and machine label; not a prior same-day or prior-day record',()=>{
    const rows=[r('outside',{weight:90,mode:'total'}),r('previous',{day:'2026-12-26',weight:80}),r('first'),r('last',{weight:25,reps:9,loadContext:'machine:红色'})]
-   const active={day,ids:['previous','first','last']}
+   const active={day,ids:['previous','first','last'],startedAt:Date.now()}
    const result=activeTrialRepeatDraft(doc(rows),context,active)
    expect(result).toMatchObject({mode:'plates',weight:25,reps:9,loadContext:'machine:红色',equipmentId:''})
    expect(activeTrialRepeatDraft(doc(rows),context,null)).toBeNull()
@@ -17,11 +17,11 @@ describe('active-session continuation defaults',()=>{
  })
  it('unknown machine can continue only from explicit active ids; keeps actual counting mode',()=>{
    const rows=[r('untagged'),r('outside',{mode:'total',weight:90})]
-   expect(activeTrialRepeatDraft(doc(rows),context,{day,ids:['untagged']})).toMatchObject({weight:20,reps:10,mode:'plates'})
+   expect(activeTrialRepeatDraft(doc(rows),context,{day,ids:['untagged'],startedAt:Date.now()})).toMatchObject({weight:20,reps:10,mode:'plates'})
    expect(activeTrialRepeatDraft(doc(rows),context,{day,ids:[]})).toBeNull()
  })
  it('explicit machine, physical equipment, counting mode, owner and plan slot prevent mismatched copy',()=>{
-   const row=r('a',{loadContext:'machine:A'}),active={day,ids:['a']}
+   const row=r('a',{loadContext:'machine:A'}),active={day,ids:['a'],startedAt:Date.now()}
    for(const fields of [{loadContext:'machine:B',mode:'plates'},{equipmentId:'eq-12'},{mode:'total'},{profileId:'other'},{planSlotId:'other'}]) {
      expect(activeTrialRepeatDraft(doc([row]),{...context,...fields},active)).toBeNull()
    }
@@ -42,7 +42,7 @@ describe('plain incomplete-record save labels',()=>{
 
 it('does not turn an unconfirmed or estimated active entry into a new verified weight',()=>{
   const rows=[r('ok'),r('unsure',{note:'重量待确认'})]
-  expect(activeTrialRepeatDraft(doc(rows),context,{day,ids:['ok','unsure']})).toBeNull()
+  expect(activeTrialRepeatDraft(doc(rows),context,{day,ids:['ok','unsure'],startedAt:Date.now()})).toBeNull()
   expect(prefillFor({aligned:rows[1],today:[]},false)).toEqual({weight:'',reps:'12'})
   expect(prefillFor({aligned:null,today:rows},false)).toEqual({weight:'',reps:'12'})
 })

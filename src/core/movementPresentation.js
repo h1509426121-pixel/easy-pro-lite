@@ -1,6 +1,6 @@
 // 展示分类，绝不是动作归一化。所有成员保留自己的 ID、计重方式、历史、计划和指导。
 import { canonicalMovementId, PRESET_BY_ID, equipmentMoves, isTrainingStation } from './movements.js'
-import { movementAliases } from './movementAliases.js'
+import { movementAliases, normalizeMovementSearchText } from './movementAliases.js'
 
 export const MOVEMENT_FAMILIES = [
   ['cable-fly', 'low-fly', 'high-fly'],
@@ -11,6 +11,9 @@ export const MOVEMENT_FAMILIES = [
   ['farmers-walk', 'suitcase-carry'],
   ['push-up', 'incline-push'],
   ['bridge', 'single-bridge'],
+  ['bench-press', 'barbell-incline-press', 'barbell-decline-press'],
+  ['deadlift', 'sumo-deadlift'],
+  ['goblet-squat', 'dumbbell-squat'],
 ].map(group => group.map(id => 'preset:' + id))
 
 // 退出常规目录，不删除动作定义或器械支持关系。精确名称仍可重新使用原 ID。
@@ -38,8 +41,8 @@ export function enabledArchiveIds(document, profileId) {
   return enabled
 }
 export const exactChoice = (option, query) => {
-  const text = String(query || '').trim().toLowerCase()
-  return Boolean(text) && [option.label, ...(option.aliases || [])].some(name => String(name || '').trim().toLowerCase() === text)
+  const text = normalizeMovementSearchText(query)
+  return Boolean(text) && [option.label, ...(option.aliases || [])].some(name => normalizeMovementSearchText(name) === text)
 }
 export function visibleMovementChoice(option, query = '', enabled = new Set(), preferred = '') {
   return !isArchivedMovement(option.movementId || option.value)
@@ -85,10 +88,10 @@ export function movementFamilies(items, { preferred = '', searching = false, rev
 
 /** 精确名称或已知别名才自动选择；器械名、肌群等模糊命中不猜动作。 */
 export function exactMovementForEquipment(equipmentId, query) {
-  const text = String(query || '').trim().toLowerCase()
+  const text = normalizeMovementSearchText(query)
   if (!text) return ''
   const matches = equipmentMoves(equipmentId).filter(id => [PRESET_BY_ID[id]?.name, ...movementAliases(id)]
-    .some(name => name?.trim().toLowerCase() === text))
+    .some(name => normalizeMovementSearchText(name) === text))
   return matches.length === 1 ? matches[0] : ''
 }
 

@@ -128,7 +128,7 @@ def workout(browser,kind):
   if kind=='D':
    b(p,'地图').click();expect(p.locator('[data-personal-gym]')).to_be_visible()
    # Current map UI may start from an empty map; use a known label for this path.
-   b(p,'添加器械').click();b(p,'添加 旧器械 倒蹬').click()
+   b(p,'添加器械').click();b(p,'添加 旧器械 倒蹬').click();b(p,'添加').click()
    expect(b(p,'旧器械')).to_be_visible()
    check(kind+' building map cannot alter history',lambda:eq_value(read(p)['sets'],original['sets']))
    b(p,'旧器械').click();expect(sheet(p)).to_be_visible()

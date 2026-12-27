@@ -1,4 +1,5 @@
 import { sameEntry } from './entryDraft.js'
+import { trialSessionExpired, trialSessionFresh, validSessionTimestamp as validTimestamp } from './trainingSessionTiming.js'
 import { withoutRecord, validCalendarDay } from './schema.js'
 
 // Optional recording conveniences use the same local profile rules for all
@@ -27,18 +28,13 @@ export function trialSessionFor(device, profileId) {
 const patch = (device, profileId, value) => ({
   friendTrialSessions: { ...device?.friendTrialSessions, [profileId]: value },
 })
-const TRIAL_REMINDER_DELAY = 4 * 60 * 60 * 1000
-const validTimestamp = value => Number.isSafeInteger(value) && value > 0
 
 // Only trust the stored last activity (or a genuine start when no activity
 // exists). A legacy/malformed marker is not proof of four hours' inactivity.
 export function trialReminderDue(device, profileId, now = Date.now()) {
   const active = trialSessionFor(device, profileId).active
   if (!active || !validCalendarDay(active.day)) return false
-  const last = Object.hasOwn(active, 'lastActivityAt') ? active.lastActivityAt : active.startedAt
-  return validTimestamp(last) && validTimestamp(now) &&
-    (!Object.hasOwn(active, 'startedAt') || (validTimestamp(active.startedAt) && active.startedAt <= last)) &&
-    now - last > TRIAL_REMINDER_DELAY
+  return trialSessionExpired(active, now)
 }
 export function touchTrialSession(device, profileId, now = Date.now()) {
   const state = trialSessionFor(device, profileId)
@@ -52,11 +48,14 @@ export function touchTrialSession(device, profileId, now = Date.now()) {
 export function markTrialSaved(device, profileId, event, today, slots = []) {
   if (!event?.setId || event.profileId !== profileId || event.day !== today) return null
   const state = trialSessionFor(device, profileId)
-  const ids = state.active?.day === today ? state.active.ids : []
-  if (ids.includes(event.setId)) return null
-  const review = slots.length > 1 ? [...state.review, {id:event.setId,day:today,slots}] : state.review
   const now = Date.now()
-  const startedAt = state.active?.day === today && validTimestamp(state.active.startedAt) && state.active.startedAt <= now ? state.active.startedAt : now
+  // Ordinary saves never require finishing a prior session. If it is stale,
+  // start fresh; only a deliberate Continue keeps those old active IDs.
+  const continuing = state.active?.day === today && trialSessionFresh(state.active, now)
+  if (state.active?.ids.includes(event.setId)) return null
+  const ids = continuing ? state.active.ids : []
+  const review = slots.length > 1 ? [...state.review, {id:event.setId,day:today,slots}] : state.review
+  const startedAt = continuing && validTimestamp(state.active.startedAt) && state.active.startedAt <= now ? state.active.startedAt : now
   return patch(device, profileId, { ...state, review, active: { day: today, ids: [...ids, event.setId], startedAt, lastActivityAt: now } })
 }
 export function finishTrialSession(device, profileId, guest) {

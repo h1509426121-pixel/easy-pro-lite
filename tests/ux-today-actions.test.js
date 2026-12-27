@@ -133,6 +133,55 @@ describe('generic new training actions',()=>{
    add.props.onClick()
    expect(onOpenSet).toHaveBeenCalledWith(expect.objectContaining({movementId:m.id,day}))
  })
+ it('unmapped empty plan row opens recording directly; recorded row still expands details',()=>{
+   const m={id:'preset:bench-press',name:'卧推',targetSets:3}
+   env.store.document.plans[0].days[weekdayNumber(day)]={moves:[m],isFreeDay:false}
+   const slot=planSlotId(env.store.document.plans[0],weekdayNumber(day),m)
+   const title=()=>find(render(),n=>n.props?.className==='move-title')
+   const detail=()=>find(render(),n=>n.props?.className==='move-detail')
+   expect(title().props['aria-label']).toBe('卧推，打开记组')
+   title().props.onClick()
+   expect(onOpenSet).toHaveBeenLastCalledWith({movementId:m.id,equipmentId:'',day,planSlotId:slot})
+   expect(title().props['aria-expanded']).toBeUndefined()
+   detail().props.onClick()
+   expect(onOpenSet).toHaveBeenCalledTimes(2)
+   expect(title().props['aria-expanded']).toBeUndefined()
+   env.store.document.sets=[{id:'r',profileId:'p',day,movementId:m.id,mode:'total',weight:30,reps:8,planSlotId:slot,planIntentVersion:1}]
+   expect(title().props['aria-label']).toBe('卧推，查看已记录组')
+   expect(title().props['aria-expanded']).toBe(false)
+   title().props.onClick()
+   expect(title().props['aria-expanded']).toBe(true)
+   expect(onOpenSet).toHaveBeenCalledTimes(2)
+ })
+ it('last training actions toggle in both directions; selection starts a new free group but never copies prior records',()=>{
+   env.store.document.sets=[
+     {id:'prior1',profileId:'p',day:addDays(day,-1),movementId:'preset:bench-press',mode:'total',weight:25,reps:10},
+     {id:'prior2',profileId:'p',day:addDays(day,-1),movementId:'preset:dumbbell-curl',mode:'dumbbell',weight:10,reps:8},
+     {id:'other',profileId:'other',day:addDays(day,-1),movementId:'preset:lat-pulldown',mode:'total',weight:99,reps:10}
+   ]
+   const button=()=>find(render({showPlanSetup:true}),n=>n.props?.className?.includes('repeat-training-toggle'))
+   expect(button().props['aria-expanded']).toBe(false)
+   button().props.onClick()
+   expect(button().props['aria-expanded']).toBe(true)
+   const list=find(render({showPlanSetup:true}),n=>n.props?.['aria-label']==='上次训练动作')
+   expect(list).toBeTruthy()
+   const record=find(list,n=>n.type==='button'&&n.props?.children==='记一组')
+   record.props.onClick()
+   expect(onOpenSet).toHaveBeenLastCalledWith({movementId:'preset:bench-press',equipmentId:'',day,planSlotId:null})
+   expect(env.store.commit).not.toHaveBeenCalled()
+   button().props.onClick()
+   expect(button().props['aria-expanded']).toBe(false)
+   expect(find(render({showPlanSetup:true}),n=>n.props?.['aria-label']==='上次训练动作')).toBeFalsy()
+   expect(env.store.document.sets).toHaveLength(3)
+ })
+ it('explicit empty non-rest plan retains a free-training entry and never draws rest or completion',()=>{
+   env.store.document.plans[0].days[weekdayNumber(day)]={moves:[],isFreeDay:false}
+   const node=render({showPlanSetup:false})
+   expect(find(node,n=>n.props?.children==='自由训练')).toBeTruthy()
+   expect(find(node,n=>n.props?.['aria-label']==='添加动作')).toBeTruthy()
+   expect(find(node,n=>n.props?.mood==='rest'||n.props?.mood==='completed')).toBeFalsy()
+   expect(find(node,n=>n.props?.role==='progressbar')).toBeFalsy()
+ })
  it('uses the same count and actionable pending label with or without session actions',()=>{
    env.store.document.sets=[
      {id:'complete',profileId:'p',day,movementId:'preset:bench-press',mode:'total',weight:20,reps:10},
@@ -169,11 +218,15 @@ describe('generic new training actions',()=>{
    const row={id:'set-1',profileId:'p',day,movementId:'preset:machine-curl',equipmentId:'eq-07',loadContext:'',mode:'total',perSide:false,weight:13,reps:10,planSlotId:null}
    env.store.document.sets=[row]
    const options={showPlanSetup:true,trialSession:{}}
-   env.store.device.friendTrialSessions={p:{active:{day,ids:[row.id]}}}
+   env.store.device.friendTrialSessions={p:{active:{day,ids:[row.id],startedAt:Date.now()}}}
    let view=render(options)
    expect(find(view,n=>n.props?.['aria-label']?.startsWith('定位 器械弯举'))).toBeFalsy()
    find(view,n=>n.props?.['aria-label']==='器械弯举，记一组').props.onClick()
    expect(onOpenSet).toHaveBeenLastCalledWith(expect.objectContaining({equipmentId:row.equipmentId,mode:row.mode,perSide:false,repeatFromId:row.id}))
+   env.store.device.friendTrialSessions={p:{active:{day,ids:[row.id],startedAt:Date.now()-18_000_001,lastActivityAt:Date.now()-14_400_001}}}
+   view=render(options)
+   find(view,n=>n.props?.['aria-label']==='器械弯举，记一组').props.onClick()
+   expect(onOpenSet).toHaveBeenLastCalledWith({movementId:row.movementId,equipmentId:'',day,planSlotId:null})
    env.store.device.friendTrialSessions={}
    view=render(options)
    find(view,n=>n.props?.['aria-label']==='器械弯举，记一组').props.onClick()
@@ -212,7 +265,7 @@ describe('generic new training actions',()=>{
    expect(details).toBeTruthy()
    expect(details.props.onEdit).toBeTypeOf('function')
  })
- it('map opt-in is a display setting: generic planned plus still carries the slot; explicit free picker never does',()=>{
+ it('map opt-in is a display setting: generic planned plus still carries the slot; explicit free picker passes null',()=>{
    const m={id:'preset:bench-press',name:'卧推',pointId:'eq-29',targetSets:3}
    env.store.document.plans[0].days[weekdayNumber(day)]={moves:[m],isFreeDay:false}
    env.store.device.gymModeByProfile={p:'mapped'}
@@ -227,7 +280,7 @@ describe('generic new training actions',()=>{
    expect(onLocate).toHaveBeenCalledWith('eq-29',m.id,{planSlotId:slot})
    find(node,n=>n.props?.['aria-label']==='选择自由加练动作').props.onClick()
    env.picker.mock.calls.at(-1)[0].onPick(m.id)
-   expect(onOpenSet.mock.calls.at(-1)[0]).not.toHaveProperty('planSlotId')
+   expect(onOpenSet.mock.calls.at(-1)[0]).toHaveProperty('planSlotId',null)
  })
 
  it('generic mapped free group uses its own last equipment, not the matching plan substitution, and expands independently',()=>{

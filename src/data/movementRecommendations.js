@@ -87,6 +87,19 @@ export const MOVEMENT_RECOMMENDATIONS = {
   'equipment:eq-33b': { repMin: 10, repMax: 15, unit: 'reps' },
 }
 
+// 普通训练的独立新增预设：不改旧器械的推荐值。已审核的五个旧
+// 器械别名继续经原来的推荐入口解析。这里只补没有建议内容的动作。
+export const EXTRA_TRAINING_RECOMMENDATIONS = Object.fromEntries([
+  ['barbell-squat',6,10], ['barbell-incline-press',6,10],
+  ['barbell-hip-thrust',8,12], ['barbell-romanian-deadlift',8,12],
+  ['dumbbell-fly',10,15], ['dumbbell-bulgarian-split-squat',8,12], ['dips',6,12],
+  ['barbell-decline-press',6,10], ['back-extension',10,15], ['dumbbell-front-raise',10,15],
+  ['barbell-close-grip-press',6,10], ['barbell-skull-crusher',8,12],
+  ['sit-up',8,15], ['russian-twist',8,15], ['ab-wheel',6,12],
+  ['smith-hip-thrust',8,12], ['sumo-deadlift',6,10], ['dumbbell-squat',8,12],
+  ['seated-calf-raise',10,20],
+].map(([slug,repMin,repMax]) => ['preset:'+slug,{repMin,repMax,unit:'reps'}]))
+
 // The table retains original definitions, while the lookup uses the same
 // canonical identity as plans. Approved trial aliases keep their old advice.
 const RECOMMENDATIONS_BY_ID = Object.fromEntries(Object.entries(MOVEMENT_RECOMMENDATIONS).map(([id, value]) => [canonicalMovementId(id), value]))
@@ -101,6 +114,15 @@ export function recommendationFor(movementId) {
   const id = canonicalMovementId(movementId)
   if (typeof id !== 'string' || !id) return null
   if (Object.hasOwn(RECOMMENDATIONS_BY_ID, id)) return RECOMMENDATIONS_BY_ID[id]
+  if (Object.hasOwn(EXTRA_TRAINING_RECOMMENDATIONS,id)) return EXTRA_TRAINING_RECOMMENDATIONS[id]
+  // The reviewed legacy pairs share equivalent guidance even in the
+  // non-release development build, where their stored IDs stay separate.
+  const reviewedSource = {
+    'preset:machine-shoulder-press':'equipment:eq-11','preset:lying-leg-curl':'equipment:eq-41',
+    'preset:machine-calf-raise':'equipment:eq-12','preset:machine-hip-thrust':'equipment:eq-16',
+    'preset:hack-squat':'equipment:eq-37',
+  }[id]
+  if (reviewedSource) return MOVEMENT_RECOMMENDATIONS[reviewedSource]
   // The release scope is bound after module load and can change on logout.
   // Match only an existing explicitly canonicalized recommendation.
   const source = Object.keys(MOVEMENT_RECOMMENDATIONS).find(raw => canonicalMovementId(raw) === id)

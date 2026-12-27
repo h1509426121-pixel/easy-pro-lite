@@ -13,8 +13,8 @@ it('shares one logical action picker across map and profile; five legacy raw IDs
  for(const document of [old,friend])for(const gymMode of ['generic','mapped']){
   movements.bindDocumentLegacyMovements(document)
   const rows=movements.trainingMovementOptions([],{document,gymMode})
-  expect(rows).toHaveLength(104)
-  expect(new Set(rows.map(r=>movements.trainingMovementKey(r.id,document))).size).toBe(104)
+  expect(rows).toHaveLength(116)
+  expect(new Set(rows.map(r=>movements.trainingMovementKey(r.id,document))).size).toBe(116)
   const {items,filters}=movementPickerOptions(rows,{gymMode})
   for (const r of rows) expect(filterPickerOptions(items,{query:r.name,movementList:true}).some(i=>i.value===r.id),r.name).toBe(true)
   shapes.push({logical:items.map(i=>[movements.trainingMovementKey(i.value,document),i.label,i.category]),filters})

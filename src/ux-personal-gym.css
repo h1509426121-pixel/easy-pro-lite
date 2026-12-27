@@ -15,8 +15,18 @@
 .personal-gym-controls > .t-sub { flex:1; min-width:0; }
 .personal-gym-controls > .text-btn { flex:none; min-height:var(--tap); }
 .personal-gym-add .input { width:100%; }
-.personal-gym-choices .list-row { padding-inline:0; }
+.personal-gym-choices .list-row { padding-inline:12px; }
 .personal-gym-choices .list-main { min-width:0; flex:1; }
 .personal-gym-choices .list-title { display:block; overflow-wrap:anywhere; }
 .personal-gym-plus { flex:none; color:var(--accent-text); }
 .personal-gym-error { color:var(--danger); overflow-wrap:anywhere; }
+/* Invisible placeholders maintain the positions users already arranged. */
+.personal-gym-cell.is-placeholder { visibility:hidden; pointer-events:none; border:0; background:transparent; }
+.personal-gym-card[data-editing="true"] .personal-gym-cell:not(.is-empty) { touch-action:none; cursor:grab; user-select:none; }
+.personal-gym-cell.is-drop-target { outline:2px solid var(--accent); outline-offset:-2px; }
+.personal-gym-sheet .picker-search { width:100%; min-width:0; }
+.personal-gym-sheet .picker-search .input { min-width:0; }
+.personal-gym-choices .list-row[aria-pressed="true"] { color:var(--accent-text); }
+.personal-gym-choice-name { padding:0 12px 12px; }
+.personal-gym-choice-name .input,.personal-gym-rename .input { width:100%; }
+.personal-gym-rename { min-height:0; display:flex; flex-direction:column; }

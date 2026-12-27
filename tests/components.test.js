@@ -611,11 +611,14 @@ describe('弹层', () => {
     expect(html).toContain('45 kg × 10 次')
   })
 
-  it('记组：没有同条件记录时，给出别的器械上最近的一组做一键沿用', () => {
+  it('记组：没有同条件记录时，展示其他器械的历史，但不能一键复制', () => {
     // 卧推只在 eq-29 上练过；现在在 eq-28 上记，没有可对齐的记录
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-28', day: DAY }, onClose: noop, onReplace: noop }), seeded())
     expect(html).toContain('上次没有同条件记录')
-    expect(html).toContain('沿用 12月10日 其他器械：45 kg × 10 次')
+    expect(html).toContain('其他器械 · 仅供参考')
+    expect(html).toContain('45 kg 总重 × 10 次')
+    expect(html).not.toContain('fill-btn')
+    expect(html).not.toContain('value="45"')
     expect(html).not.toContain('未标器械旧记录参考')
   })
 
@@ -1642,7 +1645,7 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
 
     const training = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), trainingToday(newDeviceDocument()))
     expect(training).toContain('class="set-progress"')
-    expect(training).toContain('aria-expanded="false"')
+    expect(training).toContain('aria-label="平板杠铃卧推，打开记组"')
     expect(training).toContain('aria-label="平板杠铃卧推，记一组"')
 
     const sheet = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', day: DAY }, onClose: noop, onReplace: noop }), seeded())

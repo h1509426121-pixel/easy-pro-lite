@@ -8,8 +8,8 @@ import { canonicalMovementId } from './movements.js'
 export const hasUncertainLoadNote = row => /待确认|待补|估计|待核|回忆/.test(row?.note || '')
 
 export const FREE_WEIGHT_CONTEXT = 'standard-free-weight'
-const BARBELL = new Set(['bench-press','barbell-curl','barbell-row','barbell-overhead-press','deadlift','barbell-squat','barbell-incline-press','barbell-hip-thrust','barbell-romanian-deadlift'])
-const DUMBBELL = new Set(['hammer-curl','dumbbell-extension','dumbbell-shoulder-press','dumbbell-curl','dumbbell-bench-press','dumbbell-incline-press','dumbbell-row','dumbbell-lateral-raise','goblet-squat','dumbbell-romanian-deadlift','prone-row','db-reverse','wrist','reverse-wrist','farmers-walk','suitcase-carry','dumbbell-fly','dumbbell-bulgarian-split-squat'])
+const BARBELL = new Set(['bench-press','barbell-curl','barbell-row','barbell-overhead-press','deadlift','barbell-squat','barbell-incline-press','barbell-hip-thrust','barbell-romanian-deadlift','barbell-decline-press','barbell-close-grip-press','barbell-skull-crusher','sumo-deadlift'])
+const DUMBBELL = new Set(['hammer-curl','dumbbell-extension','dumbbell-shoulder-press','dumbbell-curl','dumbbell-bench-press','dumbbell-incline-press','dumbbell-row','dumbbell-lateral-raise','goblet-squat','dumbbell-romanian-deadlift','prone-row','db-reverse','wrist','reverse-wrist','farmers-walk','suitcase-carry','dumbbell-fly','dumbbell-bulgarian-split-squat','dumbbell-front-raise','dumbbell-squat'])
 const FREE_MODES = new Set(['total','plates','bar'])
 
 export function standardFreeWeight(movementId, mode) {

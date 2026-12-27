@@ -25,11 +25,12 @@ import { ownerForMovement, planSetIntentFields, planSlotId, usesExplicitPlanInte
 import { dayDecisionProjection } from '../core/dayPlanState.js'
 import { isPendingTrainingSet } from '../core/dataProgress.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
-import { compareToAligned, hasUncertainLoadNote, fallbackReference, preferredMode, preferredPerSide, setReference, activeTrialRepeatDraft } from '../core/setReference.js'
+import { compareToAligned, hasUncertainLoadNote, readOnlyLoadReference, preferredMode, preferredPerSide, setReference, activeTrialRepeatDraft } from '../core/setReference.js'
 import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, equipmentContextKey, comparableLoad, weightModeUnit } from '../core/loadContext.js'
 import { FRIEND_TRIAL_STAGE2_ENABLED } from '../core/friendTrialPhase.js'
 import { personalMachineChoices } from '../core/personalGymMap.js'
 import { trialSessionFor } from '../core/friendTrialSession.js'
+import { trialSessionFresh } from '../core/trainingSessionTiming.js'
 import { createTrainingFeedback } from '../core/trainingFeedback.js'
 import { recordUsage } from '../core/experienceMetrics.js'
 import { createSetExperience } from '../core/experienceFlow.js'
@@ -136,7 +137,7 @@ export function pendingSaveLabel({mode,weight,reps,timed=false,distance=false}) 
 export const shortSet = (set) => {
   const weight = set.mode === 'bar' ? '空杆' : set.mode === 'body' ? '自重' : Number.isFinite(set.weight) ? set.weight : '重量未填'
   const reps = Number.isInteger(set.reps) ? set.reps : isDistance(set.movementId) ? '距离未填' : isTimed(set.movementId) ? '时长未填' : '次数未填'
-  return `${weight}×${reps}${isDistance(set.movementId) && Number.isInteger(set.reps) ? '米' : ''}${hasUncertainLoadNote(set) ? '（待确认）' : ''}`
+  return `${weight}×${reps}${Number.isInteger(set.reps) ? isDistance(set.movementId) ? '米' : isTimed(set.movementId) ? '秒' : '' : ''}${hasUncertainLoadNote(set) ? '（待确认）' : ''}`
 }
 
 /** 保存成功的提示文案：修改只说「已更新第 N 组」；新记一组在有提升时带上正向差值。 */
@@ -224,8 +225,9 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
 
   // A '+' on an actual current-workout row may carry its original physical
   // station even when the map is hidden; never trust a naked stale map ID.
-  const active = !ctx.draft && ownerId === profile.id && ctx.day === localDate()
-    ? trialSessionFor(device, ownerId).active : null
+  const session = trialSessionFor(device, ownerId).active
+  const active = !ctx.draft && ownerId === profile.id && ctx.day === localDate() && trialSessionFresh(session)
+    ? session : null
   const source = ctx.repeatFromId && active?.day === ctx.day && active.ids.includes(ctx.repeatFromId)
     ? document.sets.find(row => row.id === ctx.repeatFromId && row.profileId === ownerId && row.day === ctx.day &&
         canonicalMovementId(row.movementId) === canonicalMovementId(movementId) &&
@@ -354,14 +356,15 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const controlProps = useStepHold(open !== false)
 
   const ref = reference(draft)
-  // 没有同条件记录时（换了器械、第一次练这个动作），给一条别的器械上最近的记录做一键沿用。
-  const fallback = useMemo(
-    () =>
-      ref.aligned
-        ? null
-        : fallbackReference(document.sets, { profileId: ownerId, movementId, equipmentId: draft.equipmentId, generic, loadContext: draft.loadContext, mode: draft.mode, perSide: draft.perSide, day: draft.day, excludeId: editing?.id || '' }),
-    [document.sets, ownerId, movementId, draft.equipmentId, draft.loadContext, generic, draft.mode, draft.perSide, draft.day, editing?.id, ref.aligned],
-  )
+  // Other or unconfirmed resistance scales are useful reading-only hints.
+  // Even a mapped station's different-machine history is not a one-tap copy.
+  const historyHint = useMemo(() => ref.aligned ? null : readOnlyLoadReference(document.sets, {
+    profileId: ownerId, movementId, equipmentId: draft.equipmentId, loadContext: draft.loadContext,
+    mode: draft.mode, perSide: draft.perSide, day: draft.day, excludeId: editing?.id || '',
+    activeIds: active?.day === draft.day ? active.ids : [],
+  }), [document.sets, ownerId, movementId, draft.equipmentId, draft.loadContext, draft.mode,
+    draft.perSide, draft.day, editing?.id, ref.aligned, active])
+  const historyHintLabel = historyHint && (comparableLoad(historyHint) && comparableLoad({...draft, movementId}) ? '其他器械 · 仅供参考' : '器械未确认 · 仅供参考')
   const weighted = isWeightedMode(draft.mode)
   const weight = weighted ? parseEntryNumber(draft.weight) : null
   const reps = parseEntryNumber(draft.reps, true)
@@ -374,7 +377,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const item = EQUIPMENT_BY_ID[draft.equipmentId]
   // 只有相对上次真的变了才给差值胶囊；持平时不显示任何噪音。
   const changed = diff ? [diff.weight, diff.reps].filter((value) => value !== null && value !== 0) : []
-  const referenceExpandable = ref.rows.length > 1 || Boolean(fallback) || changed.length > 0
+  const referenceExpandable = ref.rows.length > 1 || changed.length > 0
   // 差值胶囊的单位与方向跟着计重方式走：计时是秒、每侧要写清是哪一侧；
   // 助力模式下重量越少越好，助力加重是退步，不能标成绿色进步。
   const weightUnit = draft.mode === 'plates' ? ' kg/侧' : draft.mode === 'dumbbell' ? ' kg/只' : ' kg'
@@ -519,27 +522,18 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         <div className="sheet-body set-body" onFocusCapture={keepVisible}>
-          {/* 上次第 N 组与摘要合成一条可点整行的折叠栏：默认收起，原有整轮 / 差值 / 跨器械参考全部保留。 */}
-          {(ref.aligned || fallback) && (referenceExpandable ? <details className="ref-bar">
+          {/* Exact prior-N alignment keeps its expandable whole-session and
+              difference panel; different-machine history is read-only below. */}
+          {ref.aligned && (referenceExpandable ? <details className="ref-bar">
             <summary>
-              <span>{ref.aligned ? `上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组` : '上次没有同条件记录'}</span>
+              <span>{`上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组`}</span>
               <span className="ref-bar-right">
-                <strong>{describeSet(ref.aligned || fallback)}{hasUncertainLoadNote(ref.aligned || fallback)?' · 待确认':''}</strong>
+                <strong>{describeSet(ref.aligned)}{hasUncertainLoadNote(ref.aligned)?' · 待确认':''}</strong>
                 <Icon name="chevronDown" size={16} />
               </span>
             </summary>
             <div className="ref-panel">
               {ref.rows.length > 1 && <p className="ref-line ref-ladder">上次全轮：{ref.rows.map(shortSet).join(' · ')}</p>}
-              {fallback && !hasUncertainLoadNote(fallback) && draft.weight === '' && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost fill-btn"
-                  onClick={() => patch({ weight: Number.isFinite(fallback.weight) ? fallback.weight : '', reps: Number.isInteger(fallback.reps) ? fallback.reps : '' })}
-                >
-                  沿用 {shortDate(fallback.day)} {fallback.equipmentId ? '其他器械' : '未标器械'}：{describeSet(fallback)}
-                </button>
-              )}
-              {fallback && (draft.weight !== '' || hasUncertainLoadNote(fallback)) && <p className="ref-line">其他器械参考：{shortDate(fallback.day)} · {describeSet(fallback)}{hasUncertainLoadNote(fallback)?' · 待确认':''}</p>}
               {changed.length > 0 && (
                 <p className="diff-row">
                   {diff.weight !== null && diff.weight !== 0 && <span className={weightIsProgress ? 'pill is-up' : 'pill'}>{signed(diff.weight, weightUnit)}</span>}
@@ -551,6 +545,10 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             <span>{`上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组`}</span>
             <span className="ref-bar-right"><strong>{describeSet(ref.aligned)}{hasUncertainLoadNote(ref.aligned)?' · 待确认':''}</strong></span>
           </div>)}
+          {historyHint && <div className="ref-bar ref-static ref-readonly">
+            <span>{!generic && draft.equipmentId ? '上次没有同条件记录 · ' : ''}{shortDate(historyHint.day)} · {historyHintLabel}</span>
+            <span className="ref-bar-right"><strong>{describeSet(historyHint, {explicitTotal:true})}{hasUncertainLoadNote(historyHint) ? ' · 待确认' : ''}</strong></span>
+          </div>}
           {weighted && (
             <MetricRow
               label={weightLabel}

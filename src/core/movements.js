@@ -14,7 +14,8 @@ export const PRESETS = presetsData.presets
 // Extra ordinary-gym movements have their own immutable preset IDs. Only the
 // five reviewed Stage 1 aliases may join a legacy movement identity.
 export const GENERIC_PRESETS = presetsData.genericPresets || []
-export const PRESET_BY_ID = Object.fromEntries([...PRESETS, ...GENERIC_PRESETS].map((preset) => [preset.id, preset]))
+export const TRAINING_PRESETS = presetsData.trainingPresets || []
+export const PRESET_BY_ID = Object.fromEntries([...PRESETS, ...GENERIC_PRESETS, ...TRAINING_PRESETS].map((preset) => [preset.id, preset]))
 export const FRIEND_TRIAL_CATALOG = import.meta.env?.VITE_EASY_FRIEND_TRIAL_STAGE1 === 'true'
 const FRIEND_RELEASE_CATALOG = import.meta.env?.VITE_EASY_FRIEND_RELEASE === 'true'
 const independentGeneric = document => Array.isArray(document?.profiles) && document.profiles.length === 1 &&
@@ -224,7 +225,7 @@ const standaloneTrainingIds = new Set(standaloneTrainingMovements.map(({ id }) =
  * the existing writers. The logical display key carries no station/location. */
 export function trainingMovementOptions(customMovements = [], { document } = {}) {
   const legacy = !unifiedMovementCatalogEnabled(document) && !independentGeneric(document)
-  const presets = [...PRESETS, ...GENERIC_PRESETS].map(({ id, name }) => ({
+  const presets = [...PRESETS, ...GENERIC_PRESETS, ...TRAINING_PRESETS].map(({ id, name }) => ({
     id: (legacy && originalTrainingIds.get(id)) || id, name,
   }))
   return [...presets,
