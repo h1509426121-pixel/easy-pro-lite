@@ -92,10 +92,10 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
       try{if(typeof api.setLiteName==='function'){const result=await api.setLiteName(planned.sourceName,identity.ownerId);same(c);publish({account:{...state.account,displayName:result.display_name}})}}catch{}
       return scope
     },
-    async bootstrapUsername(){
+    async bootstrapUsername({preserveLegacy=false}={}){
       checkPrivate()
       if(!identity||!scope||!scope.active||!state.bindingRequired||!state.account?.accountName||
-          scope.profileId!==identity.ownerId||storage.getItem(STORE_KEY)!==null||
+          scope.profileId!==identity.ownerId||(!preserveLegacy&&storage.getItem(STORE_KEY)!==null)||
           scope.getItem(STORE_KEY)!==null||scope.getItem(BACKUP_KEY)!==null)throw Error('原记录保留，请先核对账号档案。')
       const c={epoch,identity,scope}
       if(bootstrapFlight?.scope===scope)return bootstrapFlight.promise

@@ -66,6 +66,13 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const privateBackupLabel = autoSync ? (buddyService.autoSyncStatus || '等待同步') : buddyService?.backupV3Enabled ? '云备份已开启' : '仅本机'
   const [view, setView] = useState('main')
   const [stopSyncScope, setStopSyncScope] = useState(null)
+  const [restorePointerFocus, setRestorePointerFocus] = useState(false)
+  useEffect(() => {
+    if (open === false || view !== 'backup') { setRestorePointerFocus(false); return }
+    const keyboard = event => { if (event.key === 'Tab' || event.key === 'Enter' || event.key === ' ') setRestorePointerFocus(false) }
+    window.addEventListener('keydown', keyboard, true)
+    return () => window.removeEventListener('keydown', keyboard, true)
+  }, [open, view])
   useEffect(() => { if (open === false || view !== 'sync') setStopSyncScope(null) }, [open, view])
   // 初次打开抽屉保持静止，只有真正切进子页或从子页返回时才播方向动画（避免停稳瞬间再闪第二下）。
   const [nav, setNav] = useState('')
@@ -446,7 +453,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   </button>
                 </li>
                 <li>
-                  <label className="list-row file-btn">
+                  <label className="list-row file-btn" data-pointer-focus={restorePointerFocus ? "true" : undefined} onPointerDown={() => setRestorePointerFocus(true)}>
                     <span className="list-main"><span className="list-title">从文件恢复</span></span>
                     <span className="list-side"><Icon name="chevron" size={16} /></span>
                     <input type="file" accept="application/json,.json" onChange={onFile} />
@@ -493,7 +500,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <summary className="list-row"><span className="list-main"><span className="list-title">数据使用</span></span><Icon name="chevron" size={16}/></summary>
                 <div className="settings-data-content stack">
                   <ExperiencePrivacy />
-                  {showLegacySync && !buddyService?.protectedPair && <p className="t-body">原共享空间不是个人账号。知道原共享信息的人可能查看或修改训练与身体数据。</p>}
+                  {showLegacySync && !buddyService?.protectedPair && <p className="t-body">共享空间：知道共享信息的人可查看或修改训练和身体数据。</p>}
                 </div>
               </details>
               <UpdateCard canApply={() => sync.status !== 'syncing' && !window.document.querySelector('[data-editing="true"]')} />

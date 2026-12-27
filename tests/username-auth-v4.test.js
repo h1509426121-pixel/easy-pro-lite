@@ -96,6 +96,13 @@ describe('named account transport with stable verified UID',()=>{
     const me=await f.client.restore()
     expect(me).not.toHaveProperty('account_name')
   })
+  it('V4 enabled still resolves an existing numeric account without username registration',async()=>{
+    const f=transport(path=>path==='easy_v2_me'?response({user_id:A,name:'旧账号',must_change_password:false}):null,true)
+    await f.client.login('111 1111-1111','12345678')
+    expect(f.calls[0]).toMatchObject({path:'easy-phone-auth',body:{action:'resolve',phone:'11111111111'}})
+    expect(f.calls.some(call=>call.path==='easy-username-auth')).toBe(false)
+    expect(await f.client.restore()).not.toHaveProperty('account_name')
+  })
   it('sync validates owner, revisions and duplicate batch rows; immutable snapshot sent through authenticated RPC',async()=>{
     const row={kind:'profile',id:A,revision:'1',value:{id:A},deleted:false}
     const f=transport((path)=>path==='easy_v4_lite_sync_pull'?response({owner_id:A,profile_id:A,revision:'1',next:'1',rows:[row],legacy_backup:false}):path==='easy_v4_lite_sync_push'?response({owner_id:A,profile_id:A,operation_id:op,status:'applied',rows:[row]}):null)

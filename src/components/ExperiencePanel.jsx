@@ -36,9 +36,9 @@ export function createFeedbackSubmitter(sendFeedback) {
 // Full information is available on demand, without starting data collection.
 export function ExperiencePrivacy() {
   return <div className="stack">
-    <p className="t-body">反馈只发送给维护者，不附训练记录。请勿填写私人信息。</p>
-    <p className="t-body">开启后，每周向维护者发送本设备的使用次数、耗时和报错汇总，不含训练、昵称或身体数据。</p>
-    <p className="t-body">统计不区分训练人，人数少时不能保证绝对匿名。关闭后不再发送，已发送的汇总不会自动撤回。</p>
+    <p className="t-body">反馈仅给维护者，不附训练记录，勿填隐私。</p>
+    <p className="t-body">每周向维护者发送使用次数、耗时和报错，不含训练、昵称或身体数据。</p>
+    <p className="t-body">统计不区分训练人，人数少时可能被识别。关闭后不再发送，已发不撤回。</p>
   </div>
 }
 

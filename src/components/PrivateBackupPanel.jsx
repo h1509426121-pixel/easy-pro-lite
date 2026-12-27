@@ -1,4 +1,5 @@
 import {useRef,useState} from 'react'
+import {accountNameValid} from '../core/accountName.js'
 import Icon from './Icon.jsx'
 import AccountRecoveryPanel from './AccountRecoveryPanel.jsx'
 
@@ -31,6 +32,8 @@ export default function PrivateBackupPanel({service}){
    running.current=true;setBusy(true);setMessage('')
    try{await fn()}catch(e){setMessage(e?.message||'暂时无法完成，原记录保留。')}finally{running.current=false;setBusy(false);setPassword('')}
  }
+ const usernameMode=Boolean(service?.usernameEnabled||service?.account?.loginName)
+ const accountValid=mode==='register' ? (usernameMode?accountNameValid(number):/^\d{11}$/.test(number.trim())) : (usernameMode?Boolean(number.trim()):/^\d{11}$/.test(number.trim()))
  const autoSync=service?.autoSync===true&&Boolean(service.account)
  if(!service?.backupV3Available&&!autoSync)return null
  const status=privateBackupStatus(service)
@@ -64,12 +67,12 @@ export default function PrivateBackupPanel({service}){
    {expanded&&<div className="backup-controls stack">
      {service.blocked?<p className="t-sub">保留原同步方式。先核对个人档案，原记录不会自动迁移。</p>:!service.account?
        <form className="stack" onSubmit={e=>{e.preventDefault();void run(()=>mode==='register'?service.onRegister(number,password):service.onLogin(number,password))}}>
-         <p className="t-sub">云备份可在换机时恢复记录。</p>
-         <label className="field"><span>{mode==='register'?'设置数字账号':'已有账号'}</span><input className="input" value={number} onChange={e=>setNumber(e.target.value)} autoComplete="username" inputMode="numeric" placeholder="11位数字账号" disabled={busy}/></label>
+         <p className="t-sub">{usernameMode?"使用个人账号，原记录留在本机。":"云备份可在换机时恢复记录。"}</p>
+         <label className="field"><span>{usernameMode?'账号名':mode==='register'?'设置数字账号':'已有账号'}</span><input className="input" value={number} onChange={e=>setNumber(e.target.value)} autoComplete="username" inputMode={usernameMode?undefined:"numeric"} placeholder={usernameMode?"输入账号名":"11位数字账号"} disabled={busy}/></label>
          <label className="field"><span>密码</span><input className="input" type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==='register'?'new-password':'current-password'} disabled={busy}/></label>
-         <button className="btn btn-primary" type="submit" disabled={busy||!/^\d{11}$/.test(number.trim())||!password||(mode==='register'&&Array.from(password).length<8)}>{mode==='register'?'创建个人账号':'登录个人账号'}</button>
+         <button className="btn btn-primary" type="submit" disabled={busy||!accountValid||!password||(mode==='register'&&Array.from(password).length<8)}>{mode==='register'?'创建个人账号':'登录个人账号'}</button>
          {service.onRegister&&<button type="button" className="text-btn" disabled={busy} onClick={()=>{setMode(mode==='register'?'login':'register');setPassword('');setMessage('')}}>{mode==='register'?'已有账号？登录':'没有账号？创建'}</button>}
-         <p className="t-sub">这是账号名，不是手机号。请保留登录凭据，登录后可开启备份。</p>
+         {!usernameMode&&<p className="t-sub">这是账号名，不是手机号。请保留登录凭据。</p>}
        </form>:
        <div className="stack">
          {service.backupV3Status&&service.backupV3Status!==status&&<p role="status" className="t-sub">{service.backupV3Status}</p>}

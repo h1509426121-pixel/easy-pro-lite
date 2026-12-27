@@ -234,7 +234,7 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  if(state.account&&state.bindingRequired){
    if(usernameAccount){
      if(!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号档案待核对</h1><p className="t-sub">原有记录保留，请稍后重试。</p><button className="text-btn" onClick={logout}>返回本机训练</button></main>
-     if(!accountEntry)return <main className="page-inner stack"><h1 className="t-title">使用账号记录？</h1><p className="t-sub">已有的本机记录会保留，不会合并或覆盖。</p><button className="btn btn-primary" type="button" onClick={async()=>{try{await controller.restoreExistingUsername();setError('')}catch(e){setError(e.message)}}}>进入账号</button><button className="text-btn" onClick={logout}>返回本机训练</button>{error&&<p className="error" role="alert">{error}</p>}</main>
+     if(!accountEntry)return <main className="page-inner stack"><h1 className="t-title">进入个人账号？</h1><p className="t-sub">本机记录保留，不会转移到此账号。</p><button className="btn btn-primary" type="button" onClick={async()=>{try{await controller.bootstrapUsername({preserveLegacy:true});setError('')}catch(e){setError(e.message)}}}>进入账号</button><button className="text-btn" onClick={logout}>返回本机训练</button>{error&&<p className="error" role="alert">{error}</p>}</main>
      return <main className="page-inner stack"><h1 className="t-title">{bootstrapError?'未能恢复训练记录':'正在准备训练'}</h1>
        {bootstrapError&&<><p className="t-sub" role="alert">{bootstrapError}</p><button className="btn btn-primary" onClick={()=>setBootstrapRetry(x=>x+1)}>重试</button><button className="text-btn" onClick={logout}>返回登录</button></>}
      </main>
@@ -270,7 +270,7 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
    onRenameAccount:backupAvailable&&scoped?name=>controller.renameAccount(name):undefined,
    onLogin:(a,p)=>controller.login(a,p),onRegister:typeof api.register==='function'?(a,p)=>controller.register(a,p):undefined,onInvite:n=>controller.invite(n),onUpgrade:p=>controller.upgrade(p),onRespond:(l,a)=>controller.respond(l,a),onCancel:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
    recordClient:scoped?recordClient:null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>{try{const url=URL.createObjectURL(new Blob([exportAccountBackup({scope:scoped})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-personal-training-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e.message)}}:undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
-   usernameEnabled:usernameAccount&&usernameEnabled,backupV3Available:!usernameAccount&&backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,
+   usernameEnabled:autoSyncAvailable,backupV3Available:!usernameAccount&&backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,
    onEnrollPair:!state.account&&protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
    guestArchive:!state.account&&storage.getItem('easy-pro-lite-v3-guest-adopted-owner')!==null,
    warning:error, _deviceScopeChanged:deviceScopeChanged}

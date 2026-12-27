@@ -36,16 +36,16 @@ try:
   for w in [320,375,430]:
    c,p,calls=page(w,legacy=True);seed(p,room);before=p.evaluate(f"JSON.parse(localStorage.getItem('{dbkey}'))");select(p)
    assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey']
-   expect(p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False)).to_be_visible()
+   expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_be_visible()
    assert p.evaluate('document.documentElement.scrollWidth===innerWidth')
-   p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False).click();expect(p.get_by_label('已有账号')).to_be_visible()
+   p.get_by_role('button',name='改用个人账号',exact=False).click();p.get_by_role('button',name='确认关闭',exact=True).click();expect(p.get_by_label('已有账号')).to_be_visible()
    assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==''
    after=p.evaluate(f"JSON.parse(localStorage.getItem('{dbkey}'))")
    assert before['profiles']==after['profiles'] and before['sets']==after['sets']
    assert not any('/auth/v1/' in x for x in calls)
    print(f'PASS ROOT-BR-{w}: explicit one-tap disconnect opens login, preserves local records, no auth on tap, no overflow'); c.close()
-  c,p,calls=page(legacy=True);seed(p,room,True);select(p);p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False).click();expect(p.get_by_role('alert').filter(has_text='未能关闭旧同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey'];expect(p.get_by_label('已有账号')).to_have_count(0);print('PASS ROOT-BR-04: disk failure leaves old room and blocks login');c.close()
-  c,p,calls=page(legacy=True);seed(p,{'roomKey':123});select(p);expect(p.get_by_role('button',name='查看旧同步设置',exact=False)).to_be_visible();p.get_by_role('button',name='查看旧同步设置',exact=False).click();expect(p.get_by_role('heading',name='数据与同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==123;print('PASS ROOT-BR-05: corrupt legacy config routes review without modifying it');c.close()
+  c,p,calls=page(legacy=True);seed(p,room,True);select(p);p.get_by_role('button',name='改用个人账号',exact=False).click();p.get_by_role('button',name='确认关闭',exact=True).click();expect(p.get_by_role('alert').filter(has_text='未能关闭旧同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==room['roomKey'];expect(p.get_by_label('已有账号')).to_have_count(0);print('PASS ROOT-BR-04: disk failure leaves old room and blocks login');c.close()
+  c,p,calls=page(legacy=True);seed(p,{'roomKey':123});select(p);expect(p.get_by_role('button',name='核对同步',exact=False)).to_be_visible();p.get_by_role('button',name='核对同步',exact=False).click();expect(p.get_by_role('heading',name='数据与同步')).to_be_visible();assert p.evaluate(f"JSON.parse(localStorage.getItem('{cloudkey}')).roomKey")==123;print('PASS ROOT-BR-05: corrupt legacy config routes review without modifying it');c.close()
   c,p,calls=page();select(p);p.get_by_role('button',name='开启训练搭子').click();expect(p.get_by_label('已有账号')).to_be_visible();assert not any('/auth/v1/' in x for x in calls);print('PASS ROOT-BR-06: local-only user opens sign-in without network');c.close()
   b.close()
 finally:server.shutdown()

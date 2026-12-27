@@ -29,7 +29,7 @@ export default function ProtectedPairEnrollment({enabled,onEnroll,onReload=()=>w
     <>
      {!expanded?<button type="button" className="btn btn-ghost" onClick={()=>setExpanded(true)}>确认本人双人同步身份</button>:<form className="card stack" onSubmit={submit}>
        <p className="t-sub">仅适用于已得到授权的原有双人同步。输入本人已有账号，确认一次身份；以后仍照常切换训练人。不会按昵称认领，不会自动授权其他人。</p>
-       <label className="field"><span>本人已有账号</span><input className="input" value={account} onChange={event=>setAccount(event.target.value)} autoComplete="username" disabled={busy} placeholder="11位数字账号或邮箱" /></label>
+       <label className="field"><span>本人已有账号</span><input className="input" value={account} onChange={event=>setAccount(event.target.value)} autoComplete="username" disabled={busy} placeholder="输入原有账号" /></label>
        <label className="field"><span>本人账号密码</span><input className="input" type="password" value={password} onChange={event=>setPassword(event.target.value)} autoComplete="current-password" disabled={busy}/></label>
        <button type="submit" className="btn btn-primary" disabled={busy||!account.trim()||!password}>{busy?'正在核对…':'确认本人身份并接入'}</button>
        <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>{setExpanded(false);setPassword('');setMessage('')}}>取消</button>

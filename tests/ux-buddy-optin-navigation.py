@@ -60,7 +60,7 @@ try:
    expect(p.get_by_text('甲',exact=True)).to_be_visible()
    expect(p.get_by_text('本机',exact=True)).to_be_visible()
    expect(p.get_by_text('旧同步仍开启',exact=False)).to_have_count(0)
-   expect(p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False)).to_have_count(0)
+   expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_have_count(0)
    expect(p.get_by_label('已有账号')).to_have_count(0)
    picture(p,'offline-existing')
    p.get_by_role('button',name='添加搭子',exact=False).click();expect(p.get_by_label('已有账号')).to_be_visible()
@@ -81,10 +81,10 @@ try:
      settings(p);expect(p.get_by_role('button',name='训练搭子 共享中')).to_be_visible();buddies(p)
      expect(p.get_by_text('乙',exact=True)).to_be_visible()
      expect(p.get_by_text('共享中',exact=True)).to_be_visible()
-     expect(p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False)).to_have_count(0)
+     expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_have_count(0)
      picture(p,f'legacy-default-{width}-{theme}')
      p.get_by_role('button',name='添加搭子',exact=False).click()
-     expect(p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False)).to_be_visible()
+     expect(p.get_by_role('button',name='改用个人账号',exact=False)).to_be_visible()
      assert p.evaluate("localStorage.getItem('"+cloudkey+"')")==cloud_before
      assert p.evaluate("localStorage.getItem('"+dbkey+"')")==baseline
      no_auth(calls);assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')

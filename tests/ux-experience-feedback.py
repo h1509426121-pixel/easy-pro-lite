@@ -78,7 +78,7 @@ def main():
                         expect(info).to_be_visible();assert not info.evaluate('e=>e.open')
                         info.locator('summary').click()
                         expect(info.get_by_text('不含训练、昵称或身体数据',exact=False)).to_be_visible()
-                        expect(info.get_by_text('不能保证绝对匿名',exact=False)).to_be_visible()
+                        expect(info.get_by_text('人数少时可能被识别',exact=False)).to_be_visible()
                         assert page.evaluate("localStorage.getItem('easypro.experience.consent.v1')") is None
                         info.locator('summary').click()
 
@@ -98,7 +98,7 @@ def main():
                         expect(info).to_be_visible();assert not info.evaluate('e=>e.open')
                         info.locator('summary').click()
                         expect(info.get_by_text('不含训练、昵称或身体数据',exact=False)).to_be_visible()
-                        expect(info.get_by_text('不能保证绝对匿名',exact=False)).to_be_visible()
+                        expect(info.get_by_text('人数少时可能被识别',exact=False)).to_be_visible()
                         assert page.evaluate("localStorage.getItem('easypro.experience.consent.v1')") is None
                         info.locator('summary').click()
 
