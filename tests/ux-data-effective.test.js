@@ -70,3 +70,25 @@ describe('generic saved versus effective training data', () => {
     expect(weekStats({sets:frozen,sports:[]},own,day).sets).toBe(10000)
   })
 })
+
+describe('same dashboard without or with a map', () => {
+  it('counts every saved day/group in the established totals, reports completed separately and never changes old rows', () => {
+    const sets = Object.freeze([
+      row('pending'), row('warm',{weight:10,setType:'warmup',day:'2026-12-26'}),
+      row('work',{weight:20,day:'2026-12-18'}), row('other',{profileId:'b',weight:20}),
+      row('future',{day:'2026-12-28'}), row('invalid',{day:'2026-02-31'}),
+    ].map(Object.freeze))
+    const sports = [{id:'sport',profileId:own,day:'2026-12-25'}]
+    const original = JSON.stringify(sets)
+    for (const gymMode of [undefined, 'generic', 'mapped']) {
+      const d = {profiles:[{id:own,gymMode}], sets, sports}
+      const summary = effectiveTrainingSummary(d,own,day)
+      expect(summary.recorded.total).toEqual({days:4,sets:3,sports:1,weeks:2})
+      expect(summary.recorded.week).toEqual({days:3,sets:2,sports:1})
+      expect(summary.total).toEqual({days:2,sets:1,sports:1,weeks:2})
+      expect(summary.week).toEqual({days:1,sets:0,sports:1})
+      expect(summary).toMatchObject({pending:1,warmups:1,saved:3})
+    }
+    expect(JSON.stringify(sets)).toBe(original)
+  })
+})

@@ -47,10 +47,9 @@
   .week-calendar .week-strip { gap: 0; }
 }
 
-/* Existing generic-specific pending and picker rules are deliberately kept. */
-.ux-generic-today .pending-set-label { color: var(--ink-2); font-size: var(--fs-sub); line-height: 1.38462; }
-.ux-generic-today .today-pending { align-self: start; min-height: 44px; text-align: left; }
-.free-training-start .free-plan-choice { align-self: center; min-height: 44px; }
+/* Pending rows are the same in every training profile. */
+.today-view .pending-set-label { color: var(--ink-2); font-size: var(--fs-sub); line-height: 1.38462; }
+.today-view .today-pending { align-self: start; min-height: 44px; text-align: left; }
 .ux-generic-picker .picker-search .input::placeholder, .ux-generic-set-sheet .metric-input::placeholder { color: var(--ink-2); opacity: 1; }
 .ux-generic-picker .sheet-tools { container-type: inline-size; }
 .ux-compact-action-picker .sheet-tools { padding-top: 4px; }
@@ -79,4 +78,13 @@
   content: ''; position: absolute; z-index: -1; inset: 5px 2px;
   border-radius: min(999px, 20px); background: var(--choice-ceramic); box-shadow: var(--choice-shadow);
   pointer-events: none;
+}
+
+/* Use the existing chip component everywhere. Only the action-picker rail
+   wraps when eight real 44px touch targets cannot fit its content width. */
+.ux-training-picker .sheet-tools { container-type: inline-size; }
+.ux-training-picker .chips--parts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ux-training-picker .chips--parts .chip { min-height: 44px; }
+@container (min-width: 352px) {
+  .ux-training-picker .chips--parts { grid-template-columns: repeat(var(--chip-cols, 8), minmax(0, 1fr)); }
 }

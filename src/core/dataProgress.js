@@ -1,5 +1,5 @@
-// Generic dashboard only: preserve every saved row while using the same
-// completion predicate as the generic weekly plan. Legacy stats stay untouched.
+// Saved activity (including warm-ups and pending weights) and completed work
+// measure different things. Neither depends on the map or profile origin.
 import { datedProfileRows } from './dataDates.js'
 import { isCountablePlanSet } from './plans.js'
 import { orderedSetOrdinals } from './setReference.js'
@@ -18,9 +18,11 @@ export function effectiveTrainingSummary(document, profileId, today) {
   const sets = throughToday(document.sets, profileId, today)
   const sports = throughToday(document.sports, profileId, today)
   const effective = { sets: sets.filter(isCountablePlanSet), sports }
+  const counts = source => ({ week: weekStats(source, profileId, today), total: totalStats(source, profileId, today) })
+  const completed = counts(effective)
   return {
-    week: weekStats(effective, profileId, today),
-    total: totalStats(effective, profileId, today),
+    ...completed,
+    recorded: sets.length === effective.sets.length ? completed : counts({ sets, sports }),
     saved: sets.length,
     pending: sets.filter(isPendingTrainingSet).length,
     warmups: sets.filter(set => set.setType === 'warmup').length,

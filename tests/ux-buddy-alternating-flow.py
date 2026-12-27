@@ -100,7 +100,7 @@ try:
   def verify_values(dlg,w,r):
    x=dlg.get_by_role('spinbutton');expect(x).to_have_count(2);expect(x.nth(0)).to_have_value(str(w));expect(x.nth(1)).to_have_value(str(r))
   def quick(dlg):return dlg.get_by_role('button',name='保存并帮乙记',exact=True)
-  def quick_pending(dlg):return dlg.get_by_role('button',name='保存待补并帮乙记',exact=True)
+  def quick_pending(dlg):return dlg.get_by_role('button',name='先保存并帮乙记',exact=True)
   def any_quick(dlg):
    # Both legal labels must be absent if there is no uniquely authorized peer.
    return dlg.get_by_role('button',name='保存并帮乙记',exact=True).or_(quick_pending(dlg))
@@ -124,7 +124,7 @@ try:
   # 2. Normal own save with an authorized buddy remains normal, does not open partner modal.
   close_dlg(a,'选择训练人');os=open_own(a)
   expect(os.get_by_role('spinbutton').nth(0)).to_have_value('')
-  expect(os.get_by_role('button',name='保存为待补',exact=True)).to_be_visible()
+  expect(os.get_by_role('button',name='先存次数，重量后补',exact=True)).to_be_visible()
   expect(quick_pending(os)).to_be_visible();expect(quick(os)).to_have_count(0)
   # Entering a valid weight must update both labels before any commit occurs.
   set_values(os,20,5)
@@ -236,7 +236,7 @@ try:
   close_dlg(a,'选择训练人');os=open_own(a,'平板杠铃卧推')
   set_values(os,33,9);expect(quick(os)).to_be_visible()
   os.get_by_role('spinbutton').nth(0).fill('')
-  expect(os.get_by_role('button',name='保存为待补',exact=True)).to_be_visible()
+  expect(os.get_by_role('button',name='先存次数，重量后补',exact=True)).to_be_visible()
   expect(quick_pending(os)).to_be_visible();expect(quick(os)).to_have_count(0)
   before=own_sets(a,ids[0]);before_peers=len(records)
   quick_pending(os).click();bd=buddy_dlg(a)

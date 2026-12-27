@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 
 import { DAY_NAMES } from '../core/date.js'
 import { gymModeFor } from '../core/equipment.js'
-import { movementOptions } from '../core/movements.js'
+import { trainingMovementOptions } from '../core/movements.js'
 import { completePlanSetup, schemesOf, targetSets } from '../core/plans.js'
 import { applyDayImport, buildImport, buildPlanPrompt, parsePlanText } from '../core/planExchange.js'
 import { switchScheme, uniqueSchemeName } from '../state/session.js'
@@ -25,7 +25,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
   const [previewText, setPreviewText] = useState('')
   const [error, setError] = useState('')
   const previewContext = useRef(null)
-  const options = useMemo(() => movementOptions(document.movements, { gymMode, document }), [document, gymMode])
+  const options = useMemo(() => trainingMovementOptions(document.movements, { document }), [document])
   const title = mode === 'week' ? 'AI 模板导入' : `AI 模板 · ${DAY_NAMES[weekday]}`
 
   const changeText = (value) => {
@@ -62,7 +62,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
   }
 
   const copy = async () => {
-    const prompt = buildPlanPrompt({ document, mode, weekday, scheme, gymMode })
+    const prompt = buildPlanPrompt({ document, mode, weekday, scheme, gymMode, training:true })
     try {
       await navigator.clipboard.writeText(prompt)
       showToast('已复制计划模板')

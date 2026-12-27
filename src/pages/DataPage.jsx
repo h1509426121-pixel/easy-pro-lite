@@ -12,7 +12,6 @@ import { movementHistoryGroups } from '../core/growth.js'
 import { equipmentLabel } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, describeSet, modeLabel, movementName } from '../core/movements.js'
 import { loadContextLabel } from '../core/loadContext.js'
-import { totalStats, weekStats } from '../core/stats.js'
 import { useStore } from '../state/StoreContext.jsx'
 
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
@@ -36,11 +35,10 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
   const datedSets = useMemo(() => datedProfileRows(document.sets, profile.id), [document.sets, profile.id])
   const datedSports = useMemo(() => datedProfileRows(document.sports, profile.id), [document.sports, profile.id])
   const recorded = useMemo(() => ({ sets: datedSets.valid, sports: datedSports.valid }), [datedSets, datedSports])
-  const generic = profile.gymMode === 'generic'
-  const summary = useMemo(() => generic ? effectiveTrainingSummary(recorded, profile.id, today) : {
-    week: weekStats(recorded, profile.id, today), total: totalStats(recorded, profile.id, today),
-  }, [generic, recorded, profile.id, today])
-  const { week, total } = summary
+  const summary = useMemo(() => effectiveTrainingSummary(recorded, profile.id, today), [recorded, profile.id, today])
+  // The headline is activity, not plan completion: a saved warm-up or a set
+  // whose weight is still missing must not make an old day disappear.
+  const { week, total } = summary.recorded
   const growth = useMemo(() => recentGrowth(datedSets.valid, today), [datedSets, today])
   const datedBody = useMemo(() => datedProfileRows(document.bodyStats, profile.id), [document.bodyStats, profile.id])
   const bodyStats = useMemo(() => datedBody.valid.filter(stat => stat.day <= today).sort((a,b) => b.day.localeCompare(a.day)), [datedBody, today])
@@ -53,25 +51,27 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
   const sharedDate = dates.size === 1 && bodyCells.filter(cell => cell.stat).length > 1 ? [...dates][0] : ''
   const formatDate = day => day === today ? '今天' : listDate(day, today)
   const [historyExpanded, setHistoryExpanded] = useState(false)
-  const movementHistory = useMemo(() => historyExpanded && profile.gymMode === 'generic' ? movementHistoryGroups(datedSets.valid, profile.id, today) : [], [historyExpanded, datedSets, profile.id, profile.gymMode, today])
+  const movementHistory = useMemo(() => historyExpanded ? movementHistoryGroups(datedSets.valid, profile.id, today) : [], [historyExpanded, datedSets, profile.id, today])
 
   return (
-    <div className={`page-inner stack data-page${generic ? ' data-page--generic' : ''}`}>
+    <div className="page-inner stack data-page">
       <div className="data-summary-grid">
         <section className="card data-summary-card" aria-label="本周训练">
           <p className="t-sub">本周训练</p>
           <p className="data-summary-value"><strong className="t-display">{week.days}</strong><span className="unit">天</span></p>
-          <p className="t-sub data-summary-meta">{week.sets} 组{generic && '完成'}</p>
+          <p className="t-sub data-summary-meta">{week.sets} 组</p>
+          {week.sets !== summary.week.sets && <p className="t-cap data-summary-completed">{summary.week.sets} 组完成</p>}
         </section>
         <section className="card data-summary-card" aria-label="累计训练">
           <p className="t-sub">累计训练</p>
           <p className="data-summary-value"><strong className="t-display">{total.days}</strong><span className="unit">天</span></p>
-          <p className="t-sub data-summary-meta">{total.sets} 组{generic && '完成'}{total.weeks > 0 && ` · ${total.weeks} 周`}</p>
+          <p className="t-sub data-summary-meta">{total.sets} 组{total.weeks > 0 && ` · ${total.weeks} 周`}</p>
+          {total.sets !== summary.total.sets && <p className="t-cap"><span className="data-summary-completed">{summary.total.sets} 组完成</span>{summary.warmups > 0 && ` · 热身 ${summary.warmups} 组`}</p>}
           {total.sports > 0 && <p className="t-cap data-summary-sports">其他运动 {total.sports} 项</p>}
         </section>
       </div>
 
-      {generic && summary.saved > total.sets && <PendingTraining key={profile.id} sets={datedSets.valid} profileId={profile.id} today={today} summary={summary} onOpenSet={onOpenSet} movements={document.movements} />}
+      {summary.pending > 0 && <PendingTraining key={profile.id} sets={datedSets.valid} profileId={profile.id} today={today} summary={summary} onOpenSet={onOpenSet} movements={document.movements} />}
 
       {invalidTrainingCount > 0 && <p className="t-cap" role="status">有 {invalidTrainingCount} 条训练记录日期异常，未计入统计，原始记录仍可导出。</p>}
 
@@ -119,7 +119,7 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
           <span>训练历史</span>
           <Icon name="chevron" size={16} />
         </button>
-        {profile.gymMode === 'generic' && <details className="more" onToggle={event => setHistoryExpanded(event.currentTarget.open)}>
+        {summary.saved > 0 && <details className="more" onToggle={event => setHistoryExpanded(event.currentTarget.open)}>
           <summary><span>动作趋势</span><Icon name="chevronDown" size={16} /></summary>
           {historyExpanded && (movementHistory.length ? <ul className="record-list">
             {movementHistory.map(set => {
@@ -146,8 +146,7 @@ function PendingTraining({ sets, profileId, today, summary, onOpenSet, movements
   const pending = useMemo(() => expanded ? pendingTrainingRecords(sets, profileId, today) : [], [expanded, sets, profileId, today])
   const shown = pending.slice(0, limit)
   return <section className="card data-pending-card">
-    <p className="t-sub">已保存 {summary.saved} 组{summary.warmups > 0 && ` · 热身 ${summary.warmups} 组`}</p>
-    {summary.pending > 0 && <details className="more" onToggle={event => setExpanded(event.currentTarget.open)}>
+    <details className="more" onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary><span>{summary.pending} 组待补</span><Icon name="chevronDown" size={16} /></summary>
       {expanded && <>
         <p className="t-cap">补齐后，正式组计入完成量。</p>
@@ -156,9 +155,11 @@ function PendingTraining({ sets, profileId, today, summary, onOpenSet, movements
             const validMovement = typeof set.movementId === 'string' && Boolean(set.movementId.trim())
             const name = validMovement ? movementName(set.movementId, movements) : '未识别动作'
             const display = ['自定义动作','未命名动作',''].includes(name) ? set.movementName || name : name
+            const station = EQUIPMENT_BY_ID[set.equipmentId] ? equipmentLabel(EQUIPMENT_BY_ID[set.equipmentId]) :
+              typeof set.loadContext === 'string' && set.loadContext.startsWith('machine:') ? loadContextLabel(set) : ''
             return <li key={set.id}>
-              <button type="button" className="record" disabled={!validMovement || !onOpenSet} onClick={() => onOpenSet?.({ editId: set.id, profileId })} aria-label={`编辑 ${set.day} 第 ${ordinal} 组，${display}，${describeSet(set)}`}>
-                <span className="list-main"><span className="list-title">{display}</span><span className="t-sub">{set.day} · 第 {ordinal} 组 · {describeSet(set)}{set.setType === 'warmup' && ' · 热身'}</span></span>
+              <button type="button" className="record" disabled={!validMovement || !onOpenSet} onClick={() => onOpenSet?.({ editId: set.id, profileId })} aria-label={`编辑 ${set.day} 第 ${ordinal} 组，${display}${station ? `，${station}` : ''}，${describeSet(set)}`}>
+                <span className="list-main"><span className="list-title">{display}</span><span className="t-sub">{set.day}{station && ` · ${station}`} · 第 {ordinal} 组 · {describeSet(set)}{set.setType === 'warmup' && ' · 热身'}</span></span>
                 {validMovement && <Icon name="chevron" size={16} />}
               </button>
             </li>
@@ -166,6 +167,6 @@ function PendingTraining({ sets, profileId, today, summary, onOpenSet, movements
         </ul>
         {shown.length < pending.length && <button type="button" className="entry-row" onClick={() => setLimit(n => n + 30)}>查看更多待补 <Icon name="chevronDown" size={16} /></button>}
       </>}
-    </details>}
+    </details>
   </section>
 }

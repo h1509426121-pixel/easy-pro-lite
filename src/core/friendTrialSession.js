@@ -1,6 +1,19 @@
 import { sameEntry } from './entryDraft.js'
 import { withoutRecord, validCalendarDay } from './schema.js'
 
+// Optional recording conveniences use the same local profile rules for all
+// people. A selected remote buddy has its own permission-checked workflow.
+export function commonTrainingSessionEnabled(feature, profile, peerMode) {
+  return Boolean(feature && !peerMode && typeof profile?.id === 'string' && profile.id.trim())
+}
+
+// Do not infer an intent for historical edits, an explicitly free action,
+// or an ambiguous match. Both map and action entry pass through this gate.
+export function uniqueOpenedPlanSlot(ctx, today, slots) {
+  if (ctx.editId || ctx.day !== today || Object.hasOwn(ctx, 'planSlotId') || slots.length !== 1) return {}
+  return typeof slots[0]?.slotId === 'string' && slots[0].slotId ? {planSlotId:slots[0].slotId} : {}
+}
+
 // Local trial UI metadata only; not a training record or an account grant.
 export function trialSessionFor(device, profileId) {
   const raw = device?.friendTrialSessions?.[profileId]

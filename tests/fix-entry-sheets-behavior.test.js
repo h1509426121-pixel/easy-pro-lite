@@ -130,7 +130,7 @@ describe('set draft target changes', () => {
     setHistory([{ day: '2026-11-08', weight: 40, reps: 8 }, { day: '2026-11-07', mode: 'plates', weight: 20, reps: 5 }])
     type('重量', '17.25'); type('次数', '9')
     pickMode('plates')
-    expect(metric('每侧').props.value).toBe('')
+    expect(metric('重量').props).toMatchObject({value:'',unit:'kg 每侧'})
     expect(metric('次数').props.value).toBe('9')
     pickMode('total')
     expect(metric('重量').props.value).toBe('')
@@ -191,7 +191,7 @@ describe('generic pending save affordance and feedback',()=>{
     generic()
     const notify=vi.fn()
     const view=render(SetSheet,ctx,{onTrainingSaved:notify})
-    expect(label(view)).toBe('保存为待补')
+    expect(label(view)).toBe('先存次数，重量后补')
     save(view)
     expect(env.store.commit).toHaveBeenCalledOnce()
     expect(env.store.commit.mock.calls[0][0].sets.at(-1)).toMatchObject({weight:null,reps:12})
@@ -279,9 +279,94 @@ describe('generic pending save affordance and feedback',()=>{
     const edit={editId:'warm'}
     expect(label(render(SetSheet,edit))).toMatch(/^保存第/)
     find(render(SetSheet,edit),p=>p.label==='次数'&&p.unit).props.onChange('')
-    expect(label(render(SetSheet,edit))).toBe('保存为待补')
+    expect(label(render(SetSheet,edit))).toBe('先存重量，次数后补')
   })
-  it('legacy training keeps the original save label',()=>{
-    expect(label(render(SetSheet,{...ctx,equipmentId:'eq-29'}))).toMatch(/^保存第/)
+  it('legacy training also explains exactly what an incomplete save contains',()=>{
+    expect(label(render(SetSheet,{...ctx,equipmentId:'eq-29'}))).toBe('先存次数，重量后补')
   })
+})
+
+describe('one set form for both old and new trainees',()=>{
+  const movementId='preset:hack-squat'
+  const context={day:localDate(),profileId:'p',movementId,equipmentId:''}
+  const config=(gymMode,deviceMode)=>{
+    env.store.profile={id:'p',...(gymMode ? {gymMode} : {})}
+    env.store.document.profiles=[env.store.profile]
+    env.store.document.plans=[]
+    env.store.device.gymModeByProfile={p:deviceMode}
+  }
+  const button=tree=>find(tree,p=>p.className?.includes('set-save'))
+  const row=(extra={})=>({...fields,...context,mode:'plates',perSide:false,
+    id:'source',weight:30,reps:8,planSlotId:null,...extra})
+  it.each([
+    [undefined,'mapped',{equipmentId:'eq-04'}],
+    [undefined,'generic',{}],
+    ['generic','generic',{}],
+    ['generic','generic',{personalGym:true,initialMode:'plates',loadContext:'machine:二号'}],
+  ])('uses identical units, saved form and continuation regardless of profile or map, including explicit tiles %s/%s/%j',(gymMode,deviceMode,extra)=>{
+    config(gymMode,deviceMode)
+    const ctx={...context,...extra}
+    const old=row({equipmentId:ctx.equipmentId,...(ctx.loadContext ? {loadContext:ctx.loadContext} : {})})
+    env.store.document.sets=[old]
+    env.store.device.friendTrialSessions={p:{active:{day:ctx.day,ids:[old.id]}}}
+    const frozen=JSON.stringify(env.store.document)
+    const view=render(SetSheet,ctx,{friendProductRecording:false})
+    expect(find(view,p=>p.label==='重量'&&p.unit)?.props).toMatchObject({value:30,unit:'kg 每侧'})
+    expect(find(view,p=>p.label==='次数'&&p.unit).props.value).toBe(8)
+    expect(find(view,p=>p['aria-label']==='计重方式')).toBeTruthy()
+    expect(button(view).props.children).toBe('保存第2组')
+    expect(JSON.stringify(env.store.document)).toBe(frozen)
+  })
+  it('never chooses a named machine from an earlier session without explicit choice',()=>{
+    config(undefined,'generic')
+    env.store.document.sets=[row({loadContext:'machine:上个场馆'})]
+    const view=render(SetSheet,context)
+    expect(find(view,p=>p.inputMode==='decimal').props.value).toBe('')
+  })
+  it('an explicitly selected other station never copies a manually typed weight',()=>{
+    config(undefined,'mapped')
+    const ctx={...context,movementId:'preset:bench-press',equipmentId:'eq-29'}
+    const replace=vi.fn()
+    let view=render(SetSheet,ctx,{onReplace:replace})
+    find(view,p=>p.inputMode==='decimal').props.onChange('70')
+    view=render(SetSheet,ctx,{onReplace:replace})
+    find(view,p=>p.className?.includes('set-equipment-change')).props.onClick()
+    replace.mock.calls[0][0].onPick('eq-28')
+    expect(find(render(SetSheet,ctx),p=>p.inputMode==='decimal').props.value).not.toBe('70')
+  })
+})
+
+describe('an existing current-session physical station while the map is hidden',()=>{
+  const day=localDate(),profileId='p',movementId='preset:bench-press',equipmentId='eq-29'
+  it.each([['own',true],['other',false],['ended',false],['another-slot',false],['another-day',false]])('%s: only a matching saved group carries its station and load',(kind,expected)=>{
+    const row={id:'previous',day,profileId,movementId,equipmentId,mode:'plates',perSide:false,weight:40,reps:7}
+    if(kind==='other')row.profileId='q'
+    if(kind==='another-slot')row.planSlotId='other-slot'
+    if(kind==='another-day')row.day='2020-02-02'
+    env.store.document.sets=[row]
+    env.store.device.gymModeByProfile={p:'generic'}
+    env.store.device.friendTrialSessions={p:{active:kind==='ended'?null:{day,ids:['previous']}}}
+    const ctx={profileId,day,movementId,equipmentId,mode:'plates',repeatFromId:row.id}
+    const view=render(SetSheet,ctx)
+    expect(find(view,p=>p.inputMode==='decimal').props.value).toBe(expected?40:'')
+    if(expected) {
+      save(view)
+      const saved=env.store.commit.mock.calls[0][0].sets
+      expect(saved[0]).toBe(row)
+      expect(saved[1]).toMatchObject({profileId,equipmentId,movementId,mode:'plates',weight:40,reps:7})
+      expect(saved[1]).not.toHaveProperty('planSlotId')
+      expect(saved[1].id).not.toBe(row.id)
+    }
+  })
+})
+
+it('the original standalone leg-raise defaults to bodyweight without requiring the map, never changes a prior row',()=>{
+  const movementId='equipment:eq-09',ctx={day:localDate(),movementId}
+  env.store.device.gymModeByProfile={p:'generic'}
+  expect(find(render(SetSheet,ctx),p=>p.inputMode==='decimal')).toBeFalsy()
+  env.slots=[]
+  const old={...fields,...ctx,id:'original',equipmentId:'',mode:'total',weight:7,reps:6}
+  env.store.document.sets=[old]
+  expect(find(render(SetSheet,{editId:old.id}),p=>p.inputMode==='decimal').props.value).toBe(7)
+  expect(env.store.commit).not.toHaveBeenCalled()
 })

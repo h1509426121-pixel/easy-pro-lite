@@ -211,3 +211,39 @@ export function movementOptions(customMovements = [], { gymMode, document } = {}
     ...customMovements.filter(m => canonicalMovementId(m.id, document) === m.id).map((m) => ({ id: m.id, name: m.name })),
   ]
 }
+
+// Logical identity for discovery and new plan choices only. Never use this
+// projection to re-key a historical set, choose its owner or compare loads.
+export const trainingMovementKey = (id, document) => Object.hasOwn(TRIAL_ALIASES, id) ? TRIAL_ALIASES[id] : canonicalMovementId(id, document)
+const originalTrainingIds = new Map(Object.entries(TRIAL_ALIASES).map(([raw, key]) => [key, raw]))
+// Station-only entries never carry an assumed physical location.
+const standaloneTrainingMovements = equipmentOnlyMovements().filter(({ id }) => !Object.hasOwn(TRIAL_ALIASES, id))
+const standaloneTrainingIds = new Set(standaloneTrainingMovements.map(({ id }) => id))
+/** Both the ordinary training and weekly-plan pickers use the same catalogue.
+ * Legacy documents keep emitting their original five station movement IDs to
+ * the existing writers. The logical display key carries no station/location. */
+export function trainingMovementOptions(customMovements = [], { document } = {}) {
+  const legacy = !unifiedMovementCatalogEnabled(document) && !independentGeneric(document)
+  const presets = [...PRESETS, ...GENERIC_PRESETS].map(({ id, name }) => ({
+    id: (legacy && originalTrainingIds.get(id)) || id, name,
+  }))
+  return [...presets,
+    ...standaloneTrainingMovements,
+    ...customMovements.filter(m => m && typeof m.id === 'string' && typeof m.name === 'string'
+      && m.id.startsWith('custom:') && canonicalMovementId(m.id,document) === m.id)
+      .map(({id,name})=>({id,name})),
+  ].map(option => ({ ...option, trainingChoice: legacy ? 'legacy' : 'portable' }))
+}
+
+// New draft defaults only. Never recalculate an existing set or its units.
+export function trainingDefaultMode(movementId, equipmentId = '') {
+  const logical = trainingMovementKey(movementId)
+  const station = EQUIPMENT_BY_ID[equipmentId]
+  if (station && TRIAL_ALIASES['equipment:' + equipmentId] === logical)
+    return station.movementModes?.[logical] || station.weightMode || PRESET_BY_ID[logical]?.mode || 'total'
+  if (!equipmentId && originalTrainingIds.has(logical))
+    return PRESET_BY_ID[logical].mode
+  if (!equipmentId && standaloneTrainingIds.has(movementId))
+    return EQUIPMENT_BY_ID[movementId.slice(10)]?.weightMode || 'total'
+  return defaultMode(movementId, equipmentId)
+}

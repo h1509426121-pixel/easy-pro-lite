@@ -53,9 +53,18 @@ export function personalGymCandidates(document,profileId,day){
       if(!knownContexts.has(movementId))knownContexts.set(movementId,new Set())
       knownContexts.get(movementId).add(loadContext)
     }
-    if(candidates.has(key))continue
+    // A complete recent unlabelled set may be READ on the naming screen.
+    // Never persist an inferred machine, copy a load, or cross counting modes.
+    const reference=!row.equipmentId&&!row.loadContext&&row.mode!=='body'&&
+      Number.isFinite(row.weight)&&row.weight>=0&&Number.isInteger(row.reps)&&row.reps>0
+      ? {day:row.day,movementId:row.movementId,mode:row.mode,weight:row.weight,reps:row.reps,perSide:Boolean(row.perSide)} : null
+    if(candidates.has(key)){
+      const existing=candidates.get(key)
+      if(existing.needsLabel&&!existing.reference&&reference&&existing.mode===mode)existing.reference=reference
+      continue
+    }
     const label=loadContext.startsWith('machine:')?loadContext.slice(8):name
-    candidates.set(key,{key,movementId,name,label,loadContext,mode,needsLabel:!loadContext&&mode!=='body'})
+    candidates.set(key,{key,movementId,name,label,loadContext,mode,needsLabel:!loadContext&&mode!=='body',...(reference?{reference}:{})})
   }
   const registered=new Set(personalGymMapFor(profile).stations.map(tileKey))
   return [...candidates.values()].filter(c=>!registered.has(c.key)).map(c=>({...c,usedContexts:[...(knownContexts.get(c.movementId)||[])]}))

@@ -20,14 +20,14 @@ import SetSheet from './components/SetSheet.jsx'
 import SportSheet from './components/SportSheet.jsx'
 import { showToast } from './components/toast.js'
 import { replacementChoice } from './core/equipment.js'
-import { canonicalMovementId, movementName } from './core/movements.js'
+import { canonicalMovementId, movementName, trainingMovementKey } from './core/movements.js'
 import { mapPlanReplacementAllowed, dayDecisionProjection } from './core/dayPlanState.js'
 import { sameEntry } from './core/entryDraft.js'
 import { formalInboxPaused } from './core/formalPartnerTransport.js'
 import { createTrainingFeedback, trainingHaptic } from './core/trainingFeedback.js'
 import { makeSet, withSet, patchSet } from './core/schema.js'
 import { planSetIntentFields, planSlotId } from './core/plans.js'
-import { trialSessionFor, markTrialSaved, finishTrialSession, undoTrialSaved, dismissTrialReview, committedTrialUndo, trialReminderDue, touchTrialSession } from './core/friendTrialSession.js'
+import { trialSessionFor, markTrialSaved, finishTrialSession, undoTrialSaved, dismissTrialReview, committedTrialUndo, trialReminderDue, touchTrialSession, commonTrainingSessionEnabled, uniqueOpenedPlanSlot } from './core/friendTrialSession.js'
 import { recordUsage, flushUsageReports, readUsageSharing } from './core/experienceMetrics.js'
 import { sendUsageReport } from './core/experienceTransport.js'
 import { screenUsageMetric } from './core/experienceFlow.js'
@@ -285,8 +285,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const [setCtx, setSetCtx] = useState(null)
   const setSequence = useRef(0)
   const [trainingFeedback, setTrainingFeedback] = useState(null)
-  const trialEnabled = FRIEND_PRODUCT_STAGE1_ENABLED &&
-    profile.gymMode === 'generic' && Boolean(buddyService?.friendTrialGuest || buddyService?.friendTrialAccount)
+  const trialEnabled = commonTrainingSessionEnabled(FRIEND_PRODUCT_STAGE1_ENABLED, profile, peerMode)
   const trialDevice = useRef(device)
   trialDevice.current = device
   const [trialRemind, setTrialRemind] = useState(() => trialEnabled && trialReminderDue(device, profile.id) ? profile.id : '')
@@ -325,7 +324,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     return decisions.plan.moves.flatMap(({move}) => {
       const slotId = planSlotId(decisions.plan.scheme, decisions.plan.weekday, move)
       const actual = decisions.alternativeFor(slotId) || move.id
-      return !decisions.skippedForDay[move.id] && canonicalMovementId(actual) === canonicalMovementId(row.movementId) ? [{slotId,name:move.name}] : []
+      return !decisions.skippedForDay[move.id] && trainingMovementKey(actual,doc) === trainingMovementKey(row.movementId,doc) ? [{slotId,name:move.name}] : []
     })
   }
   const trialReviews = trialEnabled && !trialActive ? trialState.review.flatMap(item => {
@@ -533,9 +532,10 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     if (!trialEnabled || anyOpen || !draft || day !== localDate() || draft.day !== day ||
       draft.profileId !== currentOwner.current || source !== getCurrentDocument()) return false
     const intent = planSetIntentFields({ document: source, profile, ctx: draft, day })
-    if (intent.planSlotId !== draft.planSlotId) { showToast('今日计划已变化，请重新记组'); return false }
+    if ((intent.planSlotId ?? null) !== (draft.planSlotId ?? null)) { showToast('今日计划已变化，请重新记组'); return false }
     if (Date.now() - trialRepeatTime.current < 350) return false
-    const record = makeSet(draft)
+    const {planSlotId: _requestedSlot, ...fields} = draft
+    const record = makeSet({...fields,...intent})
     const next = withSet(source, record)
     if (!commit(next, { expectedDocument: source })) return false
     trialRepeatTime.current = Date.now()
@@ -554,7 +554,9 @@ function TrainingApp({buddyService, initialPlanIntent}) {
       return
     }
     setTrainingFeedback(null)
-    setSetCtx({ ...pinned, nonce: ++setSequence.current })
+    const slots = !pinned.editId && pinned.day === localDate() && !Object.hasOwn(pinned,'planSlotId')
+      ? matchingTrialSlots(trainingDocument, {...pinned,movementId}) : []
+    setSetCtx({ ...pinned, ...uniqueOpenedPlanSlot(pinned, localDate(), slots), nonce: ++setSequence.current })
     open('set')
   }
   // Only after the local save has committed and the user explicitly tapped
@@ -756,7 +758,6 @@ function TrainingApp({buddyService, initialPlanIntent}) {
           onClose={() => close('set')}
           onReplace={openReplace}
           onTrainingSaved={onTrainingSaved}
-          friendProductRecording={trialEnabled}
           quickBuddyName={quickBuddy ? buddyDisplayLabel(quickBuddy,buddyService?.partners) : ''}
           onSaveThenBuddy={quickBuddy ? startBuddyAfterOwn : undefined}
         />

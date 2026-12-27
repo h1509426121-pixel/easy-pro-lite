@@ -40,10 +40,10 @@ export const equipmentContextKey = record => record?.equipmentId ? 'equipment:' 
 export const comparableLoad = record => Boolean(record?.equipmentId || record?.mode === 'body' || loadContextOf(record))
 
 /** Optional label choices are derived only from one's own prior records. */
-export function knownMachineContexts(sets, { profileId, movementId, day, stage1 = false }) {
+export function knownMachineContexts(sets, { profileId, movementId, day }) {
   const contexts = new Map()
   for (const row of sets) {
-    if (row.profileId !== profileId || (stage1 ? canonicalMovementId(row.movementId) !== canonicalMovementId(movementId) : row.movementId !== movementId) || row.day > day) continue
+    if (row.profileId !== profileId || canonicalMovementId(row.movementId) !== canonicalMovementId(movementId) || row.day > day) continue
     const context = loadContextOf(row)
     if (!context.startsWith('machine:')) continue
     if (!contexts.has(context) || row.day > contexts.get(context)) contexts.set(context, row.day)

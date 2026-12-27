@@ -55,20 +55,21 @@ try:
   def save(p, weight='25', reps='8'):
    p.get_by_role('spinbutton',name='重量',exact=True).fill(weight)
    p.get_by_role('spinbutton',name='次数',exact=True).fill(reps)
-   if p.locator('.stage1-set-sheet').count(): expect(p.locator('.set-save')).to_have_text('保存')
+   expect(p.locator('.set-save')).to_contain_text('保存第')
    p.locator('.set-save').click()
    expect(p.locator('.set-save')).to_have_count(0)
   for width in (320,375,430):
    for theme in ('light','dark'):
     c,p,calls=page(True,width,theme)
     p.get_by_role('button',name='倒蹬，记一组').click()
-    expect(p.locator('.stage1-set-sheet')).to_be_visible()
+    expect(p.locator('.record-set-sheet')).to_be_visible()
     expect(p.locator('.metric-unit').first).to_have_text('kg 总重')
     # A blank entry may remain pending until filled.
     p.get_by_role('button',name='器械标记（选填）').click()
     p.get_by_placeholder('搜索或输入本台器械的简称').fill('常用腿举机')
     p.get_by_role('button',name='新增并选择 “常用腿举机”').click()
-    p.get_by_role('button',name='修改计重方式').click()
+    p.locator('.more-options summary').click()
+    p.get_by_role('button',name='计重方式',exact=True).click()
     p.get_by_role('button',name='单侧挂片').click()
     expect(p.locator('.metric-unit').first).to_have_text('kg 每侧')
     save(p,'25','8')
@@ -77,7 +78,7 @@ try:
     expect(p.locator('.metric-unit').first).to_have_text('kg 每侧')
     expect(p.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('25')
     expect(p.get_by_role('spinbutton',name='次数',exact=True)).to_have_value('8')
-    expect(p.locator('.set-title-sub')).to_contain_text('第 3 组')
+    expect(p.locator('.set-title-sub')).to_contain_text('第 2 组')
     # Existing mapped fixture uses a separate load series but remains same movement.
     assert p.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     assert p.locator('.metric-stepper').first.evaluate("(el)=>el.scrollWidth <= el.clientWidth+1")
@@ -87,8 +88,8 @@ try:
     print(f'PASS trial weight mode, remembered same station, movement ordinal: {width}px {theme}',flush=True)
   c,p,calls=page(False,375,'light')
   p.get_by_role('button',name='倒蹬，记一组').click()
-  expect(p.locator('.stage1-set-sheet')).to_have_count(0)
-  expect(p.locator('.set-save')).to_contain_text('保存第')
+  expect(p.locator('.record-set-sheet')).to_be_visible()
+  expect(p.locator('.set-save')).to_be_visible()
   expect(p.locator('.set-equipment-name')).to_be_visible()
   assert not calls,calls
   c.close();browser.close()

@@ -3,7 +3,7 @@
 
 import { FREE_DAY, TEMPLATES, cloneTemplateDays } from '../data/planTemplates.js'
 import { DAY_NAMES, isoNow, weekdayNumber } from './date.js'
-import { unifiedMovementCatalogEnabled, canonicalMovementId, MODE_ORDER, isWeightedMode } from './movements.js'
+import { unifiedMovementCatalogEnabled, canonicalMovementId, trainingMovementKey, MODE_ORDER, isWeightedMode } from './movements.js'
 import { makeScheme } from './schema.js'
 import { orderedSets } from './setReference.js'
 
@@ -80,6 +80,10 @@ export function targetSets(move) {
   return matched && Number(matched[1]) > 0 && Number(matched[1]) <= 99 ? Number(matched[1]) : null
 }
 
+/** Identify an untouched default, never turn someone’s chosen rest week into onboarding. */
+export const needsInitialPlan = (scheme, eligible) => eligible === true && scheme?.source === 'blank'
+  && Object.values(scheme.days || {}).every(day => day?.isFreeDay === true && !(day.moves || []).length)
+
 /** 新用户明确完成计划设置，不能在以后真正安排休息时重新显示首次引导。 */
 export function completePlanSetup(document, profileId) {
   if (!document.profiles?.some(profile => profile.id === profileId && profile.planSetupEligible === true)) return document
@@ -128,7 +132,13 @@ export function planSetIntentFields({ document, profile, ctx = {}, day, editing 
   // Do not infer a task from the actual movement: an explicit substitution
   // may intentionally be another movement. Verify the captured task belongs
   // to the record's owner, and never reassign to a different/current task.
-  return task && !task.isFreeDay && task.moves.some(move => move.id === slot[2] || (unifiedMovementCatalogEnabled(document) && canonicalMovementId(move.id, document) === canonicalMovementId(slot[2], document))) ? { planSlotId: raw } : unassigned
+  if (!task || task.isFreeDay) return unassigned
+  if (task.moves.some(move => move.id === slot[2])) return { planSlotId: raw }
+  const candidates = task.moves.filter(move => trainingMovementKey(move.id, document) === trainingMovementKey(slot[2], document))
+  if (candidates.length !== 1) return unassigned
+  // On older documents the reader matches raw slot IDs. Write the exact
+  // existing slot key for this NEW explicitly targeted set, not the history.
+  return { planSlotId: unifiedMovementCatalogEnabled(document) ? raw : planSlotId(scheme, slot[1], candidates[0]) }
 }
 
 /** 通用档案的计划完成度只统计有效正式组，待补信息仍保留在明细中。 */

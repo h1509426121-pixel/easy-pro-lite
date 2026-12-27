@@ -5,6 +5,7 @@ import { EQUIPMENT, EQUIPMENT_BY_ID, PRESET_BY_ID, canonicalMovementId, equipmen
 import { exactMovementForEquipment, isArchivedMovement } from './movementPresentation.js'
 import { movementAliases, movementKeywords } from './movementAliases.js'
 import { orderedSets } from './setReference.js'
+import { personalGymMapFor } from './personalGymMap.js'
 
 const validGymMode = value => value === 'generic' || value === 'mapped'
 const profileGymModes = device => {
@@ -25,6 +26,30 @@ export function gymModeFor(device, profile) {
 export function gymModePatchFor(device, profile, mode) {
   if (typeof profile?.id !== 'string' || !profile.id || !validGymMode(mode)) return {}
   return { gymModeByProfile: { ...profileGymModes(device), [profile.id]: mode } }
+}
+
+// This describes the map tab, not who is logged in or whose sets are visible.
+// A built-in station ID and a personal map label are never interchangeable.
+export function mapViewFor(device, profile, personalMapsEnabled = false) {
+  if (personalMapsEnabled && profile?.gymMode === 'generic') {
+    if (device?.personalMapHiddenByProfile?.[profile.id] === true) return 'personal-hidden'
+    return personalGymMapFor(profile).stations.length ? 'personal' : 'personal-empty'
+  }
+  return gymModeFor(device, profile) === 'mapped' ? 'built-in' : 'built-in-hidden'
+}
+
+export function mapVisibilityPatchFor(device, profile, visible, personalMapsEnabled = false) {
+  if (typeof profile?.id !== 'string' || !profile.id || typeof visible !== 'boolean') return {}
+  if (personalMapsEnabled && profile.gymMode === 'generic') {
+    // Old generic/mapped preferences predate personal maps and neither means
+    // “hide my saved map”. Keep this reversible view setting device-local.
+    const previous = device?.personalMapHiddenByProfile
+    const hidden = previous && typeof previous === 'object' && !Array.isArray(previous) ? { ...previous } : {}
+    if (visible) delete hidden[profile.id]
+    else hidden[profile.id] = true
+    return { personalMapHiddenByProfile: hidden }
+  }
+  return gymModePatchFor(device, profile, visible ? 'mapped' : 'generic')
 }
 
 const CATEGORY_BY_CODE = {}

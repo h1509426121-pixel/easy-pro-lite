@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from '../components/Icon.jsx'
+import {describeSet} from '../core/movements.js'
 import {
   PERSONAL_GYM_COLUMNS, PERSONAL_GYM_ROWS, PERSONAL_GYM_LIMIT,
   personalGymMapFor, personalGymCandidates, addPersonalStation,
@@ -8,7 +9,7 @@ import {
 } from '../core/personalGymMap.js'
 import '../ux-personal-gym.css'
 
-export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTraining,onStartPersonalSet}){
+export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTraining,onStartPersonalSet,onHideMap}){
   const {document,profile,commit}=useStore()
   const [adding,setAdding]=useState(false)
   const [arranging,setArranging]=useState(false)
@@ -72,6 +73,7 @@ export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTrainin
       </section>}
       {map.stations.length>0&&<section className="card stack personal-gym-card">
         {arranging&&<div className="row personal-gym-controls"><p className="t-sub">{active?'选个新位置':'点选要移动的器械'}</p>
+          {!active&&onHideMap&&<button type="button" className="text-btn" onClick={onHideMap}>收起地图</button>}
           {active&&<button type="button" className="text-btn is-danger" onClick={()=>{if(persist(removePersonalStation(map,active.id)))setSelected('')}}>移除</button>}
         </div>}
         <div className="personal-gym-grid" aria-label="器械布局">
@@ -90,6 +92,7 @@ export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTrainin
       {adding&&<section className="card stack personal-gym-add">
         <div className="personal-gym-heading"><h3 className="t-head">{naming?'器械名称':'练过的器械'}</h3><button type="button" className="text-btn" onClick={naming?()=>{setNaming(null);setError('')}:finishAdd}>{naming?'返回':'完成'}</button></div>
         {naming?<form className="stack" onSubmit={addNamed}>
+          {naming.reference&&<p className="t-sub">未标器械的记录：{naming.reference.day} · {describeSet(naming.reference,{explicitTotal:true})}</p>}
           <input aria-label="器械名称" className="input" value={label} maxLength={40} onChange={e=>setLabel(e.target.value)} placeholder="给这台器械起个名字"/>
           <button type="submit" className="btn btn-primary" disabled={!label.trim()}>添加</button>
         </form>:<>

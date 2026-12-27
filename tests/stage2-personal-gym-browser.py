@@ -48,6 +48,7 @@ try:
     expect(p.get_by_role('button',name='黄机',exact=True)).to_be_visible()
     p.get_by_role('button',name='＋ 添加器械').click()
     p.get_by_role('button',name='添加 倒蹬 倒蹬').click()
+    expect(p.get_by_text('未标器械的记录：2026-12-14 · 31 kg 总重 × 10 次')).to_be_visible()
     p.get_by_role('textbox',name='器械名称').fill('新腿举器械')
     p.get_by_role('button',name='添加',exact=True).click()
     expect(p.get_by_role('button',name='新腿举器械',exact=True)).to_be_visible()
@@ -65,6 +66,16 @@ try:
     p.reload();p.get_by_role('button',name='地图',exact=True).click()
     expect(p.get_by_role('button',name='黄机',exact=True)).to_be_visible()
     assert read(p)['profiles'][0]['gymMap']==map
+    if width==375 and theme=='light':
+     snapshot=read(p)
+     p.get_by_role('button',name='调整位置').click()
+     p.get_by_role('button',name='收起地图').click()
+     expect(p.get_by_role('button',name='显示我的地图')).to_be_visible()
+     p.reload();p.get_by_role('button',name='地图',exact=True).click()
+     p.get_by_role('button',name='显示我的地图').click()
+     expect(p.get_by_role('button',name='新腿举器械',exact=True)).to_be_visible()
+     assert read(p)==snapshot
+     print('PASS personal map hide/reload/reopen without document writes',flush=True)
     if environ.get('SCREENSHOT_DIR'):
      out=Path(environ['SCREENSHOT_DIR']);out.mkdir(parents=True,exist_ok=True)
      p.screenshot(path=str(out/f'gym-{width}-{theme}.png'))
@@ -72,7 +83,7 @@ try:
     # mandatory once the caller passes STAGE2_GYM_RECORD=1 in integration.
     if environ.get('STAGE2_GYM_RECORD')=='1':
      p.get_by_role('button',name='黄机',exact=True).click()
-     expect(p.locator('.stage1-set-sheet')).to_be_visible()
+     expect(p.locator('.record-set-sheet')).to_be_visible()
      expect(p.locator('.metric-unit').first).to_have_text('kg 每侧')
      p.get_by_role('spinbutton',name='重量',exact=True).fill('27')
      p.get_by_role('spinbutton',name='次数',exact=True).fill('10')
@@ -100,5 +111,17 @@ try:
   c,p,calls=start(fixture(generic=False),375,'light')
   expect(p.locator('.map-viewport')).to_be_visible()
   expect(p.locator('[data-personal-gym]')).to_have_count(0)
-  c.close();browser.close();print('PASS existing venue map unchanged',flush=True)
+  before=read(p)
+  stations=p.locator('.map-viewport [data-eq]').evaluate_all('(rows)=>rows.map(r=>r.outerHTML)')
+  assert len(stations)==45
+  p.get_by_role('button',name='关闭这份地图').click()
+  expect(p.locator('.map-viewport')).to_have_count(0)
+  p.get_by_role('button',name='返回训练').click()
+  expect(p.locator('[data-screen=today]')).to_have_attribute('aria-hidden','false')
+  p.reload();p.get_by_role('button',name='地图',exact=True).click()
+  p.get_by_role('button',name='启用这份地图').click()
+  expect(p.locator('.map-viewport')).to_be_visible()
+  assert p.locator('.map-viewport [data-eq]').evaluate_all('(rows)=>rows.map(r=>r.outerHTML)')==stations
+  assert read(p)==before and not calls
+  c.close();browser.close();print('PASS original 45 stations, storage and training preserved after hide/reload/reopen',flush=True)
 finally:server.shutdown()
