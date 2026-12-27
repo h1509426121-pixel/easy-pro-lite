@@ -258,3 +258,15 @@ describe('计划编辑层返回拦截', () => {
     expect(stack.back()).toBe(false)
   })
 })
+
+it('scope remount reuses the previous settings guard without an extra history entry',()=>{
+ const events=[]
+ const history={state:{easyProLayer:'settings'},pushState:()=>events.push('push'),replaceState:()=>events.push('replace'),back:()=>events.push('back')}
+ const stack=createLayerStack(history)
+ stack.open('settings',{reuseGuard:true})
+ stack.open('settings-sub')
+ expect(stack.stack).toEqual(['settings','settings-sub'])
+ expect(events).toEqual(['replace'])
+ stack.close('settings')
+ expect(events).toEqual(['replace','back'])
+})

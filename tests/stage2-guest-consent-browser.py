@@ -11,16 +11,23 @@ def guest(browser):
     first=base['save_first'](p)
     return p,first,raw(p)
 def credentials(p,register):
-    base['entry'](p)
-    if not register:p.get_by_text('已有账号？登录',exact=True).click()
+    if register:
+        btn(p,'设置').click();p.get_by_text('训练搭子',exact=True).click();p.get_by_text('添加搭子',exact=True).click()
+        p.get_by_text('没有账号？注册',exact=True).click()
+    else:base['entry'](p)
     base['form_heading'](p,register)
     f['enter_credentials'](p,f['NAME'],f['PASSWORD'])
-    p.locator('.trial-auth-screen button[type=submit]').click()
+    p.locator('.settings-auth-form button[type=submit]').click()
 def review(p,source,choice,expected_before):
     expect(p.get_by_role('heading',name='带上本机训练记录？',exact=True)).to_be_visible(timeout=45000)
     assert raw(p)==source and f['cloud_sets']()==expected_before
     btn(p,choice).click()
     expect(btn(p,'设置')).to_be_visible(timeout=45000)
+    view=p.locator('[data-settings-view=buddies], [data-settings-view=backup]')
+    expect(view).to_be_visible(timeout=45000)
+    if view.get_attribute('data-settings-view')=='buddies':
+        expect(view.get_by_text('训练搭子邀请尚未开放，本机训练照常。',exact=True)).to_be_visible()
+    p.get_by_role('dialog',name='设置').get_by_role('button',name='关闭',exact=True).click()
 def logout(p):
     btn(p,'设置').click();p.get_by_text('账号与备份',exact=True).click();p.get_by_text('我的账号',exact=True).click()
     btn(p,'退出登录').click();expect(btn(p,'设置')).to_be_visible(timeout=45000)
@@ -29,13 +36,15 @@ def restore(p,expected,source=None):
     login_link=p.get_by_text('已有账号？登录',exact=True)
     if login_link.is_visible():login_link.click()
     base['form_heading'](p,False);f['enter_credentials'](p,f['NAME'],f['PASSWORD'])
-    p.locator('.trial-auth-screen button[type=submit]').click()
+    p.locator('.settings-auth-form button[type=submit]').click()
     # Existing archive already has a scoped account document, so may return
     # directly; independent fresh contexts show explicit restore.
     restore_btn=btn(p,'恢复账号记录')
     expect(p.get_by_role('heading',name='进入已有账号？',exact=True).or_(btn(p,'设置'))).to_be_visible(timeout=45000)
     if restore_btn.is_visible():restore_btn.click(timeout=45000)
     f['wait_until'](p,lambda:f['local_sets'](p)==expected,'restored account exact rows')
+    expect(p.locator('[data-settings-view=backup]')).to_be_visible(timeout=45000)
+    p.get_by_role('dialog',name='设置').get_by_role('button',name='关闭',exact=True).click()
     if source is not None:assert raw(p)==source
 def assert_exact(p,expected,source):
     f['wait_until'](p,lambda:f['local_sets'](p)==expected,'local account rows')

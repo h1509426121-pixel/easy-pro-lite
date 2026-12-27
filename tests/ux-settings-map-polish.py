@@ -68,7 +68,7 @@ try:
      print('PASS appearance',width,theme,scale,result,flush=True)
     p.evaluate("document.documentElement.removeAttribute('style')")
     if width==375:
-     for label,view in [('备份与恢复','backup'),('反馈建议','feedback'),('关于 Easy Pro','about')]:
+     for label,view in [('账号与备份','backup'),('反馈建议','feedback'),('关于 Easy Pro','about')]:
       p.get_by_role('button',name=label,exact=False).click()
       expect(p.locator(f'[data-settings-view="{view}"]')).to_be_visible()
       p.screenshot(path=str(out/f'{width}-{theme}-{view}.png'))

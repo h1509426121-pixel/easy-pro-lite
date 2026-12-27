@@ -68,3 +68,16 @@
   background: var(--line);
   pointer-events: none;
 }
+
+
+/* Shared account entry: the regular settings header and one form card. */
+.settings-auth-form { gap: 12px; }
+.settings-auth-form > .input,
+.settings-auth-password { width:100%; min-width:0; }
+.settings-auth-form .settings-auth-password { background:var(--surface-3); border:1px solid var(--line); border-radius:var(--radius-btn); }
+.settings-auth-form > .input { min-height:46px; }
+.settings-auth-form .settings-auth-password > .input { background:transparent; }
+.settings-auth-password > .text-btn { font-size:var(--fs-sub); color:var(--accent-text); flex:none; }
+.settings-auth-form .btn-primary { min-height:48px; }
+.settings-auth-links { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; column-gap:8px; }
+.settings-auth-links .text-btn { min-height:44px; padding:0; font-size:var(--fs-sub); }

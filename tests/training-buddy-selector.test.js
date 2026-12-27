@@ -28,7 +28,7 @@ describe('training-person selector', () => {
   it('keeps local selection available when not authenticated or legacy shared is blocked; no remote data leaks', () => {
     const signedOut = render({service:{...service,account:null}})
     expect(signedOut).toContain('甲')
-    expect(signedOut).toContain('开启训练搭子')
+    expect(signedOut).toContain('添加搭子')
     expect(signedOut).not.toContain('王')
     expect(signedOut).not.toContain('帮记</button>')
     const blocked=render({service:{...service,blocked:true}})

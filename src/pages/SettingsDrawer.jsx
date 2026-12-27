@@ -9,6 +9,7 @@ import ChipGroup from '../components/ChipGroup.jsx'
 import PickerSheet from '../components/PickerSheet.jsx'
 import UpdateCard from '../components/UpdateCard.jsx'
 import TrainingBuddies, { buddyRows } from '../components/TrainingBuddies.jsx'
+import FreshOnboarding from '../components/FreshOnboarding.jsx'
 import PrivateBackupPanel from '../components/PrivateBackupPanel.jsx'
 import ExperiencePanel, { ExperiencePrivacy } from '../components/ExperiencePanel.jsx'
 import { sendFeedback } from '../core/experienceTransport.js'
@@ -28,7 +29,7 @@ const THEMES = [
   ['light', '浅色'],
   ['dark', '深色'],
 ]
-const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '备份与恢复', feedback: '反馈建议', about: '关于 Easy Pro' }
+const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '账号与备份', feedback: '反馈建议', about: '关于 Easy Pro' }
 
 const exportFile = (document) => {
   const url = URL.createObjectURL(new Blob([exportBackup(document)], { type: 'application/json' }))
@@ -47,7 +48,7 @@ const profileDeleteSignature = (document, id) => JSON.stringify([
 const cloudScopeChanged = (before, current) => ['roomKey', 'endpoint', 'anonKey', 'offline'].some(key => before[key] !== current[key])
 
 /** 设置抽屉：主列表只放单行入口与状态摘要，低频操作进二级子视图；系统返回键先退回主列表。 */
-export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup, buddyService, onOpenMyGym }) {
+export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup, buddyService, onOpenMyGym, initialSettingsView }) {
   const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, syncNow, disconnectCloud } = useStore()
   // Stage2 changes only independent friend-trial profiles, never the original pair.
   const stage2Settings = FRIEND_TRIAL_STAGE2_ENABLED && Boolean(buddyService?.friendTrialGuest || buddyService?.friendTrialAccount || buddyService?.guestArchive) && profile.gymMode === 'generic' && !buddyService?.protectedPair
@@ -67,7 +68,21 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const accountName = autoSync ? buddyService?.account?.accountName : ''
   const showPrivateBackup = Boolean((autoSync || buddyService?.backupV3Available) && !showLegacySync)
   const privateBackupLabel = autoSync ? (buddyService.autoSyncStatus || '等待同步') : buddyService?.backupV3Enabled ? '云备份已开启' : '仅本机'
-  const [view, setView] = useState('main')
+  const [view, setView] = useState(initialSettingsView || 'main')
+  const [accountProfileFromBackup,setAccountProfileFromBackup]=useState(false)
+  const [authOrigin, setAuthOrigin] = useState('backup')
+  const [authPageEpoch,setAuthPageEpoch]=useState(0)
+  const [authTitle, setAuthTitle] = useState('登录账号')
+  const authBusyRef = useRef(false)
+  const [authBusy,setAuthBusy] = useState(false)
+  const markAuthBusy = busy => { authBusyRef.current=busy; setAuthBusy(busy) }
+  const [inviteOnReturn,setInviteOnReturn] = useState(initialSettingsView==='buddies')
+  const canLogin = Boolean(buddyService?.onSettingsAuthenticate || buddyService?.onLogin) && !buddyService?.account
+  const openLogin = origin => {
+    if (!canLogin || authBusyRef.current) return
+    setAuthOrigin(origin);setAuthTitle('登录账号');setInviteOnReturn(false)
+    enter('auth')
+  }
   const [stopSyncScope, setStopSyncScope] = useState(null)
   const [restorePointerFocus, setRestorePointerFocus] = useState(false)
   useEffect(() => {
@@ -122,18 +137,26 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
     if (layers && view !== 'main' && !subOpen) { setNav('back'); setView('main') }
   }, [layers, subOpen, view])
   const enter = (next) => {
+    if(next!=='buddies')setInviteOnReturn(false)
     setNav('forward'); setView(next)
     layers?.open?.('settings-sub')
   }
-  const parentView = stage2Settings && view === 'profiles' ? 'backup' : stage2Settings && view === 'about' ? 'feedback' : 'main'
+  const parentView = view==='auth' ? authOrigin : view==='profiles'&&accountProfileFromBackup ? 'backup' : stage2Settings && view === 'profiles' ? 'backup' : stage2Settings && view === 'about' ? 'feedback' : 'main'
+  const resetAuthPage=()=>{setAuthTitle('登录账号');setAuthPageEpoch(n=>n+1)}
   useEffect(() => layers?.registerBackGuard?.('settings-sub', () => {
+    if (authBusyRef.current) return false
+    if(view==='auth'&&authTitle!=='登录账号'){resetAuthPage();return false}
     if (parentView === 'main') return true
-    setNav('back'); setView(parentView); return false
-  }), [layers?.registerBackGuard, parentView])
+    setInviteOnReturn(false); setNav('back'); setView(parentView); return false
+  }), [layers?.registerBackGuard, parentView, view, authTitle])
   const back = () => {
-    setNav('back'); setView(parentView)
+    if(authBusyRef.current)return
+    if(view==='auth'&&authTitle!=='登录账号'){resetAuthPage();return}
+    setInviteOnReturn(false); setNav('back'); setView(parentView)
     if (parentView === 'main') layers?.close?.('settings-sub')
   }
+
+  const closeSettings=()=>{if(authBusyRef.current)return;if(view==='auth'){setNav('back');setView(authOrigin)}else onClose()}
 
   const statusText =
     sync.status === 'ok'
@@ -298,11 +321,11 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
 
   return (
     <>
-      <Drawer open={open} onClose={onClose} label="设置">
+      <Drawer open={open} onClose={onClose} beforeDismiss={()=>{if(authBusyRef.current)return false;if(view==='auth'){closeSettings();return false}return true}} label="设置">
         <header className="sheet-head settings-head" data-sub={view !== 'main'} data-nav={nav || undefined}>
-          {view !== 'main' && <button type="button" className="icon-btn is-back" onClick={back} aria-label="返回"><Icon name="back" size={20} /></button>}
-          <h2 className={view === 'main' ? 't-title' : 't-head'}><span key={view} className="settings-title">{view === 'main' ? '设置' : stage2Settings&&view==='backup'?'账号与备份':stage2Settings&&view==='feedback'?'帮助与反馈':view==='profiles'&&(autoSync||stage2Settings)?'我的账号':VIEWS[view]}</span></h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={20} /></button>
+          {view !== 'main' && <button type="button" className="icon-btn is-back" disabled={authBusy} onClick={back} aria-label="返回"><Icon name="back" size={20} /></button>}
+          <h2 className={view === 'main' ? 't-title' : 't-head'}><span key={view} className="settings-title">{view === 'main' ? '设置' : view==='auth'?authTitle:stage2Settings&&view==='feedback'?'帮助与反馈':view==='profiles'&&(autoSync||stage2Settings||accountProfileFromBackup)?'我的账号':VIEWS[view]}</span></h2>
+          <button type="button" className="icon-btn" disabled={authBusy} onClick={closeSettings} aria-label="关闭"><Icon name="close" size={20} /></button>
         </header>
         {/* key={view}：只在真正切换子页时播方向转场；刚打开抽屉停在主页时不挂动画类，避免停稳后二次淡入闪屏。 */}
         <div key={view} data-settings-view={view} className={['drawer-body stack', nav === 'forward' ? 'is-forward' : nav === 'back' ? 'is-back' : ''].filter(Boolean).join(' ')}>
@@ -317,7 +340,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           )}
           {view === 'main' && !stage2Settings && (
             <>
-              <button type="button" className="profile-card" onClick={() => enter('profiles')}>
+              <button type="button" className="profile-card" onClick={() => {setAccountProfileFromBackup(false);enter('profiles')}}>
                 <span className="avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
                 <span className="list-main">
                   <span className="list-title">{profile.name}</span>
@@ -331,10 +354,9 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <ul className="list-group">
                   {buddyService?.guestArchive&&<li><p className="t-sub">当前为以前的本机独立副本。账号内的新训练记录仍保存在该账号，登录后查看。</p></li>}
                   {buddyService?.offlineOwner&&<li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">离线记录</span><span className="t-sub">本机训练照常保存；远程功能暂未核验</span></span>{buddyService.online&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li>}
-                  {buddyService?.onStartTrialRegistration && <li><button type="button" className="list-row" onClick={buddyService.onStartTrialRegistration}><span className="list-main"><span className="list-title">账号登录</span></span><Icon name="chevron" size={16}/></button></li>}
                   {showLegacySync && row('数据与同步', syncLabel, 'sync', syncTone)}
                   {buddyService?.enabled && row('训练搭子', buddyStatus, 'buddies')}
-                  {formalAccount && !autoSync && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">{showPrivateBackup && buddyService?.backupV3Enabled ? '搭子记录单独接收，云备份状态见备份与恢复' : '搭子记录单独接收，本机训练数据留在此设备'}</span></span></div></li>}
+                  {formalAccount && !autoSync && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">{showPrivateBackup && buddyService?.backupV3Enabled ? '搭子记录单独接收，云备份状态见账号与备份' : '搭子记录单独接收，本机训练数据留在此设备'}</span></span></div></li>}
                   {/* 外观整行仅排版；只有内部浮片是交互控件，按压或滑动不高亮父行。 */}
                   <li>
                     <div className="list-row list-row--passive" data-theme-row>
@@ -343,7 +365,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                         items={THEMES.map(([value, label]) => ({ value, label }))} />
                     </div>
                   </li>
-                  {(!formalAccount || showPrivateBackup) && row('备份与恢复', showLegacySync ? '' : privateBackupLabel, 'backup')}
+                  {(!formalAccount || showPrivateBackup) && row('账号与备份', showLegacySync ? '' : privateBackupLabel, 'backup')}
                   {formalAccount && !showPrivateBackup && onAccountBackup && <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出备份文件</span></span><Icon name="chevron" size={16}/></button></li>}
                 </ul>
               </section>
@@ -413,7 +435,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
 
           {view === 'buddies' && buddyService?.enabled && (
             <TrainingBuddies service={{ ...buddyService, onResolveLegacy: buddyService.legacyUnknown ? () => { enter('sync'); return true } : buddyService.onResolveLegacy }}
-              showHeading={false} legacyCompatibility={legacyCollaboration} legacyProfiles={document.profiles.filter(entry=>entry.id!==profile.id)} />
+              showHeading={false} onOpenLogin={()=>openLogin('buddies')} initialInvite={inviteOnReturn} legacyCompatibility={legacyCollaboration} legacyProfiles={document.profiles.filter(entry=>entry.id!==profile.id)} />
           )}
 
           {stage2Settings && view === 'buddies' && !buddyService?.enabled && <section className="group"><ul className="list-group"><li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">联网后使用</span></span>{buddyService?.online&&buddyService?.onReconnect&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li></ul></section>}
@@ -458,13 +480,16 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           )}
 
           {view === 'backup' && (stage2Settings || !formalAccount || showPrivateBackup) && (
-            <section className="group">
+            <section className="group stack">
               {!formalAccount && !showLegacySync && !showPrivateBackup && <p className="t-sub">记录只保存在本机。换手机前请导出备份文件。</p>}
-              <ul className="list-group">
-                {stage2Settings && (buddyService?.onStartTrialRegistration ? <li><button type="button" className="list-row" onClick={buddyService.onStartTrialRegistration}><span className="list-main"><span className="list-title">账号登录</span><span className="t-sub">换手机也不丢记录</span></span><Icon name="chevron" size={16}/></button></li> : row('我的账号', accountName || buddyService?.account?.accountName || profile.name, 'profiles'))}
+              {(formalAccount&&buddyService?.account || canLogin&&!showLegacySync&&!buddyService?.blocked || stage2Settings&&(buddyService?.guestArchive||buddyService?.offlineOwner) || showPrivateBackup&&buddyService?.account) && <ul className="list-group">
+                {formalAccount&&buddyService?.account&&<li><button type="button" className="list-row" onClick={()=>{setAccountProfileFromBackup(true);enter('profiles')}}><span className="list-main"><span className="list-title">我的账号</span></span><span className="list-side">{accountName||buddyService.account.accountName||buddyService.account.displayName}</span><Icon name="chevron" size={16}/></button></li>}
+                {!formalAccount&&canLogin&&!showLegacySync&&!buddyService?.blocked&&<li><button type="button" className="list-row" onClick={()=>openLogin('backup')}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">可开启云备份</span></span><Icon name="chevron" size={16}/></button></li>}
                 {stage2Settings && buddyService?.guestArchive && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">本机记录</span><span className="t-sub">账号内的记录仍保留，登录后查看。</span></span></div></li>}
                 {stage2Settings && buddyService?.offlineOwner && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">离线记录</span></span>{buddyService.online&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li>}
-                {showPrivateBackup && !(stage2Settings && buddyService?.onStartTrialRegistration) && <PrivateBackupPanel service={buddyService} />}
+                {showPrivateBackup && buddyService?.account && <PrivateBackupPanel service={buddyService} />}
+              </ul>}
+              <ul className="list-group">
                 {formalAccount ? (onAccountBackup && <li>
                   <button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出备份文件</span></span><Icon name="chevron" size={16}/></button>
                 </li>) : <>
@@ -506,6 +531,12 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               </>}
             </section>
           )}
+
+          {view === 'auth' && canLogin && <FreshOnboarding key={authPageEpoch} settingsAuth initialLogin usernameMode={Boolean(buddyService.usernameEnabled)}
+            defaultAccountName={buddyService.settingsAccountName} onAuthTitle={setAuthTitle} onAuthBusy={markAuthBusy}
+            onLogin={(name,password)=>buddyService.onSettingsAuthenticate?buddyService.onSettingsAuthenticate(authOrigin,'login',name,password):buddyService.onLogin(name,password)}
+            onRegister={buddyService.onRegister?(name,password)=>buddyService.onSettingsAuthenticate?buddyService.onSettingsAuthenticate(authOrigin,'register',name,password):buddyService.onRegister(name,password):undefined}
+            onResetPassword={buddyService.onResetPassword}/>}
 
           {view === 'feedback' && (<>
             <ExperiencePanel sendFeedback={sendFeedback} readUsageSharing={readUsageSharing} setUsageSharing={setUsageSharing} markUsageNoticeShown={markUsageNoticeShown} noticeActive={open} />

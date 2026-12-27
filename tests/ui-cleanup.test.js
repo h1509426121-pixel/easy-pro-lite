@@ -87,7 +87,7 @@ describe('精简界面：仅展示真实功能与必要信息', () => {
     expect(syncSummary('error', 'test')).toBe('同步失败')
     expect(syncSummary('ok', 'test')).toBe('已同步')
     const html = render(h(SettingsDrawer, { onClose: noop }))
-    expect(html).not.toMatch(/备份与恢复<\/span><\/span><span class="list-side[^"]*">\d+ 组/)
+    expect(html).not.toMatch(/账号与备份<\/span><\/span><span class="list-side[^"]*">\d+ 组/)
   })
 
   it('器械搜索排除收纳设施，但原地图数据以及器械搜索仍正常', () => {

@@ -104,18 +104,18 @@ export function loadDocument(storage) {
     }
   }
   if (chosen?.isolatedDates) {
-    return { document: chosen.document, warning: `已隔离 ${chosen.isolatedDates} 条日期异常记录，所有可读记录仍保留；完整原文可在备份与恢复中导出。` }
+    return { document: chosen.document, warning: `已隔离 ${chosen.isolatedDates} 条日期异常记录，所有可读记录仍保留；完整原文可在账号与备份中导出。` }
   }
   if (chosen === primary && primary?.complete) {
-    return { document: primary.document, warning: rejectedBackup ? '本机快照异常，原文已另存，可在备份与恢复中导出。请核对现有记录。' : '' }
+    return { document: primary.document, warning: rejectedBackup ? '本机快照异常，原文已另存，可在账号与备份中导出。请核对现有记录。' : '' }
   }
   if (chosen) return {
     document: chosen.document,
     warning: chosen === backup ? '本机数据缺失或无法读取，已回退到上一次可用快照，请核对记录。' : '已补齐旧版本机数据的缺省集合，请核对记录。',
   }
   return { document: null, warning: bothRejected
-    ? '本机数据和快照均无法读取。两份原始文本已一起另存，可在备份与恢复中导出，请勿清除本机数据。'
-    : '本机数据无法读取，原内容已另存为恢复原件（corrupt），可在备份与恢复中导出。' }
+    ? '本机数据和快照均无法读取。两份原始文本已一起另存，可在账号与备份中导出，请勿清除本机数据。'
+    : '本机数据无法读取，原内容已另存为恢复原件（corrupt），可在账号与备份中导出。' }
 }
 
 export function saveDocument(storage, document) {

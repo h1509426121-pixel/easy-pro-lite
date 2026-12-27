@@ -38,7 +38,7 @@ with sync_playwright() as pw:
   assert page.evaluate("localStorage.getItem('easy-pro-store-v1.corrupt')")==rejected_raw
   assert page.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).bodyStats.map(x=>x.id)")==['body-tomorrow','body-today','body-yesterday']
   page.get_by_role('button',name='设置',exact=True).click()
-  page.get_by_role('button',name='备份与恢复',exact=False).click()
+  page.get_by_role('button',name='账号与备份',exact=False).click()
   with page.expect_download() as download:
     page.get_by_role('button',name='导出历次异常原文',exact=True).click()
   assert download.value.path().read_bytes()==rejected_raw.encode()

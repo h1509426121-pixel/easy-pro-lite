@@ -2,7 +2,7 @@ name: Official release candidate checks (no deployment)
 on:
   workflow_dispatch:
   push:
-    branches: [feat/stage2-integration, candidate/release-1.0.61]
+    branches: [feat/stage2-integration, candidate/release-1.0.61, candidate/account-entry-unification]
 permissions:
   contents: read
 concurrency:
@@ -41,6 +41,16 @@ jobs:
         env:
           EASYPRO_VERIFY_RELEASE_DIST: '1'
         run: npx vitest run tests/official-release-build-policy.test.js
+      - name: Verify unified account entry and legacy training in an isolated browser
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          python3 -m pip install playwright==1.62.0
+          python3 tests/ux-unified-account-entry.py
+          python3 tests/ux-legacy-username-v4.py
+          python3 tests/stage2-recording-browser.py
+          python3 tests/stage2-guest-consent-browser.py
+          python3 tests/ux-stage2-settings.py
       - name: Verify existing account and buddy ACL using isolated synthetic database fixtures
         run: |
           npm ci --prefix tests/lite-v2-db

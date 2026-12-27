@@ -20,7 +20,7 @@ try:
       ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(url) else r.abort())
       p=ctx.new_page();d=legacy_document('何');d['profiles'].append({'id':'test-yu','name':'玉'});seed_legacy(p,d);p.goto(url)
       original=p.evaluate('k=>localStorage.getItem(k)',DB_KEY)
-      p.get_by_role('button',name='设置',exact=True).click();p.get_by_role('button',name='备份与恢复',exact=False).click()
+      p.get_by_role('button',name='设置',exact=True).click();p.get_by_role('button',name='账号与备份',exact=False).click()
       file=p.locator('.file-btn input');row=p.locator('.file-btn');expect(row).to_be_visible()
       with p.expect_file_chooser():file.tap()
       expect(row).to_have_attribute('data-pointer-focus','true')

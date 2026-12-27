@@ -121,25 +121,27 @@ def owner_settings(p):
 def entry(p):
     btn(p,'设置').click()
     p.get_by_text('账号与备份',exact=True).click()
-    p.get_by_text('账号登录',exact=True).click()
+    p.get_by_text('登录账号',exact=True).click()
 def form_heading(p,register=True):
     # Approved UI01 form uses 注册账号; baseline source before UI01 used 创建你的账号.
     heading=p.get_by_role('heading',name='注册账号' if register else '登录账号',exact=True)
     expect(heading).to_be_visible()
 def signup(p):
-    entry(p);form_heading(p)
+    entry(p);p.get_by_text('没有账号？注册',exact=True).click();form_heading(p)
     f['enter_credentials'](p,f['NAME'],f['PASSWORD'])
     fault['drop_next_ack']=True
     # The accepted UI template may use a labelled submit; do not depend on old copy.
-    p.locator('.trial-auth-screen button[type=submit]').click()
+    p.locator('.settings-auth-form button[type=submit]').click()
     expect(p.get_by_role('heading',name='带上本机训练记录？',exact=True)).to_be_visible(timeout=45000)
     assert not f['cloud_sets']() and f['count_rpc']('easy_v4_lite_sync_push')==0
     btn(p,'带过去').click()
 def fresh_login(p):
-    entry(p);p.get_by_text('已有账号？登录',exact=True).click();form_heading(p,False)
+    entry(p);form_heading(p,False)
     f['enter_credentials'](p,f['NAME'],f['PASSWORD'])
-    p.locator('.trial-auth-screen button[type=submit]').click()
+    p.locator('.settings-auth-form button[type=submit]').click()
     btn(p,'恢复账号记录').click(timeout=45000)
+    expect(p.locator('[data-settings-view=backup]')).to_be_visible(timeout=45000)
+    p.get_by_role('dialog',name='设置').get_by_role('button',name='关闭',exact=True).click()
 
 def main(browser):
     ca,a=ctx_page(browser);cb=None
@@ -170,10 +172,10 @@ def main(browser):
         a.reload();expect(a.get_by_text('上次训练还没结束',exact=True)).to_be_visible()
         screenshot(a,'04-reopen-unfinished')
         btn(a,'继续记录').click();assert sets(a)==saved_guest;no_network()
-        btn(a,'结束训练').click();expect(a.get_by_text('注册后换手机也不丢',exact=True)).to_be_visible()
+        btn(a,'结束训练').click();expect(a.get_by_text('注册后换手机也不丢',exact=True)).to_have_count(0)
         screenshot(a,'05-after-workout')
-        btn(a,'暂时跳过').click();assert sets(a)==saved_guest;no_network()
-        print('PASS 2: offline recording preserved, reminder after four hours, optional signup skip',flush=True)
+        assert sets(a)==saved_guest;no_network()
+        print('PASS 2: offline recording preserved, reminder after four hours, no signup interruption',flush=True)
 
         source_raw=raw(a);signup(a)
         # Either a visible failure or a quick automatic receipt reconciliation
@@ -184,6 +186,8 @@ def main(browser):
         retry=btn(a,'重试')
         if retry.is_visible():retry.click(timeout=5000)
         expect(btn(a,'设置')).to_be_visible(timeout=45000)
+        expect(a.locator('[data-settings-view=backup]')).to_be_visible(timeout=45000)
+        a.get_by_role('dialog',name='设置').get_by_role('button',name='关闭',exact=True).click()
         expected={rid:{**r,'profileId':f['A']} for rid,r in saved_guest.items()}
         f['wait_until'](a,lambda:f['cloud_sets']()==expected,'adoption cloud equality')
         assert f['local_sets'](a)==expected

@@ -1,4 +1,4 @@
-"""Same-origin real published v1.0.62 -> official candidate with synthetic training
+"""Same-origin real published v1.0.63 -> official candidate with synthetic training
 only. No production requests. Requires OLD_DIST and CHROMIUM_PATH."""
 import json, os, threading, copy
 from pathlib import Path
@@ -31,7 +31,7 @@ def data():
 def read_snapshot(p):
  return p.evaluate("""()=>new Promise((resolve,reject)=>{
  const req=indexedDB.open('easy-pro-local-upgrade-snapshots',1);req.onerror=()=>reject(req.error);
- req.onsuccess=()=>{const db=req.result;const tx=db.transaction('versions','readonly');const r=tx.objectStore('versions').get('1.0.63');r.onsuccess=()=>{resolve(r.result);db.close()};r.onerror=()=>reject(r.error)}
+ req.onsuccess=()=>{const db=req.result;const tx=db.transaction('versions','readonly');const r=tx.objectStore('versions').get('1.0.64');r.onsuccess=()=>{resolve(r.result);db.close()};r.onerror=()=>reject(r.error)}
  })""")
 def snapshot_seed(p):
  return {k:local(p,k) for k in (DB,DB+'.bak',DEVICE,CLOUD)}
@@ -55,7 +55,7 @@ with sync_playwright() as pw:
   calls.clear()
   which['directory']=new;p.reload()
   expect(btn(p,'切换训练人，当前：乙')).to_be_visible()
-  checkpoint=read_snapshot(p);assert checkpoint['version']=='1.0.63'
+  checkpoint=read_snapshot(p);assert checkpoint['version']=='1.0.64'
   saved=dict(checkpoint['entries'])
   assert saved[DB]==baseline[DB] and saved[DEVICE]==baseline[DEVICE] and saved[DB+'.bak']==baseline[DB+'.bak']
   assert CLOUD not in saved

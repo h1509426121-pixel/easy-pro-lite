@@ -76,9 +76,9 @@ export function useLayerStack() {
 
   // 订阅要等挂载后的 effect 才生效：首帧刚画完就点按钮时，栈已经变了但界面还没收到通知，
   // 所以这里顺手把快照同步进 state，弹层不会「点了没反应」。
-  const open = useCallback((id) => {
+  const open = useCallback((id,options) => {
     const controller = stack()
-    controller.open(id)
+    controller.open(id,options)
     setOpenIds(controller.stack)
   }, [])
   const close = useCallback((id) => {

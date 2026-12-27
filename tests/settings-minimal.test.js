@@ -26,13 +26,13 @@ describe('三个设置页精简',()=>{
    expect(source).toContain('>导出备份文件<')
    expect(source).toContain('>从文件恢复<')
  })
- it('未打开云备份时只显示状态，不展示账号或技术说明',()=>{
+ it('未登录只显示统一登录入口，不展示密码表单',()=>{
    const html=renderToStaticMarkup(h(PrivateBackupPanel,{service:{backupV3Available:true}}))
-   expect(html).toContain('aria-label="云备份"')
-   expect(html).toContain('aria-expanded="false"')
-   expect(html).toContain('未开启')
+   expect(html).toContain('登录账号')
+   expect(html).toContain('可开启云备份')
+   expect(html).not.toContain('<input')
    expect(html).not.toContain('11位数字账号')
-   expect(html).not.toContain('开启云备份')
+   expect(html).not.toContain('开启自动备份')
    const on=renderToStaticMarkup(h(PrivateBackupPanel,{service:{backupV3Available:true,account:{},backupV3Enabled:true,backupV3Status:'已备份 · 01:20'}}))
    expect(on).toContain('已备份 · 01:20')
    expect(on).not.toContain('立即备份')

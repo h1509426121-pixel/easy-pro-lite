@@ -39,11 +39,12 @@ export function createLayerStack(history, shell = null) {
       backGuards.set(id, guard)
       return () => { if (backGuards.get(id) === guard) backGuards.delete(id) }
     },
-    open(id) {
+    open(id, {reuseGuard=false}={}) {
       if (stack.includes(id)) return
       // 只有「从空到有」才占记录；主动返回还没落地时排队，等 popstate 落地再补。
       if (!native && stack.length === 0) {
         if (pending > 0) queued = true
+        else if(reuseGuard&&history.state?.easyProLayer)history.replaceState({easyProLayer:id},'')
         else push()
       }
       stack = [...stack, id]

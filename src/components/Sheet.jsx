@@ -273,8 +273,8 @@ export function Sheet({ open, onClose, beforeDismiss, label, className, children
 }
 
 /** 统一右侧抽屉：挂到 body、点遮罩关闭、关闭先播退场动画；open 的用法与 Sheet 一致。 */
-export function Drawer({ open, onClose, label, children }) {
-  const [leaving, dismiss] = useLeaving(open, onClose)
+export function Drawer({ open, onClose, label, children, beforeDismiss }) {
+  const [leaving, dismiss] = useLeaving(open, onClose, beforeDismiss)
   const node = useRef(null)
   useModalFocus(node, open !== false && !leaving, dismiss)
   const [entering, setEntering] = useState(true)

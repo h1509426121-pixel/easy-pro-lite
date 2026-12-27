@@ -18,8 +18,23 @@ it('approved trial login and signup use grouped fields, native labels, header na
 it('guest buddy and backup share a lightweight entry; legacy presentation unaffected',()=>{
  const service={enabled:true,usernameEnabled:true,onStartTrialRegistration:vi.fn(),backupV3Available:true}
  const buddy=renderToStaticMarkup(h(TrainingBuddies,{service,showHeading:false}))
- expect(buddy).toContain('添加搭子');expect(buddy).toContain('登录后可邀请朋友');expect(buddy).not.toContain('开启训练搭子');expect(buddy).not.toContain('name="password"')
+ expect(buddy).toContain('添加搭子');expect(buddy).not.toContain('登录后可邀请朋友');expect(buddy).not.toContain('开启训练搭子');expect(buddy).not.toContain('name="password"')
  const backup=renderToStaticMarkup(h(PrivateBackupPanel,{service}));expect(backup).toContain('云备份');expect(backup).not.toContain('form')
  const legacy=renderToStaticMarkup(h(TrainingBuddies,{service:{enabled:true,usernameEnabled:true},showHeading:false}))
- expect(legacy).toContain('开启训练搭子');expect(service.onStartTrialRegistration).not.toHaveBeenCalled()
+ expect(legacy).toContain('添加搭子');expect(service.onStartTrialRegistration).not.toHaveBeenCalled()
+})
+
+it('settings uses one shared login component, no duplicated field labels and no automatic authentication',()=>{
+ const login=vi.fn(),register=vi.fn(),reset=vi.fn()
+ const html=renderToStaticMarkup(h(FreshOnboarding,{settingsAuth:true,initialLogin:true,onLogin:login,onRegister:register,onResetPassword:reset}))
+ expect(html).toContain('settings-auth-form')
+ expect(html).toContain('输入账号名')
+ expect(html).toContain('输入密码')
+ expect(html).toContain('没有账号？注册')
+ expect(html).toContain('忘记密码？')
+ expect(html).not.toContain('welcome-brand')
+ expect(html).not.toContain('本机记录保留，不与已有账号合并。')
+ expect(login).not.toHaveBeenCalled()
+ expect(register).not.toHaveBeenCalled()
+ expect(reset).not.toHaveBeenCalled()
 })

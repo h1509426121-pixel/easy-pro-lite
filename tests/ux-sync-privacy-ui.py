@@ -53,8 +53,8 @@ class TestSyncPrivacy(unittest.TestCase):
     def test_new_guest_never_offers_old_room_or_passphrase(self):
         self.start_local();self.open_settings();p=self.page
         expect(p.get_by_role('button',name='数据与同步',exact=False)).to_have_count(0)
-        p.get_by_role('button',name='备份与恢复',exact=False).click()
-        expect(p.get_by_role('heading',name='备份与恢复')).to_be_visible()
+        p.get_by_role('button',name='账号与备份',exact=False).click()
+        expect(p.get_by_role('heading',name='账号与备份')).to_be_visible()
         expect(p.get_by_role('button',name='导出备份')).to_be_visible()
         self.retired_controls_absent();self.no_rpc()
         self.assertTrue(p.evaluate("!JSON.parse(localStorage.getItem('easy-pro-cloud-v1')||'{}').roomKey"))
@@ -83,7 +83,7 @@ class TestSyncPrivacy(unittest.TestCase):
         if p.get_by_role('heading',name='数据与同步',exact=True).is_visible():
             p.get_by_role('button',name='返回',exact=True).click()
         expect(p.get_by_role('button',name='数据与同步',exact=False)).to_have_count(0)
-        expect(p.get_by_role('button',name='备份与恢复',exact=False)).to_be_visible()
+        expect(p.get_by_role('button',name='账号与备份',exact=False)).to_be_visible()
         self.retired_controls_absent()
     def test_legacy_invalid_settings_not_reflected_and_not_replaced(self):
         invalid={'endpoint':'https://synthetic-user:synthetic-password@unsafe.invalid','anonKey':'sb_secret_synthetic-not-real','roomKey':'synthetic-room','cursor':5,'lastPushAt':'','stamps':{}}
@@ -94,6 +94,6 @@ class TestSyncPrivacy(unittest.TestCase):
     def test_unconfigured_legacy_cannot_reconnect_old_room(self):
         self.start_legacy({'roomKey':'','offline':True});self.open_settings();p=self.page
         expect(p.get_by_role('button',name='数据与同步',exact=False)).to_have_count(0)
-        p.get_by_role('button',name='备份与恢复',exact=False).click();self.retired_controls_absent();self.no_rpc()
+        p.get_by_role('button',name='账号与备份',exact=False).click();self.retired_controls_absent();self.no_rpc()
 
 if __name__=='__main__': unittest.main()

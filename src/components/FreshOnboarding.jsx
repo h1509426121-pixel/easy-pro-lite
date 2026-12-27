@@ -25,7 +25,7 @@ export function TrainingModeChoice({ screenRef, busy = false, error = '', onBack
   </main>
 }
 
-export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLogin, initialLogin = false, defaultAccountName, onResetPassword, trialSignup=false, onCancel }) {
+export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLogin, initialLogin = false, defaultAccountName, onResetPassword, trialSignup=false, onCancel, settingsAuth=false, usernameMode=true, onAuthTitle, onAuthBusy }) {
   // An account submission is not a nickname and must never fall back to local creation.
   const accountMode = typeof onRegister === 'function' || typeof onLogin === 'function'
   const startInLogin = typeof onLogin === 'function' && (initialLogin === true || typeof onRegister !== 'function')
@@ -47,6 +47,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
   const composing = useRef(false)
   const welcome = useRef(null)
   useEffect(() => {
+    if (settingsAuth) return
     if (!ready.current) {
       ready.current = true
       window.EasyProShell?.markReady?.()
@@ -56,12 +57,14 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
     sync()
     media?.addEventListener?.('change', sync)
     return () => media?.removeEventListener?.('change', sync)
-  }, [])
+  }, [settingsAuth])
   useEffect(() => () => { readEpoch.current++ }, [])
+  useEffect(() => { if (settingsAuth) onAuthTitle?.(resetting?'重置密码':login?'登录账号':'注册账号') }, [settingsAuth, resetting, login, onAuthTitle])
   // Android WebView and mobile Safari may resize only the visual viewport
   // when the keyboard opens. A fluid layout follows it; no fixed overlay,
   // focus stealing, forced scroll, or scaling during a pinch gesture.
   useEffect(() => {
+    if (settingsAuth) return
     const node = welcome.current
     if (!node || restoring) return
     const viewport = window.visualViewport
@@ -78,7 +81,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
       window.removeEventListener('resize', resize)
       node.style.removeProperty('--welcome-view-height')
     }
-  }, [planning, restoring, resetting])
+  }, [planning, restoring, resetting, settingsAuth])
   const start = event => {
     event.preventDefault()
     if (saving.current || composing.current) return
@@ -91,13 +94,13 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
         void authenticate(() => onLogin(nickname.trim(), password), '登录未完成，请重试')
         return
       }
-      const name = normalizeAccountName(nickname)
-      if (!name) { setError('账号名需 2–20 个汉字或字母，可加数字'); return }
+      const name = usernameMode ? normalizeAccountName(nickname) : (/^\d{11}$/.test(nickname.trim()) ? nickname.trim() : '')
+      if (!name) { setError(usernameMode?'账号名需 2–20 个汉字或字母，可加数字':'请输入 11 位数字账号'); return }
       if (Array.from(password).length < 8) { setError('密码至少 8 位'); return }
       setNickname(name)
       setError('')
       setShowPassword(false)
-      if(trialSignup){void authenticate(()=>onRegister(name,password),'账号未能创建，请重试');return}
+      if(trialSignup||settingsAuth){void authenticate(()=>onRegister(name,password),'账号未能创建，请重试');return}
       setPlanning(true)
       return
     }
@@ -111,6 +114,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
   const authenticate = async (action, fallback, returnToCredentials = false) => {
     if (saving.current) return
     saving.current = true
+    onAuthBusy?.(true)
     setBusy(true)
     setError('')
     try {
@@ -128,6 +132,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
       if (returnToCredentials) setPlanning(false)
     } finally {
       saving.current = false
+      onAuthBusy?.(false)
       setBusy(false)
     }
   }
@@ -152,6 +157,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
       return
     }
     saving.current = true
+    onAuthBusy?.(true)
     setBusy(true)
     setError('')
     try {
@@ -169,6 +175,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
       setPassword('')
       setShowPassword(false)
       saving.current = false
+      onAuthBusy?.(false)
       setBusy(false)
     }
   }
@@ -247,6 +254,30 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
       setError(err?.message || '恢复未完成，请重试')
     }
   }
+  // Settings uses the exact same credential, validation and reset handlers as
+  // onboarding; the enclosing drawer owns navigation and theme.
+  if (settingsAuth && accountMode) return <form className="card stack settings-auth-form" onSubmit={resetting?resetPassword:start} noValidate data-editing={busy?'true':undefined}>
+    {resetting&&<p className="t-sub">联系维护者获取重置码（15 分钟有效）。</p>}
+    <input className="input" name="username" aria-label="账号名" autoComplete="username" enterKeyHint="next" autoCapitalize="none" spellCheck={false}
+      placeholder={usernameMode?'输入账号名':'11位数字账号'} value={nickname} inputMode={!usernameMode?'numeric':undefined} disabled={busy}
+      onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}} onChange={event=>{setNickname(event.target.value);setError('')}}/>
+    {resetting&&<input className="input" name="reset-code" type="password" aria-label="重置码" autoComplete="off" placeholder="输入重置码" value={resetCode} disabled={busy} onChange={event=>{setResetCode(event.target.value);setError('')}}/>}
+    <div className="welcome-password settings-auth-password">
+      <input className="input" name="password" aria-label={resetting?'新密码':'密码'} type={showPassword?'text':'password'} autoComplete={login&&!resetting?'current-password':'new-password'} enterKeyHint="go"
+        placeholder={resetting?'设置新密码（至少 8 位）':login?'输入密码':'设置密码（至少 8 位）'} value={password} disabled={busy} onChange={event=>{setPassword(event.target.value);setError('')}}/>
+      <button type="button" className="text-btn" disabled={busy} aria-label={showPassword?'隐藏密码':'显示密码'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?'隐藏':'显示'}</button>
+    </div>
+    {successMessage&&<p role="status" className="t-sub">{successMessage}</p>}
+    {error&&<p role="alert" className="error">{error}</p>}
+    <button className="btn btn-primary" type="submit" disabled={busy||!nickname.trim()||!password||(resetting?!resetCode.trim():login?!onLogin:!onRegister||!(usernameMode?normalizeAccountName(nickname):/^\d{11}$/.test(nickname.trim()))||Array.from(password).length<8)}>{busy?'请稍候…':resetting?'重置密码':login?'登录':'注册'}</button>
+    <div className="settings-auth-links">
+      {resetting?<button type="button" className="text-btn" disabled={busy} onClick={()=>openPasswordReset(false)}>返回登录</button>:<>
+        {login&&onRegister&&<button type="button" className="text-btn" disabled={busy} onClick={()=>switchAccountMode(false)}>没有账号？注册</button>}
+        {!login&&onLogin&&<button type="button" className="text-btn" disabled={busy} onClick={()=>switchAccountMode(true)}>已有账号？登录</button>}
+        {login&&typeof onResetPassword==='function'&&<button type="button" className="text-btn" disabled={busy} onClick={()=>openPasswordReset(true)}>忘记密码？</button>}
+      </>}
+    </div>
+  </form>
   if (!planning && !restoring && accountMode && resetting) return <main ref={welcome} className="welcome-screen welcome-account welcome-reset">
     <div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>
     <form className="welcome-form" onSubmit={resetPassword} noValidate>

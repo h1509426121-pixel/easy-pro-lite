@@ -111,7 +111,7 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  const [entryPlanIntent,setEntryPlanIntent]=useState(undefined)
  const [bootstrapError,setBootstrapError]=useState('')
  const [bootstrapRetry,setBootstrapRetry]=useState(0)
- const [trialEntry,setTrialEntry]=useState(false)
+ const [resumeSettings,setResumeSettings]=useState(null)
  const [trialChoiceBusy,setTrialChoiceBusy]=useState(false)
  const trialGuest=FRIEND_PRODUCT_STAGE1_ENABLED&&isTrialGuest(storage)
  const trialJournal=trialGuest?trialAdoption(storage):null
@@ -126,7 +126,7 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
    setBootstrapError('')
    if(mode==='register')await controller.registerTrial(name,password)
    else await controller.login(name,password)
-   setTrialEntry(false);setLocked('');setError('')
+   setLocked('');setError('')
  }
  useEffect(()=>{
    if(!pendingTrial||trialJournal?.phase==='review'||!state.bindingRequired||!autoSyncAvailable)return
@@ -253,13 +253,8 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
    controller.previewCloudBackup().then(value=>{if(!cancelled)setCloudPreview({status:'ready',value})}).catch(()=>{if(!cancelled)setCloudPreview({status:'error'})})
    return()=>{cancelled=true;previewRequested.current=null}
  },[backupAvailable,state.account?.userId,state.bindingRequired,state.backupExists,controller,usernameAccount])
- const logout=async()=>{setLoggingOut(true);setRestoreText(null);try{await controller.logout();setLocked('');setError('')}catch(e){setLocked('无法确认退出，请重新检查。');setError(e.message)}finally{setLoggingOut(false)}}
+ const logout=async()=>{setResumeSettings(null);setLoggingOut(true);setRestoreText(null);try{await controller.logout();setLocked('');setError('')}catch(e){setLocked('无法确认退出，请重新检查。');setError(e.message)}finally{setLoggingOut(false)}}
  if(weakNetworkScope&&(!trialGuest||!trialJournal||trialJournal?.phase==='complete'))return <OfflineOwnerApp scope={weakNetworkScope}/>
- if(trialGuest&&trialEntry&&!loading&&!loggingOut&&!state.account&&!locked){
-   return <FreshOnboarding trialSignup initialLogin={Boolean(trialJournal||trialIntent||archive)} defaultAccountName={archive?.accountName||trialJournal?.accountName||trialJournal?.blank?.profiles?.[0]?.name||trialIntent?.accountName} onCancel={()=>setTrialEntry(false)}
-      onRegister={trialJournal||archive?undefined:(name,password)=>submitTrial(name,password,'register')}
-      onLogin={(name,password)=>submitTrial(name,password,'login')} onResetPassword={FRIEND_TRIAL_STAGE2_ENABLED&&typeof api.resetPassword==='function'?(name,code,password)=>api.resetPassword(name,code,password):undefined}/>
- }
  if(accountEntry&&!loading&&!loggingOut&&(!state.account||locked)){
    if(!usernameEnabled||!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号暂不可用</h1><p className="t-sub">本机已有记录保留。请稍后重新打开。</p></main>
    const retry=Boolean(locked||lastAccountNameV4(storage)||lastAccountEntryWasLoginV4(storage))
@@ -329,7 +324,17 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
    onBuddyToday:stage2Cap?stage2Action((peer,owner)=>api.stage2BuddyToday(peer,owner)):undefined,
    onEditBuddySet:stage2Cap?stage2Action((...args)=>api.editStage2Buddy(...args)):undefined,
 friendTrialGuest:trialLocal,friendTrialAccount:FRIEND_PRODUCT_STAGE1_ENABLED&&Boolean(scoped)&&usernameAccount,
-   onStartTrialRegistration:trialGuest&&!state.account?()=>setTrialEntry(true):undefined,enabled:true,blocked,legacyUnknown:legacyState===null,account:state.account,partners:state.partners,links:state.links,bindingRequired:state.bindingRequired,
+   enabled:true,blocked,legacyUnknown:legacyState===null,account:state.account,partners:state.partners,links:state.links,bindingRequired:state.bindingRequired,
+   resumeSettings:scoped&&state.account&&!state.bindingRequired?resumeSettings:null,
+   onResumeSettingsConsumed:()=>setResumeSettings(null),
+   settingsAccountName:archive?.accountName||trialJournal?.accountName||trialIntent?.accountName,
+   onResetPassword:usernameEnabled&&typeof api.resetPassword==='function'?(name,code,password)=>api.resetPassword(name,code,password):undefined,
+   onSettingsAuthenticate:async(origin,mode,name,password)=>{
+     if(!['backup','buddies'].includes(origin)||!['login','register'].includes(mode)||state.account)throw Error('账号状态已变化，请重新打开。')
+     setResumeSettings(origin)
+     try{if(trialLocal)await submitTrial(name,password,mode);else await (mode==='register'?controller.register(name,password):controller.login(name,password))}
+     catch(e){setResumeSettings(null);throw e}
+   },
    onRenameAccount:backupAvailable&&scoped?name=>controller.renameAccount(name):undefined,
    onLogin:trialLocal?(a,p)=>submitTrial(a,p,'login'):(a,p)=>controller.login(a,p),onRegister:typeof api.register==='function'&&!(trialGuest&&(archive||trialJournal?.phase==='complete'))?(trialLocal?(a,p)=>submitTrial(a,p,'register'):(a,p)=>controller.register(a,p)):undefined,onInvite:stage2Mode?undefined:n=>controller.invite(n),onUpgrade:stage2Mode?undefined:p=>controller.upgrade(p),onRespond:stage2Mode?undefined:(l,a)=>controller.respond(l,a),onCancel:stage2Mode?undefined:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
    recordClient:scoped?(stage2Mode?(stage2Cap?stage2RecordClient:null):recordClient):null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>{try{const url=URL.createObjectURL(new Blob([exportAccountBackup({scope:scoped})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-personal-training-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e.message)}}:undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,

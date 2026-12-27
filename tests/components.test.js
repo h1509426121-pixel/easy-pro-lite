@@ -120,7 +120,7 @@ describe('全局壳', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), withTwo)
     expect(html).toContain('当前训练人')
     expect(html).toContain('共 2 人')
-    // 组数只在「备份与恢复」行里写一次，档案卡不再重复
+    // 组数只在「账号与备份」行里写一次，档案卡不再重复
     expect(html).not.toContain('当前训练人 · 0 组')
     expect(html).not.toContain('训练人管理')
   })
@@ -834,7 +834,7 @@ describe('弹层', () => {
 describe('设置抽屉与折线图', () => {
   it('本机档案设置只显示备份恢复、主题与版本，不引导旧共享', () => {
     const html = render(h(SettingsDrawer, { onClose: noop }), seeded())
-    for (const text of ['设置', '当前训练人', '外观', '备份与恢复', '仅本机', '关于 Easy Pro', `v${appVersion}`]) {
+    for (const text of ['设置', '当前训练人', '外观', '账号与备份', '仅本机', '关于 Easy Pro', `v${appVersion}`]) {
       expect(html).toContain(text)
     }
     // 状态摘要的着色类必须来自真实的 sync.status，不能是拼错的 is-undefined。
@@ -858,7 +858,7 @@ describe('设置抽屉与折线图', () => {
     storage.setItem('easy-pro-cloud-v1', config)
     const html = renderToStaticMarkup(h(StoreProvider, { storage }, h(SettingsDrawer, { onClose: noop })))
     expect(html).toContain('数据与同步')
-    expect(html).toContain('备份与恢复')
+    expect(html).toContain('账号与备份')
     expect(html).not.toContain('仅本机')
     expect(storage.getItem('easy-pro-cloud-v1')).toBe(config)
   })

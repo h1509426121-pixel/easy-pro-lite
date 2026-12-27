@@ -162,6 +162,16 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const layers = useLayerStack()
   useEffect(()=>{buddyService?.onLegacyScopeChanged?.()},[cloud.roomKey,buddyService?.onLegacyScopeChanged])
   const { open, close, replaceTail, isOpen, isMounted, anyOpen, topId, registerBackGuard } = layers
+  // Scope changes remount the training app. Carry only a short-lived UI
+  // destination, never a credential, training id or permission.
+  const [returnedSettings,setReturnedSettings]=useState(buddyService?.resumeSettings||null)
+  const returnedSettingsOpened=useRef(false)
+  useEffect(()=>{
+    if(!returnedSettings||returnedSettingsOpened.current)return
+    returnedSettingsOpened.current=true
+    open('settings',{reuseGuard:true});open('settings-sub')
+    buddyService?.onResumeSettingsConsumed?.()
+  },[returnedSettings,open,buddyService])
   const [targetSelection,setTargetSelection]=useState(null)
   const targetOptions=recordingTargets(buddyService,trainingDocument.profiles)
   const target=resolveRecordingTarget(buddyService,trainingDocument.profiles,targetSelection)
@@ -277,7 +287,6 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const [trainingFeedback, setTrainingFeedback] = useState(null)
   const trialEnabled = FRIEND_PRODUCT_STAGE1_ENABLED &&
     profile.gymMode === 'generic' && Boolean(buddyService?.friendTrialGuest || buddyService?.friendTrialAccount)
-  const trialGuest = trialEnabled && buddyService?.friendTrialGuest === true
   const trialDevice = useRef(device)
   trialDevice.current = device
   const [trialRemind, setTrialRemind] = useState(() => trialEnabled && trialReminderDue(device, profile.id) ? profile.id : '')
@@ -301,7 +310,6 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [trialEnabled, profile.id, anyOpen])
-  const [trialRegistration, setTrialRegistration] = useState('')
   const [trialUndo, setTrialUndo] = useState(null)
   const trialRepeatTime = useRef(0)
   const updateTrial = patch => {
@@ -341,11 +349,10 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const trialCanEnd = Boolean(trialActive?.ids.some(id => trainingDocument.sets.some(row => row.id===id && row.profileId===profile.id && row.day===trialActive.day)))
   const endTrial = () => {
     if (!trialEnabled || currentOwner.current !== profile.id || anyOpen) return
-    const finished = finishTrialSession(trialDevice.current, profile.id, trialGuest && trialCanEnd)
+    const finished = finishTrialSession(trialDevice.current, profile.id, false)
     if (!finished || !updateTrial(finished.patch)) return
     setTrialRemind('')
     setTrialUndo(null)
-    if (finished.offer) setTrialRegistration(profile.id)
     showToast(trialCanEnd ? (trialActive?.day===localDate() ? '今天练得不错！' : '训练完成！') : '已结束训练')
   }
   const continueTrial = () => {
@@ -509,7 +516,6 @@ function TrainingApp({buddyService, initialPlanIntent}) {
       const patch = markTrialSaved(trialDevice.current, profile.id, event, localDate(), slots)
       if (patch) updateTrial(patch)
       setTrialRemind('')
-      setTrialRegistration('')
       if (saved?.record?.id === event.setId && typeof saved.undo === 'function') {
         setTrialUndo({ id:event.setId, profileId:event.profileId, day:event.day, undo:saved.undo })
       } else setTrialUndo(null)
@@ -676,7 +682,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   }
 
   return (
-    <Chrome friendTrial={trialEnabled} accountName={buddyService?.account?.accountName} accountOwnerId={buddyService?.account?.userId} accountSyncWarning={buddyService?.autoSyncWarning} recordingTarget={target} tab={peerMode?'training':SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={target ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyService.partners?.some(isRecordBuddy) ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
+    <Chrome friendTrial={trialEnabled} accountName={buddyService?.account?.accountName} accountOwnerId={buddyService?.account?.userId} accountSyncWarning={buddyService?.autoSyncWarning} recordingTarget={target} tab={peerMode?'training':SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => {setReturnedSettings(null);open('settings')}} onOpenTrainingSelector={target ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyService.partners?.some(isRecordBuddy) ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
       {peerMode?<BuddyTargetWorkspace key={target.id} target={target} onRecord={hint=>startBuddyRecord({id:target.id},hint?{target:hint}:null)} onToday={buddyService.onBuddyToday} onEdit={buddyService.onEditBuddySet} refreshKey={recordNonce+':'+isOpen('partner-record')} onOwn={()=>chooseRecordingTarget(targetOptions[0].id)}/>:<>
       <TrainingTabs active={screen} onScreen={goScreen} navRef={trainingNav} />
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
@@ -702,12 +708,10 @@ function TrainingApp({buddyService, initialPlanIntent}) {
           trialSession={trialEnabled ? {
             active: trialCanEnd,
             remind: trialCanEnd && trialRemind===profile.id,
-            offer: trialGuest && trialRegistration===profile.id,
+            offer: false,
             undoId: trialUndo?.profileId===profile.id && trialUndo?.day===day ? trialUndo.id : null,
             onContinue:continueTrial,
             onEnd:endTrial,
-            onRegister:()=>{setTrialRegistration('');buddyService?.onStartTrialRegistration?.()},
-            onSkip:()=>setTrialRegistration(''),
             onUndo:undoTrial,
             onRepeat:repeatTrialSet,
             reviews:trialReviews,onReview:confirmTrialReview,
@@ -740,7 +744,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
       {/* 弹层用 isMounted 挂载：关掉后还会多留一小会儿播退场动画，open 则告诉它现在该不该退场。 */}
       {target&&isMounted(TRAINING_BUDDY_SELECTOR_LAYER)&&<RecordingTargetSelector targets={targetOptions} currentId={target.id} onSelect={chooseRecordingTarget} onClose={()=>close(TRAINING_BUDDY_SELECTOR_LAYER)} open={isOpen(TRAINING_BUDDY_SELECTOR_LAYER)}/>}
       {!target&&buddyService?.enabled && isMounted(TRAINING_BUDDY_SELECTOR_LAYER) && <TrainingBuddySelector profiles={trainingDocument.profiles} currentId={profile.id} onSelect={switchProfile} service={selectorService} layers={layers} />}
-      {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} onOpenMyGym={() => { close('settings'); goScreen(SCREEN.MAP) }} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} buddyService={selectorService || (buddyService?.offlineOwner ? buddyService : null)} />}
+      {isMounted('settings') && <SettingsDrawer initialSettingsView={returnedSettings} open={isOpen('settings')} layers={layers} onClose={() => {setReturnedSettings(null);close('settings')}} onOpenMyGym={() => { close('settings'); goScreen(SCREEN.MAP) }} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} buddyService={selectorService || (buddyService?.offlineOwner ? buddyService : null)} />}
       {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id+':'+recordNonce} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')} initialContext={recordContext?.target} todayOnly={buddyService.stage2Buddy} onNextOwnSet={recordContext?.own ? nextOwnAfterBuddy : undefined}/> }
       {isMounted('set') && setCtx && (
         <SetSheet
