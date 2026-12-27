@@ -11,6 +11,7 @@ import UpdateCard from '../components/UpdateCard.jsx'
 import TrainingBuddies, { buddyRows } from '../components/TrainingBuddies.jsx'
 import FreshOnboarding from '../components/FreshOnboarding.jsx'
 import PrivateBackupPanel from '../components/PrivateBackupPanel.jsx'
+import AccountBackupRestore from '../components/AccountBackupRestore.jsx'
 import ExperiencePanel, { ExperiencePrivacy } from '../components/ExperiencePanel.jsx'
 import { sendFeedback } from '../core/experienceTransport.js'
 import { readUsageSharing, setUsageSharing, markUsageNoticeShown } from '../core/experienceMetrics.js'
@@ -107,6 +108,9 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const [menu, setMenu] = useState(null)
   const [preview, setPreview] = useState(null)
   const [importError, setImportError] = useState('')
+  const [accountBackupError,setAccountBackupError]=useState('')
+  const exportAccountFile=()=>{setAccountBackupError('');try{onAccountBackup?.()}catch(e){setAccountBackupError(e?.message||'未能导出备份，请重试。')}}
+  useEffect(()=>{if(open===false||!['backup','main'].includes(view))setAccountBackupError('')},[open,view])
   // 弹层菜单回调与文件读取完成时间可能晚于 React 重绘，读取最新已呈现的上下文。
   const latest = useRef(null)
   latest.current = { document, device, cloud, open, view }
@@ -366,9 +370,10 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                     </div>
                   </li>
                   {(!formalAccount || showPrivateBackup) && row('账号与备份', showLegacySync ? '' : privateBackupLabel, 'backup')}
-                  {formalAccount && !showPrivateBackup && onAccountBackup && <li><button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出备份文件</span></span><Icon name="chevron" size={16}/></button></li>}
+                  {formalAccount && !showPrivateBackup && onAccountBackup && <li><button type="button" className="list-row" onClick={exportAccountFile}><span className="list-main"><span className="list-title">导出备份文件</span></span><Icon name="chevron" size={16}/></button></li>}
                 </ul>
               </section>
+              {accountBackupError&&<p className="error" role="alert">{accountBackupError}</p>}
               <section className="group">
                 <h3 className="t-sub group-title">其他</h3>
                 <ul className="list-group">{row('反馈建议', '', 'feedback')}{row('关于 Easy Pro', `v${version}`, 'about')}</ul>
@@ -490,9 +495,11 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 {showPrivateBackup && buddyService?.account && <PrivateBackupPanel service={buddyService} />}
               </ul>}
               <ul className="list-group">
-                {formalAccount ? (onAccountBackup && <li>
-                  <button type="button" className="list-row" onClick={onAccountBackup}><span className="list-main"><span className="list-title">导出备份文件</span></span><Icon name="chevron" size={16}/></button>
-                </li>) : <>
+                {formalAccount ? <>
+                  {onAccountBackup&&<li><button type="button" className="list-row" onClick={exportAccountFile}><span className="list-main"><span className="list-title">导出备份文件</span></span><Icon name="chevron" size={16}/></button></li>}
+                  {buddyService?.onPreviewAccountRestore&&<AccountBackupRestore service={buddyService} pointerFocus={restorePointerFocus} onPointerDown={()=>setRestorePointerFocus(true)}/>}
+                  {buddyService?.offlineOwner&&buddyService?.account?.accountName&&<li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">从文件恢复</span></span><span className="list-side">联网后可用</span></div></li>}
+                </> : <>
                 <li>
                   <button type="button" className="list-row" onClick={() => exportFile(document)}>
                     <span className="list-main"><span className="list-title">导出备份文件</span></span>
@@ -508,6 +515,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 </li>
                 </>}
               </ul>
+              {accountBackupError&&<p className="error" role="alert">{accountBackupError}</p>}
               {!formalAccount && <>
               {orphanRecoveryMessage(document) && <p className="hint" role="status">{orphanRecoveryMessage(document)}</p>}
               <RecoveryHistoryButton />

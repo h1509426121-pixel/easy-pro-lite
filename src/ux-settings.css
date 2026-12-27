@@ -81,3 +81,6 @@
 .settings-auth-form .btn-primary { min-height:48px; }
 .settings-auth-links { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; column-gap:8px; }
 .settings-auth-links .text-btn { min-height:44px; padding:0; font-size:var(--fs-sub); }
+
+/* Imported local filenames can contain long unbroken strings. */
+.account-backup-review { overflow-wrap:anywhere; }

@@ -15,6 +15,7 @@ import {STORE_KEY} from '../core/store.js'
 import {CLOUD_KEY,loadCloudState} from '../core/cloudSync.js'
 import {ACCOUNT_PARTNER_V2_ENABLED,ACCOUNT_USERNAME_V4_ENABLED,ACCOUNT_PARTNER_SESSION_KEY,ACCOUNT_PARTNER_LEASE_KEY,createAccountPartnerV2} from '../core/accountPartnerV2.js'
 import {exportAccountBackup} from '../core/accountScope.js'
+import {downloadPersonalAccountBackup} from '../core/accountBackupDownload.js'
 import {createPrivateBackup,PRIVATE_BACKUP_V3_ENABLED,PRIVATE_BACKUP_PREFERENCE_KEY} from '../core/privateBackupV3.js'
 import {cacheVerifiedOfflineOwner,openOfflineOwnerStorage} from '../core/offlineOwnerCache.js'
 import {createFormalBuddyController} from '../core/formalBuddyController.js'
@@ -72,7 +73,7 @@ function OfflineOwnerApp({scope,offlineStartup=false}){
    return()=>{window.removeEventListener('online',online);clearInterval(timer)}
  },[scope,offlineStartup])
 
- const service={friendTrialAccount:FRIEND_PRODUCT_STAGE1_ENABLED&&Boolean(scope.accountName),enabled:false,account:{userId:scope.ownerId,...(scope.accountName?{accountName:scope.accountName,loginName:scope.accountName}:{})},bindingRequired:false,offlineOwner:true,online,onReconnect:reconnect,...(scope.accountName?{autoSync:true,autoSyncStatus:'等待联网'}:{})}
+ const service={friendTrialAccount:FRIEND_PRODUCT_STAGE1_ENABLED&&Boolean(scope.accountName),enabled:false,account:{userId:scope.ownerId,...(scope.accountName?{accountName:scope.accountName,loginName:scope.accountName}:{})},bindingRequired:false,offlineOwner:true,online,onReconnect:reconnect,onAccountBackup:()=>downloadPersonalAccountBackup(scope.exportBackup()),...(scope.accountName?{autoSync:true,autoSyncStatus:'等待联网'}:{})}
  return <StoreProvider storage={scope} accountSyncV4={Boolean(scope.accountName)}><App buddyService={service}/></StoreProvider>
 }
 function safeLegacyCloud(storage){
@@ -337,7 +338,7 @@ friendTrialGuest:trialLocal,friendTrialAccount:FRIEND_PRODUCT_STAGE1_ENABLED&&Bo
    },
    onRenameAccount:backupAvailable&&scoped?name=>controller.renameAccount(name):undefined,
    onLogin:trialLocal?(a,p)=>submitTrial(a,p,'login'):(a,p)=>controller.login(a,p),onRegister:typeof api.register==='function'&&!(trialGuest&&(archive||trialJournal?.phase==='complete'))?(trialLocal?(a,p)=>submitTrial(a,p,'register'):(a,p)=>controller.register(a,p)):undefined,onInvite:stage2Mode?undefined:n=>controller.invite(n),onUpgrade:stage2Mode?undefined:p=>controller.upgrade(p),onRespond:stage2Mode?undefined:(l,a)=>controller.respond(l,a),onCancel:stage2Mode?undefined:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
-   recordClient:scoped?(stage2Mode?(stage2Cap?stage2RecordClient:null):recordClient):null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>{try{const url=URL.createObjectURL(new Blob([exportAccountBackup({scope:scoped})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-personal-training-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e.message)}}:undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
+   recordClient:scoped?(stage2Mode?(stage2Cap?stage2RecordClient:null):recordClient):null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>downloadPersonalAccountBackup(exportAccountBackup({scope:scoped})):undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
    usernameEnabled:autoSyncAvailable,backupV3Available:!usernameAccount&&backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,
    onEnrollPair:!state.account&&protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
    guestArchive:!state.account&&(storage.getItem('easy-pro-lite-v3-guest-adopted-owner')!==null||trialJournal?.phase==='complete'||Boolean(archive)),

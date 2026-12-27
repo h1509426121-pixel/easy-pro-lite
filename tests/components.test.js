@@ -1475,8 +1475,8 @@ describe('强迫症级 UI 精修', () => {
     expect(css).not.toMatch(/\.list-row:active/)
     const settings = readFileSync(join(SRC_DIR, 'pages/SettingsDrawer.jsx'), 'utf8')
     // 外观、个人资料、同步状态、正式档案和离线说明行的父容器均不可点击。
-    // Stage2 adds four non-clickable status/appearance rows; the original five remain unchanged.
-    expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(9)
+    // Stage2 and offline recovery add five non-clickable status/appearance rows; the original five remain unchanged.
+    expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(10)
     expect(settings).toContain('{buddyService?.offlineOwner&&<li><div className="list-row list-row--passive">')
     expect(settings).toContain('{formalAccount && !autoSync && <li><div className="list-row list-row--passive">')
     expect(css).toContain('transition-duration: 70ms')

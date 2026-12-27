@@ -285,17 +285,118 @@ function ownDocument(document,profileId){
   return out
 }
 
+// Serialize already validated local training data only; this is not an
+// authentication method. Online and same-device offline adapters separately
+// guard the scope and exact owner before using this serializer.
+export function serializeLocalAccountBackup({ownerId,profileId,document}) {
+  if(!UUID.test(ownerId||'')||!safeId(profileId))fail('账户备份身份无法核对。')
+  const owned=ownDocument(document,profileId)
+  const evidence={}
+  for(const field of ['_syncPending','_syncVersions'])if(Object.hasOwn(document,field))evidence[field]=clone(document[field])
+  return JSON.stringify({format:BACKUP_FORMAT,version:1,ownerId,profileId,
+    document:owned,...(Object.keys(evidence).length?{reviewEvidence:evidence}:{})})
+}
+
 export function exportAccountBackup({scope}={}) {
   const {identity,guard}=scopeState(scope);guard()
   const raw=scope.getItem(STORE_KEY)
   if(raw===null)fail('没有可导出的账户训练记录。')
-  const document=JSON.parse(raw), owned=ownDocument(document,scope.profileId)
-  // Never include auth/session/device drafts or cloud cursor. Explicitly retained
-  // legacy pending markers in the document remain review-only evidence.
-  const evidence={}
-  for(const field of ['_syncPending','_syncVersions'])if(Object.hasOwn(document,field))evidence[field]=clone(document[field])
-  return JSON.stringify({format:BACKUP_FORMAT,version:1,ownerId:identity.ownerId,profileId:scope.profileId,
-    document:owned,...(Object.keys(evidence).length?{reviewEvidence:evidence}:{})})
+  const result=serializeLocalAccountBackup({ownerId:identity.ownerId,profileId:scope.profileId,document:JSON.parse(raw)})
+  guard()
+  if(scope.getItem(STORE_KEY)!==raw)fail('账户记录已更新，请重新导出。')
+  return result
+}
+
+const emergencyReviews=new WeakMap()
+const canonical=value=>Array.isArray(value)?'['+value.map(canonical).join(',')+']':object(value)
+  ?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}':JSON.stringify(value)
+const equalValue=(a,b)=>canonical(a)===canonical(b)
+function checkEmergencyDocument(document,profileId){
+  assertOwnedDocument(document,profileId)
+  if(document._schemaVersion!==1||!object(document._tombstones)||Object.keys(document).some(key=>!DOCUMENT_KEYS.has(key)))fail('账户备份结构不完整，请核对原件。')
+  // V4 synchronizes exact row IDs, never infer identity from a display name.
+  // Validate the owner of nested business data as well as top-level rows.
+  const ownedTree=value=>Array.isArray(value)?value.every(ownedTree):!object(value)||Object.entries(value).every(([k,v])=>{
+    const key=k.replace(/[_-]/g,'').toLowerCase()
+    return (key!=='profileid'&&key!=='ownerid'||v===profileId)&&ownedTree(v)
+  })
+  if(!ownedTree(document))fail('账户备份包含其他档案，不能恢复。')
+  for(const field of TRAINING_ARRAYS.filter(f=>f!=='correctionBackups')){
+    const ids=document[field].map(row=>row.id)
+    if(ids.some(id=>!safeId(id))||new Set(ids).size!==ids.length)fail('备份存在重复或无效记录编号，请保留原件。')
+  }
+}
+// Same-owner V4 emergency recovery. This produces an inert review, not a
+// write. Never import transport state, deletions, or replace an existing row.
+export function prepareEmergencyAccountRestore({scope,text,current}={}){
+  const {identity,guard}=scopeState(scope);guard()
+  if(scope.ownerId!==scope.profileId||!current||scope.getItem(STORE_KEY)!==JSON.stringify(current))fail('请联网核对当前个人账号和本机记录。')
+  const raw=JSON.stringify(current)
+  let value
+  try{value=JSON.parse(text)}catch{fail('无法读取备份文件。')}
+  if(!object(value)||value.format!==BACKUP_FORMAT||value.version!==1||value.ownerId!==identity.ownerId||value.profileId!==scope.profileId)fail('此备份不是当前账号的备份。')
+  checkEmergencyDocument(current,scope.profileId);checkEmergencyDocument(value.document,scope.profileId)
+  const saved=ownDocument(value.document,scope.profileId),next=clone(current)
+  const summary={added:0,same:0,conflicts:0,deleted:0,sets:0,movements:0,plans:0,sports:0,bodyStats:0,activities:0,correctionBackups:0,map:0}
+  const blockedMovements=new Set()
+  const dependsOnBlockedMovement=(field,row)=>{
+    if(field==='sets'||field==='activities')return blockedMovements.has(row.movementId)
+    if(field==='plans')return [...Object.values(row.days??{}),...Object.values(row.version?.days??{}),row].some(day=>
+      Array.isArray(day?.moves)&&day.moves.some(move=>blockedMovements.has(move.id)||blockedMovements.has(move.movementId)||blockedMovements.has(move.altId)))
+    return false
+  }
+  const add=(field)=>{summary.added++;summary[field]++}
+  for(const field of ['movements','sets','activities','sports','bodyStats','plans']){
+    const found=new Map(next[field].map(row=>[row.id,row]))
+    for(const row of saved[field]){
+      if(Object.hasOwn(current._tombstones,row.id)||Object.hasOwn(saved._tombstones,row.id)){
+        summary.deleted++;if(field==='movements')blockedMovements.add(row.id);continue
+      }
+      const prior=found.get(row.id)
+      if(prior){
+        // A plan's active selector may have changed after export. The plan
+        // body stays intact and the currently active plan is never switched.
+        const comparable=field==='plans'&&row.entryType==='planScheme'?{...row,active:prior.active,updatedAt:prior.updatedAt}:row
+        if(equalValue(prior,comparable))summary.same++
+        else{summary.conflicts++;if(field==='movements')blockedMovements.add(row.id)}
+        continue
+      }
+      if(dependsOnBlockedMovement(field,row)){summary.conflicts++;continue}
+      const incoming=clone(row)
+      if(field==='plans'&&incoming.entryType==='planScheme')incoming.active=false
+      next[field].push(incoming);found.set(incoming.id,incoming);add(field)
+    }
+  }
+  // Correction originals have no stable ID in old formats; preserve the
+  // number of identical occurrences without duplicating a re-import.
+  const counts=new Map(),seen=new Map()
+  for(const row of current.correctionBackups){const k=canonical(row);counts.set(k,(counts.get(k)||0)+1)}
+  for(const row of saved.correctionBackups){
+    const k=canonical(row),n=(seen.get(k)||0)+1;seen.set(k,n)
+    if(n<=(counts.get(k)||0))summary.same++
+    else{next.correctionBackups.push(clone(row));add('correctionBackups')}
+  }
+  const sourceMap=saved.profiles[0].gymMap, targetProfile=next.profiles[0]
+  if(sourceMap?.stations?.length){
+    if(targetProfile.gymMode==='generic'&&!targetProfile.gymMap?.stations?.length&&
+      !sourceMap.stations.some(station=>blockedMovements.has(station.movementId))){
+      targetProfile.gymMap=clone(sourceMap);add('map')
+    }else if(!equalValue(sourceMap,targetProfile.gymMap))summary.conflicts++
+  }
+  checkEmergencyDocument(next,scope.profileId)
+  guard()
+  if(scope.getItem(STORE_KEY)!==raw)fail('本机数据刚刚变化，请重新选择备份。')
+  const preview=Object.freeze({summary:Object.freeze(summary)})
+  emergencyReviews.set(preview,{scope,current,raw,next:JSON.stringify(next)})
+  return preview
+}
+
+export function confirmEmergencyAccountRestore({scope,preview,consent,current}={}){
+  const {guard}=scopeState(scope);guard()
+  const review=emergencyReviews.get(preview)
+  if(consent!==true||!review||review.scope!==scope||review.current!==current||
+    scope.getItem(STORE_KEY)!==review.raw||JSON.stringify(current)!==review.raw)fail('记录已变化，请重新选择文件并确认。')
+  return JSON.parse(review.next)
 }
 
 /** Only fills an absent/empty same-owner cache. Existing training cannot be

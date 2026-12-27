@@ -2,7 +2,7 @@ name: Official release candidate checks (no deployment)
 on:
   workflow_dispatch:
   push:
-    branches: [feat/stage2-integration, candidate/release-1.0.61, candidate/account-entry-unification]
+    branches: [feat/stage2-integration, candidate/release-1.0.61, candidate/account-entry-unification, candidate/emergency-backup-buddy-units]
 permissions:
   contents: read
 concurrency:
@@ -47,10 +47,25 @@ jobs:
         run: |
           python3 -m pip install playwright==1.62.0
           python3 tests/ux-unified-account-entry.py
+          python3 tests/ux-account-emergency-restore.py
           python3 tests/ux-legacy-username-v4.py
           python3 tests/stage2-recording-browser.py
           python3 tests/stage2-guest-consent-browser.py
           python3 tests/ux-stage2-settings.py
+      - name: Verify actual buddy display and authored edit units
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          VITE_EASY_FRIEND_RELEASE: 'true'
+          VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
+          VITE_EASY_ACCOUNT_USERNAME_V4: 'true'
+          VITE_EASY_ACCOUNT_SYNC_V4: 'true'
+          VITE_EASY_PRIVATE_BACKUP_V3: 'true'
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4177 > /tmp/easy-pro-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4177/tests/stage2-buddy-harness.html >/dev/null && break; sleep 1; done
+          python3 tests/ux-stage2-buddy.py
       - name: Verify existing account and buddy ACL using isolated synthetic database fixtures
         run: |
           npm ci --prefix tests/lite-v2-db

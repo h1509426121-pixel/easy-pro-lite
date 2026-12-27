@@ -29,7 +29,7 @@ with sync_playwright() as p:
  edit=q.get_by_label('修改我代记的训练组')
  edit.get_by_role('spinbutton').nth(0).fill('22')
  edit.get_by_role('button',name='确认修改').click()
- expect(q.get_by_text('22 kg · 8 次')).to_be_visible()
+ expect(q.get_by_text('22 kg 总重 × 8 次',exact=True)).to_be_visible()
  assert q.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length")==0
  assert q.evaluate("window.events.filter(x=>x.type==='submit').length")==1
  assert q.evaluate("window.events.filter(x=>x.type==='edit').length")==1
@@ -47,5 +47,35 @@ with sync_playwright() as p:
  c.close()
  c,q=open_page('?disabled=1');q.get_by_role('button',name='给谁记，当前：自己').click()
  expect(q.get_by_role('dialog',name='给谁记').get_by_text('搭子乙')).to_have_count(0)
+ c.close()
+ c,q=open_page('?units=1')
+ q.get_by_role('button',name='给谁记，当前：自己').click()
+ q.get_by_role('dialog',name='给谁记').get_by_role('button',name='搭子乙',exact=False).click()
+ # Actual displayed values and metadata from the seeded buddy records, not mock assertions.
+ for phrase in ['上次重量 20 kg/侧（原器械）','上次重量 12 kg/只','上次重量 助力 25 kg',
+                '20 kg/侧 × 10 次','自重 × 40 秒','12 kg/只 × 30 米','10 kg/只 × 每侧 8 次',
+                '助力 25 kg × 6 次','空杆 × 10 次','自重 × 时长未填']:
+  expect(q.get_by_text(phrase,exact=True)).to_be_visible()
+ for name,weight_label,reps_label in [
+     ('哈克深蹲','重量（kg 每侧）','次数（次）'),
+     ('平板支撑',None,'时长（秒）'),
+     ('农夫行走','重量（kg 每只）','距离（米）'),
+     ('哑铃划船','重量（kg 每只）','每侧次数（次）'),
+     ('助力引体向上','助力（kg）','次数（次）'),
+     ('平板杠铃卧推',None,'次数（次）')]:
+  row=q.locator('.list-row').filter(has=q.get_by_text(name,exact=True)).filter(has=q.get_by_role('button',name='修改',exact=True))
+  row.get_by_role('button',name='修改',exact=True).click()
+  edit=q.get_by_label('修改我代记的训练组')
+  if weight_label:expect(edit.get_by_label(weight_label,exact=True)).to_be_visible()
+  else:expect(edit.get_by_role('spinbutton')).to_have_count(1)
+  expect(edit.get_by_label(reps_label,exact=True)).to_be_visible()
+  if name=='平板支撑':
+   edit.get_by_label(reps_label,exact=True).fill('45')
+   edit.get_by_role('button',name='确认修改').click()
+   expect(q.get_by_text('自重 × 45 秒',exact=True)).to_be_visible()
+   assert q.evaluate("window.events.filter(x=>x.type==='edit').at(-1).w===null && window.events.filter(x=>x.type==='edit').at(-1).r===45")
+   continue
+  edit.get_by_role('button',name='返回',exact=True).click()
+ assert q.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length")==0
  c.close();b.close()
- print('PASS actual Stage2 target switch, synched plan, owner isolation, author edit, copy/manual code, capability fail-closed')
+ print('PASS actual Stage2 target switch, synched plan, owner isolation, author edit, copy/manual code, capability fail-closed, precise buddy weight/reps/time/distance labels and edit payload')

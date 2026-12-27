@@ -11,7 +11,17 @@ const day=localDate(),entry='lite-partner:00000000-0000-4000-8000-000000000004'
 const own=newAccountDocumentV4(A,'我的账号')
 localStorage.setItem(STORE_KEY,JSON.stringify(own))
 localStorage.setItem(DEVICE_KEY,JSON.stringify({defaultProfileId:A,lastProfileId:A,theme:'system',subs:{}}))
-window.events=[];let pending=null,mine=[]
+const unitsTest=new URLSearchParams(location.search).has('units')
+const examples=[
+ {movementId:'preset:hack-squat',name:'哈克深蹲',weight:20,reps:10,mode:'plates',equipmentId:'eq-a',perSide:false},
+ {movementId:'preset:plank',name:'平板支撑',weight:null,reps:40,mode:'body',equipmentId:'',perSide:false},
+ {movementId:'preset:farmers-walk',name:'农夫行走',weight:12,reps:30,mode:'dumbbell',equipmentId:'',perSide:false},
+ {movementId:'preset:dumbbell-row',name:'哑铃划船',weight:10,reps:8,mode:'dumbbell',equipmentId:'',perSide:true},
+ {movementId:'preset:assisted-pull-up',name:'助力引体向上',weight:25,reps:6,mode:'assisted',equipmentId:'',perSide:false},
+ {movementId:'preset:bench-press',name:'平板杠铃卧推',weight:null,reps:10,mode:'bar',equipmentId:'',perSide:false},
+ {movementId:'preset:hang',name:'悬垂',weight:null,reps:null,mode:'body',equipmentId:'',perSide:false},
+]
+window.events=[];let pending=null,mine=unitsTest?examples.map((row,i)=>({...row,id:'lite-partner:00000000-0000-4000-8000-0000000000'+String(i+10),revision:'1'})):[]
 const client={getDraftScope:()=>A,loadDraft:()=>pending,saveDraft:(_,v)=>{pending=v;return true},clearDraft:()=>{pending=null;return true},
  submit:async(owner,clientId,data,actor)=>{window.events.push({type:'submit',owner,actor,data});mine=[{id:entry,revision:'1',movementId:data.movementId,name:data.movementName,weight:data.weight,reps:data.reps,mode:data.mode,equipmentId:data.equipmentId,perSide:data.perSide}];return {owner_id:owner,entry_id:entry,duplicate:false}},listDrafts:()=>[]}
 function Harness(){
@@ -21,8 +31,8 @@ function Harness(){
  const service={stage2Buddy:true,stage2Cap,enabled:true,account:{userId:A,accountName:'我的账号'},
   partners:allow?[{id:B,name:'搭子乙',allow:true,allowForMe:true},{id:C,name:'未授权人',allow:false,allowForMe:true}]:[],
   recordClient:stage2Cap?client:null,
-  onBuddyToday:stage2Cap?async owner=>{window.events.push({type:'read',owner});return {day,plan:[{movementId:'preset:bench-press',name:'平板杠铃卧推',target:'3组',previous:{weight:40,mode:'total',equipmentId:'',perSide:false}}],mine}}:undefined,
-  onEditBuddySet:stage2Cap?async(owner,id,revision,clientId,w,r)=>{window.events.push({type:'edit',owner,id,revision,w,r});mine=mine.map(row=>({...row,revision:'2',weight:w,reps:r}));return {owner_id:owner,entry_id:id,revision:'2',duplicate:false}}:undefined,
+  onBuddyToday:stage2Cap?async owner=>{window.events.push({type:'read',owner});return {day,plan:unitsTest?examples.filter(row=>row.weight!==null).map(({movementId,name,weight,mode,equipmentId,perSide})=>({movementId,name,target:'3组',previous:{weight,mode,equipmentId,perSide}})):[{movementId:'preset:bench-press',name:'平板杠铃卧推',target:'3组',previous:{weight:40,mode:'total',equipmentId:'',perSide:false}}],mine}}:undefined,
+  onEditBuddySet:stage2Cap?async(owner,id,revision,clientId,w,r)=>{window.events.push({type:'edit',owner,id,revision,w,r});mine=mine.map(row=>row.id===id?({...row,revision:'2',weight:w,reps:r}):row);return {owner_id:owner,entry_id:id,revision:'2',duplicate:false}}:undefined,
   onCreateBuddyCode:stage2Cap?async()=>({code:'ABCDEF0123456789ABCDEF0123456789',expires_at:'2026-12-27T12:00:00Z'}):undefined,
   onClaimBuddyCode:stage2Cap?async code=>{window.events.push({type:'claim',code});return {status:'accepted'}}:undefined,
   onCancelBuddyCode:stage2Cap?async()=>true:undefined,

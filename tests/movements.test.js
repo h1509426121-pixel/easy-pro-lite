@@ -4,6 +4,7 @@ import {
   canonicalMovementId,
   defaultMode,
   describeSet,
+  describeSetWeight,
   equipmentAlias,
   equipmentMoves,
   PRESETS, equipmentOnlyMovements,
@@ -93,6 +94,16 @@ describe('一组记录的展示文本', () => {
     expect(describeSet({ ...base, movementId: 'preset:plank', mode: 'body', weight: null, reps: 45 })).toBe('自重 × 45 秒')
     expect(describeSet({ ...base, movementId: 'preset:dumbbell-row', mode: 'dumbbell', weight: 12, reps: 10, perSide: true })).toBe('12 kg/只 × 每侧 10 次')
     expect(describeSet({ ...base, mode: 'total', weight: null, reps: null })).toBe('重量未填 × 次数未填')
+  })
+  it('代记使用明确总重且上次重量保留原计重方式，不改变旧记录展示', () => {
+    expect(describeSet({ ...base, mode: 'total', weight: 40, reps: 12 }, { explicitTotal: true })).toBe('40 kg 总重 × 12 次')
+    expect(describeSetWeight({ mode: 'plates', weight: 20 }, { explicitTotal: true })).toBe('20 kg/侧')
+    expect(describeSetWeight({ mode: 'dumbbell', weight: 10 }, { explicitTotal: true })).toBe('10 kg/只')
+    expect(describeSetWeight({ mode: 'assisted', weight: 15 }, { explicitTotal: true })).toBe('助力 15 kg')
+    expect(describeSetWeight({ mode: 'bar', weight: null }, { explicitTotal: true })).toBe('空杆')
+    expect(describeSetWeight({ mode: 'body', weight: null }, { explicitTotal: true })).toBe('自重')
+    expect(describeSet({ movementId: 'preset:farmers-walk', mode: 'dumbbell', weight: 12, reps: 30 })).toBe('12 kg/只 × 30 米')
+    expect(describeSet({ movementId: 'preset:plank', mode: 'body', weight: null, reps: null })).toBe('自重 × 时长未填')
   })
 })
 

@@ -2,16 +2,19 @@ import {useEffect,useRef,useState} from 'react'
 import Icon from './Icon.jsx'
 import { newId } from '../core/schema.js'
 import { parseEntryNumber } from '../core/entryDraft.js'
-import {modeLabel,isWeightedMode} from '../core/movements.js'
+import {describeSet,describeSetWeight,isDistance,isTimed,isWeightedMode} from '../core/movements.js'
+import {weightModeUnit} from '../core/loadContext.js'
 function EditAuthoredSet({row,onSave,onCancel}){
  const [weight,setWeight]=useState(row.weight??''),[reps,setReps]=useState(row.reps??''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const operation=useRef(null),running=useRef(false)
+ const metricLabel=isDistance(row.movementId)?'距离':isTimed(row.movementId)?'时长':row.perSide?'每侧次数':'次数'
+ const metricUnit=isDistance(row.movementId)?'米':isTimed(row.movementId)?'秒':'次'
  const save=async()=>{
   if(running.current)return
   let pending=operation.current
   if(!pending){
    const w=isWeightedMode(row.mode)?parseEntryNumber(weight):null,r=parseEntryNumber(reps,true)
-   if(Number.isNaN(w)||Number.isNaN(r)||w!==null&&w<0||r!==null&&r<0||w===null&&r===null){setError('请填写有效重量或次数');return}
+   if(Number.isNaN(w)||Number.isNaN(r)||w!==null&&w<0||r!==null&&r<0||w===null&&r===null){setError(`请填写有效${isWeightedMode(row.mode)?'重量或':''}${metricLabel}`);return}
    pending={id:newId(),w,r};operation.current=pending
   }
   running.current=true;setBusy(true);setError('')
@@ -20,8 +23,8 @@ function EditAuthoredSet({row,onSave,onCancel}){
  return <div className="card stack" aria-label="修改我代记的训练组">
   <h3 className="t-head">修改我代记的训练组</h3>
   <p>{row.name||row.movementId}</p>
-  {isWeightedMode(row.mode)&&<label className="field"><span>重量（{modeLabel(row.mode)}）</span><input className="input" type="number" min="0" inputMode="decimal" disabled={busy||Boolean(operation.current)} value={weight} onChange={e=>setWeight(e.target.value)}/></label>}
-  <label className="field"><span>次数</span><input className="input" type="number" min="0" inputMode="numeric" disabled={busy||Boolean(operation.current)} value={reps} onChange={e=>setReps(e.target.value)}/></label>
+  {isWeightedMode(row.mode)&&<label className="field"><span>{row.mode==='assisted'?'助力（kg）':`重量（${weightModeUnit(row.mode)}）`}</span><input className="input" type="number" min="0" inputMode="decimal" disabled={busy||Boolean(operation.current)} value={weight} onChange={e=>setWeight(e.target.value)}/></label>}
+  <label className="field"><span>{metricLabel}（{metricUnit}）</span><input className="input" type="number" min="0" inputMode="numeric" disabled={busy||Boolean(operation.current)} value={reps} onChange={e=>setReps(e.target.value)}/></label>
   <div className="row"><button type="button" className="btn btn-primary" disabled={busy} onClick={save}>{busy?'保存中…':operation.current?'重试确认':'确认修改'}</button><button type="button" className="btn btn-ghost" disabled={busy} onClick={onCancel}>返回</button></div>
   {error&&<p className="error" role="alert">{error}</p>}
  </div>
@@ -42,10 +45,10 @@ export default function BuddyTargetWorkspace({target,onRecord,onOwn,onToday,onEd
   {error&&<div className="card stack"><p className="t-sub">{error}</p><button type="button" className="btn btn-ghost" onClick={()=>setRetry(r=>r+1)}>重新读取</button></div>}
   {projection&&<>
    <section className="group stack"><h3 className="t-head">今日已同步计划</h3>
-    {projection.plan.length===0?<p className="t-sub">暂无固定动作，可以自由记组。</p>:<ul className="list-group">{projection.plan.map((move,i)=><li key={move.movementId+':'+i}><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{move.name||move.movementId}</span><span className="t-sub">{move.target}</span>{move.previous&&<span className="t-sub">上次重量 {move.previous.weight} kg · {modeLabel(move.previous.mode)}{move.previous.equipmentId?'（原器械）':''}</span>}</span><button type="button" className="btn btn-sm btn-primary" onClick={()=>onRecord({day:projection.day,movementId:move.movementId,movementName:move.name})}>记组</button></div></li>)}</ul>}
+    {projection.plan.length===0?<p className="t-sub">暂无固定动作，可以自由记组。</p>:<ul className="list-group">{projection.plan.map((move,i)=><li key={move.movementId+':'+i}><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{move.name||move.movementId}</span><span className="t-sub">{move.target}</span>{move.previous&&<span className="t-sub">{isWeightedMode(move.previous.mode)?'上次重量':'上次'} {describeSetWeight(move.previous,{explicitTotal:true})}{move.previous.equipmentId?'（原器械）':''}</span>}</span><button type="button" className="btn btn-sm btn-primary" onClick={()=>onRecord({day:projection.day,movementId:move.movementId,movementName:move.name})}>记组</button></div></li>)}</ul>}
    </section>
    <section className="group stack"><h3 className="t-head">我代记的组</h3>
-    {projection.mine.length===0?<p className="t-sub">还没有你代记的训练组。</p>:<ul className="list-group">{projection.mine.map(row=><li key={row.id}><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{row.name||row.movementId}</span><span className="t-sub">{row.weight??'未记重量'} kg · {row.reps??'未记次数'} 次</span></span><button type="button" className="text-btn" onClick={()=>setEditing(row)} disabled={!onEdit}>修改</button></div></li>)}</ul>}
+    {projection.mine.length===0?<p className="t-sub">还没有你代记的训练组。</p>:<ul className="list-group">{projection.mine.map(row=><li key={row.id}><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{row.name||row.movementId}</span><span className="t-sub">{describeSet(row,{explicitTotal:true})}</span></span><button type="button" className="text-btn" onClick={()=>setEditing(row)} disabled={!onEdit}>修改</button></div></li>)}</ul>}
     {editing&&<EditAuthoredSet key={editing.id+':'+editing.revision} row={editing} onCancel={()=>setEditing(null)} onSave={async(row,pending)=>{await live.current.onEdit(target.id,row.id,row.revision,pending.id,pending.w,pending.r);setRetry(r=>r+1)}}/>}
    </section>
   </>}

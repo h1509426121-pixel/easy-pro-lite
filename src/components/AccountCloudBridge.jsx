@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {useStore} from '../state/StoreContext.jsx'
+import {prepareEmergencyAccountRestore,confirmEmergencyAccountRestore} from '../core/accountScope.js'
 import {createAccountAutoSync} from '../core/accountAutoSync.js'
 import App from '../App.jsx'
 
@@ -73,6 +74,23 @@ export default function AccountCloudBridge({scope,api,service,initialPlanIntent}
    setStatus('等待同步');setWarning('')
    return run({explicit:true})
  }
+ const previewAccountRestore=text=>prepareEmergencyAccountRestore({scope,text,current:getCurrentDocument()})
+ const applyAccountRestore=preview=>{
+   const current=getCurrentDocument()
+   // Preview is tied to the verified scope and exact on-disk document. Do
+   // not pause or write if it is stale, forged, or contains no additions.
+   const next=confirmEmergencyAccountRestore({scope,preview,consent:true,current})
+   if(!preview.summary.added)return false
+   if(!paused.current&&!updateDevice({accountSyncPaused:true}))throw Error('未能暂停同步，原记录保留。')
+   paused.current=true
+   // AccountSync's in-flight requests now fail their enabled check. The
+   // provider CAS defends any update that raced the preview. Preserve
+   // imported IDs, timestamps and current tombstones rather than restamp.
+   let error=''
+   if(!commit(next,{fromSync:true,expectedDocument:current,onError:e=>{error=e}}))throw Error(error||'未能保存备份，原记录保留。')
+   setStatus('待核对');setWarning('恢复后的记录需核对再同步。')
+   return true
+ }
  const onLogout=async()=>{
    // Finish the exact current document, including an inbox commit arriving
    // during the first sync. After the final synchronous check, controller.logout
@@ -85,5 +103,5 @@ export default function AccountCloudBridge({scope,api,service,initialPlanIntent}
    }
    throw Error('还有记录未同步，请联网核对后再退出。')
  }
- return <App initialPlanIntent={initialPlanIntent} buddyService={{...service,autoSync:true,autoSyncStatus:status,autoSyncWarning:warning,autoSyncPaused:device.accountSyncPaused===true,onResumeAutoSync:resumeSync,onAutoSyncNow:()=>run({explicit:true}),onListRecoverable:typeof api.getAccountSyncRecoverable==='function'?after=>recoveryCall('listRecoverable',after):undefined,onRestoreDeleted:entry=>recoveryCall('restoreDeletedRow',entry),onListConflicts:()=>recoveryCall('listConflicts'),onReviewConflict:entry=>recoveryCall('reviewConflict',entry),onResolveConflict:(entry,choice)=>recoveryCall('resolveConflict',entry,choice),onLogout}}/>
+ return <App initialPlanIntent={initialPlanIntent} buddyService={{...service,autoSync:true,autoSyncStatus:status,autoSyncWarning:warning,autoSyncPaused:device.accountSyncPaused===true,onResumeAutoSync:resumeSync,onAutoSyncNow:()=>run({explicit:true}),onListRecoverable:typeof api.getAccountSyncRecoverable==='function'?after=>recoveryCall('listRecoverable',after):undefined,onRestoreDeleted:entry=>recoveryCall('restoreDeletedRow',entry),onListConflicts:()=>recoveryCall('listConflicts'),onReviewConflict:entry=>recoveryCall('reviewConflict',entry),onResolveConflict:(entry,choice)=>recoveryCall('resolveConflict',entry,choice),onPreviewAccountRestore:scope.ownerId===scope.profileId?previewAccountRestore:undefined,onRestoreAccountBackup:scope.ownerId===scope.profileId?applyAccountRestore:undefined,onLogout}}/>
 }

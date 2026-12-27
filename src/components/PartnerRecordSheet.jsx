@@ -7,7 +7,7 @@ import {
   modeLabel, movementOptions, weightFieldLabel, weightIncrement,
 } from '../core/movements.js'
 import { newId, validCalendarDay } from '../core/schema.js'
-import { FREE_WEIGHT_CONTEXT, machineContext } from '../core/loadContext.js'
+import { FREE_WEIGHT_CONTEXT, machineContext, weightModeUnit } from '../core/loadContext.js'
 import { assertLitePartnerSet, validateLitePartnerAck } from '../core/partnerNativeCodec.js'
 import { useStepHold } from '../hooks/useStepHold.js'
 import Icon from './Icon.jsx'
@@ -365,7 +365,7 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
   }
   const repLabel = distance ? '距离' : timed ? '时长' : draft.perSide ? '每侧次数' : '次数'
   const repUnit = distance ? '米' : timed ? '秒' : draft.perSide ? '次/侧' : '次'
-  const kg = draft.mode === 'plates' ? 'kg/侧' : draft.mode === 'dumbbell' ? 'kg/只' : 'kg'
+  const kg = todayOnly && draft.mode !== 'assisted' ? weightModeUnit(draft.mode) : draft.mode === 'plates' ? 'kg/侧' : draft.mode === 'dumbbell' ? 'kg/只' : 'kg'
   const pickerOpen = Boolean(picker && (layers?.isOpen ? layers.isOpen(PICKER_LAYER) : pickerVisible))
   return <>
     <Sheet open={open} onClose={onClose} beforeDismiss={canDismiss} label="训练搭子代记">
@@ -376,7 +376,7 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
       <div className="sheet-body set-body" onFocusCapture={event => { if (event.target.matches?.('input')) event.target.scrollIntoView?.({ block: 'center' }) }}>
         <button type="button" className="picker-btn block" disabled={locked} aria-label="选择动作" onClick={chooseMove}><span className="picker-label">{move?.name || '选择动作'}</span><Icon name="chevronDown" size={16} /></button>
         {move && <>
-          {weighted && <Metric label={weightFieldLabel(draft.mode).replace(/（[^）]*）/g, '')} unit={kg} decimal value={draft.weight}
+          {weighted && <Metric label={todayOnly && draft.mode !== 'assisted' ? '重量' : weightFieldLabel(draft.mode).replace(/（[^）]*）/g, '')} unit={kg} decimal value={draft.weight}
             step={weightIncrement(draft.mode)} disabled={locked} controls={controls} next={repsField} onChange={weight => patch({ weight })} onStep={delta => stepField('weight', delta)} />}
           <Metric label={repLabel} unit={repUnit} value={draft.reps} step={1} disabled={locked} controls={controls} inputRef={repsField} onChange={reps => patch({ reps })} onStep={delta => stepField('reps', delta)} />
           {draft.equipmentId && <div className="set-equipment-row"><div className="set-equipment-info"><span className="set-equipment-name">{equipment ? equipmentLabel(equipment) : '原器械'}</span></div>

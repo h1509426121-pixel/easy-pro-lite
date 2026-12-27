@@ -184,16 +184,19 @@ export function equipmentOnlyMovements(document) {
   }))
 }
 
+/** 仅展示重量及计重方式，不把不同计重方式换算成同一重量。 */
+export function describeSetWeight(set, { explicitTotal = false } = {}) {
+  if (set.mode === 'bar') return '空杆'
+  if (set.mode === 'body') return '自重'
+  if (!Number.isFinite(set.weight)) return '重量未填'
+  const unit = set.mode === 'plates' ? ' kg/侧' : set.mode === 'dumbbell' ? ' kg/只' : explicitTotal && set.mode === 'total' ? ' kg 总重' : ' kg'
+  return `${set.mode === 'assisted' ? '助力 ' : ''}${set.weight}${unit}`
+}
+
 /** 一组记录的展示文本，如「40 kg × 12 次」「空杆 × 12 次」「自重 × 45 秒」。 */
-export function describeSet(set) {
+export function describeSet(set, options) {
   const timed = isTimed(set.movementId)
-  const parts = []
-  if (set.mode === 'bar') parts.push('空杆')
-  else if (set.mode === 'body') parts.push('自重')
-  else if (Number.isFinite(set.weight)) {
-    const unit = set.mode === 'plates' ? ' kg/侧' : set.mode === 'dumbbell' ? ' kg/只' : ' kg'
-    parts.push(`${set.mode === 'assisted' ? '助力 ' : ''}${set.weight}${unit}`)
-  } else parts.push('重量未填')
+  const parts = [describeSetWeight(set, options)]
   if (Number.isInteger(set.reps)) parts.push(isDistance(set.movementId) ? set.reps + " 米" : timed ? `${set.reps} 秒` : set.perSide ? `每侧 ${set.reps} 次` : `${set.reps} 次`)
   else parts.push(isDistance(set.movementId) ? "距离未填" : timed ? '时长未填' : '次数未填')
   return parts.join(' × ')

@@ -1,7 +1,7 @@
 // Local-only convenience route for a previously verified, bound account on
 // this same unlocked device. This object is NOT a verified account scope;
 // it never supplies cloud identity, tokens, invitations or remote permissions.
-import { exportAccountBackup, ACCOUNT_SCOPE_PREFIX } from './accountScope.js'
+import { exportAccountBackup, serializeLocalAccountBackup, ACCOUNT_SCOPE_PREFIX } from './accountScope.js'
 import { ACCOUNT_PARTNER_SESSION_KEY, ACCOUNT_PARTNER_LEASE_KEY } from './accountPartnerV2.js'
 import { STORE_KEY, BACKUP_KEY, DEVICE_KEY, CORRUPT_KEY } from './store.js'
 import { CLOUD_KEY } from './cloudSync.js'
@@ -104,7 +104,8 @@ export function cacheVerifiedOfflineOwner({storage,scope,accountName} = {}) {
 /** Created only during a confirmed offline state. A later reconnect does not
  * silently throw away a user's in-progress set: local-only use can continue
  * until explicit freeze and safe online handoff. This is not remotely
- * authenticated and cannot be passed to account export/RPC code. */
+ * authenticated and cannot be passed to verified account export/RPC code.
+ * Its independent exportBackup only serializes the checked local archive. */
 export function openOfflineOwnerStorage({storage,isOffline} = {}) {
   if (typeof isOffline !== 'function' || isOffline() !== true) fail()
   const current = sessionSnapshot(storage)
@@ -183,6 +184,14 @@ export function openOfflineOwnerStorage({storage,isOffline} = {}) {
         if (storage.getItem(physicalKey)!==null) fail()
         guard()
       } catch(error) { active=false;throw error }
+    },
+    exportBackup(){
+      const key=keyOf(STORE_KEY),raw=storage.getItem(key)
+      const document=checkDocument(raw,profileId)
+      const text=serializeLocalAccountBackup({ownerId,profileId,document})
+      guard()
+      if(storage.getItem(key)!==raw)fail()
+      return text
     },
     freeze(){active=false},
     get active(){try{guard();return true}catch{return false}},
