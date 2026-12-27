@@ -51,6 +51,7 @@ const ICONS = {
     </>
   ),
   dumbbell: <path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12" />,
+  person: <><circle cx="12" cy="8" r="3"/><path d="M6 19v-1a6 6 0 0 1 12 0v1"/></>,
   chart: <path d="M5 20v-9M12 20V5M19 20v-6" />,
 }
 

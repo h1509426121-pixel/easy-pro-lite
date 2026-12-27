@@ -1,7 +1,7 @@
 name: UI polish visual evidence (no deployment)
 on:
   push:
-    branches: ['candidate/ui-polish-1.0.58']
+    branches: ['candidate/ui-polish-1.0.58', 'candidate/settings-1.0.59']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   compare:
-    if: github.ref == 'refs/heads/candidate/ui-polish-1.0.58'
+    if: github.ref == 'refs/heads/candidate/ui-polish-1.0.58' || github.ref == 'refs/heads/candidate/settings-1.0.59'
     runs-on: ubuntu-latest
     timeout-minutes: 22
     strategy:

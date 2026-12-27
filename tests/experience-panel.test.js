@@ -2,7 +2,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import ExperiencePanel, { feedbackPayload, createFeedbackSubmitter } from '../src/components/ExperiencePanel.jsx'
+import ExperiencePanel, { feedbackPayload, createFeedbackSubmitter, ExperiencePrivacy } from '../src/components/ExperiencePanel.jsx'
 import FreshOnboarding from '../src/components/FreshOnboarding.jsx'
 import UsageNotice, { usageNoticeCanBeSeen } from '../src/components/UsageNotice.jsx'
 
@@ -13,9 +13,9 @@ describe('反馈与体验改进', () => {
 
   it('反馈字段极简、明确收件人、没有自动附带训练信息，状态与关闭选项清晰', () => {
     const html = render()
-    expect(html).toContain('仅发给维护者，不附训练记录')
+    expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('反馈只发送给维护者，不附训练记录')
     expect(html).toMatch(/maxlength="1000"/i)
-    expect(html).toContain('请勿填写私人信息')
+    expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('请勿填写私人信息')
     expect(html).toContain('role="switch"')
     expect(html).toContain('aria-checked="false"')
     expect(html).not.toContain('type="file"')
@@ -58,8 +58,8 @@ describe('反馈与体验改进', () => {
     expect(usageNoticeCanBeSeen(node, doc, { ...win, getComputedStyle: () => ({ visibility: 'hidden' }) })).toBe(false)
     expect(usageNoticeCanBeSeen({ ...node, closest: () => ({}) }, doc, win)).toBe(false)
     expect(renderToStaticMarkup(h(UsageNotice))).toContain('默认每周向维护者发送本设备的使用次数、耗时和报错汇总')
-    expect(render()).toContain('不能保证绝对匿名')
-    expect(render()).toContain('已发送的汇总不会自动撤回')
+    expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('不能保证绝对匿名')
+    expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('已发送的汇总不会自动撤回')
   })
 
   it('反馈只携带允许的类别与修剪后的消息，空白、超长或错误类型拒绝', () => {

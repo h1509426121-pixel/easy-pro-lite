@@ -9,7 +9,7 @@ import PickerSheet from '../components/PickerSheet.jsx'
 import UpdateCard from '../components/UpdateCard.jsx'
 import TrainingBuddies, { buddyRows } from '../components/TrainingBuddies.jsx'
 import PrivateBackupPanel from '../components/PrivateBackupPanel.jsx'
-import ExperiencePanel from '../components/ExperiencePanel.jsx'
+import ExperiencePanel, { ExperiencePrivacy } from '../components/ExperiencePanel.jsx'
 import { sendFeedback } from '../core/experienceTransport.js'
 import { readUsageSharing, setUsageSharing, markUsageNoticeShown } from '../core/experienceMetrics.js'
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
@@ -52,7 +52,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   // not a remote grant or an account binding.
   const legacyCollaboration = Boolean(buddyService?.enabled && !buddyService.account && document.profiles.length > 1)
   const activeBuddies = Boolean(buddyService?.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyRows(buddyService.partners).length)
-  const buddyStatus = legacyCollaboration ? '原有协作已开启' : activeBuddies ? '已开启' : '未开启'
+  const buddyStatus = legacyCollaboration ? (buddyService?.legacyUnknown ? '待核对' : buddyService?.blocked ? '共享中' : '本机协作') : activeBuddies ? '已开启' : '未开启'
   // Local-only users never activate or create a legacy sharing space.
   // Existing configured users retain sync status, manual sync, and an explicit stop.
   const legacyUnknown = Boolean(buddyService?.legacyUnknown)
@@ -65,6 +65,8 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const showPrivateBackup = Boolean((autoSync || buddyService?.backupV3Available) && !showLegacySync)
   const privateBackupLabel = autoSync ? (buddyService.autoSyncStatus || '等待同步') : buddyService?.backupV3Enabled ? '云备份已开启' : '仅本机'
   const [view, setView] = useState('main')
+  const [stopSyncScope, setStopSyncScope] = useState(null)
+  useEffect(() => { if (open === false || view !== 'sync') setStopSyncScope(null) }, [open, view])
   // 初次打开抽屉保持静止，只有真正切进子页或从子页返回时才播方向动画（避免停稳瞬间再闪第二下）。
   const [nav, setNav] = useState('')
   const [newName, setNewName] = useState('')
@@ -120,7 +122,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
 
   const statusText =
     sync.status === 'ok'
-      ? sync.message
+      ? '已同步'
       : sync.status === 'error'
         ? syncErrorText(sync.message)
         : sync.status === 'syncing'
@@ -128,9 +130,11 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           : cloud.roomKey
             ? '自动同步已开启'
             : '本机模式，仅保存在本机'
-  const syncModeTitle = buddyService?.protectedPair ? '双人训练同步' : legacyUnknown ? '旧同步待核对' : legacyConfigured ? '旧共享空间' : '仅本机'
-  const syncLabel = buddyService?.protectedPair ? (sync.status==='ok'?'已同步':'双人空间') : legacyUnknown ? '待核对' : legacyConfigured ? '旧共享空间' : syncSummary(sync.status, cloud.roomKey)
+  const syncModeTitle = buddyService?.protectedPair ? '双人训练同步' : legacyUnknown ? '共享同步' : legacyConfigured ? '共享同步' : '仅本机'
+  const syncLabel = buddyService?.protectedPair ? (sync.status==='ok'?'已同步':'双人空间') : legacyUnknown ? '待核对' : syncSummary(sync.status, cloud.roomKey)
   const stopLegacySync = () => {
+    if (!stopSyncScope || cloudScopeChanged(stopSyncScope, cloud) || buddyService?.protectedPair) { setStopSyncScope(null); return }
+    setStopSyncScope(null)
     if (disconnectCloud()) buddyService?.onLegacyScopeChanged?.()
   }
   // 状态摘要按状态着色：失败一眼可见，同步中是品牌色，已同步是成功绿。
@@ -384,57 +388,46 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
 
           {view === 'buddies' && buddyService?.enabled && (
             <TrainingBuddies service={{ ...buddyService, onResolveLegacy: buddyService.legacyUnknown ? () => { enter('sync'); return true } : buddyService.onResolveLegacy }}
-              showHeading={false} legacyCompatibility={legacyCollaboration} />
+              showHeading={false} legacyCompatibility={legacyCollaboration} legacyProfiles={document.profiles.filter(entry=>entry.id!==profile.id)} />
           )}
 
           {view === 'sync' && !formalAccount && (
             <div className="stack sync-settings">
               <section className="group">
-                <h3 className="t-sub group-title">当前状态</h3>
                 <ul className="list-group">
                   <li>
                     <div className="list-row list-row--passive">
-                      <span className="list-main">
-                        <span className="list-title">{syncModeTitle}</span>
-                        <span className={`sync-line sync-${sync.status} sync-settings-state`} role="status">
-                          <span className="sync-dot" aria-hidden="true" />{legacyUnknown ? '原设置无法核对，训练记录保留。' : statusText}
-                        </span>
+                      <span className="list-main"><span className="list-title">{syncModeTitle}</span></span>
+                      <span className={`list-side sync-line sync-${sync.status} sync-settings-state ${syncTone}`} role="status">
+                        <span className="sync-dot" aria-hidden="true" />{legacyUnknown ? '待核对' : sync.status==='ok'?'已同步':sync.status==='syncing'?'同步中':sync.status==='error'?'同步失败':legacyConfigured?'待同步':'仅本机'}
                       </span>
                     </div>
                   </li>
-                  {legacyConfigured && !legacyUnknown && (
-                    <li>
-                      <button type="button" className="list-row" disabled={sync.status === 'syncing'} onClick={syncNow}>
-                        <span className="list-main"><span className="list-title">{sync.status === 'error' ? '重新同步' : sync.status === 'syncing' ? '正在同步…' : '立即同步'}</span></span>
-                        <span className="list-side"><Icon name="sync" size={18} /></span>
-                      </button>
-                    </li>
-                  )}
+                  {legacyConfigured && !legacyUnknown && <li>
+                    <button type="button" className="list-row" disabled={sync.status === 'syncing'} onClick={syncNow}>
+                      <span className="list-main"><span className="list-title">{sync.status === 'error' ? '重新同步' : sync.status === 'syncing' ? '正在同步…' : '立即同步'}</span></span>
+                      <Icon name="sync" size={18} />
+                    </button>
+                  </li>}
+                  {(legacyConfigured || legacyUnknown) && <li>
+                    <button type="button" className="list-row" onClick={() => exportFile(document)}>
+                      <span className="list-main"><span className="list-title">导出备份</span></span><Icon name="chevron" size={16}/>
+                    </button>
+                  </li>}
+                  {(legacyConfigured || legacyUnknown) && !buddyService?.protectedPair && <li>
+                    <button type="button" className="list-row" onClick={()=>setStopSyncScope({...cloud})}>
+                      <span className="list-main"><span className="list-title">关闭同步</span></span><Icon name="chevron" size={16}/>
+                    </button>
+                  </li>}
                 </ul>
-                {legacyConfigured && !legacyUnknown && !buddyService?.protectedPair && (
-                  <p className="t-sub sync-settings-note">当前使用旧共享空间，不是个人账号。知道原共享标识的人可能读取或修改此空间的训练和身体数据。</p>
-                )}
+                {sync.status==='error'&&!legacyUnknown&&<p className="error" role="alert">{statusText}</p>}
+                {legacyUnknown&&<p className="error" role="status">原同步待核对，训练记录保留。</p>}
               </section>
-
-              {(legacyConfigured || legacyUnknown) && (
-                <section className="group">
-                  <ul className="list-group">
-                    <li>
-                      <button type="button" className="list-row" onClick={() => exportFile(document)}>
-                        <span className="list-main"><span className="list-title">导出当前备份</span></span>
-                        <Icon name="chevron" size={16} />
-                      </button>
-                    </li>
-                    {!buddyService?.protectedPair&&<li>
-                      <button type="button" className="list-row" onClick={stopLegacySync}>
-                        <span className="list-main"><span className="list-title">关闭同步</span></span>
-                        <span className="list-side">保留本机数据</span>
-                      </button>
-                    </li>}
-                  </ul>
-                  {!buddyService?.protectedPair&&<p className="t-sub sync-settings-note">关闭后仍可训练和导出本机记录，旧同步空间将不会再从设置内重新连接。</p>}
-                </section>
-              )}
+              {stopSyncScope && !buddyService?.protectedPair && <div className="card stack settings-action-confirm" role="group" aria-label="确认关闭同步">
+                <h3 className="t-head">关闭共享同步？</h3>
+                <p className="t-body">保留本机记录，但关闭后不能从设置重新连接原共享空间。</p>
+                <div className="row"><button type="button" className="btn btn-ghost" onClick={()=>setStopSyncScope(null)}>取消</button><button type="button" className="btn btn-danger is-confirm" onClick={stopLegacySync}>确认关闭</button></div>
+              </div>}
             </div>
           )}
 
@@ -496,6 +489,13 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <strong className="t-head">Easy Pro</strong>
                 <p className="t-sub">{`v${version}`}</p>
               </div>
+              <details className="list-group settings-data-info">
+                <summary className="list-row"><span className="list-main"><span className="list-title">数据使用</span></span><Icon name="chevron" size={16}/></summary>
+                <div className="settings-data-content stack">
+                  <ExperiencePrivacy />
+                  {showLegacySync && !buddyService?.protectedPair && <p className="t-body">原共享空间不是个人账号。知道原共享信息的人可能查看或修改训练与身体数据。</p>}
+                </div>
+              </details>
               <UpdateCard canApply={() => sync.status !== 'syncing' && !window.document.querySelector('[data-editing="true"]')} />
             </section>
           )}

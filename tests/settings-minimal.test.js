@@ -2,23 +2,23 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe,it,expect,vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import ExperiencePanel from '../src/components/ExperiencePanel.jsx'
+import ExperiencePanel, { ExperiencePrivacy } from '../src/components/ExperiencePanel.jsx'
 import PrivateBackupPanel from '../src/components/PrivateBackupPanel.jsx'
 const feedback=sharing=>renderToStaticMarkup(h(ExperiencePanel,{sendFeedback:vi.fn(),readUsageSharing:()=>sharing,setUsageSharing:vi.fn()}))
 describe('三个设置页精简',()=>{
- it('一栏文字输入、一个发送按钮、一个开关与折叠详情',()=>{
+ it('一栏文字输入、一个发送按钮、一个开关，无重复说明',()=>{
    const html=feedback(false)
    expect(html).toContain('placeholder="有什么想改的？"')
    expect(html).toContain('role="switch"')
    expect(html).toContain('aria-checked="false"')
    expect(feedback(true)).toContain('aria-checked="true"')
-   expect(html).toContain('<details')
+   expect(html).not.toContain('<details')
    expect(html).not.toMatch(/<details[^>]*\sopen(?:[=>\s])/)
    expect(html).not.toContain('功能建议')
    expect(html).not.toContain('0/1000')
-   expect(html).toContain('仅发给维护者')
-   expect(html).toContain('使用次数、耗时和报错汇总')
-   expect(html).toContain('不含训练、昵称或身体数据')
+   expect(html).not.toContain('仅发给维护者')
+   expect(html).toContain('每周发送使用及报错统计')
+   expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('不含训练、昵称或身体数据')
  })
  it('关于页不会开启统计，备份文件入口使用普通语言',()=>{
    const source=readFileSync(new URL('../src/pages/SettingsDrawer.jsx',import.meta.url),'utf8')

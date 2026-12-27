@@ -33,6 +33,15 @@ export function createFeedbackSubmitter(sendFeedback) {
   }
 }
 
+// Full information is available on demand, without starting data collection.
+export function ExperiencePrivacy() {
+  return <div className="stack">
+    <p className="t-body">反馈只发送给维护者，不附训练记录。请勿填写私人信息。</p>
+    <p className="t-body">开启后，每周向维护者发送本设备的使用次数、耗时和报错汇总，不含训练、昵称或身体数据。</p>
+    <p className="t-body">统计不区分训练人，人数少时不能保证绝对匿名。关闭后不再发送，已发送的汇总不会自动撤回。</p>
+  </div>
+}
+
 export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsageSharing, markUsageNoticeShown, noticeActive = true }) {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -86,8 +95,7 @@ export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsa
             style={{ minHeight: 104, maxHeight: 240, overflowY: 'auto' }} maxLength={1000}
             value={message} placeholder="有什么想改的？" disabled={busy}
             onChange={event => { if (!running.current) { setMessage(event.target.value); setStatus('') } }} />
-          <p className="t-sub">仅发给维护者，不附训练记录。请勿填写私人信息。</p>
-          <button type="submit" className="btn btn-primary" disabled={busy || !feedbackPayload({ message })}>{busy ? '发送中…' : '发送'}</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || !feedbackPayload({ message })}>{busy ? '发送中…' : '发送反馈'}</button>
           {status === 'sent' && <p className="t-sub" role="status">反馈已提交，谢谢！</p>}
           {status === 'failed' && <p className="error" role="alert">暂未确认提交成功，内容已保留，可以重试。</p>}
         </form>
@@ -95,21 +103,15 @@ export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsa
       <section className="group">
         <div className="card stack experience-sharing-card">
           <div className="experience-toggle-row">
-            <h3 className="t-head">帮助改进体验</h3>
-            <button type="button" className="experience-toggle" role="switch" aria-label="帮助改进体验"
-              aria-describedby="experience-sharing-notice" aria-checked={sharing}
-              disabled={stopFailed || (!sharing && !noticeSeen)}
+            <UsageNotice compact id="experience-sharing-notice" active={noticeActive} onShown={() => {
+              setNoticeSeen(true)
+              try { markUsageNoticeShown?.() } catch { /* local use unaffected */ }
+              setSharing(readSharing())
+            }} />
+            <button type="button" className="experience-toggle" role="switch" aria-label="每周发送使用及报错统计"
+              aria-checked={sharing} disabled={stopFailed || (!sharing && !noticeSeen)}
               onClick={() => changeSharing(!sharing)}><span aria-hidden="true" /></button>
           </div>
-          <UsageNotice id="experience-sharing-notice" active={noticeActive} onShown={() => {
-            setNoticeSeen(true)
-            try { markUsageNoticeShown?.() } catch { /* local use unaffected */ }
-            setSharing(readSharing())
-          }} />
-          <details className="experience-details">
-            <summary className="t-sub">详情</summary>
-            <p className="t-sub">统计不区分训练人，人数少时不能保证绝对匿名。关闭后不再发送，已发送的汇总不会自动撤回。</p>
-          </details>
           {sharingError && <p className="error" role="alert">{sharingError}</p>}
           {stopFailed && <button type="button" className="text-btn" onClick={() => changeSharing(false)}>再次停止发送</button>}
         </div>

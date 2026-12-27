@@ -8,7 +8,17 @@
 .drawer-body[data-settings-view="backup"] .backup-preview > .row .btn { flex: 1 1 auto; white-space: normal; padding-block: 8px; }
 .drawer-body[data-settings-view="feedback"] .feedback-form { gap: 12px; }
 .drawer-body[data-settings-view="feedback"] .experience-sharing-card { gap: 8px; }
-.drawer-body[data-settings-view="feedback"] .experience-details summary { display: list-item; min-height: var(--tap); padding-block: 10px; }
+.drawer-body[data-settings-view="feedback"] .experience-toggle-row > .list-title { flex: 1; min-width: 0; font-weight: 400; font-size: var(--fs-body); line-height: var(--lh-body); }
+.settings-action-confirm { gap: var(--stack-gap); }
+.settings-action-confirm > .row > .btn { flex: 1; min-width: 0; white-space: normal; }
+.settings-data-info summary { cursor: pointer; list-style: none; }
+.settings-data-info summary::-webkit-details-marker { display: none; }
+.settings-data-info[open] summary > .icon { transform: rotate(90deg); }
+.settings-data-content { padding: var(--pad); }
+.legacy-buddy-list .legacy-buddy-avatar { background: var(--surface-3); color: var(--ink-2); }
+.legacy-buddy-state.is-ok .sync-dot { background: var(--ok); }
+.sync-settings-state.is-ok { color: var(--ok); }
+.sync-settings-state.sync-idle .sync-dot { background: var(--ink-3); }
 .drawer-body[data-settings-view="about"] .about { margin-top: 6px; padding-block: 24px; gap: 8px; }
 
 .map-choice-card { gap: 12px; }

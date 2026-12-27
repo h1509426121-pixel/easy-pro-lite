@@ -22,7 +22,7 @@ export function usageNoticeCanBeSeen(node, doc, win, entry) {
 }
 
 /** One unobtrusive notice, never a prompt or extra step. A caller chooses when to initialize. */
-export default function UsageNotice({ onShown, active = true, id }) {
+export default function UsageNotice({ onShown, active = true, id, compact = false }) {
   const ref = useRef(null)
   const callback = useRef(onShown)
   callback.current = onShown
@@ -59,5 +59,5 @@ export default function UsageNotice({ onShown, active = true, id }) {
       document.removeEventListener('visibilitychange', schedule)
     }
   }, [active, Boolean(onShown)])
-  return <p id={id} ref={ref} className="t-sub">默认每周向维护者发送本设备的使用次数、耗时和报错汇总，不含训练、昵称或身体数据。</p>
+  return <p id={id} ref={ref} className={compact ? 'list-title' : 't-sub'}>{compact ? '每周发送使用及报错统计' : '默认每周向维护者发送本设备的使用次数、耗时和报错汇总，不含训练、昵称或身体数据。'}</p>
 }

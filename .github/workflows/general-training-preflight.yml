@@ -1,7 +1,7 @@
 name: General training candidate (no deployment)
 on:
   push:
-    branches: [feat/general-training-next-dot, candidate/logic-1.0.52, candidate/feedback-1.0.53, candidate/brand-1.0.54, candidate/welcome-1.0.55, candidate/plan-choice-1.0.56, candidate/account-1.0.57, candidate/ui-polish-1.0.58]
+    branches: [feat/general-training-next-dot, candidate/logic-1.0.52, candidate/feedback-1.0.53, candidate/brand-1.0.54, candidate/welcome-1.0.55, candidate/plan-choice-1.0.56, candidate/account-1.0.57, candidate/ui-polish-1.0.58, candidate/settings-1.0.59]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ env:
   CHROME_BIN: google-chrome
 jobs:
   unit:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56' || github.ref == 'refs/heads/candidate/account-1.0.57' || github.ref == 'refs/heads/candidate/ui-polish-1.0.58'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56' || github.ref == 'refs/heads/candidate/account-1.0.57' || github.ref == 'refs/heads/candidate/ui-polish-1.0.58' || github.ref == 'refs/heads/candidate/settings-1.0.59'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,7 +36,7 @@ jobs:
           test -f dist/manifest-ota.json
           test -z "$(find dist -type f \( -name 'training-schema1*' -o -name '*backup*.json' \))"
   browser:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56' || github.ref == 'refs/heads/candidate/account-1.0.57' || github.ref == 'refs/heads/candidate/ui-polish-1.0.58'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56' || github.ref == 'refs/heads/candidate/account-1.0.57' || github.ref == 'refs/heads/candidate/ui-polish-1.0.58' || github.ref == 'refs/heads/candidate/settings-1.0.59'
     strategy:
       fail-fast: false
       matrix:
@@ -68,6 +68,9 @@ jobs:
           python3 tests/ux-fresh-onboarding.py
           python3 tests/ux-experience-feedback.py
           python3 tests/ux-sync-privacy-ui.py
+          python3 tests/ux-sync-settings-layout.py
+          python3 tests/ux-buddy-optin-navigation.py
+          python3 tests/ux-settings-159-layout.py
       - name: Training, native navigation and keyboard
         if: matrix.group == 'training'
         run: |
@@ -90,7 +93,7 @@ jobs:
           python3 tests/ux-buddy-alternating-flow.py
           python3 tests/ux-protected-pair-browser.py
   database-fixtures:
-    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56' || github.ref == 'refs/heads/candidate/account-1.0.57' || github.ref == 'refs/heads/candidate/ui-polish-1.0.58'
+    if: github.ref == 'refs/heads/feat/general-training-next-dot' || github.ref == 'refs/heads/candidate/logic-1.0.52' || github.ref == 'refs/heads/candidate/feedback-1.0.53' || github.ref == 'refs/heads/candidate/brand-1.0.54' || github.ref == 'refs/heads/candidate/welcome-1.0.55' || github.ref == 'refs/heads/candidate/plan-choice-1.0.56' || github.ref == 'refs/heads/candidate/account-1.0.57' || github.ref == 'refs/heads/candidate/ui-polish-1.0.58' || github.ref == 'refs/heads/candidate/settings-1.0.59'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

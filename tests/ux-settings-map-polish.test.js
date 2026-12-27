@@ -6,7 +6,7 @@ import { StoreProvider } from '../src/state/StoreContext.jsx'
 import { newDeviceDocument } from '../src/core/schema.js'
 import { saveDocument, saveDevice } from '../src/core/store.js'
 import MapPage from '../src/pages/MapPage.jsx'
-import ExperiencePanel from '../src/components/ExperiencePanel.jsx'
+import ExperiencePanel, { ExperiencePrivacy } from '../src/components/ExperiencePanel.jsx'
 import PrivateBackupPanel from '../src/components/PrivateBackupPanel.jsx'
 
 const noop = () => {}
@@ -54,8 +54,8 @@ describe('地图与设置精修',()=>{
  it('反馈维持独立隐私披露，自动同步不新增开关或重复账号表单',()=>{
    const feedback=renderToStaticMarkup(h(ExperiencePanel,{sendFeedback:vi.fn(),readUsageSharing:()=>false,setUsageSharing:vi.fn()}))
    expect(feedback).toContain('role="switch"')
-   expect(feedback).toContain('默认每周向维护者')
-   expect(feedback).toContain('不含训练、昵称或身体数据')
+   expect(feedback).toContain('每周发送使用及报错统计')
+   expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('不含训练、昵称或身体数据')
    const account=renderToStaticMarkup(h(PrivateBackupPanel,{service:{autoSync:true,account:{accountName:'合成'},autoSyncStatus:'等待联网'}}))
    expect(account).toContain('自动同步')
    expect(account).toContain('等待联网')

@@ -56,13 +56,14 @@ try:
    c,p,calls=page(legacy=True)
    p.get_by_role('button',name='切换训练人，当前：甲').click();expect(p.get_by_role('button',name='切换训练人，当前：乙')).to_be_visible()
    baseline=p.evaluate("localStorage.getItem('"+dbkey+"')")
-   settings(p);expect(p.get_by_role('button',name='训练搭子 原有协作已开启')).to_be_visible();buddies(p)
-   expect(p.get_by_text('原有本机切换照常',exact=False)).to_be_visible()
+   settings(p);expect(p.get_by_role('button',name='训练搭子 本机协作')).to_be_visible();buddies(p)
+   expect(p.get_by_text('甲',exact=True)).to_be_visible()
+   expect(p.get_by_text('本机',exact=True)).to_be_visible()
    expect(p.get_by_text('旧同步仍开启',exact=False)).to_have_count(0)
    expect(p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False)).to_have_count(0)
    expect(p.get_by_label('已有账号')).to_have_count(0)
    picture(p,'offline-existing')
-   p.get_by_role('button',name='启用独立账号搭子',exact=False).click();expect(p.get_by_label('已有账号')).to_be_visible()
+   p.get_by_role('button',name='添加搭子',exact=False).click();expect(p.get_by_label('已有账号')).to_be_visible()
    no_auth(calls);assert p.evaluate("localStorage.getItem('"+dbkey+"')")==baseline
    c.close();print('PASS 2 offline existing pair remains enabled without remote claim or login',flush=True)
    for width in [320,375,430]:
@@ -77,11 +78,12 @@ try:
      assert p.evaluate("localStorage.getItem('"+dbkey+"')")==baseline
      assert p.evaluate("localStorage.getItem('"+cloudkey+"')")==cloud_before
      no_auth(calls);picture(p,f'local-{width}-{theme}')
-     settings(p);expect(p.get_by_role('button',name='训练搭子 原有协作已开启')).to_be_visible();buddies(p)
-     expect(p.get_by_text('原有协作已开启',exact=True)).to_be_visible()
+     settings(p);expect(p.get_by_role('button',name='训练搭子 共享中')).to_be_visible();buddies(p)
+     expect(p.get_by_text('乙',exact=True)).to_be_visible()
+     expect(p.get_by_text('共享中',exact=True)).to_be_visible()
      expect(p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False)).to_have_count(0)
      picture(p,f'legacy-default-{width}-{theme}')
-     p.get_by_role('button',name='启用独立账号搭子',exact=False).click()
+     p.get_by_role('button',name='添加搭子',exact=False).click()
      expect(p.get_by_role('button',name='关闭旧共享同步并开启训练搭子',exact=False)).to_be_visible()
      assert p.evaluate("localStorage.getItem('"+cloudkey+"')")==cloud_before
      assert p.evaluate("localStorage.getItem('"+dbkey+"')")==baseline

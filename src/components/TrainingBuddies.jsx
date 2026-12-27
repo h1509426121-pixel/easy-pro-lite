@@ -14,7 +14,7 @@ const accountOK=value=>/^\d{11}$/.test(String(value).replace(/[\s-]/g,''))
  * No network traffic on render. Parent provides verified identity, explicit scoped data and actions.
  * Never creates a new account, shows another user's records, or infers grants from display names.
  */
-export default function TrainingBuddies({service,showHeading=true,legacyCompatibility=false}) {
+export default function TrainingBuddies({service,showHeading=true,legacyCompatibility=false,legacyProfiles=[]}) {
   const [panel,setPanel]=useState(null)
   const [account,setAccount]=useState('')
   const [password,setPassword]=useState('')
@@ -44,14 +44,16 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
   </section>
   const legacyPanel = service.blocked ? 'legacy-optin' : 'login'
   const legacyExpanded = service.blocked ? panel==='legacy-optin' : panel==='login'||panel==='register'
-  const legacyStateText = service.legacyUnknown
-    ? '本机切换照常，旧同步状态待核对；不是独立账号授权。'
-    : service.blocked
-      ? '本机切换照常，旧同步仍开启；不是独立账号授权。'
-      : '原有本机切换照常，无需登录；不是独立账号授权。'
-  const legacyRows = <ul className="list-group">
-    <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">原有协作已开启</span><span className="t-sub">{legacyStateText}</span></span></div></li>
-    <li><button type="button" className="list-row" aria-expanded={legacyExpanded} onClick={()=>setPanel(legacyExpanded?null:legacyPanel)}><span className="list-main"><span className="list-title">启用独立账号搭子</span><span className="t-sub">可选，不影响目前使用</span></span><Icon name="chevron" size={16}/></button></li>
+  // The displayed names are local training profiles, not verified account grants.
+  const legacyPeople = legacyProfiles.length ? legacyProfiles : [{id:'legacy',name:'原有协作'}]
+  const legacyStatus = service.legacyUnknown ? '待核对' : service.blocked ? '共享中' : '本机'
+  const legacyRows = <ul className="list-group legacy-buddy-list">
+    {legacyPeople.map(person=><li key={person.id}><div className="list-row list-row--passive">
+      <span className="avatar legacy-buddy-avatar" aria-hidden="true"><Icon name="person" size={20}/></span>
+      <span className="list-main"><span className="list-title">{person.name}</span></span>
+      <span className={service.blocked&&!service.legacyUnknown?'list-side is-ok legacy-buddy-state':'list-side legacy-buddy-state'}>{service.blocked&&!service.legacyUnknown&&<span className="sync-dot" aria-hidden="true"/>}{legacyStatus}</span>
+    </div></li>)}
+    <li><button type="button" className="list-row" aria-expanded={legacyExpanded} onClick={()=>setPanel(legacyExpanded?null:legacyPanel)}><Icon name="plus" size={18}/><span className="list-main"><span className="list-title">添加搭子</span></span><Icon name="chevron" size={16}/></button></li>
   </ul>
   if(service.blocked&&service.onEnrollPair)return <section className="group stack">
     {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
