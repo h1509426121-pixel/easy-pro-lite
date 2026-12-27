@@ -135,7 +135,7 @@ def run(browser, mode, width=375, theme='light'):
         page.get_by_role('button',name='数据与同步',exact=False).click()
         expect(page.get_by_text('双人训练同步',exact=True)).to_be_visible()
         if mode == 'valid':
-            expect(page.locator('.sync-settings-state').filter(has_text='已同步：上传')).to_be_visible(timeout=20000)
+            expect(page.locator('.sync-settings-state')).to_have_text('已同步',timeout=20000)
             assert any(path.endswith('/easy_v3_lite_pair_pull') for path,_,_ in calls)
             assert any(path.endswith('/easy_v3_lite_pair_push') for path,_,_ in calls)
             assert json.loads(storage(CLOUD))['cursor'] == 17
@@ -143,7 +143,12 @@ def run(browser, mode, width=375, theme='light'):
         else:
             # This page has a configured room, but the local authorization
             # is invalid. The error/blocked state must be visible, not fallback.
-            expect(page.locator('.sync-settings-state').filter(has_text='原设置无法核对' if mode=='bad-marker' else '双人同步授权')).to_be_visible()
+            if mode == 'bad-marker':
+                expect(page.locator('.sync-settings-state')).to_have_text('待核对')
+                expect(page.get_by_text('原同步待核对，训练记录保留。',exact=True)).to_be_visible()
+            else:
+                expect(page.locator('.sync-settings-state')).to_have_text('同步失败')
+                expect(page.get_by_role('alert').filter(has_text='双人同步授权')).to_be_visible()
             assert not calls
             assert storage(CLOUD) == seeded[CLOUD]
         assert not unexpected, unexpected
