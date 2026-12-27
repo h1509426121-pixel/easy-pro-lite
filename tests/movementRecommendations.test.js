@@ -143,8 +143,8 @@ describe('周计划编辑页接入', () => {
     expect(source).toContain('className="sets-stepper"')
     expect(source).toContain('className="plan-recommend"')
     expect(source).toContain('className="icon-btn plan-drop"')
-    // 列表顶部保留「训练动作」「组数」栏目标题
-    expect(source).toContain('<span>训练动作</span>')
+    // 列表顶部保留「动作」「组数」栏目标题
+    expect(source).toContain('<span>动作</span>')
     expect(source).toContain('<span>组数</span>')
     // 组数只出现一次：步进器里一个数字框，没有第二处组数文本
     expect(source.match(/sets-input/g)).toHaveLength(1)
@@ -168,7 +168,7 @@ describe('周计划编辑页接入', () => {
   })
 
   it('单日编辑为标准抽屉：日期切换、紧凑摘要、独立滚动、更多设置与固定保存栏', () => {
-    expect(source).toContain('label="编辑计划" className="sheet-tall week-editor-sheet"')
+    expect(source).toContain('label="编辑计划" className={`sheet-tall week-editor-sheet')
     expect(source).toContain('aria-label="前一天"')
     expect(source).toContain('aria-label="后一天"')
     expect(source).toContain('{listDate(week[editing.weekday])} · {DAY_NAMES[editing.weekday]}')
@@ -178,13 +178,13 @@ describe('周计划编辑页接入', () => {
     expect(source).toContain('className="text-btn plan-add"')
     expect(source).toContain('导入 / 导出')
     expect(source).toContain('保存计划')
-    expect(source).toContain('设为自由日')
+    expect(source).toContain('role="switch" aria-checked={Boolean(editing.day.isFreeDay)} aria-label="自由日"')
     const fields = source.slice(source.indexOf('className="editor-fields"'), source.indexOf('className="text-btn editor-exchange"'))
     expect(fields).toContain('标题')
     expect(fields).toContain('说明')
     expect(source).toContain('className="sheet-foot editor-actions"')
     const css = read('styles.css')
-    expect(css).toContain('.editor-actions .btn-primary { flex: 2; }')
+    expect(css).toContain('.editor-actions .btn { flex: 1; }')
   })
 
   it('组数步进只改组数，用户已有的目标文本与次数原样保留', () => {

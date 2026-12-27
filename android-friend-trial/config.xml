@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<widget id="io.github.h1509426121pixel.easypro.lite.friendtrial" version="1.0.60" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android">
+    <name>Easy Pro 试用版</name>
+    <description>隔离测试 · 不连接正式数据</description>
+    <content src="index.html" />
+    <icon src="icon.png" />
+    <access origin="https://ilrozzmlzneqtrujzlxo.supabase.co"/>
+    <preference name="Orientation" value="portrait" />
+    <preference name="Fullscreen" value="false" />
+    <preference name="MixedContentMode" value="never" />
+    <preference name="AndroidWindowSplashScreenBackground" value="#F6F4EF" />
+    <preference name="BackgroundColor" value="0xFFF6F4EF" />
+    <preference name="Hostname" value="easypro-friend-trial.localhost" />
+    <preference name="Scheme" value="https" />
+    <platform name="android">
+        <edit-config file="AndroidManifest.xml" target="/manifest/application" mode="merge">
+            <application android:allowBackup="false" android:usesCleartextTraffic="false" />
+        </edit-config>
+    </platform>
+</widget>

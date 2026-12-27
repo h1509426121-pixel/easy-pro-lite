@@ -73,6 +73,21 @@ describe('generic new training actions',()=>{
    const profile={id:'p',name:'访客',gymMode:'generic',planSetupEligible:true}
    env.store={document:{...emptyDocument(),profiles:[profile],plans:[{entryType:'planScheme',source:'blank',active:true,profileId:'p',id:'s',days:{[weekdayNumber(day)]:{moves:[],isFreeDay:true}}}]},profile,device:{},commit:vi.fn((next,opts)=>{if(opts?.expectedDocument&&opts.expectedDocument!==env.store.document)return false;env.store.document=next;env.store.profile=next.profiles.find(p=>p.id===profile.id);return true}),updateDevice:vi.fn(patch=>{env.store.device={...env.store.device,...patch}})}
  })
+ it('trial expanded rows keep group numbers across equipment/count types, legacy numbering stays separate',()=>{
+   const rows=[
+     {id:'one',profileId:'p',day,movementId:'preset:bench-press',mode:'total',equipmentId:'',weight:30,reps:10,createdAt:'2026-12-27T01:00:00Z'},
+     {id:'two',profileId:'p',day,movementId:'preset:bench-press',mode:'plates',equipmentId:'',weight:20,reps:10,createdAt:'2026-12-27T01:00:01Z'}
+   ]
+   env.store.document.sets=rows
+   const getSetRows=view=>find(view,n=>typeof n.type==='function'&&n.type.name==='SetRows')
+   const legacy=getSetRows(render({showPlanSetup:true}))
+   const trial=getSetRows(render({showPlanSetup:true,trialSession:{}}))
+   expect(legacy).toBeTruthy();expect(trial).toBeTruthy()
+   expect(legacy.props.stage1).toBe(false)
+   expect(trial.props.stage1).toBe(true)
+   expect(find(legacy.type(legacy.props),n=>n.props?.['aria-label']==='删除第 2 组')).toBeFalsy()
+   expect(find(trial.type(trial.props),n=>n.props?.['aria-label']==='删除第 2 组')).toBeTruthy()
+ })
  it('explicit new blank user sees plan and direct-training entries; true rest does not',()=>{
    const onChoosePlan=vi.fn()
    const blank=render({showPlanSetup:true,onChoosePlan})
@@ -82,6 +97,18 @@ describe('generic new training actions',()=>{
    const existing=render({showPlanSetup:false,onChoosePlan})
    expect(find(existing,node=>node.props?.children==='建立训练计划')).toBeFalsy()
    expect(find(existing,node=>node.props?.mood==='rest')).toBeTruthy()
+ })
+ it('trial recording summary uses compact natural wording without changing older page copy',()=>{
+   env.store.document.sets=[
+     {id:'complete',profileId:'p',day,movementId:'preset:bench-press',mode:'total',weight:20,reps:10},
+     {id:'pending',profileId:'p',day,movementId:'preset:bench-press',mode:'total',weight:null,reps:10}
+   ]
+   const trial=render({showPlanSetup:true,trialSession:{}})
+   const old=render({showPlanSetup:true})
+   expect(find(trial,n=>n.props?.className==='day-count-unit').props.children).toEqual([' 组',''])
+   expect(find(old,n=>n.props?.className==='day-count-unit').props.children).toEqual([' 组','完成'])
+   expect(find(trial,n=>n.props?.className?.includes('today-pending')).props.children).toBe('补齐 1 组')
+   expect(find(old,n=>n.props?.className?.includes('today-pending')).props.children.props.children).toEqual([1,' 组待补 · 补记'])
  })
  it('keeps free training after a pending group; edits the same saved row, never falsely shows rest or empty management',()=>{
    const blank=render({showPlanSetup:true})

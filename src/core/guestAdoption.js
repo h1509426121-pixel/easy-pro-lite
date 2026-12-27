@@ -42,20 +42,20 @@ const REFERENCE_FIELDS=new Set(['id','itemId','previousSchemeId','schemeId'])
 const FORBIDDEN_FIELDS=new Set(['ownerid','userid','createdby','actorid','creatorid','legacyprofileid','accesstoken','refreshtoken','anonkey','servicekey','servicerolekey','apikey','authorization','password','passphrase','roomkey','credential','credentials','jwt','token','secret','__proto__','constructor','prototype'])
 function fieldForbidden(key){return FORBIDDEN_FIELDS.has(key.replace(/[_-]/g,'').toLowerCase())||['__proto__','constructor','prototype'].includes(key)}
 
-function guard({scope,storage,expectedGuestRaw,expectedOriginRaw,consent,freshAccount,emptyLiteBackupVerified}={}){
+function guard({scope,storage,expectedGuestRaw,expectedOriginRaw,consent,freshAccount,emptyLiteBackupVerified,mergePreview=false}={}){
   // Either genuinely new registration OR an authenticated owner-matched Lite
   // pull proving absent snapshot at rev 0 is required. The controller must not
   // derive these flags from a name, stale cache, login success or user checkbox.
   // The next backup compare-and-swap independently protects against concurrent
   // snapshot creation; this local copy never claims remote data.
-  if(consent!==true||(freshAccount!==true&&emptyLiteBackupVerified!==true)||!scope?.active||!UID.test(scope.ownerId||'')||scope.ownerId!==scope.profileId
+  if(consent!==true||(freshAccount!==true&&emptyLiteBackupVerified!==true&&mergePreview!==true)||!scope?.active||!UID.test(scope.ownerId||'')||scope.ownerId!==scope.profileId
     ||typeof storage?.getItem!=='function'||typeof scope.getItem!=='function'||typeof expectedGuestRaw!=='string'
     ||typeof expectedOriginRaw!=='string'||storage.getItem(STORE_KEY)!==expectedGuestRaw
     ||storage.getItem(GUEST_ORIGIN_KEY)!==expectedOriginRaw||!pristineCloud(storage.getItem(CLOUD_KEY))
     ||storage.getItem(CORRUPT_KEY)!==null||storage.getItem(ACCOUNT_BINDINGS_KEY)!==null)fail()
   for(const key of [STORE_KEY,BACKUP_KEY,CORRUPT_KEY,ACCOUNT_SYNC_KEY,ACCOUNT_DRAFT_KEY,DEVICE_KEY]){
     // Raw recovery might expose an unreadable record, so never overwrite it.
-    if(scope.getItem(key)!==null)fail()
+    if((!mergePreview||key===CORRUPT_KEY)&&scope.getItem(key)!==null)fail()
   }
   const document=parse(expectedGuestRaw),marker=parse(expectedOriginRaw)
   if(!object(document)||document._schemaVersion!==SCHEMA_VERSION||validateDocument(document)
@@ -74,7 +74,7 @@ export function planNeverSharedGuestAdoption(args){
   // would create duplicate body-day rows or duplicate default plans).
   const rewriteId=id=>{
     if(id===old)return owner
-    if(id===`scheme:default:${old}`)return `scheme:default:${owner}`
+    if(id===`scheme:default:${old}`)return args.mergePreview===true?`scheme:guest:${old}`:`scheme:default:${owner}`
     const prefix=`body:${old}:`
     if(id.startsWith(prefix)){
       const day=id.slice(prefix.length)
@@ -163,6 +163,7 @@ export function planNeverSharedGuestAdoption(args){
 }
 
 export function adoptNeverSharedGuestDocument(args){
+  if(args?.mergePreview===true)fail()
   const result=planNeverSharedGuestAdoption(args)
   // Immediately recheck the source bytes, proof, identity and empty target.
   guard(args)

@@ -1,5 +1,5 @@
 // 动作选择器只暴露真实训练部位，保留全部动作及原始动作 ID。
-import { EQUIPMENT, PRESET_BY_ID, canonicalMovementId, equipmentMoves } from '../core/movements.js'
+import { EQUIPMENT, PRESET_BY_ID, unifiedMovementCatalogEnabled, canonicalMovementId, equipmentMoves } from '../core/movements.js'
 import { movementAliases, movementKeywords } from '../core/movementAliases.js'
 import { orderedSets } from '../core/setReference.js'
 import { CATEGORY_NAMES, BODY_CATEGORY_ORDER, MOVEMENT_HINTS } from '../data/catalog.js'
@@ -45,7 +45,7 @@ export function markPlannedItems(items, moves) {
 
 /** 把 movementOptions() 的 { id, name } 变成选择器选项，并给出部位筛选胶囊。 */
 export function movementPickerOptions(options, { gymMode } = {}) {
-  const generic = gymMode === 'generic'
+  const generic = unifiedMovementCatalogEnabled() || gymMode === 'generic'
   const normalizeName = name => String(name ?? '').trim().toLowerCase()
   // Imports may preserve incomplete historical movement definitions. Keep the
   // raw data, but do not let missing IDs become a selectable training target.

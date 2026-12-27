@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { localDate } from '../src/core/date.js'
 import SetSheet from '../src/components/SetSheet.jsx'
 import SportSheet from '../src/components/SportSheet.jsx'
 import BodySheet from '../src/components/BodySheet.jsx'
@@ -195,6 +196,78 @@ describe('generic pending save affordance and feedback',()=>{
     expect(env.store.commit).toHaveBeenCalledOnce()
     expect(env.store.commit.mock.calls[0][0].sets.at(-1)).toMatchObject({weight:null,reps:12})
     expect(notify).toHaveBeenCalledWith(null,'已保存待补')
+  })
+  it('the plus form inherits the actual active workout counting mode and values',()=>{
+    vi.stubEnv('VITE_EASY_FRIEND_TRIAL_STAGE1','true')
+    try {
+      generic()
+      const today=localDate()
+      const movementId='preset:hack-squat'
+      const entry={...fields,day:today,movementId,equipmentId:'',id:'first',
+        weight:20,reps:10,mode:'plates',planSlotId:null}
+      env.store.document.sets=[entry]
+      env.store.device.friendTrialSessions={p:{active:{day:today,ids:['first']}}}
+      const ctx={movementId,day:today,equipmentId:''}
+      const view=render(SetSheet,ctx)
+      expect(find(view,p=>p.label==='重量'&&p.unit).props).toMatchObject({value:20,unit:'kg 每侧'})
+      expect(find(view,p=>p.label==='次数'&&p.unit).props.value).toBe(10)
+      // Finishing the workout retires anonymous continuation, even on the same calendar day.
+      env.store.device.friendTrialSessions={p:{active:null}}
+      env.slots=[]
+      expect(find(render(SetSheet,ctx),p=>p.label==='重量'&&p.unit).props.value).toBe('')
+    } finally { vi.unstubAllEnvs() }
+  })
+  it('an explicit gym-map station and mode never use another station load',()=>{
+    vi.stubEnv('VITE_EASY_FRIEND_TRIAL_STAGE1','true')
+    try {
+      generic()
+      const today=localDate(),movementId='preset:hack-squat'
+      const entry={...fields,day:today,movementId,equipmentId:'',id:'latest',
+        weight:20,reps:10,mode:'plates',planSlotId:null,loadContext:'machine:甲'}
+      env.store.document.sets=[entry]
+      env.store.device.friendTrialSessions={p:{active:{day:today,ids:['latest']}}}
+      const ctx={movementId,day:today,equipmentId:'',loadContext:'machine:乙',initialMode:'plates'}
+      const view=render(SetSheet,ctx)
+      expect(find(view,p=>p.label==='重量'&&p.unit).props).toMatchObject({value:'',unit:'kg 每侧'})
+      env.slots=[]
+      expect(find(render(SetSheet,{...ctx,loadContext:'machine:甲'}),p=>p.label==='重量'&&p.unit).props.value).toBe(20)
+    } finally { vi.unstubAllEnvs() }
+  })
+  it('keeps two-argument notification for pending saves even in the friend trial',()=>{
+    vi.stubEnv('VITE_EASY_FRIEND_TRIAL_STAGE1','true')
+    try {
+      generic()
+      const notify=vi.fn()
+      const view=render(SetSheet,ctx,{onTrainingSaved:notify})
+      expect(label(view)).toBe('先存次数，重量后补')
+      save(view)
+      expect(notify).toHaveBeenCalledWith(null,'已保存待补')
+      expect(notify.mock.calls[0]).toHaveLength(2)
+    } finally { vi.unstubAllEnvs() }
+  })
+  it.each([false,true])('undo uses the durable stamped record; remote edit=%s', edited=>{
+    vi.stubEnv('VITE_EASY_FRIEND_TRIAL_STAGE1','true')
+    try {
+      generic()
+      let durable=env.store.document
+      env.store.getCurrentDocument=()=>durable
+      env.store.commit=vi.fn(next=>{
+        durable={...next,sets:next.sets.map(set=>({...set,updatedAt:'2035-01-01T00:00:00Z'}))}
+        return true
+      })
+      const notify=vi.fn()
+      const view=render(SetSheet,ctx,{onTrainingSaved:notify})
+      find(view,p=>p.label==='重量'&&p.unit).props.onChange('25')
+      save(render(SetSheet,ctx,{onTrainingSaved:notify}))
+      const {record,undo}=notify.mock.calls[0][2]
+      expect(record).toEqual(durable.sets[0])
+      expect(record.updatedAt).toBe('2035-01-01T00:00:00Z')
+      if (edited) durable={...durable,sets:[{...record,reps:99,updatedAt:'2035-01-01T00:00:01Z'}]}
+      expect(undo()).toBe(!edited)
+      expect(durable.sets).toHaveLength(edited?1:0)
+      expect(env.store.commit).toHaveBeenCalledTimes(edited?1:2)
+      if(edited) expect(durable.sets[0].reps).toBe(99)
+    } finally { vi.unstubAllEnvs() }
   })
   it('valid zero weight is complete and a complete warmup edit does not become pending',()=>{
     generic()

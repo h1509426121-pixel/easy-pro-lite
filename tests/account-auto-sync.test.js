@@ -123,3 +123,40 @@ describe('verified V4 account auto sync',()=>{
    expect(s.state.rev).toBe(2)
  })
 })
+
+describe('personal gym map rides the existing verified profile row',()=>{
+ const movement={id:'custom:map-test',name:'自建器械动作'}
+ const gymMap={version:1,stations:[{id:'gym-station:map-test',movementId:movement.id,label:'测试机器',mode:'plates',loadContext:'machine:测试机器',x:2,y:3}]}
+ const attachMap=(d,map=gymMap)=>({...d,profiles:[{...d.profiles[0],gymMap:map}]})
+ it('profile map, custom action and plans survive a complete V4 sync and new-device restore; only existing row kinds are used',async()=>{
+   const s=server(),a=device(),b=device()
+   await initialize(a,s)
+   a.edit(d=>{
+     const next=attachMap(d)
+     return {...next,movements:[movement],plans:[{...next.plans[0],days:{1:{moves:[{id:movement.id,name:movement.name,target:'3 组'}]}}}]}
+   })
+   expect((await engine(a,s).sync()).status).toBe('synced')
+   await login(b,s)
+   expect(b.getDocument().profiles[0].gymMap).toEqual(gymMap)
+   expect(b.getDocument().movements).toEqual([movement])
+   expect(b.getDocument().plans).toEqual(a.getDocument().plans)
+   expect([...s.state.rows.values()].map(r=>r.kind).sort()).toEqual(['movement','profile','scheme'])
+ })
+ it('same profile concurrent map edits are fenced, not overwritten or hidden',async()=>{
+   const s=server(),a=device(),b=device()
+   await initialize(a,s);a.edit(d=>attachMap(d));await engine(a,s).sync();await login(b,s)
+   const edit=(d,x)=>attachMap(d,{version:1,stations:[{...gymMap.stations[0],x}]})
+   a.edit(d=>edit(d,0));b.edit(d=>edit(d,1));await engine(a,s).sync()
+   expect((await engine(b,s).sync()).status).toBe('conflict')
+   expect(b.getDocument().profiles[0].gymMap.stations[0].x).toBe(1)
+   expect(s.state.rows.get(JSON.stringify(['profile',A])).value.gymMap.stations[0].x).toBe(0)
+ })
+ it('foreign nested owner or invalid grid cannot be uploaded or silently normalized',async()=>{
+   const s=server(),a=device();await initialize(a,s)
+   for(const extra of [{profileId:B},{ownerId:B},{x:99}]){
+     a.edit(d=>attachMap(d,{version:1,stations:[{...gymMap.stations[0],...extra}]}))
+     await expect(engine(a,s).sync()).rejects.toThrow()
+     expect(s.state.rows.get(JSON.stringify(['profile',A])).value.gymMap).toBeUndefined()
+   }
+ })
+})

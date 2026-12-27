@@ -1,0 +1,13 @@
+/* Isolated friend-trial styles. The mapped/legacy set form is unaffected. */
+.stage1-set-sheet .stage1-mode{
+  display:flex;align-items:center;gap:5px;min-height:44px;color:var(--ink-2);font-size:var(--fs-sub);
+}
+.stage1-set-sheet .set-save{display:flex;align-items:center;justify-content:center;gap:8px}
+.stage1-set-sheet .metric-value { flex-wrap:wrap; align-items:center; }
+.stage1-set-sheet .metric-unit { white-space:normal; min-width:0; line-height:1.25; margin-left:2px; text-align:center; }
+.stage1-set-sheet .metric-input { flex:0 1 auto; }
+@media(max-width:360px){
+  .stage1-set-sheet .metric-stepper { grid-template-columns:44px minmax(0,1fr) 44px; }
+  .stage1-set-sheet .metric-stepper .step-btn { width:44px;height:44px; }
+  .stage1-set-sheet .metric-label { flex-basis:46px; }
+}

@@ -27,6 +27,23 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test -- --maxWorkers=2
+      - name: Preserve legacy account/browser regression before release-mode build
+        if: github.ref == 'refs/heads/main'
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
+          VITE_EASY_PRIVATE_BACKUP_V3: 'true'
+          VITE_EASY_PROTECTED_PAIR_V3: 'false'
+          VITE_EASY_ACCOUNT_USERNAME_V4: 'true'
+          VITE_EASY_ACCOUNT_SYNC_V4: 'true'
+          VITE_EASY_FRIEND_RELEASE: 'false'
+          VITE_EASY_FRIEND_TRIAL_STAGE1: 'false'
+          VITE_EASY_FRIEND_TRIAL_STAGE2: 'false'
+        run: |
+          npm run build
+          python3 -m pip install playwright==1.62.0
+          python3 tests/ux-account-welcome-157.py
+          python3 tests/ux-account-sync-v4-browser.py
       - run: npm run build
         env:
           # 可选：仓库变量里配了就把 Supabase 地址与 anon key 打进前端；已有配置仍然按原记录同步；新用户不提供旧同步配置入口。
@@ -39,6 +56,11 @@ jobs:
           VITE_EASY_PRIVATE_BACKUP_V3: 'true'
           VITE_EASY_ACCOUNT_USERNAME_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_ACCOUNT_SYNC_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          VITE_EASY_FRIEND_RELEASE: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          VITE_EASY_FRIEND_TRIAL_STAGE1: 'false'
+          VITE_EASY_FRIEND_TRIAL_STAGE2: 'false'
+          VITE_EASY_TRIAL_SUPABASE_URL: ''
+          VITE_EASY_TRIAL_SUPABASE_KEY: ''
       # 与 APK 同口径：热更清单必须生成（壳靠它静默升级），dist 里不许混进私人数据。
       - name: Verify build output
         run: |
@@ -58,14 +80,19 @@ jobs:
         env:
           CHROME_BIN: google-chrome
         run: node scripts/smoke-dist.mjs dist
-      - name: Verify published artifact using synthetic isolated account and old pair
+      - name: Verify only the official release-mode artifact before Pages upload
+        if: github.ref == 'refs/heads/main'
+        env:
+          EASYPRO_VERIFY_RELEASE_DIST: '1'
+        run: npx vitest run tests/official-release-build-policy.test.js
+      - name: Verify official guest recording, account merge and settings in isolated browser
         if: github.ref == 'refs/heads/main'
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
         run: |
-          python3 -m pip install playwright==1.62.0
-          python3 tests/ux-account-welcome-157.py
-          python3 tests/ux-account-sync-v4-browser.py
+          python3 tests/stage2-recording-browser.py
+          python3 tests/stage2-guest-consent-browser.py
+          python3 tests/ux-stage2-settings.py
       - name: Candidate-only mobile browser matrices
         if: github.ref == 'refs/heads/release/v1.0.50-preflight'
         env:
@@ -91,10 +118,12 @@ jobs:
           node tests/lite-v4-username-db/permissions.mjs
           node tests/lite-v4-username-db/reset-permissions.mjs
           node tests/lite-v2-db/account-sync-permissions.mjs
+          PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/stage2-buddy-db/permissions.mjs
       - name: Record OTA fingerprint
         id: ota
         run: node -e 'const m = require("./dist/manifest-ota.json"); console.log("version=" + m.version)' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
         with:
           path: dist
 

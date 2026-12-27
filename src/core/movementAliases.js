@@ -44,7 +44,7 @@ const ALIASES = {
   'preset:bird-dog': ['鸟狗'],
   'preset:triceps-pushdown': ['三头下压', '肱三头肌下压'],
 }
-export const movementAliases = id => ALIASES[canonicalMovementId(id)] || PRESET_BY_ID[canonicalMovementId(id)]?.aliases || []
+export const movementAliases = (id, document) => ALIASES[canonicalMovementId(id, document)] || PRESET_BY_ID[canonicalMovementId(id, document)]?.aliases || []
 
 export function movementKeywords(id) {
   const key = canonicalMovementId(id)

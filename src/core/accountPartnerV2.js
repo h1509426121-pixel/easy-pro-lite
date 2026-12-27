@@ -2,9 +2,10 @@
 // creates accounts, writes an account document, or merges received sets into Lite.
 // All methods are opt-in behind the build flag; adoption requires a separate review.
 import { normalizeAccountName } from './accountName.js'
+import { FRIEND_TRIAL_CONFIG } from './friendTrialConfig.js'
 
-const ORIGIN = 'https://imamiqvdqyhhxbzabnao.supabase.co'
-const PUBLIC_KEY = 'sb_publishable_fHXqlbBUM2WFbl2mHdja6w_AqmoT0bW'
+const ORIGIN = FRIEND_TRIAL_CONFIG.enabled ? FRIEND_TRIAL_CONFIG.origin : 'https://imamiqvdqyhhxbzabnao.supabase.co'
+const PUBLIC_KEY = FRIEND_TRIAL_CONFIG.enabled ? FRIEND_TRIAL_CONFIG.key : 'sb_publishable_fHXqlbBUM2WFbl2mHdja6w_AqmoT0bW'
 export const ACCOUNT_PARTNER_SESSION_KEY = 'easy-pro-v2-account-auth-v1'
 export const ACCOUNT_PARTNER_LEASE_KEY = 'easy-pro-v2-account-lease-v1'
 export const ACCOUNT_PARTNER_V2_ENABLED = import.meta.env?.VITE_EASY_ACCOUNT_PARTNER_V2 === 'true'
@@ -117,7 +118,7 @@ const validAccountSyncChange=row=>only(row,['kind','id','expected','value','dele
 export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNER_V2_ENABLED,usernameEnabled=ACCOUNT_USERNAME_V4_ENABLED,now=Date.now,timeoutMs=25000}={}) {
   const getStorage=()=>storage??globalThis.localStorage
   const doFetch=fetchImpl??globalThis.fetch?.bind(globalThis)
-  let epoch=0, transitioning=false, storageBlocked=false, refreshFlight=null, readyFlight=null
+  let epoch=0, transitioning=false, storageBlocked=false, refreshFlight=null, readyFlight=null,stage2Lease=null
   const assertEnabled=()=>assert(enabled===true,'FEATURE_DISABLED')
   function readRaw() {
     try{return getStorage().getItem(ACCOUNT_PARTNER_SESSION_KEY)}catch{throw fail('STORAGE_DENIED')}
@@ -166,6 +167,7 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
   }
   async function raw(path,{method='GET',body,token,query}={}) {
     assert(typeof doFetch==='function','NETWORK')
+    assert(ORIGIN && PUBLIC_KEY,'SERVICE_UNAVAILABLE')
     const target=new URL(ORIGIN+path)
     for(const [k,v] of Object.entries(query??{}))target.searchParams.set(k,String(v))
     const controller=new AbortController()
@@ -307,6 +309,9 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     if(data===null)return null
     if(MAP(data)&&Object.hasOwn(data,'owner_id'))return owned(data,owner)
     throw fail('INVALID_RESPONSE')
+  }
+  function assertStage2(c) {
+    assert(stage2Lease?.lease===c.lease&&stage2Lease?.owner===c.session.user_id,'RPC_UNAVAILABLE')
   }
   const other = (target,c)=>{const v=requireUID(target);assert(!sameID(v,c.session.user_id),'INVALID_INPUT');return v}
   // Explicit numeric registration and login share ONE lease transition.
@@ -574,6 +579,62 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
     },
     // Separate Lite-native endpoints preserve arbitrary Lite movement IDs and
     // weight modes. They do not upload health data or guess OpenGym mappings.
+    async stage2BuddyCapability(expectedOwner) {
+      const c=capture(expectedOwner);stage2Lease=null
+      const data=owned(take(await rpc(c,'easy_stage2_buddy_capability')),c.session.user_id)
+      assert(only(data,['owner_id','version'])&&data.version===1,'RPC_UNAVAILABLE')
+      // Session lease and owner pinned, never a permission grant. Every RPC
+      // independently re-verifies caller and directed server authorization.
+      stage2Lease={lease:c.lease,owner:c.session.user_id};return true
+    },
+    async createStage2BuddyCode(expectedOwner) {
+      const c=capture(expectedOwner);assertStage2(c)
+      const data=owned(take(await rpc(c,'easy_stage2_buddy_code')),c.session.user_id)
+      assert(['ready','rate_limited'].includes(data.status))
+      if(data.status==='rate_limited')throw fail('RATE_LIMITED')
+      assert(only(data,['owner_id','status','code','expires_at'])&&/^[0-9A-F]{32}$/.test(data.code)&&date(data.expires_at))
+      return {code:data.code,expires_at:data.expires_at}
+    },
+    async claimStage2BuddyCode(code,expectedOwner) {
+      const c=capture(expectedOwner);assertStage2(c)
+      assert(typeof code==='string','INVALID_INPUT');code=code.replace(/[\s-]/g,'').toUpperCase()
+      assert(/^[0-9A-F]{32}$/.test(code),'INVALID_INPUT')
+      const data=owned(take(await rpc(c,'easy_stage2_buddy_claim',{p_code:code})),c.session.user_id)
+      assert(only(data,['owner_id','status'])&&['accepted','not_found','rate_limited'].includes(data.status))
+      if(data.status==='rate_limited')throw fail('RATE_LIMITED')
+      if(data.status==='not_found')throw fail('INVALID_REQUEST')
+      return {status:data.status}
+    },
+    async cancelStage2BuddyCode(expectedOwner) {
+      const c=capture(expectedOwner);assertStage2(c)
+      const data=owned(take(await rpc(c,'easy_stage2_buddy_cancel_code')),c.session.user_id)
+      assert(only(data,['owner_id','status'])&&data.status==='cancelled')
+      return true
+    },
+    async stage2BuddyToday(ownerId,expectedOwner) {
+      const c=capture(expectedOwner);assertStage2(c);const target=other(ownerId,c)
+      const data=owned(take(await rpc(c,'easy_stage2_buddy_today',{p_owner:target})),target)
+      assert(only(data,['owner_id','actor_id','day','plan','mine'])&&sameID(data.actor_id,c.session.user_id)&&day(data.day)&&Array.isArray(data.plan)&&data.plan.length<=100&&Array.isArray(data.mine)&&data.mine.length<=200)
+      const validMetric=p=>only(p,['weight','mode','equipmentId','perSide'])&&Number.isFinite(p.weight)&&p.weight>=0&&LITE_MODES.includes(p.mode)&&safeString(p.equipmentId,100,true)&&typeof p.perSide==='boolean'
+      assert(data.plan.every(p=>only(p,['movementId','name','target','previous'])&&safeString(p.movementId,160)&&safeString(p.name,100,true)&&safeString(p.target,150,true)&&(p.previous===null||validMetric(p.previous))))
+      assert(data.mine.every(p=>only(p,['id','revision','movementId','name','weight','reps','mode','equipmentId','perSide'])&&validLiteID(p.id)&&validCursor(p.revision)&&p.revision!=='0'&&safeString(p.movementId,160)&&safeString(p.name,100,true)&&(p.weight===null||Number.isFinite(p.weight)&&p.weight>=0)&&(p.reps===null||Number.isSafeInteger(p.reps)&&p.reps>=0)&&LITE_MODES.includes(p.mode)&&safeString(p.equipmentId,100,true)&&typeof p.perSide==='boolean'))
+      return {day:data.day,plan:data.plan,mine:data.mine}
+    },
+    async submitStage2Buddy(ownerId,clientId,set,expectedOwner) {
+      const c=capture(expectedOwner);assertStage2(c);const target=other(ownerId,c)
+      assert(typeof clientId==='string'&&/^[A-Za-z0-9:_-]{1,128}$/.test(clientId)&&validLitePartnerSet(set),'INVALID_RECORD')
+      const data=owned(take(await rpc(c,'easy_stage2_buddy_submit',{p_owner:target,p_client_id:clientId,p_set:JSON.parse(JSON.stringify(set))})),target)
+      assert(only(data,['owner_id','entry_id','duplicate'])&&validLiteID(data.entry_id)&&typeof data.duplicate==='boolean')
+      return {owner_id:target,entry_id:data.entry_id,duplicate:data.duplicate}
+    },
+    async editStage2Buddy(ownerId,item,expected,clientId,weight,reps,expectedOwner) {
+      const c=capture(expectedOwner);assertStage2(c);const target=other(ownerId,c)
+      assert(validLiteID(item)&&validCursor(expected)&&expected!=='0'&&typeof clientId==='string'&&/^[A-Za-z0-9:_-]{1,128}$/.test(clientId)&&
+        (weight===null||Number.isFinite(weight)&&weight>=0)&&(reps===null||Number.isSafeInteger(reps)&&reps>=0)&&(weight!==null||reps!==null),'INVALID_RECORD')
+      const data=owned(take(await rpc(c,'easy_stage2_buddy_edit',{p_owner:target,p_item:item,p_expected:expected,p_client_id:clientId,p_weight:weight,p_reps:reps})),target)
+      assert(only(data,['owner_id','entry_id','revision','duplicate'])&&data.entry_id===item&&validCursor(data.revision)&&BigInt(data.revision)>BigInt(expected)&&typeof data.duplicate==='boolean')
+      return {owner_id:target,entry_id:item,revision:data.revision,duplicate:data.duplicate}
+    },
     async submitLiteRecord(ownerId,clientId,set,expectedOwner) {
       const c=capture(expectedOwner),target=other(ownerId,c)
       assert(safeString(clientId,128)&&noControls(clientId)&&validLitePartnerSet(set),'INVALID_RECORD')

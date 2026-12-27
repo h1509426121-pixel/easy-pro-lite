@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
+import PersonalGymPage from './PersonalGymPage.jsx'
+import { FRIEND_TRIAL_STAGE2_ENABLED } from '../core/friendTrialPhase.js'
 import { localDate } from '../core/date.js'
 import { mapPlanReplacementAllowed } from '../core/dayPlanState.js'
 import EquipmentCard from '../components/EquipmentCard.jsx'
@@ -140,6 +142,7 @@ function LayoutPreview() {
 /** 「地图」页：视口自管单指平移 + 双指缩放（touch-action: none），不与页面滚动冲突。 */
 export default function MapPage(props) {
   const { profile, device, updateDevice } = useStore()
+  if (FRIEND_TRIAL_STAGE2_ENABLED && profile?.gymMode === 'generic') return <PersonalGymPage key={profile.id} {...props} />
   if (gymModeFor(device, profile) === 'generic') {
     const onReturn = props.pick ? props.onCancelPick : props.onReturnToTraining
     return (

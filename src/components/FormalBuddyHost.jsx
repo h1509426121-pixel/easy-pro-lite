@@ -2,6 +2,7 @@ import { useCallback,useEffect,useRef,useState,useSyncExternalStore } from 'reac
 import App from '../App.jsx'
 import FreshOnboarding from './FreshOnboarding.jsx'
 import AccountCloudBridge from './AccountCloudBridge.jsx'
+import { FRIEND_PRODUCT_STAGE1_ENABLED, FRIEND_TRIAL_STAGE2_ENABLED } from '../core/friendTrialPhase.js'
 import { ACCOUNT_AUTO_SYNC_ENABLED } from '../core/accountAutoSync.js'
 import { markAccountEntryV4, rememberAccountNameV4, lastAccountNameV4,lastAccountEntryWasLoginV4 } from '../core/accountEntryV4.js'
 import ProtectedPairHost from './ProtectedPairHost.jsx'
@@ -9,6 +10,7 @@ import {readProtectedPairConfig} from '../core/protectedPairConfig.js'
 import {enrollProtectedPair,protectedPairEnrollmentAvailable} from '../core/protectedPairEnrollment.js'
 import {StoreProvider} from '../state/StoreContext.jsx'
 import {GUEST_ORIGIN_KEY} from '../core/freshOnboarding.js'
+import {isTrialGuest,trialAdoption,trialRegistrationIntent,trialArchive} from '../core/trialGuest.js'
 import {STORE_KEY} from '../core/store.js'
 import {CLOUD_KEY,loadCloudState} from '../core/cloudSync.js'
 import {ACCOUNT_PARTNER_V2_ENABLED,ACCOUNT_USERNAME_V4_ENABLED,ACCOUNT_PARTNER_SESSION_KEY,ACCOUNT_PARTNER_LEASE_KEY,createAccountPartnerV2} from '../core/accountPartnerV2.js'
@@ -33,6 +35,8 @@ export default function FormalBuddyHost({storage,enabled=ACCOUNT_PARTNER_V2_ENAB
 // remote authentication. Never mount enabled buddy or backup transport here.
 function OfflineAwareHost({storage,api,initialPlanIntent,accountEntry,onLegacyRestore}){
  const [offline]=useState(()=>{
+   const pending=FRIEND_PRODUCT_STAGE1_ENABLED&&isTrialGuest(storage)&&trialAdoption(storage)
+   if(pending&&pending.phase!=='complete')return null
    if(!PRIVATE_BACKUP_V3_ENABLED||navigator.onLine!==false)return null
    try{return openOfflineOwnerStorage({storage,isOffline:()=>navigator.onLine===false})}catch{return null}
  })
@@ -68,7 +72,7 @@ function OfflineOwnerApp({scope,offlineStartup=false}){
    return()=>{window.removeEventListener('online',online);clearInterval(timer)}
  },[scope,offlineStartup])
 
- const service={enabled:false,account:{userId:scope.ownerId,...(scope.accountName?{accountName:scope.accountName,loginName:scope.accountName}:{})},bindingRequired:false,offlineOwner:true,online,onReconnect:reconnect,...(scope.accountName?{autoSync:true,autoSyncStatus:'等待联网'}:{})}
+ const service={friendTrialAccount:FRIEND_PRODUCT_STAGE1_ENABLED&&Boolean(scope.accountName),enabled:false,account:{userId:scope.ownerId,...(scope.accountName?{accountName:scope.accountName,loginName:scope.accountName}:{})},bindingRequired:false,offlineOwner:true,online,onReconnect:reconnect,...(scope.accountName?{autoSync:true,autoSyncStatus:'等待联网'}:{})}
  return <StoreProvider storage={scope} accountSyncV4={Boolean(scope.accountName)}><App buddyService={service}/></StoreProvider>
 }
 function safeLegacyCloud(storage){
@@ -83,9 +87,19 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  const firstPlanIntent=useRef(initialPlanIntent)
  useEffect(()=>{firstPlanIntent.current=undefined},[])
  const [api]=useState(()=>injected||createAccountPartnerV2({storage,enabled:true}))
- const [controller]=useState(()=>createFormalBuddyController({enabled:true,api,storage,getLegacyCloud:()=>safeLegacyCloud(storage)}))
+ const [controller]=useState(()=>createFormalBuddyController({enabled:true,api,storage,getLegacyCloud:()=>safeLegacyCloud(storage),friendTrial:FRIEND_PRODUCT_STAGE1_ENABLED,friendTrialStage2:FRIEND_TRIAL_STAGE2_ENABLED}))
  const state=useSyncExternalStore(controller.subscribe,controller.snapshot,controller.snapshot)
  const [recordClient]=useState(()=>createFormalPartnerDraftAdapter({api,getScope:()=>controller.snapshot().scope,getPartners:()=>controller.snapshot().partners}))
+ const [stage2CapabilityScope,setStage2CapabilityScope]=useState(null)
+ const [stage2RecordClient]=useState(()=>createFormalPartnerDraftAdapter({api:{localIdentity:()=>api.localIdentity(),submitLiteRecord:(...args)=>api.submitStage2Buddy(...args)},getScope:()=>controller.snapshot().scope,getPartners:()=>controller.snapshot().partners}))
+ useEffect(()=>{
+   const scope=state.scope
+   setStage2CapabilityScope(null)
+   if(!FRIEND_TRIAL_STAGE2_ENABLED||!state.account?.accountName||!scope?.active||scope.ownerId!==scope.profileId||typeof api.stage2BuddyCapability!=='function')return
+   let active=true
+   api.stage2BuddyCapability(scope.ownerId).then(ok=>{if(active&&ok===true&&scope.active&&controller.snapshot().scope===scope)setStage2CapabilityScope(scope)}).catch(()=>{})
+   return()=>{active=false}
+ },[state.scope,state.account?.accountName,api,controller])
  const receiveInbox=useCallback(opts=>syncFormalPartnerInbox({...opts,scope:controller.snapshot().scope,api}),[controller,api])
  const [loading,setLoading]=useState(()=>Boolean(api.localIdentity?.()))
  const [error,setError]=useState('')
@@ -97,9 +111,30 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  const [entryPlanIntent,setEntryPlanIntent]=useState(undefined)
  const [bootstrapError,setBootstrapError]=useState('')
  const [bootstrapRetry,setBootstrapRetry]=useState(0)
+ const [trialEntry,setTrialEntry]=useState(false)
+ const [trialChoiceBusy,setTrialChoiceBusy]=useState(false)
+ const trialGuest=FRIEND_PRODUCT_STAGE1_ENABLED&&isTrialGuest(storage)
+ const trialJournal=trialGuest?trialAdoption(storage):null
+ const trialIntent=trialGuest?trialRegistrationIntent(storage):null
+ const archive=trialGuest?trialArchive(storage):null
+ const pendingTrial=trialJournal?.ownerId===state.account?.userId&&trialJournal?.phase!=='complete'&&Boolean(trialJournal)
  const usernameAccount=Boolean(state.account?.accountName)
  const usernameEnabled=ACCOUNT_USERNAME_V4_ENABLED&&ACCOUNT_AUTO_SYNC_ENABLED
  const autoSyncAvailable=usernameEnabled&&typeof api.getAccountSyncPage==='function'&&typeof api.pushAccountSyncBatch==='function'
+ const submitTrial=async(name,password,mode)=>{
+   if(!autoSyncAvailable)throw Error('账号暂不可用，请稍后重试。')
+   setBootstrapError('')
+   if(mode==='register')await controller.registerTrial(name,password)
+   else await controller.login(name,password)
+   setTrialEntry(false);setLocked('');setError('')
+ }
+ useEffect(()=>{
+   if(!pendingTrial||trialJournal?.phase==='review'||!state.bindingRequired||!autoSyncAvailable)return
+   let cancelled=false
+   setBootstrapError('')
+   controller.adoptTrial().catch(e=>{if(!cancelled)setBootstrapError(e?.message||'暂未保存到账号，请重试。')})
+   return()=>{cancelled=true}
+ },[pendingTrial,trialJournal?.phase,state.bindingRequired,state.account?.userId,autoSyncAvailable,bootstrapRetry,controller])
  const submitEntry=async(name,password,mode,intent)=>{
    if(!usernameEnabled||!autoSyncAvailable)throw Error('账号服务暂不可用，请稍后重试。')
    markAccountEntryV4(storage,mode)
@@ -219,7 +254,12 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
    return()=>{cancelled=true;previewRequested.current=null}
  },[backupAvailable,state.account?.userId,state.bindingRequired,state.backupExists,controller,usernameAccount])
  const logout=async()=>{setLoggingOut(true);setRestoreText(null);try{await controller.logout();setLocked('');setError('')}catch(e){setLocked('无法确认退出，请重新检查。');setError(e.message)}finally{setLoggingOut(false)}}
- if(weakNetworkScope)return <OfflineOwnerApp scope={weakNetworkScope}/>
+ if(weakNetworkScope&&(!trialGuest||!trialJournal||trialJournal?.phase==='complete'))return <OfflineOwnerApp scope={weakNetworkScope}/>
+ if(trialGuest&&trialEntry&&!loading&&!loggingOut&&!state.account&&!locked){
+   return <FreshOnboarding trialSignup initialLogin={Boolean(trialJournal||trialIntent||archive)} defaultAccountName={archive?.accountName||trialJournal?.accountName||trialJournal?.blank?.profiles?.[0]?.name||trialIntent?.accountName} onCancel={()=>setTrialEntry(false)}
+      onRegister={trialJournal||archive?undefined:(name,password)=>submitTrial(name,password,'register')}
+      onLogin={(name,password)=>submitTrial(name,password,'login')} onResetPassword={FRIEND_TRIAL_STAGE2_ENABLED&&typeof api.resetPassword==='function'?(name,code,password)=>api.resetPassword(name,code,password):undefined}/>
+ }
  if(accountEntry&&!loading&&!loggingOut&&(!state.account||locked)){
    if(!usernameEnabled||!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号暂不可用</h1><p className="t-sub">本机已有记录保留。请稍后重新打开。</p></main>
    const retry=Boolean(locked||lastAccountNameV4(storage)||lastAccountEntryWasLoginV4(storage))
@@ -233,6 +273,13 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  if(loading)return <main className="boot"><h2 className="t-head">正在确认账户</h2><p className="t-sub">不会改动本机记录。</p></main>
  if(state.account&&state.bindingRequired){
    if(usernameAccount){
+     if(FRIEND_TRIAL_STAGE2_ENABLED&&(trialJournal?.phase==='review'&&pendingTrial||state.trialMergeReview)){
+       const choose=async bring=>{if(trialChoiceBusy)return;setTrialChoiceBusy(true);setError('');try{await controller.chooseTrialMerge({bring})}catch(e){setError(e.message)}finally{setTrialChoiceBusy(false)}}
+       return <main className="page-inner stack"><h1 className="t-title">带上本机训练记录？</h1><p className="t-sub">原有记录保留，不覆盖账号记录或已有地图。</p><button className="btn btn-primary" disabled={trialChoiceBusy} onClick={()=>choose(true)}>带过去</button><button className="btn btn-ghost" disabled={trialChoiceBusy} onClick={()=>choose(false)}>暂不合并</button>{error&&<p role="alert">{error}</p>}</main>
+     }
+     if(pendingTrial)return <main className="page-inner stack"><h1 className="t-title">{bootstrapError?'训练记录待保存':'正在保存你的训练记录'}</h1>{bootstrapError&&<><p className="t-sub" role="alert">{bootstrapError}</p><button className="btn btn-primary" onClick={()=>setBootstrapRetry(x=>x+1)}>重试</button>{FRIEND_TRIAL_STAGE2_ENABLED&&trialJournal?.mode==='merge'&&<button className="text-btn" onClick={async()=>{try{await controller.declineFailedTrialMerge();setBootstrapError('')}catch(e){setBootstrapError(e.message)}}}>暂不合并，进入账号</button>}<button className="text-btn" onClick={logout}>稍后再试，返回本机训练</button></>}</main>
+     if(trialGuest&&!trialJournal&&!archive&&trialIntent?.accountName===state.account?.accountName)return <main className="page-inner stack"><h1 className="t-title">继续保存本机训练？</h1><p className="t-sub">仅在账号没有训练记录时保存，不覆盖其他记录。</p><button className="btn btn-primary" onClick={async()=>{try{await controller.continueTrialSignup({confirm:true});setError('')}catch(e){setError(e.message)}}}>继续保存本机训练</button><button className="text-btn" onClick={async()=>{try{await controller.restoreExistingUsername();setError('')}catch(e){setError(e.message)}}}>仅恢复账号记录</button><button className="text-btn" onClick={logout}>返回本机训练</button>{error&&<p role="alert">{error}</p>}</main>
+     if(trialGuest)return <main className="page-inner stack"><h1 className="t-title">进入已有账号？</h1><p className="t-sub">本机训练不会自动合并或覆盖账号记录。</p><button className="btn btn-primary" onClick={async()=>{try{await controller.restoreExistingUsername();setError('')}catch(e){setError(e.message)}}}>恢复账号记录</button><button className="text-btn" onClick={logout}>返回本机训练</button>{error&&<p role="alert">{error}</p>}</main>
      if(!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号档案待核对</h1><p className="t-sub">原有记录保留，请稍后重试。</p><button className="text-btn" onClick={logout}>返回本机训练</button></main>
      if(!accountEntry)return <main className="page-inner stack"><h1 className="t-title">进入个人账号？</h1><p className="t-sub">本机记录保留，不会转移到此账号。</p><button className="btn btn-primary" type="button" onClick={async()=>{try{await controller.bootstrapUsername({preserveLegacy:true});setError('')}catch(e){setError(e.message)}}}>进入账号</button><button className="text-btn" onClick={logout}>返回本机训练</button>{error&&<p className="error" role="alert">{error}</p>}</main>
      return <main className="page-inner stack"><h1 className="t-title">{bootstrapError?'未能恢复训练记录':'正在准备训练'}</h1>
@@ -266,13 +313,29 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
  const scoped=state.scope
  const legacyState=safeLegacyCloud(storage)
  const blocked=legacyState?.roomKey!==''
- const service={enabled:true,blocked,legacyUnknown:legacyState===null,account:state.account,partners:state.partners,links:state.links,bindingRequired:state.bindingRequired,
+ const trialLocal=trialGuest&&!state.account&&!archive&&trialJournal?.phase!=='complete'
+ const stage2Mode=FRIEND_TRIAL_STAGE2_ENABLED&&usernameAccount&&scoped?.ownerId===scoped?.profileId
+ const stage2Cap=stage2Mode&&scoped?.active&&stage2CapabilityScope===scoped
+ const stage2Action=fn=>async(...args)=>{
+   if(!stage2Cap||controller.snapshot().scope!==scoped||!scoped.active)throw Error('训练搭子暂不可用。')
+   const result=await fn(...args,scoped.ownerId)
+   if(!scoped.active||controller.snapshot().scope!==scoped)throw Error('账号已变化，请重新核对。')
+   return result
+ }
+ const service={stage2Buddy:stage2Mode,stage2Cap,
+   onCreateBuddyCode:stage2Cap?stage2Action(()=>api.createStage2BuddyCode(scoped.ownerId)):undefined,
+   onCancelBuddyCode:stage2Cap?stage2Action(()=>api.cancelStage2BuddyCode(scoped.ownerId)):undefined,
+   onClaimBuddyCode:stage2Cap?stage2Action(async code=>{const result=await api.claimStage2BuddyCode(code,scoped.ownerId);await controller.refresh();return result}):undefined,
+   onBuddyToday:stage2Cap?stage2Action((peer,owner)=>api.stage2BuddyToday(peer,owner)):undefined,
+   onEditBuddySet:stage2Cap?stage2Action((...args)=>api.editStage2Buddy(...args)):undefined,
+friendTrialGuest:trialLocal,friendTrialAccount:FRIEND_PRODUCT_STAGE1_ENABLED&&Boolean(scoped)&&usernameAccount,
+   onStartTrialRegistration:trialGuest&&!state.account?()=>setTrialEntry(true):undefined,enabled:true,blocked,legacyUnknown:legacyState===null,account:state.account,partners:state.partners,links:state.links,bindingRequired:state.bindingRequired,
    onRenameAccount:backupAvailable&&scoped?name=>controller.renameAccount(name):undefined,
-   onLogin:(a,p)=>controller.login(a,p),onRegister:typeof api.register==='function'?(a,p)=>controller.register(a,p):undefined,onInvite:n=>controller.invite(n),onUpgrade:p=>controller.upgrade(p),onRespond:(l,a)=>controller.respond(l,a),onCancel:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
-   recordClient:scoped?recordClient:null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>{try{const url=URL.createObjectURL(new Blob([exportAccountBackup({scope:scoped})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-personal-training-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e.message)}}:undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
+   onLogin:trialLocal?(a,p)=>submitTrial(a,p,'login'):(a,p)=>controller.login(a,p),onRegister:typeof api.register==='function'&&!(trialGuest&&(archive||trialJournal?.phase==='complete'))?(trialLocal?(a,p)=>submitTrial(a,p,'register'):(a,p)=>controller.register(a,p)):undefined,onInvite:stage2Mode?undefined:n=>controller.invite(n),onUpgrade:stage2Mode?undefined:p=>controller.upgrade(p),onRespond:stage2Mode?undefined:(l,a)=>controller.respond(l,a),onCancel:stage2Mode?undefined:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
+   recordClient:scoped?(stage2Mode?(stage2Cap?stage2RecordClient:null):recordClient):null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>{try{const url=URL.createObjectURL(new Blob([exportAccountBackup({scope:scoped})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='easy-pro-personal-training-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e.message)}}:undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
    usernameEnabled:autoSyncAvailable,backupV3Available:!usernameAccount&&backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,
    onEnrollPair:!state.account&&protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
-   guestArchive:!state.account&&storage.getItem('easy-pro-lite-v3-guest-adopted-owner')!==null,
+   guestArchive:!state.account&&(storage.getItem('easy-pro-lite-v3-guest-adopted-owner')!==null||trialJournal?.phase==='complete'||Boolean(archive)),
    warning:error, _deviceScopeChanged:deviceScopeChanged}
  if(usernameAccount&&!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号暂不可用</h1><p className="t-sub">原记录保留，自动同步服务暂未验证。</p></main>
  return <StoreProvider key={scoped?.ownerId||'legacy-local'} storage={scoped||storage} accountSyncV4={Boolean(scoped&&usernameAccount)}>{scoped&&usernameAccount?

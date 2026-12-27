@@ -10,10 +10,14 @@ const normalizedDay = (scheme, weekday) => {
 export function startPlanDraft(scheme, weekday, profileId, { startTraining = false } = {}) {
   if (!scheme || !Number.isInteger(weekday) || weekday < 1 || weekday > 7) return null
   const base = structuredClone(normalizedDay(scheme, weekday))
-  return { schemeId: scheme.id, profileId, weekday, base, day: { ...structuredClone(base), ...(startTraining ? { isFreeDay: false } : {}) } }
+  return { schemeId: scheme.id, profileId, weekday, base, startTraining, day: { ...structuredClone(base), ...(startTraining ? { isFreeDay: false } : {}) } }
 }
 
 export const planDraftDirty = (draft) => Boolean(draft && JSON.stringify(draft.day) !== JSON.stringify(draft.base))
+
+// 初次打开编辑器时预览训练日，不代表用户修改了计划。恢复到起始/已保存状态也不拦退出。
+export const planDraftHasEdits = (draft) => planDraftDirty(draft) &&
+  !(draft.startTraining && JSON.stringify(draft.day) === JSON.stringify({ ...draft.base, isFreeDay: false }))
 
 // 保存时允许其他天或其他记录更新，但当前计划日、所属方案和训练人必须仍然匹配。
 export const planDraftMatches = (draft, scheme, profileId) => Boolean(draft && scheme && draft.profileId === profileId && draft.schemeId === scheme.id

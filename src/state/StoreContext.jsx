@@ -7,6 +7,8 @@ import { STORE_KEY, DEVICE_KEY, preserveRecoveryRaw } from '../core/store.js'
 import { parseBackup } from '../core/schema.js'
 import { isoNow } from '../core/date.js'
 import { GUEST_ORIGIN_KEY } from '../core/freshOnboarding.js'
+import { FRIEND_TRIAL_ENABLED } from '../core/friendTrialConfig.js'
+import { FRIEND_TRIAL_ENABLED as FRIEND_PRODUCT_ENABLED, isTrialGuest } from '../core/trialGuest.js'
 import { PROTECTED_PAIR_CONFIG_KEY } from '../core/protectedPairConfig.js'
 import { commitDevice, commitDocument, openSession, replaceDocument, resolveProfileId, storageErrorText } from './session.js'
 
@@ -18,7 +20,7 @@ const ENV = import.meta.env || {}
 const PUBLIC_ENDPOINT = 'https://imamiqvdqyhhxbzabnao.supabase.co'
 const PUBLIC_ANON_KEY = 'sb_publishable_fHXqlbBUM2WFbl2mHdja6w_AqmoT0bW'
 
-const withEnvDefaults = (cloud) => ({
+export const withEnvDefaults = (cloud, localOnly = FRIEND_TRIAL_ENABLED) => localOnly ? { ...cloud, endpoint:'', anonKey:'', roomKey:'', offline:true, cursor:0, lastPushAt:'', stamps:{} } : ({
   ...cloud,
   endpoint: cloud.endpoint || ENV.VITE_SUPABASE_URL || PUBLIC_ENDPOINT,
   anonKey: cloud.anonKey || ENV.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY,
@@ -33,7 +35,10 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
   const store = storage || globalThis.localStorage
   const [session, setSession] = useState(() => openSession(store))
   const [notice, setNotice] = useState('')
-  const [cloud, setCloud] = useState(() => withEnvDefaults(loadCloudState(store)))
+  // Isolated trial only, or provably new never-shared guest. Existing legacy
+  // devices continue using their original room, cursor, stamps and pending queue.
+  const localOnly = FRIEND_TRIAL_ENABLED || (!store.ownerId && FRIEND_PRODUCT_ENABLED && isTrialGuest(store))
+  const [cloud, setCloud] = useState(() => withEnvDefaults(loadCloudState(store), localOnly))
   const [sync, setSync] = useState({ status: cloud.roomKey ? 'idle' : 'off', message: '' })
 
   bindDocumentLegacyMovements(session.document)
@@ -137,7 +142,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
           // V4 uses its own verified row journal; old room pending metadata
           // has no meaning here and would accumulate indefinitely. Keep the
           // local tombstone and version stamping safety, not the legacy queue.
-          if(accountSyncV4){delete next._syncPending;delete next._syncVersions}
+          if(accountSyncV4||localOnly){delete next._syncPending;delete next._syncVersions}
         }
         if(next.profiles.length!==documentRef.current.profiles.length||next.profiles.some(p=>!documentRef.current.profiles.some(old=>old.id===p.id)))invalidateGuestOrigin()
         disk.current.doc = commitDocument(store, next)
@@ -149,7 +154,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
       if (!fromSync) schedule.current()
       return true
     },
-    [store, assertDocumentSafe, accountSyncV4],
+    [store, assertDocumentSafe, accountSyncV4, localOnly],
   )
 
   // 设备设置独立于训练文档；陈旧的嵌套替代/跳过记录不能和新设置盲目合并。
@@ -248,7 +253,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
     },
   }), [commit, persistCloud, assertDocumentSafe, wakeups, syncFetch, syncRouteActive])
   requestRef.current = () => {
-    if(enrolling.current)return Promise.resolve(false)
+    if(localOnly||enrolling.current)return Promise.resolve(false)
     clearTimeout(timer.current)
     return syncRunner()
   }
@@ -265,7 +270,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
   /** 档案 / 自定义动作自身没有时间戳：改动后在这里记一笔，云同步才知道要推。 */
   const touch = useCallback(
     (kind, id) => {
-      if(accountSyncV4)return
+      if(accountSyncV4||localOnly)return
       // 现有调用方仍可能在 commit 后调用 touch；新版提交已原子地保存版本，
       // 不再用另一个可能回拨的墙钟值覆盖它。
       if (documentRef.current._syncPending?.[stampKey(kind, id)]) return
@@ -274,7 +279,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
         persistCloud({ ...current, stamps: { ...current.stamps, [stampKey(kind, id)]: isoNow() } })
       } catch (error) { setNotice(storageErrorText(error)) }
     },
-    [persistCloud,accountSyncV4],
+    [persistCloud,accountSyncV4,localOnly],
   )
 
   useEffect(() => {

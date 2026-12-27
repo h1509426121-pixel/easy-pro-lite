@@ -25,7 +25,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
   const [previewText, setPreviewText] = useState('')
   const [error, setError] = useState('')
   const previewContext = useRef(null)
-  const options = useMemo(() => movementOptions(document.movements, { gymMode }), [document.movements, gymMode])
+  const options = useMemo(() => movementOptions(document.movements, { gymMode, document }), [document, gymMode])
   const title = mode === 'week' ? 'AI 模板导入' : `AI 模板 · ${DAY_NAMES[weekday]}`
 
   const changeText = (value) => {
@@ -35,7 +35,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
     setError('')
   }
   const preview = (value) => {
-    const result = parsePlanText(value, { existingMovements: options, weekday, rejectConflictingTargets: true, gymMode })
+    const result = parsePlanText(value, { existingMovements: options, weekday, rejectConflictingTargets: true, gymMode, document })
     if (result.error) {
       setError(result.error)
       setParsed(null)
@@ -89,7 +89,7 @@ export default function PlanImportSheet({ mode = 'week', weekday = 1, scheme, op
 
   const confirm = () => {
     if (!parsed || previewText !== text || open === false) return
-    const current = parsePlanText(text, { existingMovements: options, weekday, rejectConflictingTargets: true, gymMode })
+    const current = parsePlanText(text, { existingMovements: options, weekday, rejectConflictingTargets: true, gymMode, document })
     if (previewContext.current?.profileId !== profile.id || (parsed.mode === 'day' && previewContext.current.schemeId !== scheme?.id) || JSON.stringify(current) !== JSON.stringify(parsed)) {
       setParsed(null)
       setError('档案、方案或动作库已变化，请重新识别预览')

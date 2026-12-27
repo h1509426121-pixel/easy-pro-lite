@@ -431,3 +431,32 @@ export function createAccountAutoSync({scope,api,getDocument,commitDocument,isEn
   listRecoverable:readRecoverable,restoreDeletedRow:entry=>exclusive(()=>restoreDeletedRow(entry)),
   listConflicts,reviewConflict,resolveConflict:(entry,choice)=>exclusive(()=>resolveConflict(entry,choice))})
 }
+
+/** Trial signup: initialize only the exact required blank cloud baseline.
+ * Reject a concurrent nonmatching account; never mount a blank local stage. */
+export async function installTrialGuestBootstrap({scope,api,blank,document}){
+ guard(scope,api)
+ const raw=JSON.stringify(validateDoc(document,scope))
+ if(scope.getItem(STORE_KEY)!==null||scope.getItem(BACKUP_KEY)!==null||scope.getItem(CORRUPT_KEY)!==null)fail('本机已有个人档案，不会覆盖。')
+ const desired=[...(await project(blank,scope)).values()]
+ if(desired.length!==2||!desired.some(r=>r.kind==='profile'&&r.value.gymMode==='generic')||!desired.some(r=>r.kind==='scheme'&&r.value.source==='blank'&&r.value.active===true))fail('账号初始档案异常。')
+ await project(document,scope)
+ let b=await fetchAccountSyncBootstrap({scope,api})
+ if(!b.document){
+  const changes=desired.map(({hash,...r})=>({...r,expected:'0'})),operation=operationId()
+  guard(scope,api)
+  const ack=await api.pushAccountSyncBatch(operation,changes,scope.ownerId)
+  await checkAck(scope,{operation,changes},ack)
+  b=await fetchAccountSyncBootstrap({scope,api})
+ }
+ if(!b.document||b.revision!=='2'||Object.keys(b.journal.rows).length!==2||!desired.every(r=>b.journal.rows[key(r.kind,r.id)]?.hash===r.hash))fail('账号已有其他记录，本机训练已保留，请先核对。')
+ const existing=scope.getItem(ACCOUNT_AUTO_SYNC_KEY)
+ if(existing!==null&&existing!==JSON.stringify(b.journal))fail('同步进度待核对，原记录仍保留。')
+ if(existing===null)writeJournal(scope,null,b.journal)
+ guard(scope,api)
+ if(scope.getItem(STORE_KEY)!==null)fail('个人档案已变化，不会覆盖。')
+ scope.setItem(STORE_KEY,raw)
+ if(scope.getItem(STORE_KEY)!==raw)fail('训练记录未完整保存，请重试。')
+ return b
+}
+export const trialDocumentDigest=sha256

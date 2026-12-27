@@ -86,7 +86,7 @@ class PlanBrowser(unittest.TestCase):
         expect(p.get_by_role('dialog',name='AI 模板 · 周日')).to_be_visible()
         p.get_by_role('dialog',name='AI 模板 · 周日').get_by_role('button',name='关闭').click()
         editor=p.get_by_role('dialog',name='编辑计划')
-        expect(editor.get_by_role('checkbox',name='设为自由日')).to_be_checked()
+        expect(editor.get_by_role('switch',name='自由日')).to_be_checked()
         before=self.document()
         editor.get_by_role('button',name='导入/导出这一天').click()
         importer=p.get_by_role('dialog',name='AI 模板 · 周日')

@@ -25,7 +25,7 @@ export function TrainingModeChoice({ screenRef, busy = false, error = '', onBack
   </main>
 }
 
-export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLogin, initialLogin = false, defaultAccountName, onResetPassword }) {
+export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLogin, initialLogin = false, defaultAccountName, onResetPassword, trialSignup=false, onCancel }) {
   // An account submission is not a nickname and must never fall back to local creation.
   const accountMode = typeof onRegister === 'function' || typeof onLogin === 'function'
   const startInLogin = typeof onLogin === 'function' && (initialLogin === true || typeof onRegister !== 'function')
@@ -97,6 +97,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
       setNickname(name)
       setError('')
       setShowPassword(false)
+      if(trialSignup){void authenticate(()=>onRegister(name,password),'账号未能创建，请重试');return}
       setPlanning(true)
       return
     }
@@ -250,7 +251,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
     <div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>
     <form className="welcome-form" onSubmit={resetPassword} noValidate>
       <h1 className="t-title">重置密码</h1>
-      <p className="t-sub">联系维护者获取重置码。</p>
+      <p className="t-sub">{trialSignup?'联系维护者获取恢复码（15 分钟有效）。':'联系维护者获取重置码。'}</p>
       <input className="input" name="username" aria-label="账号名" autoComplete="username" enterKeyHint="next"
         autoCapitalize="none" spellCheck={false} placeholder="输入账号名" value={nickname} disabled={busy}
         onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}}
@@ -268,12 +269,21 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
       <button type="button" className="text-btn welcome-account-switch" disabled={busy} onClick={()=>openPasswordReset(false)}>返回登录</button>
     </form>
   </main>
-  if (!planning && !restoring && accountMode) return <main ref={welcome} className="welcome-screen welcome-account">
-    <div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>
+  if (!planning && !restoring && accountMode) return <main ref={welcome} className={trialSignup?"welcome-screen welcome-account trial-auth-screen":"welcome-screen welcome-account"}>
+    {trialSignup?<header className="trial-auth-nav">{onCancel&&<button type="button" className="icon-btn" aria-label="返回" disabled={busy} onClick={onCancel}><Icon name="back" size={22}/></button>}<h1 className="t-head">{login?'登录账号':'注册账号'}</h1>{onCancel&&(login?<button type="button" className="icon-btn" aria-label="关闭" disabled={busy} onClick={onCancel}><Icon name="close" size={20}/></button>:<button type="button" className="text-btn trial-auth-skip" disabled={busy} onClick={onCancel}>暂时跳过</button>)}</header>:<div className="welcome-brand" aria-label="Easy Pro">Easy Pro</div>}
     {onRestore && <button type="button" className="welcome-file" disabled={busy} onClick={()=>switchRestore(true)}>恢复已有记录</button>}
     <form className="welcome-form" onSubmit={start} noValidate>
-      <h1 className="t-title">{login ? '登录账号' : '创建你的账号'}</h1>
-      <input className="input" name="username" aria-label="账号名" autoComplete="username" enterKeyHint="next"
+      {!trialSignup&&<h1 className="t-title">{login ? '登录账号' : '创建你的账号'}</h1>}
+      {trialSignup?<div className="trial-auth-fields"><div className="trial-auth-row"><label htmlFor="trial-auth-username">账号名</label><input className="input" id="trial-auth-username" name="username" aria-label="账号名" autoComplete="username" enterKeyHint="next"
+        autoCapitalize="none" spellCheck={false} placeholder="输入账号名" value={nickname}
+        disabled={busy} aria-describedby={error ? 'account-error' : undefined}
+        onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}}
+        onChange={event=>{setNickname(event.target.value);setError('')}}/></div><div className="trial-auth-row"><label htmlFor="trial-auth-password">密码</label><div className="welcome-password">
+        <input className="input" type={showPassword ? 'text' : 'password'} id="trial-auth-password" name="password" aria-label="密码"
+          autoComplete={login ? 'current-password' : 'new-password'} enterKeyHint="go" placeholder={login ? '输入密码' : '至少 8 位'}
+          value={password} disabled={busy} onChange={event=>{setPassword(event.target.value);setError('')}}/>
+        <button type="button" className="text-btn" disabled={busy} aria-label={showPassword ? '隐藏密码' : '显示密码'} onClick={()=>setShowPassword(value=>!value)}>{showPassword ? '隐藏' : '显示'}</button>
+      </div></div></div>:<>      <input className="input" name="username" aria-label="账号名" autoComplete="username" enterKeyHint="next"
         autoCapitalize="none" spellCheck={false} placeholder="输入账号名" value={nickname}
         disabled={busy} aria-describedby={error ? 'account-error' : undefined}
         onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}}
@@ -284,13 +294,15 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
           value={password} disabled={busy} onChange={event=>{setPassword(event.target.value);setError('')}}/>
         <button type="button" className="text-btn" disabled={busy} aria-label={showPassword ? '隐藏密码' : '显示密码'} onClick={()=>setShowPassword(value=>!value)}>{showPassword ? '隐藏' : '显示'}</button>
       </div>
+</>}
       {successMessage && <p role="status" className="t-sub">{successMessage}</p>}
       {error && <p id="account-error" role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}
-      <button type="submit" disabled={busy || (login ? !onLogin : !onRegister)} className="btn btn-primary btn-lg block">{busy ? '请稍候…' : login ? '登录' : '开始使用'}</button>
+      <button type="submit" disabled={busy || (login ? !onLogin : !onRegister)} className="btn btn-primary btn-lg block">{busy ? '请稍候…' : login ? '登录' : trialSignup?'注册':'开始使用'}</button>
       {login && typeof onResetPassword === 'function' && <button type="button" className="text-btn welcome-account-switch" disabled={busy} onClick={()=>openPasswordReset(true)}>忘记密码？</button>}
       {!login && onLogin && <button type="button" className="text-btn welcome-account-switch" disabled={busy} onClick={()=>switchAccountMode(true)}>已有账号？登录</button>}
-      {login && onRegister && <button type="button" className="text-btn welcome-account-switch" disabled={busy} onClick={()=>switchAccountMode(false)}>没有账号？开始使用</button>}
-      <p className="t-sub welcome-sync-note">训练记录联网后自动同步</p>
+      {login && onRegister && <button type="button" className="text-btn welcome-account-switch" disabled={busy} onClick={()=>switchAccountMode(false)}>{trialSignup?'没有账号？注册':'没有账号？开始使用'}</button>}
+      {trialSignup&&login&&<p className="t-sub welcome-sync-note">本机记录保留，不与已有账号合并。</p>}
+      {!trialSignup&&<p className="t-sub welcome-sync-note">训练记录联网后自动同步</p>}
     </form>
   </main>
   if (!planning && !restoring) return <main ref={welcome} className="welcome-screen welcome-first">

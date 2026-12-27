@@ -155,8 +155,8 @@ export function filterEquipment({ category = '', query = '', bodyFilter = false,
   })
 }
 
-export const equipmentSupports = (equipmentId, movementId) =>
-  isTrainingStation(equipmentId) && (equipmentMoves(equipmentId).includes(canonicalMovementId(movementId)) || canonicalMovementId(movementId) === 'equipment:' + equipmentId)
+export const equipmentSupports = (equipmentId, movementId, document) =>
+  isTrainingStation(equipmentId) && (equipmentMoves(equipmentId, document).includes(canonicalMovementId(movementId, document)) || canonicalMovementId(movementId, document) === 'equipment:' + equipmentId)
 
 // Keep the old sort-first behavior for imported rows whose date/ID values
 // do not have a consistent comparison order. Valid history uses one pass.
@@ -277,8 +277,8 @@ export const patterns = [
   ['dumbbell-curl','barbell-curl','hammer-curl','machine-curl','cable-curl','rope-curl','equipment:eq-33b'],
   ['smith-romanian-deadlift','dumbbell-romanian-deadlift','deadlift'],
   ['smith-incline','dumbbell-incline-press'],
-].map(group => group.map(id => id.includes(':') ? id : 'preset:' + id))
-export const substitutes = id => patterns.find(group => group.includes(canonicalMovementId(id))) || []
+].map(group => group.map(id => canonicalMovementId(id.includes(':') ? id : 'preset:' + id)))
+export const substitutes = id => patterns.map(group => group.map(move => canonicalMovementId(move))).find(group => group.includes(canonicalMovementId(id))) || []
 
 /** 替代器械：同动作 > 同部位 > 同肌群；每项带该人上次记录。 */
 export function alternatives(sets, { profileId, movementId, equipmentId = '', mode = '', day = '' }) {

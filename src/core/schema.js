@@ -1,4 +1,5 @@
 import { loadContextOf } from './loadContext.js'
+import { validatePersonalGymMap } from './personalGymMap.js'
 // Schema 1 兼容模型：文档结构、记录工厂、导入导出与文档级操作。
 // 原则：导入的 8 个数组逐对象原样保留（不排序、不补默认值、不改 updatedAt、不把 null 变 0）。
 
@@ -93,6 +94,7 @@ export function validateDocument(value) {
     if (value[field] !== undefined && (!Array.isArray(value[field]) || value[field].some(row => !isObject(row)))) return `备份字段 ${field} 格式不正确`
   }
   if (value.profiles?.some(p => typeof p.id !== 'string' || !p.id.trim() || typeof p.name !== 'string')) return '备份训练人缺少有效的 ID 或文字姓名；请核对文件，本机数据未替换'
+  if (value.profiles?.some(p => Object.hasOwn(p,'gymMap') && (p.gymMode !== 'generic' || !validatePersonalGymMap(p.gymMap)))) return '健身房地图数据异常，请核对备份；训练记录未替换'
   if (value.profiles && new Set(value.profiles.map(p => p.id)).size !== value.profiles.length) return '备份训练人 ID 重复，请核对原件'
   for (const field of ['sets', 'sports', 'bodyStats']) {
     if (value[field]?.some(row => row.day !== undefined && !validCalendarDay(row.day))) return '备份记录日期不正确，请核对原件'

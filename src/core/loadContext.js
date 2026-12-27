@@ -1,6 +1,8 @@
 // A mapped station stays on its original equipment ID. Generic records may
 // opt into an explicitly comparable context; old unmarked records do not
 // become comparable just because their name resembles a free-weight exercise.
+import { canonicalMovementId } from './movements.js'
+
 export const FREE_WEIGHT_CONTEXT = 'standard-free-weight'
 const BARBELL = new Set(['bench-press','barbell-curl','barbell-row','barbell-overhead-press','deadlift','barbell-squat','barbell-incline-press','barbell-hip-thrust','barbell-romanian-deadlift'])
 const DUMBBELL = new Set(['hammer-curl','dumbbell-extension','dumbbell-shoulder-press','dumbbell-curl','dumbbell-bench-press','dumbbell-incline-press','dumbbell-row','dumbbell-lateral-raise','goblet-squat','dumbbell-romanian-deadlift','prone-row','db-reverse','wrist','reverse-wrist','farmers-walk','suitcase-carry','dumbbell-fly','dumbbell-bulgarian-split-squat'])
@@ -38,13 +40,16 @@ export const equipmentContextKey = record => record?.equipmentId ? 'equipment:' 
 export const comparableLoad = record => Boolean(record?.equipmentId || record?.mode === 'body' || loadContextOf(record))
 
 /** Optional label choices are derived only from one's own prior records. */
-export function knownMachineContexts(sets, { profileId, movementId, day }) {
+export function knownMachineContexts(sets, { profileId, movementId, day, stage1 = false }) {
   const contexts = new Map()
   for (const row of sets) {
-    if (row.profileId !== profileId || row.movementId !== movementId || row.day > day) continue
+    if (row.profileId !== profileId || (stage1 ? canonicalMovementId(row.movementId) !== canonicalMovementId(movementId) : row.movementId !== movementId) || row.day > day) continue
     const context = loadContextOf(row)
     if (!context.startsWith('machine:')) continue
     if (!contexts.has(context) || row.day > contexts.get(context)) contexts.set(context, row.day)
   }
   return [...contexts].sort((a,b)=>b[1].localeCompare(a[1])).map(([value])=>({value,label:value.slice(8)}))
 }
+
+/** Visible weight convention; assistance is not total lifted weight. */
+export const weightModeUnit = mode => ({total:'kg 总重',plates:'kg 每侧',dumbbell:'kg 每只',assisted:'kg 助力'}[mode] || '')

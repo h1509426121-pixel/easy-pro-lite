@@ -10,13 +10,14 @@ on:
         options: [release, debug]
   push:
     tags: ['v*']
-    branches: [main, release/v1.0.47-preflight]
-    paths:
-      - 'android-shell/**'
-      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: read
 
 jobs:
   apk:
+    # OTA pushes do not build an APK. Explicit dispatch on main or a version tag only.
+    if: github.ref == 'refs/heads/main' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +38,16 @@ jobs:
           STORE_PASS: ${{ secrets.APK_KEYSTORE_PASSWORD }}
           KEY_PASS: ${{ secrets.APK_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
-        run: node scripts/android-build-policy.mjs policy >> "$GITHUB_OUTPUT"
+          EXPECTED_SIGNER_SHA256: ${{ vars.APK_SIGNER_SHA256 }}
+        run: |
+          if [ "${REQUESTED_MODE:-release}" = release ]; then
+            expected=$(printf '%s' "$EXPECTED_SIGNER_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Previous production signer fingerprint is not pinned"; exit 1; }
+          fi
+          node scripts/android-build-policy.mjs policy >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+      - run: npm test -- --maxWorkers=2
 
       # 前端与网页版同口径：先测试再编译；公开云同步配置一并打进本地包（不配就走内置兜底）。
       - name: Build web app
@@ -48,9 +58,14 @@ jobs:
           VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
           VITE_EASY_PRIVATE_BACKUP_V3: 'true'
           VITE_EASY_PROTECTED_PAIR_V3: 'false'
+          VITE_EASY_ACCOUNT_USERNAME_V4: ${{ steps.apk_policy.outputs.mode == 'release' && 'true' || 'false' }}
+          VITE_EASY_ACCOUNT_SYNC_V4: ${{ steps.apk_policy.outputs.mode == 'release' && 'true' || 'false' }}
+          VITE_EASY_FRIEND_RELEASE: ${{ steps.apk_policy.outputs.mode == 'release' && 'true' || 'false' }}
+          VITE_EASY_FRIEND_TRIAL_STAGE1: 'false'
+          VITE_EASY_FRIEND_TRIAL_STAGE2: 'false'
+          VITE_EASY_TRIAL_SUPABASE_URL: ''
+          VITE_EASY_TRIAL_SUPABASE_KEY: ''
         run: |
-          npm ci
-          npm test
           npm run build
           # 壳靠它做后台原子热更新，缺了就没法静默升级
           test -f dist/manifest-ota.json || { echo "::error::dist 里没有 manifest-ota.json"; exit 1; }
@@ -68,6 +83,12 @@ jobs:
           echo "dist 内容："
           find dist -type f | sort
 
+      - name: Verify official release-mode embedded web artifact
+        if: steps.apk_policy.outputs.mode == 'release'
+        env:
+          EASYPRO_VERIFY_RELEASE_DIST: '1'
+        run: npx vitest run tests/official-release-build-policy.test.js
+
       - name: Install Cordova
         run: npm install -g cordova@12
 
@@ -82,6 +103,7 @@ jobs:
           else
             url="https://$OWNER.github.io/$REPO/"
           fi
+          test "$url" = "https://h1509426121-pixel.github.io/easy-pro-lite/" || { echo "::error::Unexpected official Pages URL"; exit 1; }
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       # 开屏中心图标：把小人缩进 512 画布的中心安全圆（四周留 22% 透明边距），避免被 Android 12+ 圆形遮罩裁角。
@@ -164,12 +186,11 @@ jobs:
           tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           "$tools/apksigner" verify --verbose --print-certs "$apk" > apk-signature.txt
           cat apk-signature.txt
-          if [ "$BUILD_MODE" = release ] && [ -n "$EXPECTED_SIGNER_SHA256" ]; then
+          if [ "$BUILD_MODE" = release ]; then
             actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' apk-signature.txt)
             expected=$(printf '%s' "$EXPECTED_SIGNER_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Missing or invalid previous production signer pin"; exit 1; }
             test "$actual" = "$expected" || { echo "::error::APK signer differs from the expected certificate"; exit 1; }
-          elif [ "$BUILD_MODE" = release ]; then
-            echo "::warning::No previous signer certificate pinned; cover-install compatibility remains unverified."
           fi
           "$tools/aapt" dump badging "$apk" > apk-badging.txt
           node scripts/android-build-policy.mjs verify apk-badging.txt

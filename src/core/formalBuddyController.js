@@ -4,16 +4,19 @@ import { verifiedAccountIdentity,createAccountScopedStorage,persistLegacyBinding
 import { GUEST_ORIGIN_KEY, planNeverSharedGuestAdoption, adoptNeverSharedGuestDocument } from './guestAdoption.js'
 import { createPrivateBackup, PRIVATE_BACKUP_KEY, PRIVATE_BACKUP_PREFERENCE_KEY, validatePrivateSnapshot } from './privateBackupV3.js'
 import { STORE_KEY,BACKUP_KEY } from './store.js'
-import { initializeAccountSyncBootstrap,fetchAccountSyncBootstrap,installAccountSyncBootstrap } from './accountAutoSync.js'
+import { initializeAccountSyncBootstrap,fetchAccountSyncBootstrap,installAccountSyncBootstrap,installTrialGuestBootstrap,trialDocumentDigest } from './accountAutoSync.js'
+import { isTrialGuest,trialAdoption,setTrialAdoption,TRIAL_GUEST_KEY,trialRegistrationIntent,recordTrialRegistrationIntent,trialArchive,recordTrialArchive,hasTrialGuestContent } from './trialGuest.js'
+import {mergeVerifiedGuestDocuments} from './stage2GuestMerge.js'
+import { normalizeAccountName } from './accountName.js'
 import { newAccountDocumentV4 } from './accountEntryV4.js'
 
 const GUEST_ADOPTION_FENCE='easy-pro-lite-v3-guest-adopted-owner'
 const NO_SCOPE='请先登录并确认自己的训练档案。'
 const PRIVATE_ONLY='先关闭旧共享或个人口令同步；原有训练记录会保留。'
 const STALE='训练搭子或登录状态刚刚变化，请重试。'
-export function createFormalBuddyController({enabled=false,api,storage,getLegacyCloud}={}){
+export function createFormalBuddyController({enabled=false,api,storage,getLegacyCloud,friendTrial=false,friendTrialStage2=false}={}){
   let identity=null,scope=null,epoch=0,refreshId=0,bootstrapFlight=null
-  let state={enabled,account:null,bindingRequired:false,scope:null,partners:[],links:[],error:''}
+  let state={enabled,account:null,bindingRequired:false,scope:null,partners:[],links:[],error:'',trialMergeReview:false}
   const listeners=new Set()
   const publish=patch=>{state={...state,...patch};for(const listener of listeners)listener()}
   const checkEnabled=()=>{if(!enabled)throw new Error('训练搭子暂未开放。')}
@@ -22,7 +25,7 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
     try {if(getLegacyCloud()?.roomKey!=='')throw new Error(PRIVATE_ONLY)}
     catch(error){scope?.freeze();throw error}
   }
-  const reset=()=>{epoch++;refreshId++;scope?.freeze();scope=null;identity=null;publish({account:null,bindingRequired:false,scope:null,partners:[],links:[],error:''})}
+  const reset=()=>{epoch++;refreshId++;scope?.freeze();scope=null;identity=null;publish({account:null,bindingRequired:false,scope:null,partners:[],links:[],error:'',trialMergeReview:false})}
   const assertScope=()=>{checkPrivate();if(!identity||!scope||!scope.active||state.bindingRequired||state.scope!==scope||state.account?.userId!==identity.ownerId)throw new Error(NO_SCOPE);return {epoch,identity,scope}}
   const same=c=>{if(epoch!==c.epoch||identity!==c.identity||scope!==c.scope||!c.scope.active)throw new Error(STALE)}
   const lookup=(rows,id)=>rows.find(row=>row.id===id)
@@ -35,7 +38,10 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
     let hasExisting
     try{const raw=scope.getItem(STORE_KEY);hasExisting=raw!==null; if(hasExisting){const doc=JSON.parse(raw);if(doc.profiles?.length!==1||doc.profiles[0].id!==scope.profileId)throw new Error('本机账户档案无法核对，请保留原件。')}}catch(e){reset();throw e}
     const account={userId:identity.ownerId,legacyProfileId:identity.legacyProfileId||identity.ownerId,displayName:String(me.display_name??me.name??''),...(typeof me.account_name==='string'&&me.account_name?{accountName:me.account_name,loginName:me.account_name}:{})}
-    publish({account,bindingRequired:!hasExisting,scope:hasExisting?scope:null,backupExists:!hasExisting&&scope.readRecoveryOriginal(BACKUP_KEY)!==null,partners:[],links:[]})
+    const pending=friendTrial&&trialAdoption(storage)?.ownerId===identity.ownerId&&trialAdoption(storage)?.phase!=='complete'
+    const review=friendTrialStage2&&friendTrial&&Boolean(account.accountName)&&scope.profileId===scope.ownerId&&hasTrialGuestContent(storage)&&!trialArchive(storage)&&!trialAdoption(storage)
+    if(friendTrial&&isTrialGuest(storage)&&account.accountName&&hasExisting&&!pending&&!review)recordTrialArchive(storage,account)
+    publish({account,bindingRequired:pending||review||!hasExisting,trialMergeReview:review,scope:hasExisting&&!pending&&!review?scope:null,backupExists:!hasExisting&&scope.readRecoveryOriginal(BACKUP_KEY)!==null,partners:[],links:[]})
     return account
   }
   const mutate=async(action)=>{const c=assertScope();const r=await action(c.identity.ownerId);same(c);return r}
@@ -51,6 +57,142 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
     snapshot:()=>state, subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},
     async login(account,password){checkPrivate();reset();const started=epoch;const me=await api.login(account,password);return attach(me,started)},
     async register(account,password){checkPrivate();if(typeof api.register!=='function')throw new Error('暂不能注册，请使用已有账号。');reset();const started=epoch;const me=await api.register(account,password);return attach(me,started)},
+    async registerTrial(account,password){
+      if(!friendTrial||!isTrialGuest(storage)||trialAdoption(storage)||trialArchive(storage))throw Error('本机记录需要先核对。')
+      const name=normalizeAccountName(account)
+      if(!name)throw Error('请输入有效的账号名。')
+      recordTrialRegistrationIntent(storage,name)
+      checkPrivate();reset();const started=epoch
+      const me=await api.register(name,password)
+      if(epoch!==started)throw Error(STALE)
+      const verified=verifiedAccountIdentity(me,me?.user_id)
+      if(!me.account_name||verified.legacyProfileId&&verified.ownerId!==verified.legacyProfileId)throw Error('新账号身份无法确认。')
+      setTrialAdoption(storage,{ownerId:verified.ownerId,profileId:storage.getItem(TRIAL_GUEST_KEY),phase:friendTrialStage2&&hasTrialGuestContent(storage)?'review':'registered',accountName:me.account_name,blank:newAccountDocumentV4(verified.ownerId,me.account_name)})
+      return attach(me,started)
+    },
+    async continueTrialSignup({confirm=false}={}){
+      checkPrivate()
+      if(confirm!==true||!friendTrial||!isTrialGuest(storage)||trialAdoption(storage)||trialArchive(storage)||!identity||!scope?.active||!state.bindingRequired||
+         trialRegistrationIntent(storage)?.accountName!==state.account?.accountName||scope.ownerId!==scope.profileId)throw Error('请先登录并核对本机记录。')
+      const c={epoch,identity,scope},b=await fetchAccountSyncBootstrap({scope:c.scope,api})
+      same(c)
+      if(b.document!==null||b.revision!=='0')throw Error('账号已有记录，不能自动合并。本机训练仍保留。')
+      if(c.scope.getItem(STORE_KEY)!==null||c.scope.getItem(BACKUP_KEY)!==null)throw Error('本机已有个人档案，请先核对。')
+      setTrialAdoption(storage,{ownerId:c.scope.ownerId,profileId:storage.getItem(TRIAL_GUEST_KEY),phase:'registered',accountName:state.account.accountName,blank:newAccountDocumentV4(c.scope.ownerId,state.account.accountName)})
+      publish({bindingRequired:true,scope:null})
+    },
+    async chooseTrialMerge({bring}={}){
+      checkPrivate()
+      if(!friendTrialStage2||!friendTrial||typeof bring!=='boolean'||!isTrialGuest(storage)||!identity||!scope?.active||!state.bindingRequired||!state.account?.accountName||scope.profileId!==scope.ownerId)throw Error(NO_SCOPE)
+      const prior=trialAdoption(storage),c={epoch,identity,scope}
+      if(prior?(prior.ownerId!==scope.ownerId||prior.phase!=='review'):!state.trialMergeReview)throw Error('合并选择已变化，请重试。')
+      if(bootstrapFlight?.scope===scope)return bootstrapFlight.promise
+      if(bring){
+        // New registration retains its original verified blank-baseline adoption.
+        // Existing login agrees to an additive merge, never an overwrite.
+        setTrialAdoption(storage,prior?{...prior,phase:'registered'}:{ownerId:scope.ownerId,profileId:storage.getItem(TRIAL_GUEST_KEY),phase:'merging',mode:'merge',accountName:state.account.accountName,blank:newAccountDocumentV4(scope.ownerId,state.account.accountName)})
+        publish({trialMergeReview:false,bindingRequired:true,scope:null});return
+      }
+      // Persist the negative choice before even initializing/restoring the
+      // account. A crash must resume the decline, never turn it into a merge.
+      const decline={...(prior||{ownerId:scope.ownerId,profileId:storage.getItem(TRIAL_GUEST_KEY),accountName:state.account.accountName,blank:newAccountDocumentV4(scope.ownerId,state.account.accountName)}),phase:'declining',mode:'decline'}
+      setTrialAdoption(storage,decline)
+      publish({trialMergeReview:false,bindingRequired:true,scope:null})
+      const flight={scope,promise:null}
+      flight.promise=(async()=>{
+        if(c.scope.getItem(STORE_KEY)===null){
+          if(c.scope.getItem(BACKUP_KEY)!==null)throw Error('个人账号存在恢复原件，请先核对。')
+          await initializeAccountSyncBootstrap({scope:c.scope,api,document:newAccountDocumentV4(c.scope.ownerId,state.account.accountName)})
+        }
+        same(c)
+        recordTrialArchive(storage,state.account)
+        setTrialAdoption(storage,{...decline,phase:'complete',outcome:'declined'})
+        publish({bindingRequired:false,trialMergeReview:false,scope:c.scope,backupExists:false})
+      })().finally(()=>{if(bootstrapFlight===flight)bootstrapFlight=null})
+      bootstrapFlight=flight;return flight.promise
+    },
+    async declineFailedTrialMerge(){
+      checkPrivate()
+      const j=trialAdoption(storage)
+      if(!friendTrialStage2||j?.mode!=='merge'||j.phase!=='merging'||!identity||!scope?.active||!state.bindingRequired||j.ownerId!==scope.ownerId)throw Error(NO_SCOPE)
+      if(bootstrapFlight?.scope===scope)throw Error('正在核对记录，请稍候。')
+      const c={epoch,identity,scope}
+      const raw=c.scope.getItem(STORE_KEY)
+      if(raw===null)throw Error('账号记录尚未确认，请先重试。')
+      const digest=await trialDocumentDigest(JSON.parse(raw))
+      same(c)
+      if(j.digest===digest||j.targetDigest&&j.targetDigest!==digest||c.scope.getItem(STORE_KEY)!==raw)throw Error('账号记录刚刚变化，请先核对，不能直接跳过。')
+      recordTrialArchive(storage,state.account)
+      setTrialAdoption(storage,{...j,phase:'complete',outcome:'declined'})
+      publish({bindingRequired:false,trialMergeReview:false,scope:c.scope,backupExists:false})
+    },
+    async adoptTrial(){
+      checkPrivate()
+      if(!friendTrial||!isTrialGuest(storage)||!identity||!scope?.active||!state.bindingRequired||!state.account?.accountName)throw Error(NO_SCOPE)
+      const c={epoch,identity,scope}
+      if(bootstrapFlight?.scope===scope)return bootstrapFlight.promise
+      const j=trialAdoption(storage)
+      if(!j||j.ownerId!==scope.ownerId||j.phase==='complete'||j.phase==='review')throw Error('不能自动归入已有账号。')
+      const flight={scope,promise:null}
+      flight.promise=(async()=>{
+        if(j.mode==='decline'){
+          if(c.scope.getItem(STORE_KEY)===null){
+            if(c.scope.getItem(BACKUP_KEY)!==null)throw Error('个人账号存在恢复原件，请先核对。')
+            await initializeAccountSyncBootstrap({scope:c.scope,api,document:j.blank})
+          }
+          same(c);recordTrialArchive(storage,state.account)
+          setTrialAdoption(storage,{...j,phase:'complete',outcome:'declined'})
+          publish({bindingRequired:false,trialMergeReview:false,scope:c.scope,backupExists:false})
+          return
+        }
+        if(j.mode==='merge'){
+          const expectedGuestRaw=storage.getItem(STORE_KEY),expectedOriginRaw=storage.getItem(GUEST_ORIGIN_KEY)
+          const {document:projected}=planNeverSharedGuestAdoption({scope:c.scope,storage,expectedGuestRaw,expectedOriginRaw,consent:true,mergePreview:true})
+          const sourceDigest=await trialDocumentDigest(expectedGuestRaw)
+          if(j.sourceDigest&&j.sourceDigest!==sourceDigest)throw Error('本机训练已变化，请先核对。')
+          if(c.scope.getItem(STORE_KEY)===null){
+            if(c.scope.getItem(BACKUP_KEY)!==null)throw Error('账号恢复原件需先核对。')
+            await initializeAccountSyncBootstrap({scope:c.scope,api,document:j.blank})
+          }
+          same(c)
+          const raw=c.scope.getItem(STORE_KEY),target=JSON.parse(raw),targetDigest=await trialDocumentDigest(target)
+          if(j.digest===targetDigest){
+            if(j.sourceDigest!==sourceDigest)throw Error('本机训练已变化，请先核对。')
+          }else{
+            if(j.targetDigest&&j.targetDigest!==targetDigest)throw Error('账号记录已变化，请先核对。')
+            const merged=mergeVerifiedGuestDocuments({target,guest:projected,scope:c.scope})
+            const digest=await trialDocumentDigest(merged)
+            same(c)
+            if(c.scope.getItem(STORE_KEY)!==raw||storage.getItem(STORE_KEY)!==expectedGuestRaw)throw Error('记录已变化，请重试。')
+            setTrialAdoption(storage,{...j,phase:'merging',targetDigest,digest,sourceDigest})
+            const mergedRaw=JSON.stringify(merged)
+            c.scope.setItem(STORE_KEY,mergedRaw)
+            if(c.scope.getItem(STORE_KEY)!==mergedRaw)throw Error('合并未完成，请重试。')
+          }
+          same(c)
+          setTrialAdoption(storage,{...trialAdoption(storage),phase:'complete',outcome:'merged'})
+          publish({bindingRequired:false,trialMergeReview:false,scope:c.scope,backupExists:false})
+          return
+        }
+        const existing=c.scope.getItem(STORE_KEY)
+        if(existing!==null){
+          if(!j.digest||await trialDocumentDigest(JSON.parse(existing))!==j.digest||!j.sourceDigest||await trialDocumentDigest(storage.getItem(STORE_KEY))!==j.sourceDigest)throw Error('个人记录已变化，请先核对。')
+        }else{
+          const expectedGuestRaw=storage.getItem(STORE_KEY),expectedOriginRaw=storage.getItem(GUEST_ORIGIN_KEY)
+          const {document}=planNeverSharedGuestAdoption({scope:c.scope,storage,expectedGuestRaw,expectedOriginRaw,consent:true,freshAccount:true})
+          document._tombstones={};delete document._syncPending;delete document._syncVersions
+          document.profiles[0].name=state.account.accountName
+          const digest=await trialDocumentDigest(document),sourceDigest=await trialDocumentDigest(expectedGuestRaw)
+          same(c)
+          if(storage.getItem(STORE_KEY)!==expectedGuestRaw)throw Error('本机训练已变化，请重试。')
+          setTrialAdoption(storage,{...j,phase:'copying',digest,sourceDigest})
+          await installTrialGuestBootstrap({scope:c.scope,api,blank:j.blank,document})
+        }
+        same(c);setTrialAdoption(storage,{...trialAdoption(storage),phase:'complete'})
+        publish({bindingRequired:false,scope:c.scope,backupExists:false})
+      })().finally(()=>{if(bootstrapFlight===flight)bootstrapFlight=null})
+      bootstrapFlight=flight;return flight.promise
+    },
     async restore(){checkPrivate();reset();const started=epoch;const me=await api.restore();if(me)return attach(me,started);return null},
     bind({confirm,copyExactClaim,expectedLegacyRaw,generic=false}={}){
       checkPrivate()
@@ -122,7 +264,8 @@ export function createFormalBuddyController({enabled=false,api,storage,getLegacy
       same(c)
       if(!result.document)throw Error('该账号还没有可恢复的训练记录，本机原记录未改变。')
       installAccountSyncBootstrap({scope:c.scope,bootstrap:result})
-      same(c);publish({bindingRequired:false,scope:c.scope,backupExists:false})
+      same(c);if(friendTrial&&isTrialGuest(storage))recordTrialArchive(storage,state.account)
+      publish({bindingRequired:false,scope:c.scope,backupExists:false})
       return result
     },
     async previewCloudBackup(){

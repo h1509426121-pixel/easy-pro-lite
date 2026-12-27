@@ -1,0 +1,53 @@
+name: Official release candidate checks (no deployment)
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/stage2-integration, candidate/release-1.0.61]
+permissions:
+  contents: read
+concurrency:
+  group: official-release-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --maxWorkers=2
+      - name: Compile official-mode candidate (local, no credentials or network requests from the app)
+        env:
+          VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
+          VITE_EASY_PRIVATE_BACKUP_V3: 'true'
+          VITE_EASY_PROTECTED_PAIR_V3: 'false'
+          VITE_EASY_ACCOUNT_USERNAME_V4: 'true'
+          VITE_EASY_ACCOUNT_SYNC_V4: 'true'
+          VITE_EASY_FRIEND_RELEASE: 'true'
+          VITE_EASY_FRIEND_TRIAL_STAGE1: 'false'
+          VITE_EASY_FRIEND_TRIAL_STAGE2: 'false'
+          VITE_EASY_TRIAL_SUPABASE_URL: ''
+          VITE_EASY_TRIAL_SUPABASE_KEY: ''
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_ANON_KEY: ''
+        run: npm run build
+      - name: Verify official-mode local output and OTA integrity
+        env:
+          EASYPRO_VERIFY_RELEASE_DIST: '1'
+        run: npx vitest run tests/official-release-build-policy.test.js
+      - name: Verify existing account and buddy ACL using isolated synthetic database fixtures
+        run: |
+          npm ci --prefix tests/lite-v2-db
+          node tests/lite-v2-db/permissions.mjs
+          node tests/lite-v2-db/backup-permissions.mjs
+          node tests/lite-v2-db/feedback-permissions.mjs
+          node tests/lite-v4-username-db/permissions.mjs
+          node tests/lite-v4-username-db/reset-permissions.mjs
+          node tests/lite-v2-db/account-sync-permissions.mjs
+          PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/stage2-buddy-db/permissions.mjs

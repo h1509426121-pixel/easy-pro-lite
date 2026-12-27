@@ -36,6 +36,7 @@ export default function PrivateBackupPanel({service}){
  const accountValid=mode==='register' ? (usernameMode?accountNameValid(number):/^\d{11}$/.test(number.trim())) : (usernameMode?Boolean(number.trim()):/^\d{11}$/.test(number.trim()))
  const autoSync=service?.autoSync===true&&Boolean(service.account)
  if(!service?.backupV3Available&&!autoSync)return null
+ if(!service.account&&service.onStartTrialRegistration)return <li><button type="button" className="list-row" onClick={service.onStartTrialRegistration}><span className="list-main"><span className="list-title">云备份</span></span><span className="list-side">未开启</span><Icon name="chevron" size={16}/></button></li>
  const status=privateBackupStatus(service)
  const statusClass=['list-side','backup-status',backupStatusTone(status)].filter(Boolean).join(' ')
  const toggle=()=>{

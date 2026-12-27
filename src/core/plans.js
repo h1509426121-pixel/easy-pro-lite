@@ -3,7 +3,7 @@
 
 import { FREE_DAY, TEMPLATES, cloneTemplateDays } from '../data/planTemplates.js'
 import { DAY_NAMES, isoNow, weekdayNumber } from './date.js'
-import { canonicalMovementId, MODE_ORDER, isWeightedMode } from './movements.js'
+import { unifiedMovementCatalogEnabled, canonicalMovementId, MODE_ORDER, isWeightedMode } from './movements.js'
 import { makeScheme } from './schema.js'
 import { orderedSets } from './setReference.js'
 
@@ -89,6 +89,21 @@ export function completePlanSetup(document, profileId) {
 /** 明确记录所属的方案与计划日槽位，实际动作/器械独立，普通自由加练不会被事后归入临时替代。 */
 export const planSlotId = (scheme, weekday, move) => JSON.stringify([scheme?.id, weekday, move.id])
 
+// Validate the full captured slot before matching its canonical action. The
+// scheme and weekday are deliberately not canonicalized or inferred.
+function parsedPlanSlot(raw) {
+  if (typeof raw !== 'string' || !raw || raw.length > 1024) return null
+  let slot
+  try { slot = JSON.parse(raw) } catch { return null }
+  if (!Array.isArray(slot) || slot.length !== 3 || JSON.stringify(slot) !== raw || !Number.isInteger(slot[1]) || slot[1] < 1 || slot[1] > 7 ||
+    typeof slot[0] !== 'string' || !slot[0] || typeof slot[2] !== 'string' || !slot[2]) return null
+  return slot
+}
+const canonicalPlanSlot = (raw, document) => {
+  const slot = parsedPlanSlot(raw)
+  return slot ? JSON.stringify([slot[0], slot[1], canonicalMovementId(slot[2], document)]) : ''
+}
+
 /** Accounting is a stable profile property, not a map display preference. */
 export const usesExplicitPlanIntent = profile => profile?.gymMode === 'generic'
 
@@ -106,16 +121,14 @@ export function planSetIntentFields({ document, profile, ctx = {}, day, editing 
   const unassigned = generic ? { planSlotId: null } : {}
   const raw = ctx.planSlotId
   if (ctx.profileId !== profile.id || ctx.day !== day || typeof raw !== 'string' || !raw || raw.length > 1024) return unassigned
-  let slot
-  try { slot = JSON.parse(raw) } catch { return unassigned }
-  if (!Array.isArray(slot) || slot.length !== 3 || JSON.stringify(slot) !== raw || !Number.isInteger(slot[1]) || slot[1] < 1 || slot[1] > 7 ||
-      typeof slot[0] !== 'string' || !slot[0] || typeof slot[2] !== 'string' || !slot[2]) return unassigned
+  const slot = parsedPlanSlot(raw)
+  if (!slot) return unassigned
   const scheme = document.plans.find(entry => isScheme(entry) && entry.profileId === profile.id && entry.id === slot[0])
   const task = scheme && dayOfWeek(scheme, slot[1])
   // Do not infer a task from the actual movement: an explicit substitution
   // may intentionally be another movement. Verify the captured task belongs
   // to the record's owner, and never reassign to a different/current task.
-  return task && !task.isFreeDay && task.moves.some(move => move.id === slot[2]) ? { planSlotId: raw } : unassigned
+  return task && !task.isFreeDay && task.moves.some(move => move.id === slot[2] || (unifiedMovementCatalogEnabled(document) && canonicalMovementId(move.id, document) === canonicalMovementId(slot[2], document))) ? { planSlotId: raw } : unassigned
 }
 
 /** 通用档案的计划完成度只统计有效正式组，待补信息仍保留在明细中。 */
@@ -154,10 +167,10 @@ export function rememberDayAlternative(device, profileId, day, slotId, movementI
  * 某天的计划：默认按日历星期几取；overrideWeekday（1–7）有效时按它取——调休顺延用。
  * 覆盖值只决定「查方案里的哪一天」，记录与完成度仍然按 dayIso 本身统计。
  */
-export function uniqueDayMoves(moves) {
+export function uniqueDayMoves(moves, document) {
   const seen = new Set()
   return (moves || []).filter((move) => {
-    const key = canonicalMovementId(move.id)
+    const key = canonicalMovementId(move.id, document)
     if (seen.has(key)) return false
     seen.add(key)
     return true
@@ -165,10 +178,10 @@ export function uniqueDayMoves(moves) {
 }
 
 /** 主动作优先，备选只在未被其它主动作占用时计入。 */
-export function ownerForMovement(moves, movementId) {
-  const key = canonicalMovementId(movementId)
-  return moves.find((move) => canonicalMovementId(move.id) === key)
-    || moves.find((move) => move.altId && canonicalMovementId(move.altId) === key)
+export function ownerForMovement(moves, movementId, document) {
+  const key = canonicalMovementId(movementId, document)
+  return moves.find((move) => canonicalMovementId(move.id, document) === key)
+    || moves.find((move) => move.altId && canonicalMovementId(move.altId, document) === key)
 }
 
 export function dayPlan(document, profileId, dayIso, overrideWeekday) {
@@ -185,20 +198,21 @@ export function dayPlan(document, profileId, dayIso, overrideWeekday) {
   }
   const day = scheme ? dayOfWeek(scheme, weekday) : { ...FREE_DAY, moves: [] }
   // 自由日只停用固定任务，不删除模板动作或实际训练记录。
-  const distinct = day.isFreeDay ? [] : uniqueDayMoves(day.moves)
+  const distinct = day.isFreeDay ? [] : uniqueDayMoves(day.moves, document)
   const rows = orderedSets(document.sets.filter((set) => set.profileId === profileId && set.day === dayIso))
   const byMove = new Map(distinct.map((move) => [move.id, []]))
   const bySlot = new Map(distinct.map(move => [planSlotId(scheme, weekday, move), move]))
+  const byCanonicalSlot = unifiedMovementCatalogEnabled(document) ? new Map(distinct.map(move => [canonicalPlanSlot(planSlotId(scheme, weekday, move), document), move]).filter(([key]) => key)) : null
   const generic = usesExplicitPlanIntent(document.profiles?.find(profile => profile.id === profileId))
   for (const set of rows) {
     const owner = typeof set.planSlotId === 'string' && set.planSlotId
-      ? bySlot.get(set.planSlotId)
-      : generic && Object.hasOwn(set, 'planSlotId') ? undefined : ownerForMovement(distinct, set.movementId)
+      ? bySlot.get(set.planSlotId) || byCanonicalSlot?.get(canonicalPlanSlot(set.planSlotId, document))
+      : generic && Object.hasOwn(set, 'planSlotId') ? undefined : ownerForMovement(distinct, set.movementId, document)
     if (owner) byMove.get(owner.id).push(set)
   }
   const moves = distinct.map((move) => ({
     move, done: generic ? byMove.get(move.id).filter(isCountablePlanSet).length : byMove.get(move.id).length, target: targetSets(move), rows: byMove.get(move.id),
-    canAlt: Boolean(move.altId && ownerForMovement(distinct, move.altId) === move),
+    canAlt: Boolean(move.altId && ownerForMovement(distinct, move.altId, document) === move),
   }))
   return { weekday, naturalWeekday: natural, dayName: DAY_NAMES[weekday], scheme, day, moves }
 }

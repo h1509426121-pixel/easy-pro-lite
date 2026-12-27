@@ -901,34 +901,45 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .week-day.is-active { background: var(--surface-2); }
 .week-day.is-today strong { color: var(--accent-text); }
 .day-meta { font-size: var(--fs-sub); color: var(--ink-2); }
-/* 编辑页顶部：大标题 + 日期在左，关闭在右；整块与页面同底色，不另起卡片。 */
-.week-editor-nav { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--pad); flex: none; }
-.week-editor-nav .icon-btn { flex: none; min-width: var(--tap); min-height: var(--tap); }
-.week-editor-nav .icon-btn:disabled { opacity: .3; }
-.editor-summary-compact { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 var(--pad) 10px; border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
+/* 周计划编辑沿用设置页的暖底、卡片、正文和按钮规范。 */
+.week-editor-sheet { background: var(--bg); height: auto; max-height: min(78dvh, calc(100dvh - 52px - var(--safe-top) - var(--kb, 0px))); }
+.week-editor-sheet > .sheet-head { border-bottom: 0; }
+.week-editor-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); padding: 2px var(--pad) 4px; flex: none; }
+.week-editor-nav strong { font-size: var(--fs-body); font-weight: 600; text-align: center; line-height: var(--lh-body); }
+.week-editor-nav .icon-btn { flex: none; min-width: var(--tap); min-height: var(--tap); background: transparent; }
+.week-editor-nav .icon-btn:disabled { color: var(--disabled-ink); }
+.editor-summary-compact { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 var(--pad) 8px; flex: none; flex-wrap: wrap; }
 .editor-summary-compact > strong { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .editor-summary-compact > .day-meta { white-space: nowrap; }
 .week-editor-sheet .week-editor-body { padding: 8px var(--pad) 12px; }
-.editor-moves { margin-bottom: 10px; }
+.editor-moves { margin-bottom: var(--stack-gap); padding: 0 12px; }
 .week-editor-sheet .plan-moves li { padding: 6px 0; }
-/* Keep 44px targets even when the row and surrounding whitespace are compressed. */
-.week-editor-sheet .plan-cols, .week-editor-sheet .plan-move { grid-template-columns: minmax(0, 1fr) 136px 36px; gap: 6px; }
-.week-editor-sheet .plan-drop { width: 36px; min-width: 36px; }
-.week-editor-sheet .plan-drop::after { inset: 0 -4px; }
-.editor-free-day { min-height: var(--tap); margin: 0; }
+/* 44px targets, with a full-row fallback when screen or font sizes constrain width. */
+.week-editor-sheet .plan-cols, .week-editor-sheet .plan-move { grid-template-columns: minmax(0, 1fr) 116px 44px; gap: 4px; }
+.week-editor-sheet .plan-cols { padding: 10px 0 0; }
+.week-editor-sheet .plan-drop { width: 44px; min-width: 44px; }
+.week-editor-sheet .plan-drop::after { inset: 0; }
+.week-editor-sheet .sets-stepper { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+.week-editor-sheet .plan-add { width: 100%; min-height: var(--tap); justify-content: flex-start; font-size: var(--fs-body); margin: 0; }
+.editor-settings { padding: 0 12px; }
+.editor-free-day { width: 100%; min-height: var(--tap); padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; }
 .editor-more { border-top: 1px solid var(--line); }
-.editor-more > summary { display: flex; justify-content: space-between; align-items: center; min-height: var(--tap); list-style: none; color: var(--ink-2); }
+.editor-more > summary { display: flex; justify-content: space-between; align-items: center; min-height: var(--tap); list-style: none; color: var(--ink); font-size: var(--fs-body); }
 .editor-more > summary::-webkit-details-marker { display: none; }
 .editor-more[open] > summary .icon { transform: rotate(180deg); }
-.editor-fields { display: flex; flex-direction: column; gap: 10px; padding-bottom: 4px; }
+.editor-fields { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
 .editor-fields .field, .editor-fields .check { margin-top: 0; }
 .editor-exchange { align-self: flex-start; padding: 0; color: var(--ink-2); }
 .editor-actions .btn { flex: 1; }
-.editor-actions .btn-primary { flex: 2; }
-.editor-confirm { flex-direction: column; gap: 6px; }
-.editor-confirm-actions { display: flex; gap: 6px; }
-.editor-confirm-actions .btn { padding-inline: 4px; font-size: var(--fs-sub); }
+.editor-confirm { flex-direction: column; gap: 4px; }
+.editor-confirm-title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); }
+.editor-confirm-title .text-btn { color: var(--ink-2); padding: 0; }
+.editor-confirm-actions { display: flex; gap: var(--space-inline); }
 .editor-confirm-actions .is-danger { color: var(--danger); }
+@media (max-width: 350px) {
+  .week-editor-sheet .plan-cols, .week-editor-sheet .plan-move { grid-template-columns: minmax(0, 1fr) 108px 44px; }
+  .week-editor-sheet .plan-edit-name { overflow-wrap: anywhere; }
+}
 
 /* 数据页：3 列核心身体指标 + 入口行 + 进步数值 */
 .body-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
@@ -1161,3 +1172,6 @@ button.day-count:focus-visible { outline: 2px solid var(--accent); outline-offse
   .welcome-account { padding-top: max(calc(var(--safe-top) + 54px), 54px); }
   .welcome-account .welcome-form { margin-top: 18px; }
 }
+/* Remote recording target styling: same cards/typography as training UI. */
+.buddy-target-workspace{padding:16px var(--page-pad,16px)}
+.buddy-target-banner{border:1px solid var(--accent,#e8b700)}

@@ -26,3 +26,27 @@
   border-color: var(--ink-2);
   border-width: 1.5px;
 }
+/* Stage 1 test-only, chosen 01: grouped settings-list fields and shared header.
+   Uses the recovered application's exact global design tokens. */
+.welcome-screen.trial-auth-screen{max-width:420px;margin-inline:auto 0;min-height:var(--welcome-view-height,100dvh);padding:max(0px,var(--safe-top)) 0 max(24px,var(--safe-bottom));overflow:visible;width:100%;}
+.trial-auth-screen .trial-auth-nav{display:flex;align-items:center;min-height:56px;gap:8px;padding:0 12px 0 0;flex:none;}
+.trial-auth-nav h1{flex:1;min-width:0;margin:0;font-size:var(--fs-head);line-height:var(--lh-head);font-weight:700;letter-spacing:0;}
+.trial-auth-nav .icon-btn{flex:none;padding:0;}
+.trial-auth-skip{font-size:var(--fs-sub);min-height:var(--tap);white-space:nowrap;}
+.trial-auth-screen .welcome-form{margin:8px 0 0;padding:0 var(--pad);gap:16px;min-width:0;}
+.trial-auth-fields{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);overflow:hidden;}
+.trial-auth-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:4px var(--pad);}
+.trial-auth-row+.trial-auth-row{border-top:1px solid var(--line);}
+.trial-auth-row>label{font-size:var(--fs-body);line-height:var(--lh-body);white-space:nowrap;flex:0 0 52px;color:var(--ink);}
+.trial-auth-row>.input,.trial-auth-row>.welcome-password{flex:1;min-width:0;}
+.trial-auth-row .input{border:0;background:transparent;padding:0 4px;border-radius:6px;min-height:var(--tap);font-size:var(--fs-body);width:100%;}
+.trial-auth-row .input:focus-visible{outline:2px solid var(--accent-text);outline-offset:-2px;}
+.trial-auth-row .welcome-password{width:auto;border:0;border-radius:0;background:transparent;}
+.trial-auth-row .welcome-password>.text-btn{font-size:var(--fs-sub);padding-inline:4px;color:var(--accent-text);}
+.trial-auth-screen .welcome-form .btn-lg{min-height:50px;border-radius:var(--radius-btn);font-size:var(--fs-body);font-weight:700;}
+.trial-auth-screen .welcome-account-switch{margin:0;line-height:var(--lh-body);}
+.trial-auth-screen .welcome-sync-note{font-size:var(--fs-sub);margin:0;line-height:var(--lh-sub);}
+@media(max-width:350px){.trial-auth-row{padding-inline:12px;gap:8px}.trial-auth-row>label{flex-basis:48px;}.trial-auth-screen .welcome-form{padding-inline:var(--pad);}}
+@media(max-height:520px){.trial-auth-screen .trial-auth-nav{min-height:48px}.trial-auth-screen .welcome-form{gap:12px;margin-top:4px}}
+
+.list-row .trial-auth-buddy-avatar{background:var(--surface-3);color:var(--ink-2);}

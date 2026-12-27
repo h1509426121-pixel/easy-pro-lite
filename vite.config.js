@@ -2,7 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
+import { FRIEND_TRIAL_CSP } from './src/core/friendTrialConfig.js'
 
 import { writeOtaManifest } from './scripts/write-ota-manifest.mjs'
 
@@ -19,11 +20,25 @@ const otaManifest = () => ({
   },
 })
 
-export default defineConfig({
+const trialFence = () => ({
+  name: 'easy-pro-trial-network-fence',
+  transformIndexHtml: {
+    order: 'pre',
+    handler(html) {
+      return html.replace('<head>', '<head>\n    <meta http-equiv="Content-Security-Policy" content="'+FRIEND_TRIAL_CSP+'" />')
+        .replace('<title>Easy Pro</title>','<title>Easy Pro 试用版</title>')
+        .replace('name="apple-mobile-web-app-title" content="Easy Pro"','name="apple-mobile-web-app-title" content="Easy Pro 试用版"')
+        .replace('    <link rel="manifest" href="./manifest.webmanifest" />','')
+    },
+  },
+})
+export default defineConfig(({mode}) => {
+  const trial=loadEnv(mode,process.cwd(),'VITE_').VITE_EASY_FRIEND_TRIAL_STAGE1==='true'
+  return {
   base: './',
-  plugins: [react(), otaManifest()],
+  plugins: [react(), ...(trial?[trialFence()]:[otaManifest()])],
   test: {
     environment: 'node',
     include: ['tests/**/*.test.js'],
   },
-})
+}})

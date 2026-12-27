@@ -18,17 +18,15 @@ import { Sheet } from './Sheet.jsx'
 
 const RECORD_LAYER = 'partner-record'
 const PICKER_LAYER = 'partner-record-picker'
-const options = movementOptions([]) // Only the public static catalogue; never the helper/owner's records.
-const movements = new Map(options.map(move => [move.id, move]))
-const standaloneOptions = movementOptions([], {gymMode:'generic'})
-const standaloneMovements = new Map(standaloneOptions.map(move => [move.id, move]))
-const catalogue = movementPickerOptions(standaloneOptions, {gymMode:'generic'})
-
+// Catalogue uses the current document-bound release scope, never a stale
+// module-level list or another athlete's custom/private movement library.
+const partnerOptions = () => movementOptions([])
+const standaloneOptions = () => movementOptions([], {gymMode:'generic'})
 /** A newly selected remote action never implies a specific gym or station.
  * The full catalog remains available to validate explicitly passed context and
  * exact prior pending records. */
 export function standalonePartnerMovement(movementId) {
-  const move = standaloneMovements.get(movementId)
+  const move = standaloneOptions().find(move => move.id === movementId)
   if (!move) return null
   return { movementId:move.id, movementName:move.name, equipmentId:'', mode:defaultMode(move.id),
     perSide:!isTimed(move.id) && !isDistance(move.id) && isPerSide(move.id), weight:'', reps:'', note:'' }
@@ -36,7 +34,7 @@ export function standalonePartnerMovement(movementId) {
 const text = (value) => typeof value === 'string' ? value.trim() : ''
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isRecordBuddy = buddy => typeof buddy?.id === 'string' && UUID.test(buddy.id) && buddy.allow === true
-const resolveDraftMove = draft => movements.get(draft.movementId) ||
+const resolveDraftMove = draft => partnerOptions().find(move => move.id === draft.movementId) ||
   (typeof draft.movementId === 'string' && draft.movementId.startsWith('custom:') && draft.movementId.length>7 && text(draft.movementName)
     ? {id:draft.movementId,name:text(draft.movementName)} : null)
 
@@ -186,7 +184,7 @@ const fromPending = payload => ({ ...freshDraft(), ...payload, weight: payload.w
 // account identity and transport are still independently checked by the client.
 export function singleRecordBuddy(service) {
   if (!service?.enabled || service.blocked || service.bindingRequired || !service.recordClient || !UUID.test(service.account?.userId || '')) return null
-  const allowed = (Array.isArray(service.partners) ? service.partners : []).filter(p => isRecordBuddy(p) && p.id !== service.account.userId)
+  const allowed = (Array.isArray(service.partners) ? service.partners : []).filter(p => isRecordBuddy(p) && (!service.stage2Buddy||p.allowForMe===true&&service.stage2Cap) && p.id !== service.account.userId)
   return allowed.length === 1 ? allowed[0] : null
 }
 // The target and local return are separate. The helper's fixed station and
@@ -279,15 +277,15 @@ function PartnerDatePicker({ value, onPick, onClose, open }) {
   </Sheet>
 }
 
-export default function PartnerRecordSheet({ buddy, client, open, onClose, layers, initialContext, onNextOwnSet }) {
+export default function PartnerRecordSheet({ buddy, client, open, onClose, layers, initialContext, onNextOwnSet, todayOnly=false }) {
   if (!isRecordBuddy(buddy) || typeof client?.submit !== 'function') {
     return <Sheet open={open} onClose={onClose} label="训练搭子"><header className="sheet-head"><h2 className="t-head">训练搭子</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button></header><div className="sheet-body"><p role="alert">只有已明确同意的训练搭子才能代记。</p></div></Sheet>
   }
   const session = partnerRecordSession(client, buddy.id)
-  return <PartnerRecordForm key={session.key} buddy={buddy} session={session} open={open} onClose={onClose} layers={layers} initialContext={initialContext} onNextOwnSet={onNextOwnSet} />
+  return <PartnerRecordForm key={session.key} buddy={buddy} session={session} open={open} onClose={onClose} layers={layers} initialContext={initialContext} onNextOwnSet={onNextOwnSet} todayOnly={todayOnly} />
 }
 
-function PartnerRecordForm({ buddy, session, open, onClose, layers, initialContext, onNextOwnSet }) {
+function PartnerRecordForm({ buddy, session, open, onClose, layers, initialContext, onNextOwnSet, todayOnly=false }) {
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot)
   const [draft, setDraft] = useState(() => partnerInitialDraft(state, initialContext))
   const openedSaved = useRef(state.saved)
@@ -333,10 +331,12 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
     setMessage('')
     setDraft(current => ({ ...current, [field]: stepped(current[field], delta) }))
   }
-  const chooseMove = () => showPicker({
-    title: '选择动作', value: draft.movementId, options: catalogue.items, filters: catalogue.filters,
+  const chooseMove = () => {
+    const catalogue = movementPickerOptions(standaloneOptions(), {gymMode:'generic'})
+    return showPicker({
+    title: '选择动作', value: draft.movementId, options: todayOnly ? catalogue.items.filter(item=>String(item.value??item.id).startsWith('preset:')) : catalogue.items, filters: catalogue.filters,
     movementList: true, searchPlaceholder: '搜索动作',
-    onCreate: name => {
+    onCreate: todayOnly ? undefined : name => {
       if ([...text(name)].length > 100) { setMessage('动作名称最多100字'); return }
       patch({ movementId: 'custom:'+newId(), movementName: text(name), equipmentId:'', mode:'total', perSide:false, weight:'',reps:'',note:'' })
     },
@@ -346,6 +346,7 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
       if (selected) patch(selected)
     },
   })
+  }
   // Only an exact pending historical receipt may still show a mapped station.
   // Once its retry is confirmed, a new group must start with neutral target data.
   useEffect(() => {
@@ -381,7 +382,7 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
           {draft.equipmentId && <div className="set-equipment-row"><div className="set-equipment-info"><span className="set-equipment-name">{equipment ? equipmentLabel(equipment) : '原器械'}</span></div>
             <button type="button" className="text-btn set-equipment-change" disabled={locked} onClick={clearEquipment}>取消器械</button></div>}
           <details className="more more-options"><summary><span>更多选项</span><Icon name="chevronDown" size={16} /></summary>
-            <div className="field"><span>日期</span><button type="button" className="picker-btn" aria-label="日期" disabled={locked} onClick={chooseDate}><span className="picker-label"><Icon name="calendar" size={16} /> {listDate(draft.day)}</span><Icon name="chevronDown" size={16} /></button></div>
+            <div className="field"><span>日期</span><button type="button" className="picker-btn" aria-label="日期" disabled={locked||todayOnly} onClick={chooseDate}><span className="picker-label"><Icon name="calendar" size={16} /> {listDate(draft.day)}</span><Icon name="chevronDown" size={16} /></button></div>
             <div className="field"><span>计重方式</span><button type="button" className="picker-btn" aria-label="计重方式" disabled={locked} onClick={chooseMode}><span className="picker-label">{modeLabel(draft.mode)}</span><Icon name="chevronDown" size={16} /></button></div>
             {!timed && !distance && <label className="check"><input type="checkbox" checked={draft.perSide} disabled={locked} onChange={event => { if (event.target.checked !== draft.perSide) patch({ perSide: event.target.checked, reps: '' }) }} />每侧分别计数</label>}
             <label className="field"><span>备注</span><input className="input" placeholder="可不填" disabled={locked} maxLength={1000} value={draft.note} onChange={event => patch({ note: event.target.value })} /></label>

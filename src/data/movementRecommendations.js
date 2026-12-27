@@ -87,6 +87,10 @@ export const MOVEMENT_RECOMMENDATIONS = {
   'equipment:eq-33b': { repMin: 10, repMax: 15, unit: 'reps' },
 }
 
+// The table retains original definitions, while the lookup uses the same
+// canonical identity as plans. Approved trial aliases keep their old advice.
+const RECOMMENDATIONS_BY_ID = Object.fromEntries(Object.entries(MOVEMENT_RECOMMENDATIONS).map(([id, value]) => [canonicalMovementId(id), value]))
+
 export const NO_RECOMMENDATION_TEXT = '暂无推荐次数'
 
 /**
@@ -96,7 +100,11 @@ export const NO_RECOMMENDATION_TEXT = '暂无推荐次数'
 export function recommendationFor(movementId) {
   const id = canonicalMovementId(movementId)
   if (typeof id !== 'string' || !id) return null
-  return Object.hasOwn(MOVEMENT_RECOMMENDATIONS, id) ? MOVEMENT_RECOMMENDATIONS[id] : null
+  if (Object.hasOwn(RECOMMENDATIONS_BY_ID, id)) return RECOMMENDATIONS_BY_ID[id]
+  // The release scope is bound after module load and can change on logout.
+  // Match only an existing explicitly canonicalized recommendation.
+  const source = Object.keys(MOVEMENT_RECOMMENDATIONS).find(raw => canonicalMovementId(raw) === id)
+  return source ? MOVEMENT_RECOMMENDATIONS[source] : null
 }
 
 /**

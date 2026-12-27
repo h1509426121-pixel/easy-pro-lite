@@ -26,7 +26,7 @@ export const pillText = (profiles, id) => {
 }
 
 /** 全局壳：页面大标题 + 极简切人胶囊 + 设置入口；底部固定 3 个主 Tab；只在同步失败或存储告警时弹提示条。 */
-export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelector, accountName, accountOwnerId, accountSyncWarning = '', children }) {
+export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelector, accountName, accountOwnerId, accountSyncWarning = '', friendTrial = false, recordingTarget, children }) {
   const { sync, warning, notice, setNotice, dismissWarning, document, profile, switchProfile } = useStore()
   const [hiddenSyncError, setHiddenSyncError] = useState('')
   const [hiddenAccountSyncWarning, setHiddenAccountSyncWarning] = useState('')
@@ -67,7 +67,11 @@ export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelec
             ))}
           </h1>
           <div className="head-actions">
-            {ownAccount ? (
+            {recordingTarget ? (
+              <button type="button" className="switch-pill account-pill" onClick={onOpenTrainingSelector} aria-label={'给谁记，当前：'+recordingTarget.label}>
+                <span className="profile-pill-name">给谁记：{recordingTarget.label}</span><Icon name="chevronDown" size={14}/>
+              </button>
+            ) : ownAccount ? (
               <button type="button" className="switch-pill account-pill" onClick={accountAction} aria-label={`我的账号：${accountName}`} title={accountName}>
                 <span className="profile-pill-name">{accountName}</span><Icon name="chevronDown" size={14}/>
               </button>
@@ -86,8 +90,8 @@ export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelec
           <button type="button" className="btn btn-ghost" onClick={dismiss}>知道了</button>
         </div>
       )}
-      <main className="page">{children}</main>
-      <nav className="tabs" aria-label="主导航">
+      <main className="page" data-friend-trial={friendTrial ? "true" : undefined}>{children}</main>
+      {!recordingTarget||recordingTarget.own ? <nav className="tabs" aria-label="主导航">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -100,7 +104,7 @@ export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelec
             {item.label}
           </button>
         ))}
-      </nav>
+      </nav> : null}
     </div>
   )
 }

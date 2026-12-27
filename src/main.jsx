@@ -6,12 +6,15 @@ import { isFreshInstall, persistFreshProfile, restoreFreshBackup } from './core/
 import FormalBuddyHost from './components/FormalBuddyHost.jsx'
 import {ACCOUNT_PARTNER_V2_ENABLED,ACCOUNT_USERNAME_V4_ENABLED} from './core/accountPartnerV2.js'
 import {ACCOUNT_AUTO_SYNC_ENABLED} from './core/accountAutoSync.js'
+import {FRIEND_TRIAL_ENABLED,markTrialGuest} from './core/trialGuest.js'
 import {accountEntryV4} from './core/accountEntryV4.js'
 import './styles.css'
 import './ux-onboarding.css'
 import { singleWriterPage, guardStorage, StorageAccessError } from './core/singleWriter.js'
 import { STORE_KEY, BACKUP_KEY, DEVICE_KEY, CORRUPT_KEY } from './core/store.js'
 import { CLOUD_KEY } from './core/cloudSync.js'
+import { ensureUpgradeSnapshot } from './core/upgradeSnapshot.js'
+import { version } from '../package.json'
 import { installSystemBars } from './hooks/systemBars.js'
 
 installSystemBars()
@@ -50,7 +53,7 @@ class StorageAccessBoundary extends Component {
 
 const gate = singleWriterPage({
   locks,
-  onStart: canWrite => {
+  onStart: async canWrite => {
     let storage, fresh, listKeys
     try {
       // Read-only access check under the exclusive writer permission, before
@@ -68,6 +71,17 @@ const gate = singleWriterPage({
       root.render(<StorageAccessGate />)
       return
     }
+    // Official update only: the exclusive writer lock is already held.
+    // Do this before StoreProvider normalizes data, rotates .bak, or starts sync.
+    if (import.meta.env.VITE_EASY_FRIEND_RELEASE === 'true' && !fresh) {
+      try {
+        await ensureUpgradeSnapshot({store:storage,listKeys,version,canWrite})
+      } catch {
+        if (canWrite()) root.render(<GateMessage title="本机备份未完成" detail="原训练数据仍保留，暂未启动同步或写入。请检查设备存储后重试，不要清除应用数据。" action={()=>window.location.reload()} label="重新检查" />)
+        return
+      }
+      if(!canWrite())return
+    }
     const renderApp = (initialPlanIntent, accountEntry = false) => root.render(
       <StorageAccessBoundary>
         <StrictMode>
@@ -76,7 +90,9 @@ const gate = singleWriterPage({
         </StrictMode>
       </StorageAccessBoundary>,
     )
-    if (accountEntryV4(storage,fresh,ACCOUNT_PARTNER_V2_ENABLED&&ACCOUNT_USERNAME_V4_ENABLED&&ACCOUNT_AUTO_SYNC_ENABLED)) {
+    if (fresh&&FRIEND_TRIAL_ENABLED) {
+      try { markTrialGuest(storage,persistFreshProfile(storage,'我',listKeys));renderApp() } catch { root.render(<StorageAccessGate />) }
+    } else if (accountEntryV4(storage,fresh,ACCOUNT_PARTNER_V2_ENABLED&&ACCOUNT_USERNAME_V4_ENABLED&&ACCOUNT_AUTO_SYNC_ENABLED)) {
       renderApp(undefined,true)
     } else if (fresh) {
       root.render(<StorageAccessBoundary><StrictMode><FreshOnboarding onSubmit={(name,intent) => {

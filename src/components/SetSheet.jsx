@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import '../ux-today.css'
+import './stage1-recording.css'
 
 import { useStepHold } from '../hooks/useStepHold.js'
 
@@ -24,8 +25,10 @@ import { ownerForMovement, planSetIntentFields, planSlotId, usesExplicitPlanInte
 import { dayDecisionProjection } from '../core/dayPlanState.js'
 import { isPendingTrainingSet } from '../core/dataProgress.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
-import { compareToAligned, fallbackReference, preferredMode, preferredPerSide, setReference } from '../core/setReference.js'
-import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, knownMachineContexts, equipmentContextKey, comparableLoad } from '../core/loadContext.js'
+import { compareToAligned, fallbackReference, preferredMode, preferredPerSide, setReference, orderedSets, activeTrialRepeatDraft } from '../core/setReference.js'
+import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, knownMachineContexts, equipmentContextKey, comparableLoad, weightModeUnit } from '../core/loadContext.js'
+import { trialSessionFor } from '../core/friendTrialSession.js'
+import { resolveFriendProductFeatures } from '../core/friendTrialPhase.js'
 import { createTrainingFeedback } from '../core/trainingFeedback.js'
 import { recordUsage } from '../core/experienceMetrics.js'
 import { createSetExperience } from '../core/experienceFlow.js'
@@ -120,6 +123,18 @@ export const prefillFor = (ref, timed) => {
   return { weight: '', reps: timed ? '' : '12' }
 }
 
+/** State exactly which measurement can be saved now and which is missing. */
+export function pendingSaveLabel({mode,weight,reps,timed=false,distance=false}) {
+  const quantity = distance ? '距离' : timed ? '时长' : '次数'
+  const hasQuantity = Number.isSafeInteger(reps) && reps > 0
+  const weighted = isWeightedMode(mode)
+  const hasWeight = Number.isFinite(weight) && weight >= 0
+  if (weighted && !hasWeight && hasQuantity) return `先存${quantity}，重量后补`
+  if (weighted && hasWeight && !hasQuantity) return `先存重量，${quantity}后补`
+  if (!weighted && !hasQuantity) return `保存记录，${quantity}后补`
+  return '保存记录，稍后补全'
+}
+
 /** 上次整轮的轻量简写：30×12；重量 / 次数缺失时按文字呈现。 */
 export const shortSet = (set) => {
   const weight = set.mode === 'bar' ? '空杆' : set.mode === 'body' ? '自重' : Number.isFinite(set.weight) ? set.weight : '重量未填'
@@ -180,10 +195,11 @@ export default function SetSheet(props) {
   return <SetSheetForm key={ctx.profileId || profile.id} {...props} />
 }
 
-function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onTrainingSaved, quickBuddyName, onSaveThenBuddy }) {
-  const { document, profile, commit, device, updateDevice } = useStore()
+function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onTrainingSaved, quickBuddyName, onSaveThenBuddy, friendProductRecording }) {
+  const { document, profile, commit, device, updateDevice, getCurrentDocument } = useStore()
   const ownerId = ctx.profileId || profile.id
   const generic = gymModeFor(device, profile) === 'generic'
+  const stage1 = resolveFriendProductFeatures(import.meta.env).stage1 && profile.gymMode === 'generic' && generic && friendProductRecording !== false
   const ownerMismatch = ownerId !== profile.id
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
@@ -202,7 +218,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       profileId: ownerId,
       movementId,
       equipmentId: state.equipmentId,
-      generic,
+      generic, stage1,
       loadContext: state.loadContext,
       mode: state.mode,
       perSide: state.perSide,
@@ -228,18 +244,42 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       }, ctx.draft)
     }
     const equipmentId = generic ? '' : ctx.equipmentId || ''
-    const defaultCount = defaultMode(movementId, equipmentId)
+    // A gym-map tile is a specific station and counting mode, not a guess
+    // from the last anonymous group. Only accept a validated explicit context.
+    const initialMode = stage1 && MODE_ORDER.includes(ctx.initialMode) &&
+      (ctx.initialMode === 'body' || Boolean(loadContextOf({movementId,mode:ctx.initialMode,loadContext:ctx.loadContext})))
+      ? ctx.initialMode : ''
+    const active = stage1 && !ctx.draft && ownerId === profile.id && ctx.day === localDate()
+      ? trialSessionFor(device,ownerId).active : null
+    // An explicit plus during the current workout starts from the actual last
+    // complete group, including user-chosen mode. Never infer an unknown
+    // station's load from an older workout or from a different explicit node.
+    const continuation = active && activeTrialRepeatDraft(document, {
+      profileId:ownerId, movementId, day:ctx.day, equipmentId:ctx.equipmentId || equipmentId,
+      planSlotId:ctx.planSlotId ?? null,
+      ...(Object.hasOwn(ctx,'loadContext') && ctx.loadContext !== undefined ? {loadContext:ctx.loadContext} : {}),
+      ...(initialMode || ctx.mode ? {mode:initialMode || ctx.mode} : {}),
+      ...(typeof ctx.perSide === 'boolean' ? {perSide:ctx.perSide} : {}),
+    },active)
+    if (continuation && continuation.equipmentId === equipmentId) return {
+      day:ctx.day,equipmentId,loadContext:continuation.loadContext || '',
+      mode:continuation.mode,perSide:continuation.perSide,
+      weight:continuation.weight ?? '',reps:continuation.reps ?? '',note:'',
+    }
+    const defaultCount = initialMode || defaultMode(movementId, equipmentId)
     // Proven standardized free weights are comparable. A machine label from a
     // previous date is never an automatic selection; same-day explicit label
     // remains visibly selected for fast repeated sets in that session.
     const returnedContext = generic ? loadContextOf({ movementId, mode: defaultCount, loadContext: ctx.loadContext }) : ''
     let loadContext = returnedContext || (generic && standardFreeWeight(movementId, defaultCount) ? FREE_WEIGHT_CONTEXT : '')
-    if (generic && !loadContext && defaultCount !== 'body') {
-      const latest = document.sets.filter(row => row.profileId === ownerId && row.day === ctx.day && canonicalMovementId(row.movementId) === canonicalMovementId(movementId)).at(-1)
+    const explicitContext = stage1 && Object.hasOwn(ctx,'loadContext') && ctx.loadContext !== undefined
+    if (generic && !loadContext && defaultCount !== 'body' && !explicitContext) {
+      const sameDay = document.sets.filter(row => row.profileId === ownerId && row.day === ctx.day && canonicalMovementId(row.movementId) === canonicalMovementId(movementId))
+      const latest = (stage1 ? orderedSets(sameDay) : sameDay).at(-1)
       if (loadContextOf(latest).startsWith('machine:')) loadContext = loadContextOf(latest)
     }
-    const pref = { profileId: ownerId, movementId, equipmentId, day: ctx.day, generic, loadContext }
-    const mode = (generic ? (loadContext === FREE_WEIGHT_CONTEXT ? defaultCount : preferredMode(document.sets, pref)) : preferredMode(document.sets, pref)) || defaultCount
+    const pref = { profileId: ownerId, movementId, equipmentId, day: ctx.day, generic, loadContext, ...(stage1 ? {contextMode:defaultCount} : {}) }
+    const mode = initialMode || (generic ? (loadContext === FREE_WEIGHT_CONTEXT && !stage1 ? defaultCount : preferredMode(document.sets, pref)) : preferredMode(document.sets, pref)) || defaultCount
     const perSide = timed ? false : preferredPerSide(document.sets, { ...pref, mode }, isPerSide(movementId))
     const state = { day: ctx.day, equipmentId, loadContext, mode, perSide, note: '' }
     return restoreMapDraft({ ...state, ...prefillFor(reference(state), timed || distance) }, ctx.draft)
@@ -281,6 +321,11 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         next.perSide = editing || typed.reps
           ? current.perSide
           : !timed && !distance && preferredPerSide(document.sets, { ...ctx, mode: next.mode }, isPerSide(movementId))
+      }
+      if (stage1 && !editing && Object.hasOwn(fields,'loadContext') && next.loadContext !== current.loadContext && next.loadContext) {
+        const context = {profileId:ownerId, movementId, equipmentId:next.equipmentId, day:next.day, generic, loadContext:next.loadContext, contextMode:next.mode}
+        next.mode = preferredMode(document.sets, context) || next.mode
+        if (!typed.reps && !timed && !distance) next.perSide = preferredPerSide(document.sets, {...context,mode:next.mode}, next.perSide)
       }
       if (generic && !editing && next.loadContext === FREE_WEIGHT_CONTEXT && !standardFreeWeight(movementId, next.mode)) next.loadContext = ''
       if (generic && !editing && !next.loadContext && standardFreeWeight(movementId, next.mode)) next.loadContext = FREE_WEIGHT_CONTEXT
@@ -341,7 +386,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
 
   // 首屏只留重量与次数：两侧是大号步进按钮，单手点按就能改，不用每次弹键盘。
   const weightStep = weightIncrement(draft.mode)
-  const weightLabel = fieldName(weightFieldLabel(draft.mode))
+  const weightLabel = stage1 && draft.mode !== 'assisted' ? '重量' : fieldName(weightFieldLabel(draft.mode))
   const repsLabel = distance ? '距离' : timed ? '时长' : draft.perSide ? '每侧次数' : '次数'
   // 步进按最新草稿算：长按连发时每一拍都接着上一步的结果，不能用闭包里的旧值。
   const step = (field, delta) => {
@@ -363,7 +408,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const chooseContext = () => picker.open({
     title: '器械标记（选填）',
     value: draft.loadContext || '',
-    options: [{ value: '', label: '不指定；只记训练' }, ...knownMachineContexts(document.sets, { profileId: ownerId, movementId, day: draft.day })],
+    options: [{ value: '', label: '不指定；只记训练' }, ...knownMachineContexts(document.sets, { profileId: ownerId, movementId, day: draft.day, stage1 })],
     searchPlaceholder: '搜索或输入本台器械的简称',
     onPick: loadContext => retarget({ loadContext }),
     onCreate: label => {
@@ -419,7 +464,23 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       if (subs) updateDevice({ subs })
       const message = pendingDraft ? '已保存待补' : savedToast({ editing: Boolean(editing), ordinal: ref.ordinal })
       const event = record && !pendingDraft ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
-      if (onTrainingSaved) onTrainingSaved(event, message)
+      // commit() may stamp a different sync version; compare against the
+      // immutable row actually committed, not the pre-commit makeSet draft.
+      const committedRecord = stage1 && record && !pendingDraft
+        ? getCurrentDocument().sets.find(row => row.id === record.id && row.profileId === ownerId)
+        : null
+      const undo = committedRecord ? () => {
+        const current = getCurrentDocument()
+        const savedRecord = current.sets.find(row => row.id === committedRecord.id && row.profileId === ownerId)
+        if (!sameEntry(committedRecord, savedRecord)) { showToast('记录已变化，无法撤销'); return false }
+        return commit(withoutRecord(current, 'set', record.id), {expectedDocument:current,onError:showToast})
+      } : undefined
+      // Keep the established two-argument contract for legacy callers and
+      // pending/edit saves. Only completed trial saves carry undo metadata.
+      if (onTrainingSaved) {
+        if (undo) onTrainingSaved(event, message, {record:committedRecord,undo})
+        else onTrainingSaved(event, message)
+      }
       else showToast(message)
       if (thenBuddy && quickBuddyAvailable && record) transitioned = onSaveThenBuddy({ day: fields.day, movementId, movementName: name, equipmentId: fields.equipmentId, ...(fields.planSlotId ? { planSlotId: fields.planSlotId } : {}), ...(fields.loadContext ? { loadContext: fields.loadContext } : {}) }) === true
     } catch {
@@ -441,7 +502,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} label="记组" className={generic ? "ux-generic-set-sheet" : ""} onClickCapture={ctx.editId ? undefined : event => { if (event.target?.closest?.('button,summary,input,select,textarea')) experience.click() }}>
+      <Sheet open={open} onClose={onClose} label="记组" className={(generic ? "ux-generic-set-sheet" : "") + (stage1 ? " stage1-set-sheet" : "")} onClickCapture={ctx.editId ? undefined : event => { if (event.target?.closest?.('button,summary,input,select,textarea')) experience.click() }}>
         <header className="sheet-head set-sheet-head">
           <div className="set-title">
             <h2 className="set-title-main">{name}</h2>
@@ -459,14 +520,14 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
           {/* 上次第 N 组与摘要合成一条可点整行的折叠栏：默认收起，原有整轮 / 差值 / 跨器械参考全部保留。 */}
           {(ref.aligned || fallback) && (referenceExpandable ? <details className="ref-bar">
             <summary>
-              <span>{ref.aligned ? `上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组` : '上次没有同条件记录'}</span>
+              <span>{ref.aligned ? (stage1 ? `上次 ${ref.rows.length} 组` : `上次第 ${ref.exact ? (ref.referenceOrdinal || ref.ordinal) : ref.rows.length} 组`) : '上次没有同条件记录'}</span>
               <span className="ref-bar-right">
                 <strong>{describeSet(ref.aligned || fallback)}</strong>
                 <Icon name="chevronDown" size={16} />
               </span>
             </summary>
             <div className="ref-panel">
-              {ref.rows.length > 1 && <p className="ref-line ref-ladder">上次全轮：{ref.rows.map(shortSet).join(' · ')}</p>}
+              {ref.rows.length > 1 && <p className="ref-line ref-ladder">上次{stage1 ? ref.rows.length + '组' : '全轮'}：{ref.rows.map(shortSet).join(' · ')}</p>}
               {fallback && draft.weight === '' && (
                 <button
                   type="button"
@@ -485,7 +546,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
               )}
             </div>
           </details> : <div className="ref-bar ref-static">
-            <span>{`上次第 ${ref.exact ? ref.ordinal : ref.rows.length} 组`}</span>
+            <span>{stage1 ? `上次 ${ref.rows.length} 组` : `上次第 ${ref.exact ? (ref.referenceOrdinal || ref.ordinal) : ref.rows.length} 组`}</span>
             <span className="ref-bar-right"><strong>{describeSet(ref.aligned)}</strong></span>
           </div>)}
           {weighted && (
@@ -493,7 +554,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
               label={weightLabel}
               value={draft.weight}
               showEmptyDash={generic}
-              unit={weightUnit.trim()}
+              unit={stage1 ? weightModeUnit(draft.mode) : weightUnit.trim()}
               inputMode="decimal"
               nextField={repsField}
               stepAttr={weightStep}
@@ -527,9 +588,10 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
               <button type="button" className="text-btn" disabled={ownerMismatch} onClick={chooseContext} aria-label="器械标记（选填）">
                 {contextLabel ? `器械：${contextLabel} · 更换` : '标记本次器械（选填）'}
               </button>
-              {!contextLabel && <p className="t-cap">标记后，下次可参考这台器械的重量。</p>}
+              {!contextLabel && !stage1 && <p className="t-cap">标记后，下次可参考这台器械的重量。</p>}
             </div>
           )}
+          {stage1 && <button type="button" className="text-btn stage1-mode" onClick={pickMode} aria-label="修改计重方式">{weighted ? '计重方式' : modeLabel(draft.mode)} <Icon name="chevronDown" size={14} /></button>}
           <details className="more more-options">
             <summary><span>更多选项</span><Icon name="chevronDown" size={16} /></summary>
             <div className="field">
@@ -540,13 +602,13 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
                 <Icon name="chevronDown" size={16} />
               </button>
             </div>
-            <div className="field">
+            {!stage1 && <div className="field">
               <span>计重方式</span>
               <button type="button" className="picker-btn" onClick={pickMode} aria-label="计重方式">
                 <span className="picker-label">{modeLabel(draft.mode)}</span>
                 <Icon name="chevronDown" size={16} />
               </button>
-            </div>
+            </div>}
             {!timed && !distance && (
               <label className="check">
                 <input type="checkbox" checked={draft.perSide} onChange={(event) => retarget({ perSide: event.target.checked })} />
@@ -562,8 +624,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         {(ownerMismatch || error || (ctx.editId && !editing)) && <p className="error sheet-inline-error" role="alert">{ownerMismatch ? '原训练人已切换或删除，本次草稿不会记入其他档案。' : error || conflictMessage}</p>}
         <footer className={'sheet-foot set-foot' + (quickBuddyAvailable ? ' buddy-quick-foot' : '')}>
           {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} disabled={ownerMismatch} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(ctx.editId && !editing)} onClick={() => save()}>{pendingDraft ? "保存为待补" : `保存第${ref.ordinal}组`}</button>
-          {quickBuddyAvailable && <button type="button" className="btn btn-ghost" disabled={ownerMismatch} onClick={() => save(true)}>{pendingDraft ? `保存待补并帮${quickBuddyName}记` : `保存并帮${quickBuddyName}记`}</button>}
+          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(ctx.editId && !editing)} onClick={() => save()}>{pendingDraft ? (stage1 ? pendingSaveLabel({mode:draft.mode,weight,reps,timed,distance}) : "保存为待补") : stage1 ? <><Icon name="check" size={20} /> 保存</> : `保存第${ref.ordinal}组`}</button>
+          {quickBuddyAvailable && <button type="button" className="btn btn-ghost" disabled={ownerMismatch} onClick={() => save(true)}>{pendingDraft ? (stage1 ? `先保存并帮${quickBuddyName}记` : `保存待补并帮${quickBuddyName}记`) : `保存并帮${quickBuddyName}记`}</button>}
         </footer>
       </Sheet>
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}

@@ -10,7 +10,8 @@ import { TRAINING_ARRAYS, validateDocument } from './schema.js'
 
 export const OFFLINE_OWNER_KEY = 'easy-pro-lite-v3-offline-owner-v1'
 const FORMAT = 'easy-pro-lite-v3-verified-local-cache'
-const TENANT = 'https://imamiqvdqyhhxbzabnao.supabase.co'
+import { FRIEND_TRIAL_CONFIG } from './friendTrialConfig.js'
+const TENANT = FRIEND_TRIAL_CONFIG.enabled ? FRIEND_TRIAL_CONFIG.origin : 'https://imamiqvdqyhhxbzabnao.supabase.co'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const safeId = x => typeof x === 'string' && x.length > 0 && x.length <= 250 && x.trim() === x && !/[\u0000-\u001f\u007f]/.test(x) && !['__proto__','constructor','prototype'].includes(x)
 const object = x => x !== null && typeof x === 'object' && !Array.isArray(x)

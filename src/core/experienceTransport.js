@@ -1,3 +1,4 @@
+import { FRIEND_TRIAL_ENABLED } from './friendTrialConfig.js'
 import { version } from '../../package.json'
 import { safeCloudEndpoint, safePublicKey } from './cloudConfig.js'
 
@@ -70,7 +71,7 @@ export function createExperienceTransport({endpoint=ENDPOINT,key=PUBLIC_KEY,vers
   return {sendFeedback,sendUsageReport}
 }
 const transport=createExperienceTransport({
-  endpoint:import.meta.env?.VITE_EASY_EXPERIENCE_URL||ENDPOINT,
-  key:import.meta.env?.VITE_EASY_EXPERIENCE_KEY||PUBLIC_KEY,
+  endpoint:FRIEND_TRIAL_ENABLED?'':(import.meta.env?.VITE_EASY_EXPERIENCE_URL||ENDPOINT),
+  key:FRIEND_TRIAL_ENABLED?'':(import.meta.env?.VITE_EASY_EXPERIENCE_KEY||PUBLIC_KEY),
 })
 export const {sendFeedback,sendUsageReport}=transport

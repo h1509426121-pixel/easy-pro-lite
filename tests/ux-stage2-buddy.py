@@ -1,0 +1,51 @@
+"""Actual Chromium app UI with synthetic injected collaborator; all external requests blocked."""
+from playwright.sync_api import sync_playwright,expect
+import os
+url=os.getenv('STAGE2_BUDDY_HARNESS','http://127.0.0.1:4177/tests/stage2-buddy-harness.html')
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
+ def open_page(suffix=''):
+  c=b.new_context(viewport={'width':375,'height':812})
+  c.route('**/*',lambda route:route.continue_() if route.request.url.startswith('http://127.0.0.1:4177') else route.abort())
+  q=c.new_page();q.goto(url+suffix);return c,q
+ c,q=open_page()
+ q.get_by_role('button',name='给谁记，当前：自己').click()
+ d=q.get_by_role('dialog',name='给谁记');expect(d).to_be_visible()
+ expect(d.get_by_text('未授权人')).to_have_count(0)
+ d.get_by_role('button',name='搭子乙',exact=False).click()
+ expect(q.get_by_role('heading',name='正在给 搭子乙 记训练')).to_be_visible()
+ expect(q.get_by_text('上次重量 40 kg',exact=False)).to_be_visible()
+ expect(q.get_by_role('navigation',name='主导航')).to_have_count(0)
+ q.get_by_role('button',name='记组',exact=True).click()
+ dlg=q.get_by_role('dialog',name='训练搭子代记')
+ expect(dlg.get_by_role('heading',name='帮 搭子乙 记一组')).to_be_visible()
+ dlg.get_by_role('spinbutton').nth(0).fill('20')
+ dlg.get_by_role('spinbutton').nth(1).fill('8')
+ dlg.get_by_role('button',name='提交一组').click()
+ expect(dlg.get_by_text('本组已提交。',exact=False)).to_be_visible()
+ dlg.get_by_role('button',name='关闭').click()
+ expect(q.get_by_role('heading',name='我代记的组')).to_be_visible()
+ q.get_by_role('button',name='修改',exact=True).click()
+ edit=q.get_by_label('修改我代记的训练组')
+ edit.get_by_role('spinbutton').nth(0).fill('22')
+ edit.get_by_role('button',name='确认修改').click()
+ expect(q.get_by_text('22 kg · 8 次')).to_be_visible()
+ assert q.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length")==0
+ assert q.evaluate("window.events.filter(x=>x.type==='submit').length")==1
+ assert q.evaluate("window.events.filter(x=>x.type==='edit').length")==1
+ q.get_by_role('button',name='切回给自己记').click()
+ expect(q.get_by_role('button',name='给谁记，当前：自己')).to_be_visible()
+ q.get_by_role('button',name='设置',exact=True).click()
+ q.get_by_role('button',name='训练搭子',exact=False).click()
+ q.get_by_role('button',name='添加训练搭子').click()
+ q.get_by_role('button',name='生成我的邀请码').click()
+ expect(q.get_by_label('我的邀请码')).to_have_value('ABCDEF0123456789ABCDEF0123456789')
+ q.get_by_label('对方的邀请码').fill('ABCDEF0123456789ABCDEF0123456789')
+ q.get_by_role('button',name='同意并成为搭子').click()
+ expect(q.get_by_text('已成为训练搭子')).to_be_visible()
+ expect(q.get_by_label('对方账号')).to_have_count(0)
+ c.close()
+ c,q=open_page('?disabled=1');q.get_by_role('button',name='给谁记，当前：自己').click()
+ expect(q.get_by_role('dialog',name='给谁记').get_by_text('搭子乙')).to_have_count(0)
+ c.close();b.close()
+ print('PASS actual Stage2 target switch, synched plan, owner isolation, author edit, copy/manual code, capability fail-closed')

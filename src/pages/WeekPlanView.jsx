@@ -12,7 +12,7 @@ import { DAY_NAMES, fullDate, listDate, localDate, weekDates, weekMonthLabel, we
 import { gymModeFor } from '../core/equipment.js'
 import { canonicalMovementId, movementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, completePlanSetup, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
-import { planDraftDirty, planDraftMatches, planEditorReps, planGroupTotal, startPlanDraft } from '../core/planEditor.js'
+import { planDraftDirty, planDraftHasEdits, planDraftMatches, planEditorReps, planGroupTotal, startPlanDraft } from '../core/planEditor.js'
 import { displayPlanNote, templateList } from '../data/planTemplates.js'
 import { usePicker } from '../hooks/usePicker.js'
 import { useStepHold } from '../hooks/useStepHold.js'
@@ -46,33 +46,36 @@ function parseTarget(move) {
 /** 紧凑的单日计划抽屉：保留原标题和低频编辑功能，仅重排界面。 */
 export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, editorBody, closeEditor, beforeDismiss, leave, patchDay, patchMove, dropMove, pickMove, cancelPending, discardPending, confirmSaveAndContinue, saveDay }) {
   const draftTotal = planGroupTotal(editing.day)
+  const hasMoves = editing.day.moves.length > 0
+  const empty = !hasMoves || editing.day.isFreeDay
+  const provisionalEmpty = editing.startTraining && !planDraftHasEdits(editing)
   const stepControl = useStepHold(editorOpen && !pending, `${editing.schemeId}:${editing.weekday}`)
   const adjust = (index, delta) => patchMove(index, move => withTargetSets(move, Math.max(1, Math.min(99, (targetSets(move) ?? 0) + delta))))
   return (
-    <Sheet open={editorOpen} onClose={closeEditor} beforeDismiss={beforeDismiss} label="编辑计划" className="sheet-tall week-editor-sheet">
+    <Sheet open={editorOpen} onClose={closeEditor} beforeDismiss={beforeDismiss} label="编辑计划" className={`sheet-tall week-editor-sheet${empty ? ' is-empty' : ''}`}>
       {/* 抽屉固定标题、前后日期切换、紧凑摘要；正文独立滚动。 */}
       <header className="sheet-head">
         <h2 className="t-head">编辑计划</h2>
-        <button type="button" className="icon-btn" onClick={() => leave({ type: 'close' })} aria-label="关闭编辑"><Icon name="close" size={18} /></button>
+        <button type="button" className="icon-btn" onClick={() => pending ? cancelPending() : leave({ type: 'close' })} aria-label={pending ? "继续编辑" : "关闭编辑"}><Icon name="close" size={18} /></button>
       </header>
       <div className="week-editor-nav">
         <button type="button" className="icon-btn" aria-label="前一天" disabled={editing.weekday <= 1 || Boolean(pending)} onClick={() => leave({ type: 'editDay', index: editing.weekday - 1 })}><Icon name="back" size={20} /></button>
         <strong>{listDate(week[editing.weekday])} · {DAY_NAMES[editing.weekday]}</strong>
         <button type="button" className="icon-btn" aria-label="后一天" disabled={editing.weekday >= 7 || Boolean(pending)} onClick={() => leave({ type: 'editDay', index: editing.weekday + 1 })}><Icon name="chevron" size={20} /></button>
       </div>
-      {!editing.day.isFreeDay && <div className="editor-summary editor-summary-compact">
+      {!editing.day.isFreeDay && hasMoves && <div className="editor-summary editor-summary-compact">
         <strong className="t-head">{planTitle(editing.day)}</strong>
         <span className="day-meta">{editing.day.moves.length} 个动作 · {draftTotal} 组</span>
       </div>}
       <div className="sheet-body week-editor-body" ref={editorBody} inert={Boolean(pending)} key={editing.weekday}>
       {!editing.day.isFreeDay && (
-        <section className="editor-moves">
+        <section className="editor-moves card">
           {/* 栏目标题与每一行共用同一套三栏网格：名称列、组数列、删除列上下对齐。 */}
-          <div className="plan-cols">
-            <span>训练动作</span>
+          {hasMoves && <div className="plan-cols">
+            <span>动作</span>
             <span>组数</span>
-          </div>
-          <ul className="plan-moves">
+          </div>}
+          {hasMoves && <ul className="plan-moves">
             {editing.day.moves.map((move, index) => {
               const sets = targetSets(move) ?? 0
               const reps = planEditorReps(move)
@@ -106,16 +109,19 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
                 </li>
               )
             })}
-          </ul>
+          </ul>}
           <button type="button" className="text-btn plan-add" onClick={pickMove} aria-label="添加动作"><Icon name="plus" size={16} /> 添加动作</button>
         </section>
       )}
 
       {/* 自由日仍可直接切换；原标题、备注和导入/导出仅调整位置，功能与数据保持原样。 */}
-      <label className="check editor-free-day">
-        <input type="checkbox" checked={Boolean(editing.day.isFreeDay)} onChange={(event) => patchDay({ isFreeDay: event.target.checked })} />
-        设为自由日
-      </label>
+      {editing.day.isFreeDay && !hasMoves && <section className="editor-moves card">
+        <button type="button" className="text-btn plan-add" onClick={pickMove} aria-label="添加动作"><Icon name="plus" size={16} /> 添加动作</button>
+      </section>}
+      <section className="card editor-settings">
+        <button type="button" className="editor-free-day experience-toggle-row" role="switch" aria-checked={Boolean(editing.day.isFreeDay)} aria-label="自由日" onClick={() => patchDay({ isFreeDay: !editing.day.isFreeDay })}>
+          <span>自由日</span><span className="experience-toggle" aria-checked={Boolean(editing.day.isFreeDay)} aria-hidden="true"><span /></span>
+        </button>
       {!editing.day.isFreeDay && (
         <details className="editor-more" onToggle={(event) => {
           if (!event.currentTarget.open || !noteRef.current) return
@@ -139,20 +145,19 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
       {editing.day.isFreeDay && (
         <button type="button" className="text-btn editor-exchange" onClick={() => leave({ type: 'exchange' })} aria-label="导入/导出这一天">导入 / 导出</button>
       )}
+      </section>
       </div>
       {pending ? (
         <footer className="sheet-foot editor-confirm" role="group" aria-label="未保存修改">
-          <p className="t-sub">当前修改未保存</p>
+          <div className="editor-confirm-title"><strong className="t-head">保存修改？</strong><button type="button" className="text-btn" onClick={cancelPending}>继续编辑</button></div>
           <div className="editor-confirm-actions">
-            <button type="button" className="btn btn-ghost" onClick={cancelPending}>继续编辑</button>
-            <button type="button" className="btn btn-ghost is-danger" onClick={discardPending}>放弃修改</button>
-            <button type="button" className="btn btn-primary" onClick={confirmSaveAndContinue}>{pending.type === 'editDay' ? '保存并切换' : pending.type === 'exchange' ? '保存并继续' : '保存并关闭'}</button>
+            <button type="button" className="btn btn-ghost is-danger" onClick={discardPending}>不保存</button>
+            <button type="button" className="btn btn-primary" onClick={confirmSaveAndContinue}>保存</button>
           </div>
         </footer>
       ) : (
         <footer className="sheet-foot editor-actions">
-          <button type="button" className="btn btn-ghost" onClick={() => leave({ type: 'close' })}>取消</button>
-          <button type="button" className="btn btn-primary" onClick={saveDay}>保存计划</button>
+          <button type="button" className="btn btn-primary" onClick={saveDay} disabled={provisionalEmpty}>保存计划</button>
         </footer>
       )}
     </Sheet>
@@ -263,7 +268,8 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   }, [editing?.weekday, editing?.day.note, editing?.day.isFreeDay])
 
   const canLeave = (action) => {
-    if (editing && editorOpen && dirty) {
+    if (pending) { setPending(null); return false }
+    if (editing && editorOpen && planDraftHasEdits(editing)) {
       setPending(action)
       return false
     }
@@ -315,7 +321,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
       openExchange({ mode: 'day', weekday: editing.weekday }, sourceScheme)
       return
     }
-    if (action.type === 'editDay') { editDate(action.index, sourceScheme); return }
+    if (action.type === 'editDay') { editDate(action.index, sourceScheme, isFirstPlan && !dayOfWeek(sourceScheme, action.index).moves.length); return }
     if (action.type === 'day') { setWeekday(action.index); return }
     if (action.type === 'scheme') {
       reset()
@@ -385,7 +391,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
     }
     const option = moveOptions.find((entry) => entry.id === id)
     const label = option?.name || name
-    if (label) patchDay({ moves: [...editing.day.moves, { id, name: label, targetSets: 3 }] })
+    if (label) patchDay({ isFreeDay: false, moves: [...editing.day.moves, { id, name: label, targetSets: 3 }] })
   }
   const saveDay = () => { if (saveDraft()) closeEditor() }
 

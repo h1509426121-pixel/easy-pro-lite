@@ -2,6 +2,10 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 're
 
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
+import {recordingTargets,resolveRecordingTarget} from './core/stage2RecordingTarget.js'
+import { FRIEND_PRODUCT_STAGE1_ENABLED } from './core/friendTrialPhase.js'
+import RecordingTargetSelector from './components/RecordingTargetSelector.jsx'
+import BuddyTargetWorkspace from './components/BuddyTargetWorkspace.jsx'
 import TrainingBuddySelector, {TRAINING_BUDDY_SELECTOR_LAYER} from './components/TrainingBuddySelector.jsx'
 import PartnerRecordSheet, { isRecordBuddy, singleRecordBuddy, partnerAlternationContext, partnerRecordSession } from './components/PartnerRecordSheet.jsx'
 import { buddyDisplayLabel } from './core/buddyDisplay.js'
@@ -16,11 +20,14 @@ import SetSheet from './components/SetSheet.jsx'
 import SportSheet from './components/SportSheet.jsx'
 import { showToast } from './components/toast.js'
 import { replacementChoice } from './core/equipment.js'
-import { canonicalMovementId } from './core/movements.js'
-import { mapPlanReplacementAllowed } from './core/dayPlanState.js'
+import { canonicalMovementId, movementName } from './core/movements.js'
+import { mapPlanReplacementAllowed, dayDecisionProjection } from './core/dayPlanState.js'
 import { sameEntry } from './core/entryDraft.js'
 import { formalInboxPaused } from './core/formalPartnerTransport.js'
-import { trainingHaptic } from './core/trainingFeedback.js'
+import { createTrainingFeedback, trainingHaptic } from './core/trainingFeedback.js'
+import { makeSet, withSet, patchSet } from './core/schema.js'
+import { planSetIntentFields, planSlotId } from './core/plans.js'
+import { trialSessionFor, markTrialSaved, finishTrialSession, undoTrialSaved, dismissTrialReview, committedTrialUndo, trialReminderDue, touchTrialSession } from './core/friendTrialSession.js'
 import { recordUsage, flushUsageReports, readUsageSharing } from './core/experienceMetrics.js'
 import { sendUsageReport } from './core/experienceTransport.js'
 import { screenUsageMetric } from './core/experienceFlow.js'
@@ -151,10 +158,26 @@ export default function App({buddyService, initialPlanIntent} = {}) {
 }
 
 function TrainingApp({buddyService, initialPlanIntent}) {
-  const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit, disconnectCloud, runWhileCloudPaused, sync } = useStore()
+  const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit, getCurrentDocument, disconnectCloud, runWhileCloudPaused, sync } = useStore()
   const layers = useLayerStack()
   useEffect(()=>{buddyService?.onLegacyScopeChanged?.()},[cloud.roomKey,buddyService?.onLegacyScopeChanged])
   const { open, close, replaceTail, isOpen, isMounted, anyOpen, topId, registerBackGuard } = layers
+  const [targetSelection,setTargetSelection]=useState(null)
+  const targetOptions=recordingTargets(buddyService,trainingDocument.profiles)
+  const target=resolveRecordingTarget(buddyService,trainingDocument.profiles,targetSelection)
+  const peerMode=target&&!target.own
+  const chooseRecordingTarget=id=>{
+    const latest=recordingTargets(liveBuddyService.current,buddyDocument.current.profiles)
+    if(!latest.some(row=>row.id===id))return false
+    setTargetSelection({actor:latest[0].id,target:id});close(TRAINING_BUDDY_SELECTOR_LAYER)
+    return true
+  }
+  useEffect(()=>{
+    if(targetSelection&&(!target||targetSelection.actor!==targetOptions[0]?.id||targetSelection.target!==target.id)){
+      setTargetSelection(null)
+      if(isOpen('partner-record'))close('partner-record')
+    }
+  },[targetSelection,target?.id,targetOptions[0]?.id])
   const [recordBuddy,setRecordBuddy]=useState(null)
   const [recordContext,setRecordContext]=useState(null)
   const [recordNonce,setRecordNonce]=useState(0)
@@ -183,7 +206,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const startBuddyRecord=(p, context=null, replacingLayer=null)=>{
     const live=liveBuddyService.current
     const peer=live?.partners?.find(item=>item.id===p?.id)
-    if(!live?.enabled||live.blocked||live.bindingRequired||!live.account||!live.recordClient||!isRecordBuddy(peer)||peer.id===live.account.userId)return false
+    if(!live?.enabled||live.blocked||live.bindingRequired||!live.account||!live.recordClient||!isRecordBuddy(peer)||(live.stage2Buddy&&(!live.stage2Cap||peer.allowForMe!==true))||peer.id===live.account.userId)return false
     if(replacingLayer && !replaceTail(replacingLayer,['partner-record']))return false
     // This is a fresh user action on the current allowed peer, not a render.
     // Recover a previously blocked form from the durable exact draft without sending.
@@ -252,6 +275,101 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const [setCtx, setSetCtx] = useState(null)
   const setSequence = useRef(0)
   const [trainingFeedback, setTrainingFeedback] = useState(null)
+  const trialEnabled = FRIEND_PRODUCT_STAGE1_ENABLED &&
+    profile.gymMode === 'generic' && Boolean(buddyService?.friendTrialGuest || buddyService?.friendTrialAccount)
+  const trialGuest = trialEnabled && buddyService?.friendTrialGuest === true
+  const trialDevice = useRef(device)
+  trialDevice.current = device
+  const [trialRemind, setTrialRemind] = useState(() => trialEnabled && trialReminderDue(device, profile.id) ? profile.id : '')
+  const checkedTrialSessions = useRef(new Set())
+  useEffect(() => {
+    if (!trialEnabled || checkedTrialSessions.current.has(profile.id)) return
+    checkedTrialSessions.current.add(profile.id)
+    if (trialReminderDue(device, profile.id)) setTrialRemind(profile.id)
+  }, [trialEnabled, profile.id, device])
+  // Mobile WebViews can resume without remounting. Check only on return
+  // from the background, and never interrupt an open record/editor sheet.
+  const trialWasHidden = useRef(false)
+  useEffect(() => {
+    if (!trialEnabled) return
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') { trialWasHidden.current = true; return }
+      if (!trialWasHidden.current) return
+      trialWasHidden.current = false
+      if (!anyOpen && trialReminderDue(trialDevice.current, profile.id)) setTrialRemind(profile.id)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [trialEnabled, profile.id, anyOpen])
+  const [trialRegistration, setTrialRegistration] = useState('')
+  const [trialUndo, setTrialUndo] = useState(null)
+  const trialRepeatTime = useRef(0)
+  const updateTrial = patch => {
+    if (!patch || !updateDevice(patch)) return false
+    trialDevice.current = { ...trialDevice.current, ...patch }
+    return true
+  }
+  const trialState = trialSessionFor(trialDevice.current, profile.id)
+  const trialActive = trialEnabled ? trialState.active : null
+  const matchingTrialSlots = (doc, row) => {
+    if (!row || row.day !== localDate()) return []
+    const decisions = dayDecisionProjection(doc, trialDevice.current, row.profileId, row.day)
+    return decisions.plan.moves.flatMap(({move}) => {
+      const slotId = planSlotId(decisions.plan.scheme, decisions.plan.weekday, move)
+      const actual = decisions.alternativeFor(slotId) || move.id
+      return !decisions.skippedForDay[move.id] && canonicalMovementId(actual) === canonicalMovementId(row.movementId) ? [{slotId,name:move.name}] : []
+    })
+  }
+  const trialReviews = trialEnabled && !trialActive ? trialState.review.flatMap(item => {
+    const row = trainingDocument.sets.find(set => set.id === item.id && set.profileId === profile.id && set.day === item.day && !set.planSlotId)
+    if (!row) return []
+    return [{ id:row.id, name:movementName(row.movementId,trainingDocument.movements), options:matchingTrialSlots(trainingDocument,row).filter(slot=>item.slots.includes(slot.slotId)), baseline:row }]
+  }) : []
+  const confirmTrialReview = (review, slotId) => {
+    if (!trialEnabled || anyOpen || currentOwner.current !== profile.id) return
+    const doc = getCurrentDocument()
+    const row = doc.sets.find(set => set.id === review.id && set.profileId === profile.id && !set.planSlotId)
+    if (!sameEntry(row, review.baseline)) { showToast('记录已变化，请重新核对'); return }
+    if (slotId) {
+      const stored = trialSessionFor(trialDevice.current,profile.id).review.find(item=>item.id===row.id)
+      if (!stored?.slots.includes(slotId) || !matchingTrialSlots(doc,row).some(item=>item.slotId===slotId)) { showToast('计划已变化，请重新核对'); return }
+      if (!commit(patchSet(doc,row.id,{planSlotId:slotId}),{expectedDocument:doc})) return
+    }
+    updateTrial(dismissTrialReview(trialDevice.current,profile.id,row.id))
+    showToast('已确认')
+  }
+  const trialCanEnd = Boolean(trialActive?.ids.some(id => trainingDocument.sets.some(row => row.id===id && row.profileId===profile.id && row.day===trialActive.day)))
+  const endTrial = () => {
+    if (!trialEnabled || currentOwner.current !== profile.id || anyOpen) return
+    const finished = finishTrialSession(trialDevice.current, profile.id, trialGuest && trialCanEnd)
+    if (!finished || !updateTrial(finished.patch)) return
+    setTrialRemind('')
+    setTrialUndo(null)
+    if (finished.offer) setTrialRegistration(profile.id)
+    showToast(trialCanEnd ? (trialActive?.day===localDate() ? '今天练得不错！' : '训练完成！') : '已结束训练')
+  }
+  const continueTrial = () => {
+    if (!trialEnabled || anyOpen || currentOwner.current !== profile.id) return
+    const touched = touchTrialSession(trialDevice.current, profile.id)
+    if (touched && updateTrial(touched)) setTrialRemind('')
+  }
+  const undoTrial = () => {
+    const candidate = trialUndo
+    if (!candidate || !trialEnabled || candidate.profileId !== currentOwner.current || anyOpen || candidate.day !== localDate()) return
+    if (candidate.undo() !== true) return
+    trialRepeatTime.current = 0
+    updateTrial(undoTrialSaved(trialDevice.current, profile.id, candidate.id))
+    setTrialUndo(null)
+    setTrainingFeedback(null)
+    showToast('已撤销这一组')
+  }
+  useEffect(() => {
+    if (!trialUndo) return
+    const timer = setTimeout(() => setTrialUndo(null), 12000)
+    return () => clearTimeout(timer)
+  }, [trialUndo])
+  useEffect(() => { setTrialUndo(null) }, [profile.id, day])
+
   const [replaceCtx, setReplaceCtx] = useState(null)
   const [sportCtx, setSportCtx] = useState(null)
   const [bodyCtx, setBodyCtx] = useState(null)
@@ -382,7 +500,20 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     return () => clearTimeout(timer)
   }, [trainingFeedback])
 
-  const onTrainingSaved = (event, ordinaryMessage) => {
+  const onTrainingSaved = (event, ordinaryMessage, saved = null) => {
+    if (trialEnabled && !event) setTrialUndo(null)
+    if (trialEnabled && event?.profileId === currentOwner.current && event?.day === localDate()) {
+      checkedTrialSessions.current.add(profile.id)
+      const record = saved?.record || getCurrentDocument().sets.find(row=>row.id===event.setId)
+      const slots = record && !record.planSlotId ? matchingTrialSlots(getCurrentDocument(),record).map(slot=>slot.slotId) : []
+      const patch = markTrialSaved(trialDevice.current, profile.id, event, localDate(), slots)
+      if (patch) updateTrial(patch)
+      setTrialRemind('')
+      setTrialRegistration('')
+      if (saved?.record?.id === event.setId && typeof saved.undo === 'function') {
+        setTrialUndo({ id:event.setId, profileId:event.profileId, day:event.day, undo:saved.undo })
+      } else setTrialUndo(null)
+    }
     if (!event || event.profileId !== profile.id) {
       showToast(ordinaryMessage)
       return
@@ -390,6 +521,21 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     trainingHaptic(event)
     if (screen === SCREEN.TODAY && day === event.day && event.rowVisible) setTrainingFeedback(event)
     else showToast(event.label || ordinaryMessage)
+  }
+
+  const repeatTrialSet = (draft, source) => {
+    if (!trialEnabled || anyOpen || !draft || day !== localDate() || draft.day !== day ||
+      draft.profileId !== currentOwner.current || source !== getCurrentDocument()) return false
+    const intent = planSetIntentFields({ document: source, profile, ctx: draft, day })
+    if (intent.planSlotId !== draft.planSlotId) { showToast('今日计划已变化，请重新记组'); return false }
+    if (Date.now() - trialRepeatTime.current < 350) return false
+    const record = makeSet(draft)
+    const next = withSet(source, record)
+    if (!commit(next, { expectedDocument: source })) return false
+    trialRepeatTime.current = Date.now()
+    const saved = committedTrialUndo(record, { getCurrentDocument, currentOwner:()=>currentOwner.current, commit })
+    onTrainingSaved(createTrainingFeedback({ document:source, next:getCurrentDocument(), device:trialDevice.current, set:saved?.record||record }), '已记一组', saved)
+    return true
   }
 
   const openSet = (ctx) => {
@@ -530,7 +676,8 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   }
 
   return (
-    <Chrome accountName={buddyService?.account?.accountName} accountOwnerId={buddyService?.account?.userId} accountSyncWarning={buddyService?.autoSyncWarning} tab={SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyService.partners?.some(isRecordBuddy) ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
+    <Chrome friendTrial={trialEnabled} accountName={buddyService?.account?.accountName} accountOwnerId={buddyService?.account?.userId} accountSyncWarning={buddyService?.autoSyncWarning} recordingTarget={target} tab={peerMode?'training':SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => open('settings')} onOpenTrainingSelector={target ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyService.partners?.some(isRecordBuddy) ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
+      {peerMode?<BuddyTargetWorkspace key={target.id} target={target} onRecord={hint=>startBuddyRecord({id:target.id},hint?{target:hint}:null)} onToday={buddyService.onBuddyToday} onEdit={buddyService.onEditBuddySet} refreshKey={recordNonce+':'+isOpen('partner-record')} onOwn={()=>chooseRecordingTarget(targetOptions[0].id)}/>:<>
       <TrainingTabs active={screen} onScreen={goScreen} navRef={trainingNav} />
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <section className="panel" data-screen="map" inert={screen !== SCREEN.MAP} aria-hidden={screen !== SCREEN.MAP}>
@@ -543,6 +690,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
                 pick={mapPick}
                 onCancelPick={() => mapPick && cancelMapPick(mapPick)}
                 onReturnToTraining={() => goScreen(SCREEN.TODAY)}
+                onStartPersonalSet={openSet}
                 onStartSet={(equipmentId, movementId, originNonce) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(mapFocus?.day || day, equipmentId, movementId,
                   { focus: mapFocus, originNonce, profileId: currentOwner.current, selectedDay: day })))}
                 onUseAsReplacement={(equipmentId) => (mapPick ? usePickedEquipment(equipmentId) : useAsReplacement(equipmentId))}
@@ -551,6 +699,19 @@ function TrainingApp({buddyService, initialPlanIntent}) {
           </MapErrorBoundary>}
         </section>
         <TrainingPage feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
+          trialSession={trialEnabled ? {
+            active: trialCanEnd,
+            remind: trialCanEnd && trialRemind===profile.id,
+            offer: trialGuest && trialRegistration===profile.id,
+            undoId: trialUndo?.profileId===profile.id && trialUndo?.day===day ? trialUndo.id : null,
+            onContinue:continueTrial,
+            onEnd:endTrial,
+            onRegister:()=>{setTrialRegistration('');buddyService?.onStartTrialRegistration?.()},
+            onSkip:()=>setTrialRegistration(''),
+            onUndo:undoTrial,
+            onRepeat:repeatTrialSet,
+            reviews:trialReviews,onReview:confirmTrialReview,
+          } : null}
           showPlanSetup={showPlanSetup} planSetupEligible={planSetupEligible} onChoosePlan={choosePlan} onOpenWeek={choosePlan}
           initialPlanIntent={planIntent?.profileId===profile.id&&planSetupEligible?planIntent.intent:undefined} onPlanIntentConsumed={clearPlanIntent} onGoToday={() => goScreen(SCREEN.TODAY)} />
         <section className="panel" data-screen="data" inert={screen !== SCREEN.DATA} aria-hidden={screen !== SCREEN.DATA}>
@@ -575,10 +736,12 @@ function TrainingApp({buddyService, initialPlanIntent}) {
         onOpenSport={openSport}
         onOpenBody={openBody}
       />
+      </>}
       {/* 弹层用 isMounted 挂载：关掉后还会多留一小会儿播退场动画，open 则告诉它现在该不该退场。 */}
-      {buddyService?.enabled && isMounted(TRAINING_BUDDY_SELECTOR_LAYER) && <TrainingBuddySelector profiles={trainingDocument.profiles} currentId={profile.id} onSelect={switchProfile} service={selectorService} layers={layers} />}
-      {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} buddyService={selectorService || (buddyService?.offlineOwner ? buddyService : null)} />}
-      {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id+':'+recordNonce} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')} initialContext={recordContext?.target} onNextOwnSet={recordContext ? nextOwnAfterBuddy : undefined}/> }
+      {target&&isMounted(TRAINING_BUDDY_SELECTOR_LAYER)&&<RecordingTargetSelector targets={targetOptions} currentId={target.id} onSelect={chooseRecordingTarget} onClose={()=>close(TRAINING_BUDDY_SELECTOR_LAYER)} open={isOpen(TRAINING_BUDDY_SELECTOR_LAYER)}/>}
+      {!target&&buddyService?.enabled && isMounted(TRAINING_BUDDY_SELECTOR_LAYER) && <TrainingBuddySelector profiles={trainingDocument.profiles} currentId={profile.id} onSelect={switchProfile} service={selectorService} layers={layers} />}
+      {isMounted('settings') && <SettingsDrawer open={isOpen('settings')} layers={layers} onClose={() => close('settings')} onOpenMyGym={() => { close('settings'); goScreen(SCREEN.MAP) }} formalAccount={buddyService?.account&&!buddyService.bindingRequired} onAccountBackup={buddyService?.onAccountBackup} buddyService={selectorService || (buddyService?.offlineOwner ? buddyService : null)} />}
+      {liveRecordBuddy&&buddyService?.recordClient&&isMounted('partner-record')&&<PartnerRecordSheet key={liveRecordBuddy.id+':'+recordNonce} buddy={liveRecordBuddy} client={buddyService.recordClient} layers={layers} open={isOpen('partner-record')} onClose={()=>close('partner-record')} initialContext={recordContext?.target} todayOnly={buddyService.stage2Buddy} onNextOwnSet={recordContext?.own ? nextOwnAfterBuddy : undefined}/> }
       {isMounted('set') && setCtx && (
         <SetSheet
           key={`${setCtx.editId || setCtx.movementId}:${setCtx.equipmentId || ''}:${setCtx.nonce}`}
@@ -589,6 +752,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
           onClose={() => close('set')}
           onReplace={openReplace}
           onTrainingSaved={onTrainingSaved}
+          friendProductRecording={trialEnabled}
           quickBuddyName={quickBuddy ? buddyDisplayLabel(quickBuddy,buddyService?.partners) : ''}
           onSaveThenBuddy={quickBuddy ? startBuddyAfterOwn : undefined}
         />

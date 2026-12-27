@@ -1,12 +1,13 @@
 // 第 N 组严格对齐上一次的第 N 组。
 // 对齐范围：同人 + 同动作（归一化后）+ 同器械 + 同计重方式 + 同 perSide；组序 = 数组顺序。
 
-import { canonicalMovementId } from './movements.js'
-import { comparableLoad, equipmentContextKey } from './loadContext.js'
+import { canonicalMovementId, MODE_ORDER, isWeightedMode } from './movements.js'
+import { comparableLoad, equipmentContextKey, loadContextOf } from './loadContext.js'
 
 const keyOf = (record) => JSON.stringify([record.profileId, canonicalMovementId(record.movementId), equipmentContextKey(record), record.mode, Boolean(record.perSide)])
 
 const setKey = keyOf
+const movementKey = record => JSON.stringify([record.profileId,canonicalMovementId(record.movementId)])
 
 /** 新组按不可变的创建时间排序，旧备份保持原始数组顺序。 */
 export function orderedSets(sets) {
@@ -70,15 +71,19 @@ export function setReference(sets, ctx) {
   // patchSet preserves createdAt and the row's array position, even on another
   // day/equipment. Include it at that position before ordering, just like a save.
   const ownIndex = own ? orderedSets(sets.filter(set => set === own || (set.day === day && setKey(set) === key))).indexOf(own) : -1
-  const ordinal = ownIndex >= 0 ? ownIndex + 1 : today.length + 1
-  const aligned = rows[ordinal - 1] ?? rows[rows.length - 1] ?? null
+  const referenceOrdinal = ownIndex >= 0 ? ownIndex + 1 : today.length + 1
+  const groupByMovement = ctx.stage1 && ctx.generic
+  const movementRows = groupByMovement ? orderedSets(sets.filter(set => set === own || (set.profileId === profileId && set.day === day && canonicalMovementId(set.movementId) === canonicalMovementId(movementId)))) : []
+  const ordinal = groupByMovement ? (own ? movementRows.indexOf(own) + 1 : movementRows.length + 1) : referenceOrdinal
+  const aligned = rows[referenceOrdinal - 1] ?? rows[rows.length - 1] ?? null
   return {
     ordinal,
     today,
     lastDay,
     rows,
     aligned,
-    exact: Boolean(rows[ordinal - 1]),
+    exact: Boolean(rows[referenceOrdinal - 1]),
+    ...(groupByMovement ? { referenceOrdinal } : {}),
     ...(unconfirmed ? { unconfirmed: true } : {}),
   }
 }
@@ -87,19 +92,20 @@ export function setReference(sets, ctx) {
  * 某一组在当天同条件记录里的组序（1 起；找不到返回 0）。
  * 列表展示用它，才和记组弹层标题的「第 N 组」对得上：中途换了器械或计重方式，就是另一条对齐序列，组序从头数。
  */
-export function ordinalOnDay(sets, set) {
-  const key = setKey(set)
-  const index = rowsOfDay(sets.filter((row) => setKey(row) === key), set.day).indexOf(set)
+export function ordinalOnDay(sets, set, {stage1 = false} = {}) {
+  const keyFor = stage1 ? movementKey : setKey
+  const key = keyFor(set)
+  const index = rowsOfDay(sets.filter((row) => keyFor(row) === key), set.day).indexOf(set)
   return index < 0 ? 0 : index + 1
 }
 
 /** Batch version of ordinalOnDay: divide by exactly the same series key
  * and day, then count in orderedSets order. O(n log n) worst case (sort),
  * not one full scan per history row. Works across users and dates. */
-export function orderedSetOrdinals(sets) {
+export function orderedSetOrdinals(sets, {stage1 = false} = {}) {
   const counts = new Map()
   return orderedSets(sets).map(set => {
-    const key = JSON.stringify([set.day, setKey(set)])
+    const key = JSON.stringify([set.day, stage1 ? movementKey(set) : setKey(set)])
     const ordinal = (counts.get(key) || 0) + 1
     counts.set(key, ordinal)
     return { set, ordinal }
@@ -111,8 +117,8 @@ export function preferredSet(sets, ctx) {
   const { profileId, movementId, day = '', mode = '' } = ctx
   // Initial selection may carry a known default mode with context. The caller
   // may still ask for the latest mode; never infer settings from unknown machines.
-  if (ctx.generic && !comparableLoad(ctx)) return null
-  const key = JSON.stringify([profileId, canonicalMovementId(movementId), equipmentContextKey(ctx)])
+  if (ctx.generic && !comparableLoad({...ctx,mode:ctx.mode || ctx.contextMode})) return null
+  const key = JSON.stringify([profileId, canonicalMovementId(movementId), equipmentContextKey({...ctx,mode:ctx.mode || ctx.contextMode})])
   let best = null
   for (const set of orderedSets(sets)) {
     if (JSON.stringify([set.profileId, canonicalMovementId(set.movementId), equipmentContextKey(set)]) !== key) continue
@@ -138,4 +144,38 @@ export function compareToAligned(aligned, draft) {
     Number.isFinite(aligned.weight) && Number.isFinite(draft.weight) ? Math.round((draft.weight - aligned.weight) * 100) / 100 : null
   const reps = Number.isInteger(aligned.reps) && Number.isInteger(draft.reps) ? draft.reps - aligned.reps : null
   return { weight, reps }
+}
+
+/** A deliberate one-tap repeat uses an exact current-day record, never an
+ * older session or another person's data. Optional context/mode constraints
+ * preserve an explicit machine, counting mode or rep convention. The new
+ * record must be made with makeSet, not a clone of the previous record ID. */
+export function quickRepeatDraft(document, ctx) {
+  const { profileId, movementId, day, equipmentId = '', planSlotId = null } = ctx
+  if (!document.profiles?.some(p => p.id === profileId && p.gymMode === 'generic')) return null
+  const source = orderedSets(document.sets.filter(set =>
+    set.profileId === profileId && set.day === day &&
+    canonicalMovementId(set.movementId) === canonicalMovementId(movementId) &&
+    (set.equipmentId || '') === equipmentId &&
+    (set.planSlotId ?? null) === planSlotId &&
+    (!Object.hasOwn(ctx,'loadContext') || equipmentContextKey(set) === equipmentContextKey({...ctx,mode:ctx.mode || set.mode})) &&
+    (!ctx.mode || set.mode === ctx.mode) &&
+    (!Object.hasOwn(ctx,'perSide') || Boolean(set.perSide) === Boolean(ctx.perSide))
+  )).at(-1)
+  if (!source || source.setType === 'warmup' || !MODE_ORDER.includes(source.mode) ||
+      !Number.isSafeInteger(source.reps) || source.reps <= 0 ||
+      (isWeightedMode(source.mode) && (!Number.isFinite(source.weight) || source.weight < 0))) return null
+  return {profileId, day, movementId:source.movementId, movementName:source.movementName,
+    equipmentId, mode:source.mode, weight:isWeightedMode(source.mode) ? source.weight : null,
+    reps:source.reps, perSide:Boolean(source.perSide), note:'',planSlotId,
+    ...(loadContextOf(source) ? {loadContext:loadContextOf(source)} : {})}
+}
+
+/** Continuation is a deliberate action within one unfinished workout. Neither
+ * earlier workouts today nor prior dates may be used to infer an unknown
+ * station's weight. Explicit equipment/mode/context still constrain copies. */
+export function activeTrialRepeatDraft(document, ctx, active) {
+  if (!active || active.day !== ctx.day || !Array.isArray(active.ids) || !active.ids.length) return null
+  const activeIds = new Set(active.ids)
+  return quickRepeatDraft({...document,sets:document.sets.filter(set=>activeIds.has(set.id))},ctx)
 }

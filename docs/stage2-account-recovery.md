@@ -1,0 +1,12 @@
+# Stage 2 account recovery: current path and proposed optional enhancement
+
+## Works with the existing V4 interface (provided that the deployed service has the approved reset module)
+- Login -> 忘记密码？ -> 联系维护者获取恢复码 (valid for 15 minutes) -> enter account name, recovery code, new password.
+- Only trusted operator/service_role may issue the existing reset code after verifying the actual user by a private channel. The friend independently sets the new password. The reset endpoint validates the code, claims once, invalidates old sessions, then re-enables the account.
+- The app holds the code/password in transient form state only, clears on each outcome, and does not log or back them up. No contact was made, no service role credential added, no production request or permission changed.
+
+## Candidate self-service recovery: NOT implemented, deployed or authorized
+The current reset issuance function is service_role-only and deliberately expires in 15 minutes. It cannot give friends a long-term self-service code at signup without a new authenticated server contract. Don't expose privileged credentials or issue tokens from a browser.
+A separate server-authorized enhancement would let a verified user generate/rotate an optional one-use recovery code from settings, after verifying their current password through a server-only authentication challenge. Generate 32 cryptographically random bytes server-side; show code only once over TLS for the user to store in their password manager. Persist only the server-side HMAC digest, owner UUID, creation/revocation/claim state. Never send raw codes to analytics, crash logs, backup, localStorage, cloud sync or clipboard automatically.
+Redemption should use a uniform error response, account/IP rate limiting, constant-time digest comparison, a transactional one-time claim with account suspension, then verified password update and revocation of every prior session. Consume or rotate code; never re-enable account on ambiguous completion without operator review. A user who loses both password and code still needs verified recovery with the maintainer. Reissue only after successful account reauthentication or trusted verification.
+Before implementing: separate permission and schema review; isolated tests covering expired/revoked codes, duplicate redemption, stolen session, wrong owner, brute-force throttling, old-token denial and lost ACK. No schema, policy, function or deployment changes are part of this request.
