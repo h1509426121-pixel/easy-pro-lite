@@ -492,7 +492,9 @@ function TrainingApp({buddyService, initialPlanIntent}) {
       cancelMapPick(mapPick, next)
       return
     }
-    if (next !== SCREEN.MAP && screen === SCREEN.MAP) close('equipment')
+    if (next !== SCREEN.MAP && screen === SCREEN.MAP) {
+      for (const id of ['personal-gym-add','personal-gym-rename','equipment']) close(id)
+    }
     if (next !== SCREEN.MAP) {
       setMapFocus(null)
       setMapPick(null)
@@ -538,7 +540,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     // A normal map entry may have its equipment card underneath. Keep that
     // pinned form readable instead of closing it along with the stale card.
     if (!mapPick && isOpen('equipment') && isOpen('set')) replaceTail('equipment', ['set'])
-    for (const id of ['equipment', 'replace', 'picker', 'date', 'planImport', 'chart']) close(id)
+    for (const id of ['personal-gym-add','personal-gym-rename','equipment', 'replace', 'picker', 'date', 'planImport', 'chart']) close(id)
     if (mapPick) {
       if (mapPick.draft) {
         cancelMapPick(mapPick)
@@ -587,6 +589,13 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const repeatTrialSet = (draft, source) => {
     if (!trialEnabled || anyOpen || !draft || day !== localDate() || draft.day !== day ||
       draft.profileId !== currentOwner.current || source !== getCurrentDocument()) return false
+    // A repeat button may have been rendered before the phone was idle for
+    // four hours. Recheck the boundary at the click, not only at render.
+    if (trialReminderDue(trialDevice.current, profile.id)) {
+      setTrialRemind(profile.id)
+      showToast('上次训练已间隔较久，请重新记组或继续记录')
+      return false
+    }
     const intent = planSetIntentFields({ document: source, profile, ctx: draft, day })
     if ((intent.planSlotId ?? null) !== (draft.planSlotId ?? null)) { showToast('今日计划已变化，请重新记组'); return false }
     if (Date.now() - trialRepeatTime.current < 350) return false

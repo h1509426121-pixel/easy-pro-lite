@@ -8,3 +8,8 @@
   .record-set-sheet .metric-stepper .step-btn { width:44px;height:44px; }
   .record-set-sheet .metric-label { flex-basis:46px; }
 }
+
+/* A useful historical measurement is still a hint, never an action button. */
+.record-set-sheet .ref-readonly { flex-wrap: wrap; gap: 2px 8px; }
+.record-set-sheet .ref-readonly .ref-bar-right { min-width: 0; max-width: 100%; flex: 1 1 auto; }
+.record-set-sheet .ref-readonly .ref-bar-right strong { white-space: normal; overflow-wrap: anywhere; }

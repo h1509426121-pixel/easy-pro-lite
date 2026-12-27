@@ -1,7 +1,7 @@
 // Optional, private profile-owned map. A tile is a recording shortcut and a
 // position only; it never changes a previously saved station or load context.
-import { canonicalMovementId, personalGymMovementIdentity, movementName, MODE_ORDER } from './movements.js'
-import { loadContextOf, machineContext, FREE_WEIGHT_CONTEXT, hasUncertainLoadNote, knownMachineContexts } from './loadContext.js'
+import { canonicalMovementId, personalGymMovementIdentity, movementName, MODE_ORDER, trainingMovementOptions, trainingDefaultMode } from './movements.js'
+import { loadContextOf, machineContext, FREE_WEIGHT_CONTEXT, standardFreeWeight, hasUncertainLoadNote, knownMachineContexts } from './loadContext.js'
 import { orderedSets } from './setReference.js'
 
 export const PERSONAL_GYM_COLUMNS=3
@@ -70,6 +70,70 @@ export function personalGymCandidates(document,profileId,day){
   return [...candidates.values()].filter(c=>!registered.has(c.key)).map(c=>({...c,usedContexts:[...(knownContexts.get(c.movementId)||[])]}))
 }
 
+// The common station catalogue is only a list of prospective shortcuts. It
+// uses the same training catalogue as workout/plan pickers, never a physical
+// position or assumption about past sets. Equipment names are display labels.
+const commonStationNames={
+  'preset:bench-press':'卧推架','preset:barbell-squat':'深蹲架',
+  'preset:machine-chest-press':'推胸机','preset:machine-shoulder-press':'推肩机',
+  'preset:lat-pulldown':'高位下拉机','preset:leg-press':'腿举机',
+  'preset:seated-cable-row':'坐姿划船机','preset:pec-deck-fly':'蝴蝶机',
+  'preset:machine-reverse-fly':'反向飞鸟机','preset:leg-extension':'腿屈伸机',
+  'preset:seated-leg-curl':'腿弯举机','preset:lying-leg-curl':'俯卧腿弯举机',
+  'preset:hip-adduction':'髋内收机','preset:hip-abduction':'髋外展机',
+  'preset:machine-hip-thrust':'臀推机','preset:hack-squat':'哈克深蹲机',
+  'preset:assisted-pull-up':'助力引体机','preset:assisted-dip':'助力双杠机',
+}
+const commonPriority=[
+  'preset:bench-press','preset:machine-chest-press','preset:lat-pulldown',
+  'preset:seated-cable-row','preset:leg-press','preset:leg-extension',
+  'preset:seated-leg-curl','preset:dumbbell-shoulder-press','preset:machine-shoulder-press',
+  'preset:barbell-squat','preset:deadlift','preset:dumbbell-curl','preset:triceps-pushdown',
+  'preset:smith-squat','preset:pec-deck-fly','preset:hip-abduction',
+  'preset:hip-adduction','preset:pull-up','preset:plank',
+]
+export function personalGymAddChoices(document,profileId,day){
+  const profile=document?.profiles?.find(p=>p.id===profileId)
+  if(profile?.gymMode!=='generic')return []
+  const map=personalGymMapFor(profile), recent=personalGymCandidates(document,profileId,day)
+  const represented=new Set(recent.map(c=>personalGymMovementIdentity(c.movementId)))
+  const registered=new Set(map.stations.map(tileKey))
+  // Do not let a newly named shortcut collide with a machine recorded on a
+  // different day (including a future-dated row). No names from other owners.
+  const machineContexts=new Map()
+  const addContext=(id,context)=>{
+    if(!context.startsWith('machine:'))return
+    const logical=personalGymMovementIdentity(id)
+    if(!machineContexts.has(logical))machineContexts.set(logical,new Set())
+    machineContexts.get(logical).add(context)
+  }
+  for(const row of document.sets||[])if(row.profileId===profileId)addContext(row.movementId,loadContextOf(row))
+  for(const tile of map.stations)addContext(tile.movementId,tile.loadContext)
+  const usedFor=id=>[...(machineContexts.get(personalGymMovementIdentity(id))||[])]
+  const common=trainingMovementOptions(document.movements||[],{document}).map(({id,name})=>{
+    const movementId=personalGymMovementIdentity(id)
+    if(!safeMovement(movementId)||!safeName(name)||represented.has(movementId))return null
+    const mode=trainingDefaultMode(movementId)
+    const context=standardFreeWeight(movementId,mode)?FREE_WEIGHT_CONTEXT:''
+    const key=contextKey(movementId,context,mode)
+    if(registered.has(key))return null
+    const needsLabel=!context&&mode!=='body',usedContexts=usedFor(movementId)
+    const preferred=commonStationNames[movementId]||name
+    let label=preferred,suffix=2
+    while(needsLabel&&usedContexts.includes(machineContext(label))){
+      const ending=' '+suffix++
+      label=[...preferred].slice(0,40-ending.length).join('')+ending
+    }
+    return {key,movementId,name,label,loadContext:context,mode,needsLabel,usedContexts}
+  }).filter(Boolean)
+  const priority=id=>commonPriority.includes(id)?commonPriority.indexOf(id):commonPriority.length
+  const unique=new Map()
+  for(const candidate of [...recent.map(c=>({...c,recent:true,usedContexts:usedFor(c.movementId)})),...common.sort((a,b)=>priority(a.movementId)-priority(b.movementId))]){
+    if(!unique.has(candidate.key))unique.set(candidate.key,candidate)
+  }
+  return [...unique.values()]
+}
+
 const defaultStationId=()=>{
   const c=globalThis.crypto
   if(c?.randomUUID)return 'gym-station:'+c.randomUUID()
@@ -89,11 +153,38 @@ export function addPersonalStation(map,candidate,{label='',id=defaultStationId()
     if(!safeName(label))return null
     loadContext=machineContext(label)
     if((candidate.usedContexts||[]).includes(loadContext))return null
-  }else label=candidate.label
+  }else if(typeof loadContext!=='string')return null
+  else if(loadContext.startsWith('machine:'))label=candidate.label
+  else label=label||candidate.label
   const occupied=new Set(map.stations.map(s=>slotKey(s.x,s.y)))
   const index=Array.from({length:PERSONAL_GYM_LIMIT},(_,i)=>i).find(i=>!occupied.has(i))
   const tile={id,movementId,label,loadContext,mode,x:index%PERSONAL_GYM_COLUMNS,y:Math.floor(index/PERSONAL_GYM_COLUMNS)}
   const next={...map,stations:[...map.stations,tile]}
+  return validatePersonalGymMap(next)?next:null
+}
+
+/** Batch save is all-or-nothing. Preserve occupied positions and history. */
+export function addPersonalStations(map,choices){
+  if(!validatePersonalGymMap(map)||!Array.isArray(choices)||!choices.length||map.stations.length+choices.length>PERSONAL_GYM_LIMIT)return null
+  let next=map
+  for(const entry of choices){
+    if(!entry||typeof entry!=='object')return null
+    next=addPersonalStation(next,entry.candidate,{label:entry.label,id:entry.id})
+    if(!next)return null
+  }
+  return next
+}
+
+/** Only future recording shortcuts change. Old label-based condition keys must
+ * remain in old records; a rename never merges with existing known machines. */
+export function renamePersonalStation(map,id,label,knownContexts=[]){
+  if(!validatePersonalGymMap(map)||!safeName(label))return null
+  const tile=map.stations.find(t=>t.id===id)
+  if(!tile)return null
+  if(tile.label===label)return map
+  const loadContext=tile.loadContext.startsWith('machine:')?machineContext(label):tile.loadContext
+  if(loadContext!==tile.loadContext&&knownContexts.includes(loadContext))return null
+  const next={...map,stations:map.stations.map(t=>t===tile?{...tile,label,loadContext}:t)}
   return validatePersonalGymMap(next)?next:null
 }
 

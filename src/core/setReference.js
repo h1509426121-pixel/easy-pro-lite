@@ -2,6 +2,7 @@
 // 对齐范围：同人 + 同动作（归一化后）+ 同器械 + 同计重方式 + 同 perSide；组序 = 数组顺序。
 
 import { canonicalMovementId, MODE_ORDER, isWeightedMode } from './movements.js'
+import { trialSessionExpired } from './trainingSessionTiming.js'
 import { comparableLoad, equipmentContextKey, loadContextOf, hasUncertainLoadNote } from './loadContext.js'
 
 const keyOf = (record) => JSON.stringify([record.profileId, canonicalMovementId(record.movementId), equipmentContextKey(record), record.mode, Boolean(record.perSide)])
@@ -48,6 +49,22 @@ export function fallbackReference(sets, ctx) {
   if (!rows.length) return null
   const latest = rowsOfDay(rows, latestDay(rows))
   return latest[latest.length - 1]
+}
+
+/** A history hint is not a match. Show the latest same-person, same-action,
+ * same-unit measurement for reading only when its resistance scale is unknown
+ * or explicitly different. It cannot feed prefill, quick-repeat or growth. */
+export function readOnlyLoadReference(sets, ctx) {
+  const target = canonicalMovementId(ctx.movementId)
+  const key = equipmentContextKey(ctx)
+  const activeIds = new Set(ctx.activeIds || [])
+  const rows = sets.filter(set =>
+    set.profileId === ctx.profileId && canonicalMovementId(set.movementId) === target &&
+    set.mode === ctx.mode && Boolean(set.perSide) === Boolean(ctx.perSide) &&
+    set.day <= ctx.day && set.id !== ctx.excludeId && !activeIds.has(set.id) &&
+    (!comparableLoad(set) || !comparableLoad(ctx) || equipmentContextKey(set) !== key) &&
+    (Number.isFinite(set.weight) || Number.isInteger(set.reps)))
+  return rowsOfDay(rows, latestDay(rows)).at(-1) || null
 }
 
 /**
@@ -171,7 +188,7 @@ export function quickRepeatDraft(document, ctx) {
  * earlier workouts today nor prior dates may be used to infer an unknown
  * station's weight. Explicit equipment/mode/context still constrain copies. */
 export function activeTrialRepeatDraft(document, ctx, active) {
-  if (!active || active.day !== ctx.day || !Array.isArray(active.ids) || !active.ids.length) return null
+  if (!active || active.day !== ctx.day || !Array.isArray(active.ids) || !active.ids.length || trialSessionExpired(active)) return null
   const activeIds = new Set(active.ids)
   return quickRepeatDraft({...document,sets:document.sets.filter(set=>activeIds.has(set.id))},ctx)
 }

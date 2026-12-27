@@ -88,3 +88,69 @@ it('a hand-entered station is offered by its exact name before the first set, ne
   expect(JSON.stringify(withMap.sets)).toBe(snapshot)
   expect(personalStationContext(withMap,'p',map.stations[0],day).initialMode).toBe('plates')
 })
+
+it('offers common searchable training shortcuts before the first workout, with no inherited machine or set identities',async()=>{
+ const {personalGymAddChoices}=await import('../src/core/personalGymMap.js')
+ const doc={...fixture,sets:[]}
+ const choices=personalGymAddChoices(doc,'p',day)
+ expect(choices.length).toBeGreaterThan(20)
+ expect(choices[0]).toMatchObject({movementId:'preset:bench-press',name:'平板杠铃卧推',label:'卧推架'})
+ expect(choices.find(c=>c.movementId===machine)).toMatchObject({mode:'total',loadContext:'',needsLabel:true})
+ expect(choices.find(c=>c.movementId==='preset:plank')).toMatchObject({mode:'body',loadContext:''})
+ expect(choices.find(c=>c.movementId==='preset:dumbbell-curl')).toMatchObject({mode:'dumbbell',loadContext:'standard-free-weight'})
+ expect(choices.every(c=>!c.recent&&!c.reference&&!c.loadContext.startsWith('machine:'))).toBe(true)
+ const recent=personalGymAddChoices(fixture,'p',day)
+ expect(recent[0].recent).toBe(true)
+ expect(recent.some(c=>c.label==='私密'||c.label==='未来')).toBe(false)
+})
+
+it('adds multiple explicit choices to available slots atomically without altering histories or filling ambiguous previous loads',async()=>{
+ const {personalGymAddChoices,addPersonalStations}=await import('../src/core/personalGymMap.js')
+ const candidates=personalGymAddChoices({...fixture,sets:[]},'p',day)
+ const bench=candidates.find(c=>c.movementId==='preset:bench-press')
+ const fixed=candidates.find(c=>c.movementId===machine)
+ const body=candidates.find(c=>c.movementId==='preset:plank')
+ const original=add(empty,getCandidate('machine:黄机'),'','gym-station:existing')
+ const moved=movePersonalStation(original,'gym-station:existing',2,2)
+ const next=addPersonalStations(moved,[{candidate:bench,label:'卧推架A',id:'gym-station:bench'},{candidate:fixed,label:'器械A',id:'gym-station:fixed'},{candidate:body,label:'垫子',id:'gym-station:body'}])
+ expect(next.stations).toEqual([moved.stations[0],
+  expect.objectContaining({id:'gym-station:bench',label:'卧推架A',x:0,y:0,loadContext:'standard-free-weight'}),
+  expect.objectContaining({id:'gym-station:fixed',label:'器械A',x:1,y:0,loadContext:'machine:器械A'}),
+  expect.objectContaining({id:'gym-station:body',label:'垫子',x:2,y:0,loadContext:''})])
+ expect(addPersonalStations(moved,[{candidate:bench,label:'架子',id:'gym-station:bench'},{candidate:fixed,label:'黄机',id:'gym-station:fixed'}])).toBeNull()
+ expect(moved.stations.length).toBe(1)
+ expect(updatePersonalGymMap(fixture,'p',next).sets).toBe(fixture.sets)
+})
+
+it('renames a station without changing position or any saved set; rejects reused machine identity',async()=>{
+ const {renamePersonalStation}=await import('../src/core/personalGymMap.js')
+ const station=add(empty,getCandidate('machine:黄机'),'','gym-station:existing')
+ const original=updatePersonalGymMap(fixture,'p',station)
+ const moved=movePersonalStation(station,'gym-station:existing',1,3)
+ expect(renamePersonalStation(moved,'gym-station:existing','蓝机',['machine:蓝机'])).toBeNull()
+ const renamed=renamePersonalStation(moved,'gym-station:existing','靠窗的推肩机',['machine:黄机','machine:蓝机'])
+ expect(renamed.stations[0]).toMatchObject({id:'gym-station:existing',label:'靠窗的推肩机',loadContext:'machine:靠窗的推肩机',x:1,y:3})
+ expect(station.stations[0].loadContext).toBe('machine:黄机')
+ const doc=updatePersonalGymMap(original,'p',renamed)
+ expect(doc.sets).toBe(original.sets)
+ expect(parseBackup(JSON.stringify(doc)).profiles[0].gymMap).toEqual(renamed)
+ expect(personalStationContext(doc,'p',renamed.stations[0],day).loadContext).toBe('machine:靠窗的推肩机')
+})
+
+it('allows another separately named fixed machine, but never duplicates a free-weight condition',async()=>{
+ const {personalGymAddChoices,addPersonalStations}=await import('../src/core/personalGymMap.js')
+ const doc={...fixture,sets:[]}
+ const firstCandidates=personalGymAddChoices(doc,'p',day)
+ const fixed=firstCandidates.find(c=>c.movementId===machine)
+ const bench=firstCandidates.find(c=>c.movementId==='preset:bench-press')
+ const map=addPersonalStations(empty,[{candidate:fixed,label:fixed.label,id:'gym-station:one'},{candidate:bench,label:bench.label,id:'gym-station:bench'}])
+ const secondCandidates=personalGymAddChoices(updatePersonalGymMap(doc,'p',map),'p',day)
+ const second=secondCandidates.find(c=>c.movementId===machine)
+ expect(second.label).not.toBe(fixed.label)
+ expect(second.usedContexts).toContain(map.stations[0].loadContext)
+ expect(secondCandidates.some(c=>c.movementId===bench.movementId&&c.loadContext===bench.loadContext)).toBe(false)
+ expect(addPersonalStation(map,second,{label:fixed.label})).toBeNull()
+ const newMap=addPersonalStation(map,second,{label:second.label})
+ expect(newMap.stations).toHaveLength(3)
+ expect(newMap.stations[2].loadContext).not.toBe(newMap.stations[0].loadContext)
+})

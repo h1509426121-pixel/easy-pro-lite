@@ -88,3 +88,15 @@
 @container (min-width: 352px) {
   .ux-training-picker .chips--parts { grid-template-columns: repeat(var(--chip-cols, 8), minmax(0, 1fr)); }
 }
+
+/* Reuse the same disclosure control for opening and closing prior movements. */
+.repeat-training-toggle[aria-expanded="true"] .icon { transform: rotate(180deg); }
+
+/* Strengthen the existing first action only while the user has no planned
+   movements or recorded groups. Never add a new onboarding step or card. */
+.today-view .initial-free-actions { gap: 8px; }
+.today-view .initial-free-actions > button:first-child {
+  flex: 1; min-width: 0; background: var(--accent); color: var(--accent-ink);
+  border-radius: var(--radius-btn); font-size: var(--fs-body); font-weight: 600;
+}
+.today-view .initial-free-actions > button + button::before { display: none; }

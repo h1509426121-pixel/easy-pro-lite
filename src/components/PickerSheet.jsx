@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react'
 import '../ux-today.css'
 
 import { exactChoice, movementFamilies, visibleMovementChoice } from '../core/movementPresentation.js'
+import { normalizeMovementSearchText } from '../core/movementAliases.js'
+import { commonMovementRank, trainingSearchRank } from './movementPicker.js'
 import { bodyCategoryShortLabel } from '../data/catalog.js'
 import ChipGroup from './ChipGroup.jsx'
 import Icon from './Icon.jsx'
@@ -14,19 +16,23 @@ import { Sheet } from './Sheet.jsx'
 export function createCandidate(query, options = []) {
   const name = String(query ?? '').trim()
   if (!name) return ''
-  const clash = options.some((option) => [option.label, ...(option.aliases || [])].some(label => String(label ?? '').trim().toLowerCase() === name.toLowerCase()))
+  const clash = options.some((option) => [option.label, ...(option.aliases || [])].some(label => normalizeMovementSearchText(label) === normalizeMovementSearchText(name)))
   return clash ? '' : name
 }
 
 /** 通用目录可按部位/模糊词发现额外动作，旧地图的精确搜索规则保持不变。 */
 export function filterPickerOptions(options, { query = '', filter = '', movementList = false, enabledArchives, value } = {}) {
   const text = query.trim().toLowerCase()
+  const training = movementList && options.some(option=>option.trainingChoice)
   const matches = options.filter(option => {
     const discovering = option.genericDiscovery && Boolean(text || filter)
     return (!movementList || discovering || visibleMovementChoice(option, query, enabledArchives, value))
       && (!filter || option.category === filter || (movementList && exactChoice(option, text)))
-      && (!text || [option.label, option.sub, ...(option.aliases || []), ...(option.searchTerms || [])].filter(Boolean).join(' ').toLowerCase().includes(text))
+      && (!text || (training ? trainingSearchRank(option,text)>0 : [option.label, option.sub, ...(option.aliases || []), ...(option.searchTerms || [])].filter(Boolean).join(' ').toLowerCase().includes(text)))
   })
+  const recent = option => option.badge === '近期使用' || option.recentlyUsed === true ? 1 : 0
+  if (training && text) return matches.sort((a,b)=>trainingSearchRank(b,text)-trainingSearchRank(a,text) || recent(b)-recent(a) || commonMovementRank(a)-commonMovementRank(b))
+  if (training && filter) return matches.sort((a,b)=>recent(b)-recent(a) || commonMovementRank(a)-commonMovementRank(b))
   if (!text || !movementList) return matches
   return matches.sort((a, b) => Number(exactChoice(b, text)) - Number(exactChoice(a, text)))
 }

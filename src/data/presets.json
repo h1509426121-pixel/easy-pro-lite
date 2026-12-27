@@ -761,5 +761,148 @@
       ],
       "muscles": "胸大肌、肱三头肌"
     }
+  ],
+  "trainingPresets": [
+    {
+      "id": "preset:barbell-decline-press",
+      "name": "下斜杠铃卧推",
+      "mode": "total",
+      "part": "胸",
+      "aliases": [
+        "杠铃下斜卧推",
+        "下斜杠铃推胸"
+      ],
+      "muscles": "胸大肌胸肋部、肱三头肌"
+    },
+    {
+      "id": "preset:back-extension",
+      "name": "罗马椅挺身",
+      "mode": "body",
+      "part": "背",
+      "aliases": [
+        "山羊挺身",
+        "罗马椅背伸",
+        "背部挺身",
+        "背伸展"
+      ],
+      "muscles": "竖脊肌、臀大肌、腘绳肌"
+    },
+    {
+      "id": "preset:dumbbell-front-raise",
+      "name": "哑铃前平举",
+      "mode": "dumbbell",
+      "part": "肩",
+      "aliases": [
+        "哑铃向前平举",
+        "哑铃前抬举"
+      ],
+      "muscles": "三角肌前束"
+    },
+    {
+      "id": "preset:barbell-close-grip-press",
+      "name": "窄距杠铃卧推",
+      "mode": "total",
+      "part": "臂",
+      "aliases": [
+        "窄距卧推",
+        "窄握卧推",
+        "窄握杠铃卧推"
+      ],
+      "muscles": "肱三头肌、胸大肌"
+    },
+    {
+      "id": "preset:barbell-skull-crusher",
+      "name": "仰卧杠铃臂屈伸",
+      "mode": "total",
+      "part": "臂",
+      "aliases": [
+        "仰卧杠铃三头臂屈伸",
+        "杠铃仰卧臂屈伸",
+        "Skull Crusher"
+      ],
+      "muscles": "肱三头肌"
+    },
+    {
+      "id": "preset:sit-up",
+      "name": "仰卧起坐",
+      "mode": "body",
+      "part": "腹",
+      "aliases": [
+        "仰卧起身",
+        "Sit Up",
+        "Sit-up"
+      ],
+      "muscles": "腹直肌、髋屈肌"
+    },
+    {
+      "id": "preset:russian-twist",
+      "name": "俄罗斯转体",
+      "mode": "body",
+      "part": "腹",
+      "aliases": [
+        "俄式转体",
+        "Russian Twist"
+      ],
+      "muscles": "腹斜肌、腹直肌",
+      "perSide": true
+    },
+    {
+      "id": "preset:ab-wheel",
+      "name": "健腹轮",
+      "mode": "body",
+      "part": "腹",
+      "aliases": [
+        "腹肌轮",
+        "滚轮卷腹",
+        "跪姿健腹轮",
+        "Ab Wheel"
+      ],
+      "muscles": "腹直肌、核心稳定肌群"
+    },
+    {
+      "id": "preset:smith-hip-thrust",
+      "name": "史密斯臀推",
+      "mode": "plates",
+      "part": "臀",
+      "aliases": [
+        "史密斯臀桥",
+        "史密斯机臀推"
+      ],
+      "muscles": "臀大肌、腘绳肌"
+    },
+    {
+      "id": "preset:sumo-deadlift",
+      "name": "相扑硬拉",
+      "mode": "total",
+      "part": "腿",
+      "aliases": [
+        "相扑式硬拉",
+        "宽距杠铃硬拉",
+        "Sumo Deadlift"
+      ],
+      "muscles": "股四头肌、臀大肌、大腿内收肌群"
+    },
+    {
+      "id": "preset:dumbbell-squat",
+      "name": "哑铃深蹲",
+      "mode": "dumbbell",
+      "part": "腿",
+      "aliases": [
+        "双哑铃深蹲"
+      ],
+      "muscles": "股四头肌、臀大肌"
+    },
+    {
+      "id": "preset:seated-calf-raise",
+      "name": "坐姿提踵",
+      "mode": "total",
+      "part": "腿",
+      "aliases": [
+        "坐姿小腿提踵",
+        "坐姿小腿训练",
+        "坐姿提踵机"
+      ],
+      "muscles": "比目鱼肌（小腿）、腓肠肌"
+    }
   ]
 }

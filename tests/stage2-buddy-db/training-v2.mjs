@@ -93,5 +93,39 @@ try{
   await as(A);await assert.rejects(()=>rpc('today_v2',[B]));await assert.rejects(()=>rpc('submit_v2',[B,'after-revoke',JSON.stringify(v2)]))
   await as(B);const owned=(await db.query("select public.easy_v4_lite_sync_pull('0',null) r")).rows[0].r;assert.equal(owned.rows.find(x=>x.id===entry).value.weight,25)
  })
- console.log('STAGE2 V2 SQL LOCAL 6/6 PASS')
+ await step('catalog extension admits only declared new names and free weights with all ACLs and other functions unchanged',async()=>{
+  await db.exec('reset role')
+  const scope="n.nspname in ('easy_stage2_private','easy_private','public')"
+  const records=async()=>(await db.query("select p.oid::regprocedure::text name,pg_get_functiondef(p.oid) def,proacl,prosecdef from pg_proc p join pg_namespace n on n.oid=p.pronamespace where "+scope+" and p.prokind='f' order by p.oid::regprocedure::text")).rows
+  const before=await records()
+  const movements=JSON.parse(await read('../../src/data/presets.json')).trainingPresets
+  const extension=await read('../../scripts/sql/easy_stage2_training_catalog_extension.sql')
+  await db.exec(extension)
+  const after=await records()
+  const allowed=['easy_stage2_private.checked_load_context(jsonb)','easy_stage2_private.public_movement_name(text)']
+  assert.deepEqual(before.map(({def,...fields})=>fields),after.map(({def,...fields})=>fields))
+  assert.deepEqual(before.filter(r=>!allowed.includes(r.name)),after.filter(r=>!allowed.includes(r.name)))
+  for(const p of movements){
+   assert.equal((await db.query("select easy_stage2_private.public_movement_name($1) v",[p.id])).rows[0].v,p.name)
+   const ctx={movementId:p.id,mode:p.mode,equipmentId:'',loadContext:'standard-free-weight'}
+   const expected=['barbell-decline-press','dumbbell-front-raise','barbell-close-grip-press','barbell-skull-crusher','sumo-deadlift','dumbbell-squat'].some(slug=>'preset:'+slug===p.id)?'standard-free-weight':null
+   assert.equal((await db.query('select easy_stage2_private.checked_load_context($1::jsonb) v',[JSON.stringify(ctx)])).rows[0].v,expected)
+  }
+  assert.equal((await db.query("select easy_stage2_private.public_movement_name('preset:invented') v")).rows[0].v,null)
+  // Re-link two synthetic users, then check all 12 exact IDs are recordable via the
+  // actual V2 RPC, while the unauthorized third and unlisted IDs remain denied.
+  await as(B);const code=(await rpc('code')).code;await as(A);assert.equal((await rpc('claim',[code])).status,'accepted')
+  await as(C);await assert.rejects(()=>rpc('submit_v2',[B,'no-auth-new',JSON.stringify({...v2,movementId:movements[0].id,planSlotId:null})]))
+  await as(A);await assert.rejects(()=>rpc('submit_v2',[B,'unknown-new',JSON.stringify({...v2,movementId:'preset:invented',loadContext:'machine:invalid',planSlotId:null})]))
+  for(const [i,p] of movements.entries()){
+   const standard=['barbell-decline-press','dumbbell-front-raise','barbell-close-grip-press','barbell-skull-crusher','sumo-deadlift','dumbbell-squat'].some(slug=>'preset:'+slug===p.id)
+   const row={day:time.today,movementId:p.id,movementName:p.name,equipmentId:'',mode:p.mode,weight:p.mode==='body'?null:20,reps:8,perSide:Boolean(p.perSide),note:'',planIntentVersion:1,planSlotId:null,...(standard?{loadContext:'standard-free-weight'}:{})}
+   const ack=await rpc('submit_v2',[B,'catalog-new-'+i,JSON.stringify(row)])
+   assert.equal(ack.duplicate,false)
+   assert.equal((await rpc('submit_v2',[B,'catalog-new-'+i,JSON.stringify(row)])).duplicate,true)
+  }
+  await as(B);const saved=(await db.query("select public.easy_v4_lite_sync_pull('0',null) r")).rows[0].r
+  for(const p of movements)assert(saved.rows.some(r=>r.value?.movementId===p.id&&r.value?.movementName===p.name))
+ })
+ console.log('STAGE2 V2 SQL LOCAL 7/7 PASS')
 }finally{await db.close()}
