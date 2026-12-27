@@ -362,7 +362,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .chips--parts .chip, .chips--metrics .chip { padding-inline: 1px; }
 .chips--sports .chip { padding-inline: 4px; }
 .chips--compact .chip { min-width: 44px; padding-inline: 8px; white-space: nowrap; }
-.chips--segmented .chip { font-size: var(--fs-body); }
+.chips--segmented .chip { font-size: var(--fs-sub); }
 .chip:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -4px; border-radius: var(--choice-radius); }
 .choice-thumb { position: absolute; z-index: 0; top: 0; left: 0; width: 0; height: 0; opacity: 0; pointer-events: none; border-radius: min(999px, 20px); background: var(--choice-ceramic); box-shadow: var(--choice-shadow); }
 .chips[data-slider-ready="true"] .choice-thumb { transition: transform 250ms cubic-bezier(.2, .85, .3, 1.08), width 220ms var(--ease-out), height 220ms var(--ease-out), opacity 120ms var(--ease-out); }
