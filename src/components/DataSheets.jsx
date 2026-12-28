@@ -132,7 +132,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
       else next.delete(day)
       return next
     })
-  const marks = useMemo(() => Object.fromEntries(days.map((entry) => [entry.day, entry])), [days])
+  const marks = useMemo(() => Object.fromEntries(days.map(entry => [entry.day,{...entry,sets:entry.sets.filter(set=>!isPendingTrainingSet(set))}])), [days])
   const { defaultMonth, minMonth, maxMonth } = historyMonthRange(days, today)
   const [monthState, setMonthState] = useState({ profileId: profile.id, value: defaultMonth })
   const storedMonth = monthState.profileId === profile.id ? monthState.value : defaultMonth
@@ -310,13 +310,13 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             ) : (
               <>
                 <MonthCalendar month={month} onMonth={setMonth} minMonth={minMonth} maxMonth={maxMonth} onPick={jumpTo} marks={marks} today={today} onlyMarked showNavigation={false} />
-                <div className="history-record-heading"><span>训练记录</span><span>{monthDays.length}天</span></div>
+                <div className="history-record-heading"><span>训练记录</span><span>{monthDays.filter(entry=>entry.sports.length || entry.sets.some(set=>!isPendingTrainingSet(set))).length}天</span></div>
                 {monthDays.length === 0 && <p className="empty" role="status">本月还没有训练记录</p>}
                 {monthDays.map((entry) => (
                   <details className="day" key={entry.day} data-day={entry.day} open={openDays.has(entry.day)} onToggle={(event) => toggleDay(entry.day, event.currentTarget.open)}>
                     <summary>
                       <div><strong>{Number(entry.day.slice(8))}日</strong><div className="t-cap">{historyTitle(entry)}</div></div>
-                      <span className="t-sub">{entry.sets.length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其他运动` : ''}</span>
+                      <span className="t-sub">{entry.sets.filter(set=>!isPendingTrainingSet(set)&&set.setType!=='warmup').length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其他运动` : ''}</span>
                       <Icon name="chevron" size={16} />
                     </summary>
                     {openDays.has(entry.day) && (
@@ -328,15 +328,14 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                           const name = ['自定义动作','未命名动作',''].includes(currentName) ? set.movementName || currentName : currentName
                           const station = item ? equipmentLabel(item) : loadContextLabel(set)
                           const namedStation = item || loadContextOf(set).startsWith('machine:') ? station : ''
-                          const score = describeSet(set)
-                          const pending = isPendingTrainingSet(set)
-                          const editLabel = `编辑 ${set.day} 第 ${ordinal} 组，${name}，${score}${namedStation ? `，${namedStation}` : ''}${pending ? '，待补' : ''}`
+                          const score = describeSet(set,{missingAsDash:true})
+                          const editLabel = `编辑 ${set.day} 第 ${ordinal} 组，${name}，${score}${namedStation ? `，${namedStation}` : ''}`
                           return (
                             <li key={set.id}>
                               <button type="button" className="record" disabled={!knownMovement} onClick={knownMovement ? () => onOpenSet({ editId: set.id, profileId: profile.id }) : undefined} aria-label={knownMovement ? editLabel : undefined}>
                                 {/* 带上器械名称：同一个动作在两台器械上练过，行长得一模一样就分不出是哪台。 */}
                                 <span className="equipment-record-title">{name}{station && <span className="tag">{station}</span>}</span>
-                                <span className="t-sub">{score}{set.setType === 'warmup' && ' · 热身'}{pending && ' · 待补'}</span>
+                                <span className="t-sub">{score}{set.setType === 'warmup' && ' · 热身'}</span>
                               </button>
                             </li>
                           )

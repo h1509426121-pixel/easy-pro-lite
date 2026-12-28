@@ -140,7 +140,7 @@ export function planSetIntentFields({ document, profile, ctx = {}, day, editing 
   return assigned(unifiedMovementCatalogEnabled(document) ? raw : planSlotId(scheme, slot[1], candidates[0]))
 }
 
-/** 通用档案的计划完成度只统计有效正式组，待补信息仍保留在明细中。 */
+/** 所有档案的计划完成度只统计有效正式组，旧缺项记录仍保留在明细中。 */
 export const isCountablePlanSet = (set) => Number.isInteger(set?.reps) && set.reps > 0 && MODE_ORDER.includes(set.mode) && set.setType !== 'warmup'
   && (!isWeightedMode(set.mode) || (Number.isFinite(set.weight) && set.weight >= 0))
 
@@ -220,7 +220,7 @@ export function dayPlan(document, profileId, dayIso, overrideWeekday) {
     if (owner) byMove.get(owner.id).push(set)
   }
   const moves = distinct.map((move) => ({
-    move, done: byMove.get(move.id).filter(set => (!generic && !usesVersionedPlanIntent(set)) || isCountablePlanSet(set)).length, target: targetSets(move), rows: byMove.get(move.id),
+    move, done: byMove.get(move.id).filter(isCountablePlanSet).length, target: targetSets(move), rows: byMove.get(move.id),
     canAlt: Boolean(move.altId && ownerForMovement(distinct, move.altId, document) === move),
   }))
   return { weekday, naturalWeekday: natural, dayName: DAY_NAMES[weekday], scheme, day, moves }

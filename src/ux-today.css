@@ -48,8 +48,6 @@
 }
 
 /* Pending rows are the same in every training profile. */
-.today-view .pending-set-label { color: var(--ink-2); font-size: var(--fs-sub); line-height: 1.38462; }
-.today-view .today-pending { align-self: start; min-height: 44px; text-align: left; }
 .ux-generic-picker .picker-search .input::placeholder, .ux-generic-set-sheet .metric-input::placeholder { color: var(--ink-2); opacity: 1; }
 .ux-generic-picker .sheet-tools { container-type: inline-size; }
 .ux-compact-action-picker .sheet-tools { padding-top: 4px; }
@@ -110,7 +108,6 @@
 /* Local screenshot candidate: unite hit areas with no visible restyle. */
 .today-view .day-summary-group { position: relative; display: flex; flex-direction: column; gap: 6px; }
 .today-view .day-summary-group > .day-progress-hit { inset: 0 0 -8px; }
-.today-view .day-summary-group .today-pending { position: relative; z-index: 1; align-self: flex-start; }
 .today-view .move-main-unified { background: none; border: 0; padding: 0; color: inherit; text-align: left; font: inherit; cursor: pointer; touch-action: manipulation; }
 .today-view .move-main-unified .move-name { text-align: left; }
 .today-view .move-main-unified:active { opacity: .72; }

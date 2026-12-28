@@ -1196,8 +1196,8 @@ describe('临场变动与个人习惯', () => {
     const one = render(h(TrainingPage, props), document, device(skip('preset:leg-press')))
     // 跳过的动作不再出现在主列表，只在卡片底部的折叠行里，可一键恢复
     expect(one).not.toContain('aria-label="倒蹬，记一组"')
-    expect(one).toContain('已跳过：倒蹬')
-    expect(one).toContain('aria-label="恢复 倒蹬"')
+    expect(one).not.toContain('已跳过：倒蹬')
+    expect(one).not.toContain('aria-label="恢复 倒蹬"')
     // 进度不再把它算进去
     expect(one).toContain('<strong>0</strong><span class="day-count-unit"> / 9 组</span>')
 
@@ -1272,7 +1272,7 @@ describe('跨夜、防记串与调休', () => {
     expect(html).not.toContain('class="set-equipment-label">当前器械</span>')
     expect(html).toContain('class="set-equipment-name"')
     expect(html).toContain('更换 <svg')
-    expect(html).toContain('<summary><span>更多选项</span><svg')
+    expect(html).toContain('<summary><span>更多</span><svg')
     expect(html).toContain('保存第1组')
   })
 
@@ -1679,7 +1679,7 @@ describe('训练即时反馈的界面', () => {
     const source = readFileSync(join(SRC_DIR, 'components/SetSheet.jsx'), 'utf8')
     expect(source).toContain('if (saved.current || open === false || ownerMismatch) return')
     expect(source.indexOf('saved.current = true')).toBeLessThan(source.indexOf('if (!commit(next, { expectedDocument: document, onError: setError }))'))
-    expect(source.indexOf('if (!commit(next, { expectedDocument: document, onError: setError }))')).toBeLessThan(source.indexOf('const event = record && !pendingDraft ? createTrainingFeedback'))
+    expect(source.indexOf('if (!commit(next, { expectedDocument: document, onError: setError }))')).toBeLessThan(source.indexOf('const event = record ? createTrainingFeedback'))
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
     expect(css).toContain('animation: none !important; transition: none !important')

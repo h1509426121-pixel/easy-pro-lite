@@ -24,7 +24,7 @@ try:
             p.locator('.list-row').filter(has_text='单侧挂片').first.click()
             expect(sheet.locator('.metric-unit').filter(has_text='每侧')).to_be_visible()
             sheet.get_by_role('spinbutton',name='次数',exact=True).fill('10')
-            expect(sheet.locator('.set-save')).to_have_text('先存次数，重量后补')
+            expect(sheet.locator('.set-save')).to_be_disabled()
             sheet.get_by_role('spinbutton',name='重量',exact=True).fill('20')
             sheet.locator('.set-save').click()
             wait_count(p,1)
@@ -52,7 +52,7 @@ try:
             btn(p,'哈克深蹲，记一组').click()
             expect(sheet.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('')
             assert not fixture['calls'] and not fixture['unknown'],(fixture['calls'],fixture['unknown'])
-            print('PASS actual plates 20×10 plus continuation; 25×9 plus continuation; ended workout clears anonymous continuation; plain pending label; isolated network',flush=True)
+            print('PASS actual plates 20×10 plus continuation; 25×9 plus continuation; ended workout clears anonymous continuation; incomplete save disabled; isolated network',flush=True)
         finally:
             context.close();browser.close()
 finally:

@@ -23,7 +23,7 @@ import {
 } from '../core/movements.js'
 import { ownerForMovement, planSetIntentFields, planSlotId, usesExplicitPlanIntent, usesVersionedPlanIntent } from '../core/plans.js'
 import { dayDecisionProjection } from '../core/dayPlanState.js'
-import { isPendingTrainingSet } from '../core/dataProgress.js'
+import { completeMeasurementError } from '../core/dataProgress.js'
 import { makeSet, patchSet, withoutRecord, withSet } from '../core/schema.js'
 import { compareToAligned, hasUncertainLoadNote, readOnlyLoadReference, preferredMode, preferredPerSide, setReference, activeTrialRepeatDraft } from '../core/setReference.js'
 import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, standardFreeWeight, equipmentContextKey, comparableLoad, weightModeUnit } from '../core/loadContext.js'
@@ -119,18 +119,6 @@ export const prefillFor = (ref, timed) => {
   const last = ref.aligned || (!ref.unconfirmed && ref.today.at(-1))
   if (last && !hasUncertainLoadNote(last)) return { weight: last.weight ?? '', reps: last.reps ?? '' }
   return { weight: '', reps: '' }
-}
-
-/** State exactly which measurement can be saved now and which is missing. */
-export function pendingSaveLabel({mode,weight,reps,timed=false,distance=false}) {
-  const quantity = distance ? '距离' : timed ? '时长' : '次数'
-  const hasQuantity = Number.isSafeInteger(reps) && reps > 0
-  const weighted = isWeightedMode(mode)
-  const hasWeight = Number.isFinite(weight) && weight >= 0
-  if (weighted && !hasWeight && hasQuantity) return `先存${quantity}，重量后补`
-  if (weighted && hasWeight && !hasQuantity) return `先存重量，${quantity}后补`
-  if (!weighted && !hasQuantity) return `保存记录，${quantity}后补`
-  return '保存记录，稍后补全'
 }
 
 /** 上次整轮的轻量简写：30×12；重量 / 次数缺失时按文字呈现。 */
@@ -369,11 +357,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   const weight = weighted ? parseEntryNumber(draft.weight) : null
   const reps = parseEntryNumber(draft.reps, true)
   // The stored generic profile, not a map display preference, owns accounting.
-  // An invalid input still follows existing validation; an intentionally blank
-  // measurement is a saveable pending group. Zero weight is a real measurement.
-  const emptyDraft = weight === null && reps === null
-  const pendingDraft = !draftError(weight, reps)
-    && isPendingTrainingSet({ mode: draft.mode, weight, reps, setType: editing?.setType })
+  // A new group must have complete measurements. Zero weight is a real measurement.
+  const measurementError = draftError(weight, reps) || completeMeasurementError({ mode: draft.mode, weight, reps })
   const diff = compareToAligned(ref.aligned, { weight, reps, note:draft.note })
   const item = EQUIPMENT_BY_ID[draft.equipmentId]
   // 只有相对上次真的变了才给差值胶囊；持平时不显示任何噪音。
@@ -432,7 +417,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       setError('请选择支持此动作的实际器械')
       return
     }
-    const message = draftError(weight, reps)
+    const message = measurementError
     if (message) {
       setError(message)
       return
@@ -467,22 +452,22 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     try {
       const subs = planEquipmentSubs({ document, device, profileId: ownerId, set: { ...editing, ...fields } })
       if (subs) updateDevice({ subs })
-      const message = pendingDraft ? '已保存待补' : savedToast({ editing: Boolean(editing), ordinal: ref.ordinal })
-      const event = record && !pendingDraft ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
+      const message = savedToast({ editing: Boolean(editing), ordinal: ref.ordinal })
+      const event = record ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
       const reviewSlots = record && !record.planSlotId && draft.day === ctx.day && Array.isArray(ctx.planReviewSlots) && ctx.planReviewSlots.length > 1 ? ctx.planReviewSlots : null
       // commit() may stamp a different sync version; compare against the
       // immutable row actually committed, not the pre-commit makeSet draft.
-      const committedRecord = record && (!pendingDraft || reviewSlots) && typeof getCurrentDocument === 'function'
+      const committedRecord = record && typeof getCurrentDocument === 'function'
         ? getCurrentDocument().sets.find(row => row.id === record.id && row.profileId === ownerId)
         : null
-      const undo = committedRecord && !pendingDraft ? () => {
+      const undo = committedRecord ? () => {
         const current = getCurrentDocument()
         const savedRecord = current.sets.find(row => row.id === committedRecord.id && row.profileId === ownerId)
         if (!sameEntry(committedRecord, savedRecord)) { showToast('记录已变化，无法撤销'); return false }
         return commit(withoutRecord(current, 'set', record.id), {expectedDocument:current,onError:showToast})
       } : undefined
       // Keep the established two-argument contract for legacy callers and
-      // pending/edit saves. Only completed new saves carry undo metadata.
+      // edits. Only completed new saves carry undo metadata.
       if (onTrainingSaved) {
         if (undo || (committedRecord && reviewSlots)) onTrainingSaved(event, message, {record:committedRecord,...(undo ? {undo} : {}),...(reviewSlots ? {planReviewSlots:reviewSlots} : {})})
         else onTrainingSaved(event, message)
@@ -518,6 +503,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
               {document.profiles.length > 1 && <><span aria-hidden="true">·</span><span className="who-tag">{profile.name}</span></>}
               {/* 补录历史时把日期摆在首屏，避免误记到今天；今日记录不重复展示。 */}
               {draft.day !== localDate() && <><span aria-hidden="true">·</span><span>{listDate(draft.day)}</span></>}
+              {generic && !draft.equipmentId && loadContextOf({...draft,movementId}).startsWith('machine:') && <><span aria-hidden="true">·</span><span className="set-machine-tag">{contextLabel}</span></>}
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
@@ -584,15 +570,15 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，同时带走草稿及编辑基线。 */}
             {!generic && <button type="button" className="text-btn set-equipment-change" disabled={ownerMismatch} onClick={() => onReplace({ profileId: ownerId, movementId, equipmentId: draft.equipmentId, mode: draft.mode, title: name, day: draft.day, editId: editing?.id || '', draft: { ...draft, manual: { ...manual.current } }, ...planSetIntentFields({ document, profile, ctx: { ...ctx, profileId: ownerId }, day: draft.day, editing }), ...(draft.day === ctx.day && Array.isArray(ctx.planReviewSlots) ? { planReviewSlots: ctx.planReviewSlots } : {}), ...(!editing && !Object.hasOwn(ctx,'planSlotId') ? { planMatchOnDifferentMove:true } : {}), ...(baseline ? { editBaseline: baseline } : {}), onPick: (equipmentId) => retarget({ equipmentId }) })}>更换 <Icon name="chevron" size={14} /></button>}
           </div>}
+          <details className="more more-options">
+            <summary><span>更多</span><Icon name="chevronDown" size={16} /></summary>
           {generic && !draft.equipmentId && draft.mode !== 'body' && (!standardFreeWeight(movementId, draft.mode) || machineChoices.length > 0 || contextLabel && draft.loadContext !== FREE_WEIGHT_CONTEXT) && (
             <div className="set-context-row">
               <button type="button" className="text-btn" disabled={ownerMismatch} onClick={chooseContext} aria-label="器械标记（选填）">
-                {contextLabel ? `器械：${contextLabel} · 更换` : '标记本次器械（选填）'}
+                {contextLabel ? `器械：${contextLabel} · 更换` : '标记器械（选填）'}
               </button>
             </div>
           )}
-          <details className="more more-options">
-            <summary><span>更多选项</span><Icon name="chevronDown" size={16} /></summary>
             <div className="field">
               <span>日期</span>
               {/* 补录历史时改日期：走统一日期弹层，点一下就选定，弹层里没有「清除」，不会存出没有日期的记录。 */}
@@ -623,8 +609,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         {(ownerMismatch || error || (ctx.editId && !editing)) && <p className="error sheet-inline-error" role="alert">{ownerMismatch ? '原训练人已切换或删除，本次草稿不会记入其他档案。' : error || conflictMessage}</p>}
         <footer className={'sheet-foot set-foot' + (quickBuddyAvailable ? ' buddy-quick-foot' : '')}>
           {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} disabled={ownerMismatch} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || emptyDraft || Boolean(ctx.editId && !editing)} onClick={() => save()}>{pendingDraft ? pendingSaveLabel({mode:draft.mode,weight,reps,timed,distance}) : `保存第${ref.ordinal}组`}</button>
-          {quickBuddyAvailable && <button type="button" className="btn btn-ghost" disabled={ownerMismatch || emptyDraft} onClick={() => save(true)}>{pendingDraft ? `先保存并帮${quickBuddyName}记` : `保存并帮${quickBuddyName}记`}</button>}
+          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(measurementError) || Boolean(ctx.editId && !editing)} onClick={() => save()}>{`保存第${ref.ordinal}组`}</button>
+          {quickBuddyAvailable && <button type="button" className="btn btn-ghost" disabled={ownerMismatch || Boolean(measurementError)} onClick={() => save(true)}>{`保存并帮${quickBuddyName}记`}</button>}
         </footer>
       </Sheet>
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}

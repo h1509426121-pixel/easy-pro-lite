@@ -1,3 +1,4 @@
+import { completeMeasurementError } from '../core/dataProgress.js'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { listDate, localDate } from '../core/date.js'
 import { displayedInput, inputDraftValue, parseEntryNumber } from '../core/entryDraft.js'
@@ -54,7 +55,8 @@ export function partnerRecordPayload(draft, today = localDate()) {
   const reps = parseEntryNumber(draft.reps, true)
   if (Number.isNaN(weight) || (weight !== null && weight < 0)) throw new Error('请输入有效的非负重量')
   if (reps !== null && (!Number.isSafeInteger(reps) || reps < 0)) throw new Error('请输入有效的次数、时长或距离')
-  if (weight === null && reps === null) throw new Error('请至少填写重量或次数')
+  const incomplete = completeMeasurementError({mode:draft.mode, weight, reps})
+  if (incomplete) throw new Error(incomplete)
   const note = text(draft.note)
   const base = { day: draft.day, movementId: move.id, movementName: move.name, equipmentId: draft.equipmentId || '',
     mode: draft.mode, weight, reps, perSide: !isTimed(move.id) && !isDistance(move.id) && Boolean(draft.perSide), note }
@@ -420,6 +422,7 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
     setMessage('')
     void session.save(latest.current.buddy, draft, event.detail)
   }
+  const incomplete = completeMeasurementError({mode:draft.mode,weight:weighted ? parseEntryNumber(draft.weight) : null,reps:parseEntryNumber(draft.reps,true)})
   const repLabel = distance ? '距离' : timed ? '时长' : draft.perSide ? '每侧次数' : '次数'
   const repUnit = distance ? '米' : timed ? '秒' : draft.perSide ? '次/侧' : '次'
   const kg = todayOnly && draft.mode !== 'assisted' ? weightModeUnit(draft.mode) : draft.mode === 'plates' ? 'kg/侧' : draft.mode === 'dumbbell' ? 'kg/只' : 'kg'
@@ -457,7 +460,7 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
       </div>
       {(message || state.error) && <p role="alert" className="error sheet-inline-error">{message || state.error}</p>}
       <footer className={'sheet-foot set-foot' + (onNextOwnSet && savedInThisForm && !state.pending && !state.blocked ? ' buddy-quick-foot' : '')}>
-        <button type="button" className="btn btn-lg btn-primary set-save" disabled={state.busy || state.blocked || state.cooldown || !move || open === false} onClick={save}>
+        <button type="button" className="btn btn-lg btn-primary set-save" disabled={state.busy || state.blocked || state.cooldown || !move || (!state.pending && Boolean(incomplete)) || open === false} onClick={save}>
           {state.busy ? '正在提交…' : state.blocked ? '授权已失效' : state.pending ? '重试确认本组' : savedInThisForm ? '再记一组' : '提交一组'}
         </button>
         {onNextOwnSet && savedInThisForm && !state.pending && !state.blocked && <button type="button" className="btn btn-ghost" disabled={state.busy || open === false} onClick={onNextOwnSet}>记我的下一组</button>}

@@ -33,12 +33,12 @@ describe('versioned new plan record intent with unchanged historical accounting'
     expect(dayPlan(filled,'p',day).moves[0].done).toBe(2)
     expect(doc.sets[1].weight).toBeNull()
   })
-  it.each([false,true])('keeps exact pre-version stored semantics through save and restore for genuine historical rows',generic=>{
+  it.each([false,true])('keeps old attribution and exact rows but counts only complete work across restore',generic=>{
     const {doc,slot,fields}=setup(generic)
     const historical=[makeSet(fields()),makeSet(fields({weight:null,planSlotId:slot})),makeSet(fields({planSlotId:null}))]
     doc.sets=historical
     const initial=dayPlan(doc,'p',day).moves[0].done
-    expect(initial).toBe(generic?1:3)
+    expect(initial).toBe(generic?1:2)
     const recovered=importBackup(exportBackup(doc))
     expect(recovered.sets).toEqual(historical)
     expect(dayPlan(recovered,'p',day).moves[0].done).toBe(initial)

@@ -143,8 +143,8 @@ try:
   # 2. Normal own save with an authorized buddy remains normal, does not open partner modal.
   close_dlg(a,'选择训练人');os=open_own(a)
   expect(os.get_by_role('spinbutton').nth(0)).to_have_value('')
-  expect(os.get_by_role('button',name='先存次数，重量后补',exact=True)).to_be_visible()
-  expect(quick_pending(os)).to_be_visible();expect(quick(os)).to_have_count(0)
+  expect(os.locator('.set-save')).to_be_disabled()
+  expect(quick_pending(os)).to_have_count(0);expect(quick(os)).to_be_disabled()
   # Entering a valid weight must update both labels before any commit occurs.
   set_values(os,20,5)
   expect(quick(os)).to_be_visible();expect(quick_pending(os)).to_have_count(0)
@@ -247,24 +247,21 @@ try:
   a.get_by_role('dialog',name='选择动作').get_by_role('button',name='哑铃弯举',exact=True).click()
   verify_values(bd,'','');assert len(records)==3
   print('PASS 13: duplicate authorized peer names have distinct ID-backed labels and no draft leakage',flush=True)
-  # 14. A deliberately incomplete own group may start an explicit partner
-  # flow, but remains one local pending record and does not submit for the peer.
+  # 14. Incomplete own group cannot save or start a buddy flow.
   close_dlg(a,'训练搭子代记')
   pair.discard((ids[2],ids[0]));pair.discard((ids[0],ids[2]))
   expect(peer_row(a,'乙')).to_have_count(1,timeout=20000)
   close_dlg(a,'选择训练人');os=open_own(a,'平板杠铃卧推')
   set_values(os,33,9);expect(quick(os)).to_be_visible()
   os.get_by_role('spinbutton').nth(0).fill('')
-  expect(os.get_by_role('button',name='先存次数，重量后补',exact=True)).to_be_visible()
-  expect(quick_pending(os)).to_be_visible();expect(quick(os)).to_have_count(0)
+  expect(os.locator('.set-save')).to_be_disabled()
+  expect(quick_pending(os)).to_have_count(0);expect(quick(os)).to_be_disabled()
   before=own_sets(a,ids[0]);before_peers=len(records)
-  quick_pending(os).click();bd=buddy_dlg(a)
-  expect(bd.get_by_role('heading',name='帮 乙 记一组')).to_be_visible()
-  expect(bd.get_by_role('button',name='选择动作')).to_contain_text('平板杠铃卧推')
-  verify_values(bd,'','');expect(own_next(bd)).to_have_count(0)
-  after=own_sets(a,ids[0]);assert len(after)==len(before)+1 and len(records)==before_peers
-  assert after[:-1]==before and after[-1]['profileId']==before[0]['profileId'] and after[-1]['weight'] is None and after[-1]['reps']==9
-  print('PASS 14: pending label/explicit transition persists exactly one incomplete own row, no unintended partner submission or values',flush=True)
+  expect(quick(os)).to_be_disabled()
+  assert own_sets(a,ids[0])==before and len(records)==before_peers
+  expect(buddy_dlg(a)).to_have_count(0)
+  set_values(os,33,9);expect(quick(os)).to_be_enabled()
+  print('PASS 14: incomplete group cannot save or launch buddy; complete draft remains available',flush=True)
   assert not errors,errors
   browser.close()
 finally:server.shutdown()

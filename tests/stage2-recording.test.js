@@ -1,5 +1,6 @@
 import { describe,it,expect } from 'vitest'
-import { pendingSaveLabel, prefillFor } from '../src/components/SetSheet.jsx'
+import { prefillFor } from '../src/components/SetSheet.jsx'
+import { completeMeasurementError } from '../src/core/dataProgress.js'
 import { activeTrialRepeatDraft } from '../src/core/setReference.js'
 const day='2026-12-27'
 const context={profileId:'p',movementId:'preset:hack-squat',day,equipmentId:''}
@@ -29,14 +30,12 @@ describe('active-session continuation defaults',()=>{
  })
 })
 
-describe('plain incomplete-record save labels',()=>{
- it('promises to fill only the measurement actually missing',()=>{
-   expect(pendingSaveLabel({mode:'plates',weight:null,reps:10})).toBe('先存次数，重量后补')
-   expect(pendingSaveLabel({mode:'total',weight:20,reps:null})).toBe('先存重量，次数后补')
-   expect(pendingSaveLabel({mode:'body',weight:null,reps:0})).toBe('保存记录，次数后补')
-   expect(pendingSaveLabel({mode:'total',weight:null,reps:0})).toBe('保存记录，稍后补全')
-   expect(pendingSaveLabel({mode:'total',weight:null,reps:30,timed:true})).toBe('先存时长，重量后补')
-   expect(pendingSaveLabel({mode:'total',weight:null,reps:100,distance:true})).toBe('先存距离，重量后补')
+describe('required real training measurements',()=>{
+ it('requires positive complete quantities and non-negative weighted loads',()=>{
+   for (const bad of [{mode:'plates',weight:null,reps:10},{mode:'total',weight:20,reps:null},{mode:'body',weight:null,reps:0},{mode:'total',weight:null,reps:0},{mode:'assisted',weight:-1,reps:8},{mode:'dumbbell',weight:Infinity,reps:8},{mode:'total',weight:20,reps:1.5}])
+     expect(completeMeasurementError(bad)).not.toBe('')
+   for (const valid of [{mode:'plates',weight:0,reps:10},{mode:'total',weight:20,reps:10},{mode:'body',weight:null,reps:45},{mode:'bar',weight:null,reps:12},{mode:'assisted',weight:30,reps:8},{mode:'dumbbell',weight:4,reps:100}])
+     expect(completeMeasurementError(valid)).toBe('')
  })
 })
 

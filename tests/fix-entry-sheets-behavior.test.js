@@ -178,7 +178,7 @@ describe('pinned training person and inline write errors',()=>{
   })
 })
 
-describe('generic pending save affordance and feedback',()=>{
+describe('complete set save affordance and feedback',()=>{
   const ctx={movementId:fields.movementId,day:fields.day,equipmentId:''}
   const button=tree=>find(tree,p=>p.className?.includes('set-save'))
   const label=tree=>[button(tree).props.children].flat().join('')
@@ -187,7 +187,7 @@ describe('generic pending save affordance and feedback',()=>{
     env.store.document.profiles=[env.store.profile]
     env.store.document.plans=[]
   }
-  it('clearly saves an incomplete draft, and never emits a growth or haptic event',()=>{
+  it('rejects incomplete drafts and never emits a growth or haptic event',()=>{
     generic()
     const notify=vi.fn()
     const view=render(SetSheet,ctx,{onTrainingSaved:notify})
@@ -195,13 +195,16 @@ describe('generic pending save affordance and feedback',()=>{
     save(view);expect(env.store.commit).not.toHaveBeenCalled()
     find(view,p=>p.label==='次数'&&p.unit).props.onChange('12')
     const entered=render(SetSheet,ctx,{onTrainingSaved:notify})
-    expect(label(entered)).toBe('先存次数，重量后补')
+    expect(button(entered).props.disabled).toBe(true)
     save(entered)
+    expect(env.store.commit).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+    find(entered,p=>p.label==='重量'&&p.unit).props.onChange('0')
+    save(render(SetSheet,ctx,{onTrainingSaved:notify}))
     expect(env.store.commit).toHaveBeenCalledOnce()
-    expect(env.store.commit.mock.calls[0][0].sets.at(-1)).toMatchObject({weight:null,reps:12})
-    expect(notify).toHaveBeenCalledWith(null,'已保存待补')
+    expect(env.store.commit.mock.calls[0][0].sets.at(-1)).toMatchObject({weight:0,reps:12})
   })
-  it('preserves explicit ambiguity for pending saves without producing a progress or haptic event',()=>{
+  it('does not save incomplete ambiguous groups; complete group preserves explicit review',()=>{
     generic()
     const notify=vi.fn(), choices=['["old",1,"move-a"]','["old",1,"move-b"]']
     env.store.getCurrentDocument=()=>env.store.document
@@ -209,9 +212,13 @@ describe('generic pending save affordance and feedback',()=>{
     const pending=render(SetSheet,{...ctx,planReviewSlots:choices},{onTrainingSaved:notify})
     find(pending,p=>p.label==='次数'&&p.unit).props.onChange('12')
     save(render(SetSheet,{...ctx,planReviewSlots:choices},{onTrainingSaved:notify}))
+    expect(env.store.document.sets).toHaveLength(0)
+    expect(notify).not.toHaveBeenCalled()
+    find(render(SetSheet,{...ctx,planReviewSlots:choices}),p=>p.label==='重量'&&p.unit).props.onChange('10')
+    save(render(SetSheet,{...ctx,planReviewSlots:choices},{onTrainingSaved:notify}))
     const row=env.store.document.sets.at(-1)
-    expect(row).toMatchObject({planIntentVersion:1,planSlotId:null,weight:null})
-    expect(notify).toHaveBeenCalledWith(null,'已保存待补',{record:row,planReviewSlots:choices})
+    expect(row).toMatchObject({planIntentVersion:1,planSlotId:null,weight:10})
+    expect(notify.mock.calls[0][2]).toMatchObject({record:row,planReviewSlots:choices})
     expect(row).not.toHaveProperty('planReviewSlots')
   })
   it('the plus form inherits the actual active workout counting mode and values',()=>{
@@ -250,7 +257,7 @@ describe('generic pending save affordance and feedback',()=>{
       expect(find(render(SetSheet,{...ctx,loadContext:'machine:甲'}),p=>p.label==='重量'&&p.unit).props.value).toBe(20)
     } finally { vi.unstubAllEnvs() }
   })
-  it('keeps two-argument notification for pending saves even in the friend trial',()=>{
+  it('blocks incomplete save even in the friend trial',()=>{
     vi.stubEnv('VITE_EASY_FRIEND_TRIAL_STAGE1','true')
     try {
       generic()
@@ -258,10 +265,10 @@ describe('generic pending save affordance and feedback',()=>{
       const view=render(SetSheet,ctx,{onTrainingSaved:notify})
       find(view,p=>p.label==='次数'&&p.unit).props.onChange('12')
       const entered=render(SetSheet,ctx,{onTrainingSaved:notify})
-      expect(label(entered)).toBe('先存次数，重量后补')
+      expect(button(entered).props.disabled).toBe(true)
       save(entered)
-      expect(notify).toHaveBeenCalledWith(null,'已保存待补')
-      expect(notify.mock.calls[0]).toHaveLength(2)
+      expect(notify).not.toHaveBeenCalled()
+      expect(env.store.commit).not.toHaveBeenCalled()
     } finally { vi.unstubAllEnvs() }
   })
   it.each([false,true])('undo uses the durable stamped record; remote edit=%s', edited=>{
@@ -300,13 +307,15 @@ describe('generic pending save affordance and feedback',()=>{
     const edit={editId:'warm'}
     expect(label(render(SetSheet,edit))).toMatch(/^保存第/)
     find(render(SetSheet,edit),p=>p.label==='次数'&&p.unit).props.onChange('')
-    expect(label(render(SetSheet,edit))).toBe('先存重量，次数后补')
+    expect(button(render(SetSheet,edit)).props.disabled).toBe(true)
   })
-  it('legacy training also explains exactly what an incomplete save contains',()=>{
+  it('legacy training also refuses incomplete saves',()=>{
     const view=render(SetSheet,{...ctx,equipmentId:'eq-29'})
     expect(button(view).props.disabled).toBe(true)
     find(view,p=>p.label==='次数'&&p.unit).props.onChange('12')
-    expect(label(render(SetSheet,{...ctx,equipmentId:'eq-29'}))).toBe('先存次数，重量后补')
+    const incomplete=render(SetSheet,{...ctx,equipmentId:'eq-29'})
+    expect(button(incomplete).props.disabled).toBe(true)
+    save(incomplete);expect(env.store.commit).not.toHaveBeenCalled()
   })
 })
 

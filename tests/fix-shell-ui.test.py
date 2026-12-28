@@ -57,7 +57,7 @@ class TestShell(unittest.TestCase):
         page.get_by_role("button", name="选择自由加练动作", exact=True).click()
         page.get_by_role("searchbox",name="搜索动作，或输入新动作名称",exact=True).fill("哑铃弯举")
         page.get_by_role("button", name="哑铃弯举", exact=False).first.click()
-        page.get_by_text("更多选项", exact=True).click()
+        page.locator(".record-set-sheet .more-options summary").click()
         page.get_by_placeholder("可不填").fill("synthetic-unsaved-note")
         page.get_by_role("button", name="更换", exact=True).click()
         page.route("**/assets/MapPage-*.js", lambda r: r.abort())
@@ -67,7 +67,7 @@ class TestShell(unittest.TestCase):
         expect(alert.get_by_role("button", name="重新载入应用")).to_have_count(0,timeout=1500)
         alert.get_by_role("button", name="返回训练").click()
         note = page.get_by_placeholder("可不填")
-        if not note.is_visible(): page.get_by_text("更多选项",exact=True).click()
+        if not note.is_visible(): page.locator(".record-set-sheet .more-options summary").click()
         expect(note).to_have_value("synthetic-unsaved-note")
 
     def test_last_profile_tombstone_requires_explicit_local_recovery(self):

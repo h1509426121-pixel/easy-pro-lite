@@ -86,6 +86,8 @@ describe('same dashboard without or with a map', () => {
       expect(summary.recorded.total).toEqual({days:4,sets:3,sports:1,weeks:2})
       expect(summary.recorded.week).toEqual({days:3,sets:2,sports:1})
       expect(summary.total).toEqual({days:2,sets:1,sports:1,weeks:2})
+      expect(summary.activity.total).toEqual({days:3,sets:2,sports:1,weeks:2})
+      expect(summary.activity.week).toEqual({days:2,sets:1,sports:1})
       expect(summary.week).toEqual({days:1,sets:0,sports:1})
       expect(summary).toMatchObject({pending:1,warmups:1,saved:3})
     }

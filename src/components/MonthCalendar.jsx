@@ -98,12 +98,12 @@ export default function MonthCalendar({ month, onMonth, value = '', onPick, mark
           if (!day) return <span key={`blank-${index}`} className="cal-cell" />
           const mark = marks[day]
           const current = day === today ? 'date' : undefined
-          const kind = mark ? (mark.sets.length ? 'sets' : 'sports') : ''
+          const kind = mark?.sets.length ? 'sets' : mark?.sports.length ? 'sports' : ''
           const classes = ['cal-cell', kind ? `is-${kind}` : '', day === today ? 'is-today' : '', day === value ? 'is-selected' : ''].filter(Boolean).join(' ')
           const text = Number(day.slice(8))
           // 数字单独包一层、固定居中；打点圆点走绝对定位，结构上有 / 没有点、是否选中都一样。
-          if (!onPick || (onlyMarked && !kind)) return <span key={day} className={classes} aria-current={current}><span className="cal-num">{text}</span>{kind && <i className="cal-dot" />}</span>
-          const spoken = [listDate(day), kind === 'sets' ? `力量训练 ${mark.sets.length} 组` : kind === 'sports' ? '只有其他运动' : ''].filter(Boolean).join('，')
+          if (!onPick || (onlyMarked && !mark)) return <span key={day} className={classes} aria-current={current}><span className="cal-num">{text}</span>{kind && <i className="cal-dot" />}</span>
+          const spoken = [listDate(day), kind === 'sets' ? `力量训练 ${mark.sets.length} 组` : kind === 'sports' ? '只有其他运动' : mark ? '有历史记录' : ''].filter(Boolean).join('，')
           return (
             <button key={day} type="button" className={classes} onClick={() => onPick(day)} aria-label={spoken} aria-current={current} aria-pressed={value ? day === value : undefined}>
               <span className="cal-num">{text}</span>

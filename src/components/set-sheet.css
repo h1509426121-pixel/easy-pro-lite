@@ -13,3 +13,5 @@
 .record-set-sheet .ref-readonly { flex-wrap: wrap; gap: 2px 8px; }
 .record-set-sheet .ref-readonly .ref-bar-right { min-width: 0; max-width: 100%; flex: 1 1 auto; }
 .record-set-sheet .ref-readonly .ref-bar-right strong { white-space: normal; overflow-wrap: anywhere; }
+
+.set-machine-tag { min-width:0; overflow-wrap:anywhere; }

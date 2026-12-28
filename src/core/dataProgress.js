@@ -11,6 +11,14 @@ export const isPendingTrainingSet = set => !isCountablePlanSet(
   set?.setType === 'warmup' ? { ...set, setType: 'work' } : set
 )
 
+// New manual entries must have real measurements; old imported or synced
+// partial rows remain valid archival data, not completed work.
+export function completeMeasurementError({mode, weight, reps}) {
+  if (!Number.isSafeInteger(reps) || reps <= 0) return '请填写有效的次数、时长或距离'
+  if (isPendingTrainingSet({mode, weight, reps})) return '请填写有效的重量和计重方式'
+  return ''
+}
+
 const throughToday = (rows, profileId, today) =>
   datedProfileRows(rows, profileId).valid.filter(row => row.day <= today)
 
@@ -25,6 +33,7 @@ export function effectiveTrainingSummary(document, profileId, today) {
   return {
     ...completed,
     recorded: sets.length === effective.sets.length ? completed : counts({ sets, sports }),
+    activity: pending.length ? counts({ sets: sets.filter(set => !isPendingTrainingSet(set)), sports }) : counts({ sets, sports }),
     saved: sets.length,
     pending: pending.length,
     pendingWeek: weekStats({sets:pending,sports:[]},profileId,today).sets,

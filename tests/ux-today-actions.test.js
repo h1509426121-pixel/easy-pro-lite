@@ -184,15 +184,15 @@ describe('generic new training actions',()=>{
    expect(find(node,n=>n.props?.mood==='rest'||n.props?.mood==='completed')).toBeFalsy()
    expect(find(node,n=>n.props?.role==='progressbar')).toBeFalsy()
  })
- it('uses the same count and actionable pending label with or without session actions',()=>{
+ it('uses the same complete count without a debt label or button',()=>{
    env.store.document.sets=[
      {id:'complete',profileId:'p',day,movementId:'preset:bench-press',mode:'total',weight:20,reps:10},
      {id:'pending',profileId:'p',day,movementId:'preset:bench-press',mode:'total',weight:null,reps:10}
    ]
    for(const trialSession of [null,{}]){
      const view=render({showPlanSetup:true,trialSession})
-     expect(find(view,n=>n.props?.className==='day-count-unit').props.children).toBe(' 组完成 · 1 组待补')
-     expect(find(view,n=>n.props?.className?.includes('today-pending')).props.children).toBe('补齐 1 组')
+     expect(find(view,n=>n.props?.className==='day-count-unit').props.children).toBe(' 组')
+     expect(find(view,n=>n.props?.className?.includes('today-pending'))).toBeFalsy()
    }
  })
  it('keeps free training after a pending group; edits the same saved row, never falsely shows rest or empty management',()=>{
@@ -208,12 +208,15 @@ describe('generic new training actions',()=>{
    expect(find(view,n=>n.props?.mood==='rest')).toBeFalsy()
    expect(find(view,n=>n.props?.children==='管理')).toBeFalsy()
    const progress=find(view,n=>n.type===SetProgress)
-   expect(progress.props).toMatchObject({done:0,pending:1})
-   find(view,n=>n.props?.className?.includes('today-pending')).props.onClick()
+   expect(progress.props).toMatchObject({done:0})
+   expect(find(view,n=>n.props?.className?.includes('today-pending'))).toBeFalsy()
+   const details=find(view,n=>Array.isArray(n.props?.rows)&&n.props.rows.some(r=>r.id==='p1'))
+   expect(details.props.rows).toEqual([row])
+   details.props.onEdit(row.id)
    expect(onOpenSet).toHaveBeenCalledWith({editId:'p1'})
    env.store.document.sets=[{...row,weight:0}]
    const done=render({showPlanSetup:true})
-   expect(find(done,n=>n.type===SetProgress).props).toMatchObject({done:1,pending:0})
+   expect(find(done,n=>n.type===SetProgress).props).toMatchObject({done:1})
    expect(find(done,n=>n.props?.mood==='rest')).toBeFalsy()
  })
  it('keeps one plus and undo for an active completed free row without a duplicate quick-repeat button',()=>{
@@ -278,6 +281,12 @@ describe('generic new training actions',()=>{
    const details=find(node,n=>Array.isArray(n.props?.rows)&&n.props.rows.some(r=>r.id==='x'))
    expect(details).toBeTruthy()
    expect(details.props.onEdit).toBeTypeOf('function')
+   expect(find(node,n=>n.props?.className==='skip-list')).toBeFalsy()
+   env.store.updateDevice=vi.fn()
+   find(node,n=>n.props?.children==='管理').props.onClick()
+   const restore=find(render(),n=>n.props?.['aria-label']==='恢复 卧推')
+   expect(restore).toBeTruthy();restore.props.onClick()
+   expect(env.store.commit).toHaveBeenCalledOnce()
  })
  it('map opt-in is a display setting: generic planned plus still carries the slot; explicit free picker passes null',()=>{
    const m={id:'preset:bench-press',name:'卧推',pointId:'eq-29',targetSets:3}

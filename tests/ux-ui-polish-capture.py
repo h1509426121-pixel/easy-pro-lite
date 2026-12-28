@@ -127,14 +127,18 @@ def free(browser,w,h,th):
             capture(p,'06-short-viewport',w,th)
             p.set_viewport_size({'width':w,'height':h});inp.press('Enter');expect(p.get_by_role('spinbutton',name='次数',exact=True)).to_be_focused()
             p.get_by_role('spinbutton',name='次数',exact=True).press('Enter')
+        if not p.locator('.set-save').is_enabled(): inp.fill('0')
         p.locator('.set-save').click();p.wait_for_function("JSON.parse(localStorage['easy-pro-store-v1']).sets.length===1")
+        # Simulate an archived partial row without allowing new incomplete saves.
+        if read(p)['sets'][0]['weight'] is not None:
+            p.evaluate("()=>{const k='easy-pro-store-v1',d=JSON.parse(localStorage.getItem(k));d.sets[0].weight=null;localStorage.setItem(k,JSON.stringify(d));}")
         original=read(p)['sets'][0]; assert original['reps']==12,original
         p.reload();expect(b(p,'设置')).to_be_visible();capture(p,'07-free-saved',w,th)
         click(p,'数据');capture(p,'08-data-pending',w,th)
         if a.stage=='after':
             growth_empty(p)
-            zone=p.locator('.data-page');expect(zone.locator('.data-pending-card summary')).to_have_text('1 组待补')
-            expect(zone.locator('.data-summary-card').first).to_contain_text('0 组完成')
+            zone=p.locator('.data-page');expect(zone.locator('.data-pending-card summary')).to_have_count(0)
+            expect(zone.locator('.data-summary-card').first).to_contain_text('0 组')
         click(p,'训练历史');dlg=p.get_by_role('dialog',name='训练历史')
         expect(dlg).to_be_visible();capture(p,'09-history',w,th)
         dlg.locator('button.record').first.click();form(p).fill('40');p.locator('.set-save').click()

@@ -26,6 +26,7 @@ describe('statistics audit regression', () => {
     const a=record('a','2026-12-24',{movementId:'preset:plank',mode:'body',weight:null,equipmentId:'',reps:990})
     const b={...a,id:'b',day:'2026-12-25',reps:1000}
     expect(growthEligible(b,{timed:true})).toBe(true)
+    expect(growthEligible({...b,mode:'total',weight:null,equipmentId:'eq-29'},{timed:true})).toBe(false)
     expect(growthSummary([a,b],{start:'2026-12-25',end:'2026-12-25',isTimed:()=>true})[0].delta).toBe(10)
     expect(growthEligible({...b,mode:'total',weight:20,equipmentId:'eq-29'},{timed:false})).toBe(false)
   })

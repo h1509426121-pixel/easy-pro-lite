@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import { localDate } from '../core/date.js'
+import { isPendingTrainingSet } from '../core/dataProgress.js'
 import { historyDays } from '../core/stats.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
@@ -17,7 +18,7 @@ export default function DateSheet({ value, onPick, onClose, open, title = 'é€‰æ‹
   const { document, profile } = useStore()
   const today = localDate()
   const [month, setMonth] = useState(() => (value || today).slice(0, 7))
-  const marks = useMemo(() => Object.fromEntries(historyDays(document, profile.id).map((entry) => [entry.day, entry])), [document, profile.id])
+  const marks = useMemo(() => Object.fromEntries(historyDays(document, profile.id).map(entry => [entry.day,{...entry,sets:entry.sets.filter(set=>!isPendingTrainingSet(set))}])), [document, profile.id])
   const choose = (day) => {
     onClose()
     onPick(day)

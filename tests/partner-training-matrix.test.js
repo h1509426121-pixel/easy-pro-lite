@@ -10,8 +10,8 @@ const owner='11000000-0000-4000-8000-000000000001', helper='11000000-0000-4000-8
 const buddy={id:owner,allow:true}
 const ack={owner_id:owner,entry_id:'lite-partner:33000000-0000-4000-8000-000000000001',duplicate:false}
 describe('metric matrix – independent training cases',()=>{
- it('TR01 deliberately empty both metrics is not a group',()=>expect(()=>base({weight:'',reps:''})).toThrow('至少'))
- it('TR02 zero is intentionally entered and is not interpreted as empty',()=>expect(base({weight:'0',reps:''})).toMatchObject({weight:0,reps:null}))
+ it('TR01 deliberately empty both metrics is not a group',()=>expect(()=>base({weight:'',reps:''})).toThrow('有效'))
+ it('TR02 zero weight is valid only with a complete quantity',()=>{expect(()=>base({weight:'0',reps:''})).toThrow();expect(base({weight:'0',reps:'10'})).toMatchObject({weight:0,reps:10})})
  it('TR03 fractional weight is preserved, fractional count and nonfinite weight rejected',()=>{
   expect(base({weight:'7.125',reps:'12'})).toMatchObject({weight:7.125,reps:12})
   expect(()=>base({reps:'2.1'})).toThrow()

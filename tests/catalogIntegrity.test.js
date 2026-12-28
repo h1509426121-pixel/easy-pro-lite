@@ -33,7 +33,7 @@ describe('目录与旧记录', () => {
       expect(movementOptions(movements).filter(m=>m.name==='悬垂举腿')).toHaveLength(1)
       expect(defaultMode('custom:old')).toBe('body')
       expect(resolveEquipmentForMove([],{profileId:'a',move:{id}})).toBe('eq-03d')
-      const sets = ['a','b'].flatMap((profileId,i)=>(i?[5,5,3]:[7,6,4]).map(reps=>({profileId,reps,day:'2026-12-18',movementId:'custom:old',equipmentId:'eq-03d'})))
+      const sets = ['a','b'].flatMap((profileId,i)=>(i?[5,5,3]:[7,6,4]).map(reps=>({profileId,reps,mode:'body',weight:null,day:'2026-12-18',movementId:'custom:old',equipmentId:'eq-03d'})))
       const plans=['a','b'].map(profileId=>({entryType:'planScheme',profileId,active:true,days:{5:{moves:[{id,target:'3 组'}]}}}))
       for(const profile of ['a','b']){
         const m=dayPlan({plans,sets},profile,'2026-12-18').moves[0]

@@ -91,6 +91,7 @@ jobs:
           CHROMIUM_PATH: /usr/bin/google-chrome
         run: |
           python3 tests/stage2-recording-browser.py
+          python3 tests/no-training-debt-browser.py
           python3 tests/stage2-guest-consent-browser.py
           python3 tests/ux-stage2-settings.py
           python3 tests/ux-unified-account-entry.py

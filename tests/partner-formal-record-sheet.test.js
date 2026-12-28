@@ -43,13 +43,26 @@ describe('formal account Lite native helper sheet',()=>{
   expect(await controller(f.client).save(buddy,draft)).toBe(false)
   expect(submit).not.toHaveBeenCalled()
  })
- it('native payload supports all count modes, partial/zero fields and custom exact opaque names, not old full-app mapping',()=>{
+ it('native payload supports all count modes, complete and zero-weight fields and custom exact opaque names, not old full-app mapping',()=>{
   expect(partnerRecordPayload(draft,'2026-12-25')).toMatchObject({movementId:'preset:bench-press',movementName:'平板杠铃卧推',mode:'plates',weight:17.25,reps:9,equipmentId:'eq-29'})
   expect(partnerRecordPayload({...draft,movementId:'preset:farmers-walk',equipmentId:'',mode:'dumbbell',reps:'30'},'2026-12-25')).toMatchObject({movementId:'preset:farmers-walk',reps:30})
-  expect(partnerRecordPayload({...draft,reps:'',weight:'0'},'2026-12-25')).toMatchObject({reps:null,weight:0})
+  expect(()=>partnerRecordPayload({...draft,reps:'',weight:'0'},'2026-12-25')).toThrow()
+  expect(partnerRecordPayload({...draft,reps:'12',weight:'0'},'2026-12-25')).toMatchObject({reps:12,weight:0})
   const custom={...draft,movementId:'custom:real-id',movementName:'原始名称',equipmentId:'',mode:'total'}
   expect(partnerRecordPayload(custom,'2026-12-25')).toMatchObject({movementId:'custom:real-id',movementName:'原始名称'})
   expect(()=>partnerRecordPayload({...draft,weight:'-1'},'2026-12-25')).toThrow()
+ })
+ it('rejects a newly incomplete buddy form but preserves an old in-flight original exactly',async()=>{
+  const f=fake(),s=controller(f.client)
+  expect(await s.save(buddy,{...draft,weight:''})).toBe(false)
+  expect(f.client.submit).not.toHaveBeenCalled()
+  const original={clientId:'legacy-inflight',payload:{...partnerRecordPayload(draft,'2026-12-25'),weight:null}}
+  expect(f.client.saveDraft(owner,original,helper)).toBe(true)
+  const reopened=controller(f.client)
+  expect(reopened.getSnapshot().pending).toEqual(original)
+  expect(await reopened.save(buddy,{...draft,weight:'99'})).toBe(true)
+  expect(f.client.submit).toHaveBeenCalledWith(owner,original.clientId,original.payload,helper)
+  expect(f.pending()).toBeNull()
  })
  it('never submits to a stale different owner; double tap while awaiting ACK and later repeated group use correct distinct IDs',async()=>{
   const d=deferred(),submit=vi.fn().mockReturnValueOnce(d.promise).mockResolvedValueOnce(validAck)

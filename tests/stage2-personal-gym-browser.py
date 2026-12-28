@@ -183,16 +183,20 @@ try:
   p.get_by_role('button',name='倒蹬，记一组',exact=True).click()
   form=p.locator('.record-set-sheet')
   expect(form.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('')
+  summary=p.locator('.record-set-sheet .more-options summary')
+  if not summary.evaluate('e=>e.parentElement.open'): summary.click()
   form.get_by_role('button',name='器械标记（选填）').click()
   p.get_by_role('button',name='新腿举器械',exact=True).click()
   expect(form.get_by_role('button',name='器械标记（选填）')).to_contain_text('新腿举器械')
   expect(form.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('')
   expect(form.locator('.metric-unit').first).to_have_text('kg 总重')
   form.get_by_role('spinbutton',name='重量',exact=True).fill('32')
+  expect(form.locator('.set-save')).to_be_disabled()
+  form.get_by_role('spinbutton',name='次数',exact=True).fill('10')
   form.locator('.set-save').click()
   expect(form).to_have_count(0)
   saved=read(p)['sets']
-  assert saved[:-1]==before and saved[-1]['loadContext']=='machine:新腿举器械' and saved[-1]['weight']==32
+  assert saved[:-1]==before and saved[-1]['loadContext']=='machine:新腿举器械' and saved[-1]['weight']==32 and saved[-1]['reps']==10
   assert not calls,calls
   c.close();print('PASS named but unrecorded own map station appears in ordinary record chooser, uncertain old loads remain untouched',flush=True)
   # A friend with history from a different gym must be able to map a new

@@ -67,7 +67,7 @@ def save(p,weight,reps,**kw):
  if weight is not None:value(p,'重量').fill(str(weight))
  else:value(p,'重量').fill('')
  value(p,'次数').fill(str(reps))
- if weight is None:expect(sheet(p).locator('.set-save')).to_have_text('先存次数，重量后补')
+ assert weight is not None
  sheet(p).locator('.set-save').click()
  expect(sheet(p)).to_have_count(0)
  after=read(p)
@@ -118,9 +118,9 @@ def workout(browser,kind):
  try:
   r=plan_row(p)
   expect(r).to_be_visible()
-  # Pre-upgrade counting policy: legacy mapped profile counts all five
-  # attached historical rows, independent profile counts valid work/zero only.
-  base=5 if kind in 'AB' else 2
+  # Old mapping attribution stays intact; missing measurements and warmups
+  # are excluded for every profile. Legacy explicit-null fallback remains.
+  base=3 if kind in 'AB' else 2
   check(kind+' legacy raw rows and displayed progress',lambda:eq_value(progress(p),base))
   check(kind+' loaded original exactly',lambda:eq_value(read(p)['sets'],original['sets']))
   # Real save in plan via its '+' button, or in D via an existing named tile
@@ -143,12 +143,11 @@ def workout(browser,kind):
   check(kind+' first save explicit planned attribution',lambda:eq_value((completed.get('planIntentVersion'),completed.get('planSlotId')),(1,SLOT)))
   b(p,'训练').click()
   check(kind+' valid work increments by one',lambda:eq_value(progress(p),base+1))
-  open_planned(p);pending=save(p,None,9)
-  check(kind+' pending stored but does not increase plan',lambda:eq_value(progress(p),base+1))
-  check(kind+' pending plan attribution',lambda:eq_value((pending.get('planIntentVersion'),pending.get('planSlotId')),(1,SLOT)))
+  open_planned(p);before_partial=read(p);value(p,'重量').fill('');value(p,'次数').fill('9');expect(sheet(p).locator('.set-save')).to_be_disabled()
+  check(kind+' incomplete draft not stored',lambda:eq_value(read(p),before_partial))
   if os.environ.get('SCREENSHOT_DIR'):
    screen_dir=Path(os.environ['SCREENSHOT_DIR']);screen_dir.mkdir(parents=True,exist_ok=True);p.screenshot(path=str(screen_dir/(kind+'-pending.png')),animations='disabled')
-  open_planned(p);zero=save(p,0,10)
+  zero=save(p,0,10)
   check(kind+' measured zero is valid, not pending',lambda:eq_value(progress(p),base+2))
   # A different non-planned action must save explicit null in all profiles.
   open_other(p,'哑铃弯举')
@@ -161,13 +160,13 @@ def workout(browser,kind):
    switch(p,'甲');switch(p,'乙')
    check(kind+' legacy switching retains plan & progress',lambda:eq_value(progress(p),base+2))
   p.reload()
-  check(kind+' persisted new valid and pending rows survive reopen',lambda:eq_value(progress(p),base+2))
+  check(kind+' persisted valid rows survive reopen',lambda:eq_value(progress(p),base+2))
   check(kind+' old rows are byte-identical after actual saves & reload',lambda:eq_value(read(p)['sets'][:len(original['sets'])],original['sets']))
   b(p,'数据').click()
   stats=p.locator('.data-summary-card[aria-label="累计训练"]')
-  expect(stats.locator('.data-summary-meta')).to_have_text('7组完成 · 2组待补 · 1组热身')
-  check(kind+' dashboard categories sum to all ten saved sets',lambda:eq_value(sum(int(n) for n in __import__('re').findall(r'\d+',stats.locator('.data-summary-meta').inner_text())),10))
-  expect(p.locator('.data-pending-card summary')).to_have_text('2 组待补')
+  expect(stats.locator('.data-summary-meta')).to_contain_text('7 组 · 1 组热身')
+  check(kind+' historical incomplete row retained but not counted',lambda:eq_value(next(r for r in read(p)['sets'] if r['id']=='legacy-pending')['weight'],None))
+  expect(p.locator('.data-pending-card')).to_have_count(0)
   check(kind+' no live calls or page errors',lambda:eq_value((calls,errs),([],[])))
   out=os.environ.get('SCREENSHOT_DIR')
   if out:
@@ -176,6 +175,8 @@ def workout(browser,kind):
   results.append((kind,str(e)));print('FAIL',kind,traceback.format_exc(),flush=True)
  finally:c.close()
 def choose_machine(p,name):
+ summary=p.locator('.record-set-sheet .more-options summary')
+ if not summary.evaluate('e=>e.parentElement.open'): summary.click()
  b(p,'器械标记（选填）').click()
  b(p,name).click()
 def choose_mode(p,name):

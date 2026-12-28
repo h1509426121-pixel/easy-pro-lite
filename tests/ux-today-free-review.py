@@ -50,27 +50,17 @@ try:
       weight=p.locator('.metric-input').first
       expect(weight).to_have_value('')
       expect(weight).to_have_attribute('placeholder','–')
-      expect(p.locator('.set-save')).to_have_text('先存次数，重量后补')
+      reps=p.get_by_role('spinbutton',name='次数',exact=True);reps.fill('12')
+      expect(p.locator('.set-save')).to_be_disabled()
+      assert saved(p)['sets']==[]
       screen(p,f'{width}-{theme}-empty-weight.png')
+      weight.fill('0');expect(p.locator('.set-save')).to_be_enabled()
       p.locator('.set-save').click()
       p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length===1")
-      expect(p.get_by_text('已保存待补',exact=True)).to_be_visible()
       row=saved(p)['sets'][0]
-      assert row['weight'] is None and row['reps']>0
-      p.reload()
-      expect(p.locator('[data-screen=today] h2').filter(has_text='自由训练')).to_be_visible()
-      expect(p.locator('.rest-card')).to_have_count(0)
-      expect(p.locator('.today-manage-toggle')).to_have_count(0)
-      expect(p.locator('.today-pending')).to_contain_text('补齐 1 组')
-      screen(p,f'{width}-{theme}-saved-pending.png')
-      p.locator('.today-pending').click()
-      p.locator('.metric-input').first.fill('0')
-      expect(p.locator('.set-save')).to_have_text('保存第1组')
-      p.locator('.set-save').click()
-      p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets[0].weight===0")
-      p.reload(); expect(p.locator('.today-pending')).to_have_count(0)
-      current=saved(p)['sets']
-      assert len(current)==1 and current[0]['weight']==0 and all(current[0][k]==row[k] for k in ['id','profileId','day','movementId','reps'])
+      assert row['weight']==0 and row['reps']==12
+      p.reload();expect(p.locator('.today-pending')).to_have_count(0)
+      current=saved(p)['sets'];assert current==[row]
       expect(p.locator('.move-last').filter(has_text='0 kg')).to_be_visible()
       p.get_by_role('button',name='平板杠铃卧推，查看已记录组').first.click()
       p.locator('.record-list .record').first.click()

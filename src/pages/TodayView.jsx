@@ -41,7 +41,7 @@ export function plannedTargetText(target, groups) {
 }
 
 /** 已记组明细：点一下修改，删除要二次确认。计划动作与今日自由加练共用这一套。 */
-function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, confirmId, onEdit, onRemove }) {
+function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, confirmId, onEdit, onRemove, reviews = [], onReview }) {
   return (
     <ul className="record-list set-rows">
       {rows.map((set, index) => {
@@ -51,14 +51,20 @@ function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, con
         const rowItem = EQUIPMENT_BY_ID[set.equipmentId]
         const onOther = rowItem && set.equipmentId !== equipmentId
         const otherMove = planMovementId && canonicalMovementId(planMovementId) !== canonicalMovementId(set.movementId)
+        const review = reviews.find(entry=>entry.id===set.id)
         const actualName = set.movementName || movementName(set.movementId, customMovements || [])
         return (
-          <li key={set.id}>
+          <li key={set.id} className={review ? 'has-plan-review' : undefined}>
             <button type="button" className="record" disabled={!onEdit} onClick={onEdit ? () => onEdit(set.id) : undefined}>
               <span className="equipment-record-title">第 {ordinal} 组{otherMove && <span className="tag">{actualName}</span>}{onOther && <span className="tag">{equipmentLabel(rowItem)}</span>}</span>
-              <span className="t-sub">{describeSet(set)}{pendingSet(set) && <span className="pending-set-label"> · 待补</span>}</span>
+              <span className="t-sub">{describeSet(set,{missingAsDash:true})}</span>
             </button>
             <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => onRemove(set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="close" size={18} />}</button>
+            {review && <div className="trial-review-item record-plan-review" role="group" aria-label="确认训练动作">
+              {review.options.length > 0 && <span className="t-sub">计入计划</span>}
+              {review.options.map(item => <button type="button" key={item.slotId} className="text-btn" onClick={()=>onReview?.(review,item.slotId)}>{item.name}</button>)}
+              <button type="button" className="text-btn" onClick={()=>onReview?.(review,null)}>{review.options.length ? '自由训练' : '不计入计划'}</button>
+            </div>}
           </li>
         )
       })}
@@ -67,10 +73,10 @@ function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, con
 }
 
 /** 数字区与短条分栏，计划组和自由加练统一单位；超额组照常显示。 */
-export function SetProgress({ done, target, feedback, pending = 0 }) {
+export function SetProgress({ done, target, feedback }) {
   return (
     <span className="set-progress">
-      <span className="set-progress-text">{target ? `${done}/${target} 组` : `${done} 组`}{pending > 0 && <span className="pending-set-label"> · {pending} 组待补</span>}</span>
+      <span className="set-progress-text">{target ? `${done}/${target} 组` : `${done} 组`}</span>
       <span className="set-progress-bars" aria-hidden="true">
         {target > 8 ? (
           <span className="continuous-track"><i className={feedback ? 'is-fresh' : undefined} style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>
@@ -171,9 +177,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   // A configured week can still have an empty (non-rest) day. Recording is
   // equally direct on that day; keep plan-day swapping available if configured.
   const freeTraining = unconfigured || (isToday && !scheduled.day.isFreeDay && !scheduled.moves.length)
-  const pendingToday = todaySets.filter(pendingSet)
   const completedToday = todaySets.filter(isCountablePlanSet).length
-  const warmupToday = todaySets.length - completedToday - pendingToday.length
+  const warmupToday = todaySets.filter(set=>set.setType==='warmup' && !pendingSet(set)).length
   const plan = recordView ? { ...scheduled, day: { isFreeDay: false, moves: [] }, moves: [] } : scheduled
   // 不改周计划模板，通用档案按具体方案和当天槽位保存。
   const skippedForDay = decisions.skippedForDay
@@ -357,7 +362,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     freeGroups[freeIndex.get(key)].push(set)
   }
   const freeRows = freeGroups.flat()
-  const freePending = freeRows.filter(pendingSet).length
   const knownOptions = new Set(moveOptions.map(option => option.id))
   const reusableIds = generic && isToday && !plan.moves.length ? lastSessionMovements(document.sets, profile.id, day).filter(id => knownOptions.has(id) &&
     !plan.moves.some(entry => canonicalMovementId(entry.move.id) === id || canonicalMovementId(entry.move.altId) === id || canonicalMovementId(plannedAlternative(entry.move)) === id) &&
@@ -420,7 +424,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         <div className="day-summary-group">
         <div className="day-line2">
           <h2 className="t-head">{recordView ? todaySets.length || sports.length ? historyTitle({ sets: todaySets, sports }) : '无训练记录' : freeTraining ? '自由训练' : planTitle(plan.day)}</h2>
-          {(recordView || freeTraining) && todaySets.length > 0 && <span className="day-count" data-breakdown={pendingToday.length || warmupToday ? true : undefined}><strong>{completedToday}</strong><span className="day-count-unit">{pendingToday.length || warmupToday ? [' 组完成',pendingToday.length ? `${pendingToday.length} 组待补` : '',warmupToday ? `${warmupToday} 组热身` : ''].filter(Boolean).join(' · ') : ' 组'}</span></span>}
+          {(recordView || freeTraining) && todaySets.length > 0 && <span className="day-count" data-breakdown={warmupToday ? true : undefined}><strong>{completedToday}</strong><span className="day-count-unit">{warmupToday ? ` 组 · ${warmupToday} 组热身` : ' 组'}</span></span>}
           {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}
           {!plan.day.isFreeDay && total > 0 && (
             <span className={full ? 'day-count is-full' : 'day-count'}>
@@ -430,7 +434,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
           )}
         </div>
         {recordView && (todaySets.length > 0 || sports.length > 0) && <p className="t-sub">{[freeGroups.length ? `${freeGroups.length} 个动作` : '', sports.length ? `${sports.length} 项其他运动` : ''].filter(Boolean).join(' · ')}</p>}
-        {pendingToday.length > 0 && <button type="button" className="text-btn today-pending" onClick={() => onOpenSet({ editId: pendingToday.at(-1).id })} >{`补齐 ${pendingToday.length} 组`}</button>}
         {/* 计划日一个动作都没有时不画「0 / 0 组」和空进度条：没有目标，就没有进度可言。 */}
         {!plan.day.isFreeDay && total > 0 && (
           <div className="day-progress-wrap">
@@ -449,15 +452,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         )}
       </header>
 
-      {isToday && trialSession?.reviews?.length > 0 && <section className="card trial-inline" aria-label="确认训练动作">
-        <strong>确认训练动作</strong>
-        {trialSession.reviews.map(review => <div key={review.id} className="trial-review-item">
-          <span>{review.name}{review.day && review.day !== day ? ` · ${listDate(review.day)}` : ''} · 待确认</span>
-          {!review.options.length && <span className="t-sub">原计划已变化，记录已保留</span>}
-          {review.options.map(item => <button key={item.slotId} type="button" className="text-btn" onClick={()=>trialSession.onReview(review,item.slotId)}>{item.name}</button>)}
-          <button type="button" className="text-btn" onClick={()=>trialSession.onReview(review,null)}>{review.options.length ? '自由训练' : '不计入计划'}</button>
-        </div>)}
-      </section>}
       {plan.day.isFreeDay && !unconfigured && (
         <section className="card rest-card">
           <MascotIllustration mood="rest" size={112} />
@@ -483,7 +477,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             const substituted = generic ? Boolean(alternative) : subs[move.id] != null && subs[move.id] !== defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, gymMode })
             const last = generic ? [...rows].reverse().find(row => canonicalMovementId(row.movementId) === canonicalMovementId(actualMovementId)) : rows.at(-1)
             const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
-            const lastText = last ? describeSet(last) : alternative ? '仅替代今天计划' : plannedTargetText(move.target, target)
+            const lastText = last ? describeSet(last,{missingAsDash:true}) : alternative ? '仅替代今天计划' : plannedTargetText(move.target, target)
             const hasRecords = rows.length > 0
             const expanded = hasRecords && openMoves.has(move.id)
             const openOrExpand = () => hasRecords ? toggleMove(move.id) : addFromRow(last, actualMovementId, equipmentId, intentFor(move))
@@ -507,7 +501,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                     </div>
                     <Detail className="move-detail" {...(item?{type:"button","aria-expanded":hasRecords?expanded:undefined,"aria-label":detailLabel,onClick:openOrExpand}:{})}>
                       <MoveMeta text={lastText} planned={!last} feedback={last?.id === rowFeedback?.setId ? rowFeedback : null} />
-                      <SetProgress done={moveDone} target={target} feedback={rowFeedback} pending={rows.filter(pendingSet).length} />
+                      <SetProgress done={moveDone} target={target} feedback={rowFeedback} />
                       {substituted && <span className="tag move-sub">{alternative ? `原计划：${move.name}` : '已替换'}</span>}
                     </Detail>
                   </Main>
@@ -524,14 +518,14 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                 </div>
                 {undoControls(rows)}
                 {rows.length > 0 && <MotionCollapse key={`rows:${profile.id}:${day}`} open={expanded}>
-                  <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} planMovementId={actualMovementId} customMovements={document.movements} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
+                  <SetRows reviews={trialSession?.reviews} onReview={trialSession?.onReview} rows={rows} sets={document.sets} equipmentId={equipmentId} planMovementId={actualMovementId} customMovements={document.movements} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={(id) => onOpenSet({ editId: id })} onRemove={(id) => remove('set', id)} />
                 </MotionCollapse>}
                 <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions generic={generic} canReplace move={canAlt ? move : { ...move, altId: undefined }} substituted={substituted} canSkip onReplace={() => replaceMove(move, equipmentId)} onReset={() => clearSub(move)} onAlt={() => startAlt(move)} onSkip={() => skipMove(move.id)} /></MotionCollapse>
               </article>
             )
           })}
           {/* 跳过的动作折叠在卡片底部：浅色小字 + 一键恢复，恢复后立刻回到进度里。 */}
-          {skippedMoves.length > 0 && (
+          {managing && skippedMoves.length > 0 && (
             <ul className="skip-list" aria-label="今日已跳过的动作">
               {skippedMoves.map(({ move }) => (
                 <li key={move.id}>
@@ -544,7 +538,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
           {skippedMoves.filter(entry => entry.rows.length > 0).map(({ move, rows }) => (
             <div key={move.id} aria-label={`${move.name} 已记录组`}>
               <p className="t-sub">{move.name} · 已记录 {rows.length} 组</p>
-              <SetRows rows={rows} sets={document.sets} equipmentId="" planMovementId={move.id} customMovements={document.movements}
+              <SetRows reviews={trialSession?.reviews} onReview={trialSession?.onReview} rows={rows} sets={document.sets} equipmentId="" planMovementId={move.id} customMovements={document.movements}
                 confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={id => onOpenSet({ editId: id })} onRemove={id => remove('set', id)} />
             </div>
           ))}
@@ -570,7 +564,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         {freeGroups.length > 0 && <section className="today-extra" aria-label={recordView || freeTraining ? '训练记录' : '自由加练'}>
           <div className="card-head">
             <h3 className="t-head">{recordView || freeTraining ? '训练记录' : '自由加练'}</h3>
-            {!recordView && !freeTraining && <span className="free-total">{`共 ${freeRows.length} 组${freePending ? ` · ${freePending} 组待补` : ''}`}</span>}
+            {!recordView && !freeTraining && <span className="free-total">{`共 ${freeRows.filter(isCountablePlanSet).length} 组`}</span>}
           </div>
           {freeGroups.length > 0 && (
             <div className="free-moves" aria-label={recordView ? '历史动作' : '今日自由加练'}>
@@ -609,8 +603,8 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                           </button> : <h3 className="move-name">{name}</h3>}
                         </div>
                         <Detail className="move-detail" {...(locate?{type:"button","aria-expanded":openMoves.has(freeMoveKey),"aria-label":`${name}，查看已记录组`,onClick:()=>toggleMove(freeMoveKey)}:{})}>
-                          <MoveMeta text={describeSet(last)} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
-                          <SetProgress done={rows.filter(isCountablePlanSet).length} target={0} feedback={rowFeedback} pending={rows.filter(pendingSet).length} />
+                          <MoveMeta text={describeSet(last,{missingAsDash:true})} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
+                          <SetProgress done={rows.filter(isCountablePlanSet).length} target={0} feedback={rowFeedback} />
                           {substituted && <span className="tag move-sub">已替换</span>}
                         </Detail>
                       </Main>
@@ -622,7 +616,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                     </div>
                     {undoControls(rows)}
                     <MotionCollapse key={`rows:${profile.id}:${day}`} open={openMoves.has(freeMoveKey)}>
-                      <SetRows rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={knownMovement ? (id) => onOpenSet({ editId: id }) : undefined} onRemove={(id) => remove('set', id)} />
+                      <SetRows reviews={trialSession?.reviews} onReview={trialSession?.onReview} rows={rows} sets={document.sets} equipmentId={equipmentId} confirmId={confirmation?.kind === 'set' ? confirmId : ''} onEdit={knownMovement ? (id) => onOpenSet({ editId: id }) : undefined} onRemove={(id) => remove('set', id)} />
                     </MotionCollapse>
                     {knownMovement && <MotionCollapse key={`manage:${profile.id}:${day}`} open={managing}><MoveActions generic={generic} move={{ id: movementId, name }} substituted={substituted} onReplace={() => replaceMove({ id: movementId, name }, equipmentId, false, explicit)} onReset={() => clearSub(move, true, explicit)} /></MotionCollapse>}
                   </article>

@@ -1,7 +1,4 @@
 /* Shared, optional session actions use the existing theme tokens. */
-.trial-inline { display: grid; gap: 12px; padding: 16px; }
-.trial-inline-actions { display: flex; align-items: center; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
-.trial-inline-actions button { min-height: 44px; }
 .trial-finish { min-height: 48px; }
 .trial-repeat-controls { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
 .trial-repeat-controls .text-btn { min-height: 44px; min-width: 48px; }
@@ -9,3 +6,6 @@
 .trial-review-item button { min-height: 44px; }
 /* Focus restoration must not scroll the independently translated swipe track. */
 .page[data-friend-trial="true"] { overflow: clip; }
+
+.record-list li.has-plan-review { flex-wrap: wrap; }
+.record-plan-review { flex: 1 0 100%; padding-inline: 8px; }

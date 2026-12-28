@@ -65,6 +65,8 @@ try:
     expect(p.locator('.record-set-sheet')).to_be_visible()
     expect(p.locator('.metric-unit').first).to_have_text('kg 总重')
     # A blank entry may remain pending until filled.
+    summary=p.locator('.record-set-sheet .more-options summary')
+    if not summary.evaluate('e=>e.parentElement.open'): summary.click()
     p.get_by_role('button',name='器械标记（选填）').click()
     p.get_by_placeholder('搜索或输入本台器械的简称').fill('常用腿举机')
     p.get_by_role('button',name='新增并选择 “常用腿举机”').click()

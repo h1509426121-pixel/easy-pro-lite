@@ -27,17 +27,17 @@ try:
    label=f'{width} {theme}'
    pick(p,'哑铃弯举'); reps=p.get_by_role('spinbutton',name='次数');save=p.locator('.set-save')
    check(label+' first reps blank',reps.input_value()=='');check(label+' blank save disabled',not save.is_enabled())
-   reps.fill('8');expect(save).to_be_enabled();check(label+' can intentionally save pending','重量后补' in save.inner_text());save.click();expect(save).to_have_count(0)
+   reps.fill('8');expect(save).to_be_disabled();check(label+' cannot save pending',doc(p)['sets']==[]);p.get_by_role('spinbutton',name='重量').fill('0');save.click();expect(save).to_have_count(0)
    btn(p,'哑铃弯举，记一组').click();p.get_by_role('spinbutton',name='重量').fill('10');p.get_by_role('spinbutton',name='次数').fill('8');save.click();expect(save).to_have_count(0)
-   rows=doc(p)['sets'];check(label+' saved two actual groups',len(rows)==2 and rows[0]['weight'] is None and rows[0]['reps']==8 and rows[1]['weight']==10)
+   rows=doc(p)['sets'];check(label+' saved two actual groups',len(rows)==2 and rows[0]['weight']==0 and rows[0]['reps']==8 and rows[1]['weight']==10)
    check(label+' no end button',btn(p,'结束训练').count()==0)
    # Synthetic unresolved legacy attribution, including a currently active session.
    # Captured slots no longer exist, so no auto-assignment is allowed.
    p.evaluate("""row=>{const k='easy-pro-device-v1',d=JSON.parse(localStorage.getItem(k)),state=d.friendTrialSessions[row.profileId];state.review=[{id:row.id,day:row.day,slots:['old-slot-a','old-slot-b']}];localStorage.setItem(k,JSON.stringify(d))}""",rows[1])
    p.reload();expect(btn(p,'设置')).to_be_visible()
-   check(label+' ambiguous record visible without finish',p.get_by_role('region',name='确认训练动作').count()==1)
+   expect(p.get_by_role('group',name='确认训练动作')).not_to_be_visible();btn(p,'哑铃弯举，查看已记录组').click();expect(p.get_by_role('group',name='确认训练动作')).to_be_visible()
    check(label+' no automatic plan attribution',doc(p)['sets']==rows)
-   btn(p,'不计入计划').click();expect(p.get_by_role('region',name='确认训练动作')).to_have_count(0);check(label+' dismissal preserves row bytes',doc(p)['sets']==rows)
+   btn(p,'不计入计划').click();expect(p.get_by_role('group',name='确认训练动作')).to_have_count(0);check(label+' dismissal preserves row bytes',doc(p)['sets']==rows)
    p.clock.set_fixed_time('2026-12-28T14:00:00+08:00');p.reload();expect(btn(p,'设置')).to_be_visible()
    check(label+' no stale reminder',p.get_by_text('上次训练还没结束',exact=True).count()==0)
    check(label+' no stale one-tap repeat',btn(p,'哑铃弯举，再记一组与刚才相同').count()==0)
@@ -56,7 +56,7 @@ try:
    btn(p,'腿举机').click();btn(p,'位置 9').click();btn(p,'完成').click()
    check(label+' map movement preserves records',doc(p)['sets']==rows)
    btn(p,'数据').click();expect(p.locator('.data-summary-grid')).to_be_visible()
-   check(label+' counts complete and pending',all('1组完成' in t and '1组待补' in t for t in p.locator('.data-summary-meta').all_text_contents()))
+   check(label+' counts real completed groups only',all('2 组' in t and '待补' not in t for t in p.locator('.data-summary-meta').all_text_contents()))
    check(label+' no empty body history',btn(p,'全部身体数据').count()==0)
    btn(p,'记录').click();expect(p.get_by_role('dialog')).to_be_visible()
    # New body record restores history entry; do not hide existing data.

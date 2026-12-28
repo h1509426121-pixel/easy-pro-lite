@@ -69,6 +69,8 @@ try:
     # Without proven machine context, never copy the previous machine load.
     expect(p.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('')
     expect(p.locator('.set-equipment-row')).to_have_count(0)
+    summary=p.locator('.record-set-sheet .more-options summary')
+    if not summary.evaluate('e=>e.parentElement.open'): summary.click()
     p.get_by_role('button',name='器械标记（选填）').click()
     p.get_by_placeholder('搜索或输入本台器械的简称').fill('常用腿举机')
     p.get_by_role('button',name='新增并选择 “常用腿举机”').click()
