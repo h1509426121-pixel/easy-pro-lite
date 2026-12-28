@@ -177,7 +177,7 @@ describe('周计划编辑页接入', () => {
     expect(source).not.toContain('className="card editor-summary"')
     expect(source).toContain('个动作')
     expect(source).toContain('className="text-btn plan-add"')
-    expect(source).toContain('导入 / 导出')
+    expect(source).toContain('导入这一天')
     expect(source).toContain('保存计划')
     expect(source).toContain('role="switch" aria-checked={Boolean(editing.day.isFreeDay)} aria-label="自由日"')
     const fields = source.slice(source.indexOf('className="editor-fields"'), source.indexOf('className="text-btn editor-exchange"'))

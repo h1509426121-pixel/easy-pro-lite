@@ -49,6 +49,6 @@ it('自由日直接允许单日计划导入，不需要先更改休息状态', (
   const html = renderToStaticMarkup(h(PlanEditorSheet, {
     editing, editorOpen: true, week: weekDates('2026-12-25'),
   }))
-  expect(html).toContain('导入/导出这一天')
+  expect(html).toContain('导入这一天')
   expect(html).not.toContain('更多设置')
 })

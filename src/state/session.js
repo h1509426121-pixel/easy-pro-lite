@@ -89,9 +89,12 @@ export function addProfile(document, name) {
  * 新建时可在显示名后加序号，方便用户辨认。方案身份由 ID 决定，不以名称去重。
  */
 export function uniqueSchemeName(schemes, name) {
-  const base = String(name ?? '').trim() || '周计划'
+  const base = (String(name ?? '').trim() || '周计划').slice(0,100)
   let next = base
-  for (let n = 2; schemes.some((entry) => entry.name === next); n += 1) next = `${base} ${n}`
+  for (let n = 2; schemes.some((entry) => entry.name === next); n += 1) {
+    const suffix=` ${n}`
+    next=base.slice(0,100-suffix.length)+suffix
+  }
   return next
 }
 

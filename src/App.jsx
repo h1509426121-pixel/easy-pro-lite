@@ -524,7 +524,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     // A normal map entry may have its equipment card underneath. Keep that
     // pinned form readable instead of closing it along with the stale card.
     if (!mapPick && isOpen('equipment') && isOpen('set')) replaceTail('equipment', ['set'])
-    for (const id of ['personal-gym-add','personal-gym-rename','equipment', 'replace', 'picker', 'date', 'planImport', 'chart', 'week-file-export', 'week-file-import']) close(id)
+    for (const id of ['personal-gym-add','personal-gym-rename','equipment', 'replace', 'picker', 'date', 'planImport', 'chart', 'week-file-export', 'week-plan-name', 'week-plan-delete']) close(id)
     if (mapPick) {
       if (mapPick.draft) {
         cancelMapPick(mapPick)
@@ -731,14 +731,14 @@ function TrainingApp({buddyService, initialPlanIntent}) {
             />
           </MapErrorBoundary>}
         </section>
-        <TrainingPage localWeekFiles={!(buddyService?.account&&!buddyService.bindingRequired)} weekMenuTarget={weekMenuTarget} feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
+        <TrainingPage weekMenuTarget={weekMenuTarget} feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
           trialSession={trialEnabled ? {
             undoId: trialUndo?.profileId===profile.id && trialUndo?.day===day ? trialUndo.id : null,
             onUndo:undoTrial,
             reviews:trialReviews,onReview:confirmTrialReview,
           } : null}
           showPlanSetup={showPlanSetup} planSetupEligible={planSetupEligible} onChoosePlan={choosePlan} onOpenWeek={choosePlan}
-          initialPlanIntent={planIntent?.profileId===profile.id&&planSetupEligible?planIntent.intent:undefined} onPlanIntentConsumed={clearPlanIntent} onGoToday={() => goScreen(SCREEN.TODAY)} />
+          initialPlanIntent={planIntent?.profileId===profile.id&&planSetupEligible?planIntent.intent:undefined} onPlanIntentConsumed={clearPlanIntent} />
         <section className="panel" data-screen="data" inert={screen !== SCREEN.DATA} aria-hidden={screen !== SCREEN.DATA}>
           <DataPage
             active={screen === SCREEN.DATA}
@@ -792,6 +792,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
           mode={planImport.mode}
           weekday={planImport.weekday}
           scheme={planImport.scheme}
+          copyText={planImport.copyText}
           profileId={planImport.profileId}
           open={isOpen('planImport')}
           onClose={() => close('planImport')}

@@ -15,11 +15,7 @@ it('通用四日与自定义计划两条说明简短自然，旧场馆模板描�
  expect(TEMPLATES.blank.description).toBe('自由安排：未预设固定课表，按需自由添加每日动作。')
 })
 import * as WeekPlan from '../src/pages/WeekPlanView.jsx'
-it('首次计划成功的提示只对当前档案、仍在周计划、具备真实今日训练入口时展示',()=>{
- expect(typeof WeekPlan.FirstPlanNext).toBe('function')
- const base={profileId:'new-account',completedFor:'new-account',active:true,onGoToday:vi.fn()}
- expect(renderToStaticMarkup(h(WeekPlan.FirstPlanNext,base))).toContain('去今日训练')
- for(const patch of [{completedFor:null},{profileId:'different'},{active:false},{onGoToday:undefined}]){
-  expect(renderToStaticMarkup(h(WeekPlan.FirstPlanNext,{...base,...patch}))).toBe('')
- }
+it('首次计划不额外出现去今日训练卡，常用页面导航仍然独立',()=>{
+ expect(WeekPlan.FirstPlanNext).toBeUndefined()
+ expect(WeekPlan.weekPlanMenuOptions({isFirstPlan:true,scheme:{id:'blank'},schemes:[{id:'blank'}]}).map(x=>x.label)).toEqual(['新建计划','导入计划','复制给 AI'])
 })

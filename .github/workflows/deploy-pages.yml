@@ -93,6 +93,8 @@ jobs:
           python3 tests/stage2-recording-browser.py
           python3 tests/no-training-debt-browser.py
           python3 tests/today-completion-browser.py
+          python3 tests/week-plan-unified-browser.py
+          python3 tests/week-plan-account-browser.py
           python3 tests/stage2-guest-consent-browser.py
           python3 tests/ux-stage2-settings.py
           python3 tests/ux-unified-account-entry.py

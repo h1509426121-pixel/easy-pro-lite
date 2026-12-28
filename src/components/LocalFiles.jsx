@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { localDate } from '../core/date.js'
 import { exportBackup } from '../core/schema.js'
-import { addWeek, rangeOf, readWeek, weekdays, weekFile } from '../core/planFile.js'
+import { rangeOf, weekFile } from '../core/planFile.js'
 import { transferFile } from '../core/fileTransfer.js'
 import { Sheet } from './Sheet.jsx'
 import Icon from './Icon.jsx'
@@ -60,59 +60,5 @@ export function ExportRow({data,profile,label,plan=false,standalone=false,layers
       {!standalone&&<Icon name="chevron" size={16}/>}
     </button>
     {mounted&&<ExportDialog data={data} profile={profile} label={standalone?'导出备份文件':label} plan={plan} open={open} onClose={close} layers={layers} layerId={layerId}/>}
-  </>
-}
-
-export function WeekFileImport({data,profile,commit,inputRef,layers,layerId}) {
-  const [pending,setPending]=useState(null)
-  const [message,setMessage]=useState('')
-  const ticket=useRef(0)
-  const [localOpen,setLocalOpen]=useState(false)
-  const open=layers?layers.isOpen(layerId):localOpen
-  const mounted=layers?layers.isMounted(layerId):localOpen
-  const close=()=>{ticket.current++;layers?layers.close(layerId):setLocalOpen(false)}
-  useEffect(()=>()=>{ticket.current++},[])
-  useEffect(()=>{if(!open)ticket.current++},[open])
-  const select=async event=>{
-    const file=event.target.files?.[0]
-    event.target.value=''
-    if(!file)return
-    const mine=++ticket.current
-    setPending(null);setMessage('正在读取…')
-    if(layers)layers.open(layerId);else setLocalOpen(true)
-    try{
-      if(file.size>1000000)throw Error('请选择小于 1 MB 的周计划。')
-      const week=readWeek(await file.text(),data)
-      if(mine!==ticket.current)return
-      setPending({week,source:data});setMessage('')
-    }catch(e){if(mine===ticket.current)setMessage(e.message)}
-  }
-  const apply=()=>{
-    try{
-      if(pending.source!==data)throw Error('数据已变化，请重新选择文件。')
-      const next=addWeek(data,profile.id,pending.week)
-      if(commit(next,{expectedDocument:data,onError:setMessage}))setMessage('已为'+profile.name+'启用「'+pending.week.name+'」。旧计划已保留。')
-    }catch(e){setMessage(e.message)}
-    setPending(null)
-  }
-  return <>
-    <input ref={inputRef} hidden type="file" accept=".json,application/json" onChange={select}/>
-    {mounted&&<Sheet open={open} onClose={close} label="导入周计划">
-    <header className="sheet-head"><h2 className="t-head">导入周计划</h2><button type="button" className="icon-btn" onClick={close} aria-label="关闭"><Icon name="close" size={18}/></button></header>
-    <div className="sheet-body stack">
-    {message&&<p className="t-sub" role="status">{message}</p>}
-    {pending&&<div className="preview backup-preview" style={{overflowWrap:'anywhere'}}>
-      <p className="t-head">{pending.week.name}</p>
-      {weekdays.map(i=>{
-        const day=pending.week.days[i]
-        return <details key={i}><summary className="list-row">周{'一二三四五六日'[i-1]} · {day.moves.length?day.title:'休息'} {day.moves.length>0&&day.moves.length+' 个动作'}</summary>
-          {day.moves.map(m=><p className="t-sub" key={m.id}>{m.name}　{m.target}</p>)}<p className="t-sub">{day.note}</p>
-        </details>
-      })}
-      <p className="t-sub">只给「{profile.name}」新增并启用本计划。保留旧计划、训练记录及其他训练人的数据。</p>
-      <button type="button" className="btn btn-primary" onClick={apply}>为{profile.name}启用</button>
-      <button type="button" className="btn btn-ghost" onClick={close}>取消</button>
-    </div>}
-    </div></Sheet>}
   </>
 }

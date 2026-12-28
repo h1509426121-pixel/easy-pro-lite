@@ -1209,3 +1209,10 @@ button.day-count:focus-visible { outline: 2px solid var(--accent); outline-offse
 @media (max-width: 310px) {
   .sport-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Weekly plan management reuses the existing menu and sheet rhythm. */
+.picker-danger { color: var(--danger); }
+.plan-delete-confirm { background: var(--danger); color: #fff; }
+.unified-plan-preview .plan-preview-detail > summary { justify-content: space-between; list-style: none; }
+.unified-plan-preview .list-row--passive .list-main { min-width: 0; overflow-wrap: anywhere; }
+.unified-plan-preview .list-row--passive { flex-wrap: wrap; gap: 6px; }

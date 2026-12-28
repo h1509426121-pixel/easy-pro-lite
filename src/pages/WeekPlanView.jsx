@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import Icon from '../components/Icon.jsx'
-import { ExportDialog, WeekFileImport } from '../components/LocalFiles.jsx'
+import { ExportDialog } from '../components/LocalFiles.jsx'
+import { buildTrainingPlanPrompt } from '../core/planExchange.js'
 import { createCustomMovement } from '../components/createMovement.js'
 import { movementPickerOptions, markPlannedItems, recentMovementItems } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
@@ -50,7 +51,7 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
   const draftTotal = planGroupTotal(editing.day)
   const hasMoves = editing.day.moves.length > 0
   const empty = !hasMoves || editing.day.isFreeDay
-  const provisionalEmpty = editing.startTraining && !planDraftHasEdits(editing)
+  const provisionalEmpty = editing.startTraining && !editing.provisional && !planDraftHasEdits(editing)
   const stepControl = useStepHold(editorOpen && !pending, `${editing.schemeId}:${editing.weekday}`)
   const adjust = (index, delta) => patchMove(index, move => withTargetSets(move, Math.max(1, Math.min(99, (targetSets(move) ?? 0) + delta))))
   return (
@@ -137,12 +138,12 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
               <span>说明</span>
               <textarea ref={noteRef} className="input" rows={2} value={displayPlanNote(editing.day.note)} placeholder="可不填" onChange={(event) => patchDay({ note: event.target.value })} />
             </label>
-            <button type="button" className="text-btn editor-exchange" onClick={() => leave({ type: 'exchange' })} aria-label="导入/导出这一天">导入 / 导出</button>
+            {!editing.provisional&&<button type="button" className="text-btn editor-exchange" onClick={() => leave({ type: 'exchange' })} aria-label="导入这一天">导入计划</button>}
           </div>
         </details>
       )}
-      {editing.day.isFreeDay && (
-        <button type="button" className="text-btn editor-exchange" onClick={() => leave({ type: 'exchange' })} aria-label="导入/导出这一天">导入 / 导出</button>
+      {editing.day.isFreeDay && !editing.provisional && (
+        <button type="button" className="text-btn editor-exchange" onClick={() => leave({ type: 'exchange' })} aria-label="导入这一天">导入计划</button>
       )}
       </section>
       </div>
@@ -163,24 +164,24 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
   )
 }
 
-// Only the successful first plan write sets completedFor; no durable prompt
-// state is necessary and the call-to-action never belongs to another owner.
-export function FirstPlanNext({ profileId, completedFor, active, onGoToday }) {
-  if (!active || !profileId || completedFor !== profileId || typeof onGoToday !== 'function') return null
-  return <section className="first-plan-next">
-    <p className="t-sub" role="status">已建立训练计划</p>
-    <button type="button" className="btn btn-sm btn-primary" onClick={onGoToday}>去今日训练<Icon name="chevron" size={14} /></button>
-  </section>
+/** Menu order follows the user's intent; only the untouched initial
+ * placeholder hides management actions. An intentionally empty rest week
+ * is a real plan and remains exportable. */
+export function weekPlanMenuOptions({isFirstPlan,scheme,schemes}){
+  return [
+    {value:'new',label:'新建计划'}, {value:'import',label:'导入计划'}, {value:'copy',label:'复制给 AI'},
+    ...(!isFirstPlan&&scheme?[{value:'file-export',label:'导出计划'},{value:'rename',label:'重命名'}]:[]),
+    ...(schemes.length>1?[{value:'delete',label:'删除方案',danger:true}]:[])
+  ]
 }
 
 /** 每周计划：轻量方案头 + 7 天日历条 + 单日计划卡；点铅笔进入该日编辑（编辑时锁定横向切页）。 */
-export default function WeekPlanView({ layers, openPicker, openPlanImport, planSetupEligible, initialPlanIntent, onPlanIntentConsumed, planViewActive = true, weekMenuTarget, onGoToday, localWeekFiles = true }) {
+export default function WeekPlanView({ layers, openPicker, openPlanImport, planSetupEligible, initialPlanIntent, onPlanIntentConsumed, planViewActive = true, weekMenuTarget }) {
   const { document, profile, device, commit, touch } = useStore()
   const gymMode = gymModeFor(device, profile)
   const planWord = '方案'
-  const weekFileInput = useRef(null)
   const [localExport,setLocalExport]=useState(false)
-  const fileExportId='week-file-export', fileImportId='week-file-import'
+  const fileExportId='week-file-export'
   const fileExportOpen=layers?layers.isOpen(fileExportId):localExport
   const fileExportMounted=layers?layers.isMounted(fileExportId):localExport
   const closeFileExport=()=>layers?layers.close(fileExportId):setLocalExport(false)
@@ -203,17 +204,21 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   const week = useMemo(() => weekDates(weekDate), [weekDate])
   const [weekday, setWeekday] = useState(() => weekdayNumber(weekDate))
   const [editing, setEditing] = useState(null)
+  const newPlanDraft=useRef(null)
   const noteRef = useRef(null)
   const [nameDraft, setNameDraft] = useState(null)
   const [confirm, setConfirm] = useState(null)
-  const [firstPlanSuccess, setFirstPlanSuccess] = useState(null)
-  const markFirstPlan = () => { if (isFirstPlan) setFirstPlanSuccess(profile.id) }
-  useEffect(() => { if (!planViewActive) setFirstPlanSuccess(null) }, [planViewActive])
-  useEffect(() => { setFirstPlanSuccess(null) }, [profile.id])
-  const goToday = () => {
-    setFirstPlanSuccess(null)
-    onGoToday?.()
-  }
+  const nameLayer='week-plan-name', deleteLayer='week-plan-delete'
+  const nameOpen=layers?layers.isOpen(nameLayer):Boolean(nameDraft)
+  const nameMounted=layers?layers.isMounted(nameLayer):Boolean(nameDraft)
+  const deleteOpen=layers?layers.isOpen(deleteLayer):Boolean(confirm)
+  const deleteMounted=layers?layers.isMounted(deleteLayer):Boolean(confirm)
+  const closeName=()=>layers?layers.close(nameLayer):setNameDraft(null)
+  const closeDelete=()=>layers?layers.close(deleteLayer):setConfirm(null)
+  useEffect(()=>{if(!nameMounted)setNameDraft(null)},[nameMounted])
+  useEffect(()=>{if(!deleteMounted)setConfirm(null)},[deleteMounted])
+  const currentProfile=useRef(profile.id)
+  currentProfile.current=profile.id
   // 编辑层独立于周计划页面：系统返回键首先关闭上层选择器，再确认编辑草稿。
   const [pending, setPending] = useState(null)
   const editorBody = useRef(null)
@@ -229,6 +234,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   const dirty = planDraftDirty(editing)
 
   const closeEditor = () => {
+    newPlanDraft.current=null
     setPending(null)
     if (layers) layers.close(editorId)
     else setEditing(null)
@@ -237,7 +243,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   const editDate = (index, sourceScheme = scheme, startTraining = false) => {
     const draft = startPlanDraft(sourceScheme, index, profile.id, { startTraining })
     if (!draft) return
-    setEditing(draft)
+    setEditing({...draft,...(newPlanDraft.current?.scheme.id===sourceScheme.id?{provisional:true}:{})})
     setWeekday(index)
     setPending(null)
     layers?.open(editorId)
@@ -248,16 +254,18 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   const openExchange = (config, sourceScheme = scheme) =>
     openPlanImport?.({
       ...config,
+      profileId:profile.id,
       scheme: sourceScheme,
       onImported: () => {
         if (config.mode === 'day') closeEditor()
-        markFirstPlan()
       },
     })
 
   const reset = () => {
     closeEditor()
     setEditing(null)
+    closeDelete()
+    closeName()
     setConfirm(null)
     setNameDraft(null)
   }
@@ -266,6 +274,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   // 退场动画期间保留内容，彻底关闭后才卸载。系统返回键关闭也经过同一条路径。
   useEffect(() => {
     if (!editorMounted) {
+      newPlanDraft.current=null
       setEditing(null)
       setPending(null)
     }
@@ -300,31 +309,37 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
 
   const saveDraft = () => {
     if (!editing || !editorOpen) return null
-    if (!dirty) {
+    const staged=newPlanDraft.current
+    if(staged&&(staged.owner!==profile.id||staged.activeId!==scheme?.id||staged.activeUpdatedAt!==scheme?.updatedAt||document.plans.some(p=>p.id===staged.scheme.id))){showToast('当前方案已变化，请重新新建');return null}
+    if (!dirty&&!staged) {
       const next = completePlanSetup(document, profile.id)
       if (next === document) return next
       if (!commit(next, { expectedDocument: document })) return null
-      markFirstPlan()
+      showToast('已保存计划')
       return next
     }
-    if (!planDraftMatches(editing, scheme, profile.id)) {
+    if (!planDraftMatches(editing, staged?.scheme||scheme, profile.id)) {
       showToast('这一天的计划已在其他设备更新，请退出后重新编辑')
       return null
     }
-    const day = { ...editing.day }
+    const day = { ...(staged&&!planDraftHasEdits(editing)?editing.base:editing.day) }
     if (typeof day.manualTitle === 'string' && day.manualTitle.trim() && !shortName(day.manualTitle)) {
       showToast('标题最多5个字，留空可自动命名')
       return null
     }
     if (shortName(day.manualTitle)) day.manualTitle = shortName(day.manualTitle)
     else delete day.manualTitle
-    const next = completePlanSetup(saveSchemeDay(document, editing.schemeId, editing.weekday, day), profile.id)
+    let base=staged?{...document,plans:[...document.plans,staged.scheme]}:document
+    let next=saveSchemeDay(base,editing.schemeId,editing.weekday,day)
+    if(staged)next=switchScheme(next,staged.scheme.id)
+    next=completePlanSetup(next,profile.id)
     if (!commit(next, { expectedDocument: document })) return null
-    markFirstPlan()
+    newPlanDraft.current=null
+    showToast('已保存计划')
     return next
   }
 
-  const run = (action, sourceScheme = scheme) => {
+  const run = (action, sourceScheme = newPlanDraft.current?.scheme||scheme) => {
     setPending(null)
     if (action.type === 'close') { closeEditor(); return }
     if (action.type === 'exchange') {
@@ -333,7 +348,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
       openExchange({ mode: 'day', weekday: editing.weekday }, sourceScheme)
       return
     }
-    if (action.type === 'editDay') { editDate(action.index, sourceScheme, isFirstPlan && !dayOfWeek(sourceScheme, action.index).moves.length); return }
+    if (action.type === 'editDay') { editDate(action.index, sourceScheme, (isFirstPlan||Boolean(newPlanDraft.current)) && !dayOfWeek(sourceScheme, action.index).moves.length); return }
     if (action.type === 'day') { setWeekday(action.index); return }
     if (action.type === 'scheme') {
       reset()
@@ -345,11 +360,18 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
       editDate(weekday, scheme, true)
       return
     }
-    const { document: next, scheme: created } = addScheme(document, profile.id, action.key)
+    const { document: next, scheme: created } = addScheme(document, profile.id, action.key, action.key==='balanced'?'通用四日计划':'')
     const name = uniqueSchemeName(schemes, created.name)
     const named = name === created.name ? next : { ...next, plans: next.plans.map((plan) => (plan.id === created.id ? { ...plan, name } : plan)) }
     reset()
-    if (commit(completePlanSetup(switchScheme(named, created.id), profile.id), { expectedDocument: document })) markFirstPlan()
+    if(action.key==='blank'){
+      const draft={...created,name};newPlanDraft.current={scheme:draft,owner:profile.id,activeId:scheme?.id,activeUpdatedAt:scheme?.updatedAt}
+      editDate(weekday,draft,true);return
+    }
+    const activated=completePlanSetup(switchScheme(named, created.id), profile.id)
+    if (commit(activated, { expectedDocument: document })){
+      showToast('已启用新计划')
+    }
   }
 
   const leave = (action) => {
@@ -368,26 +390,53 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
 
   const create = (templateKey) => leave({ type: 'template', key: templateKey })
 
-  // 低频管理面板绑定打开时的方案/训练人；云端切换方案绝不能重命名或删除另一份计划。
-  const schemeTarget = (target) => target && { profileId: profile.id, id: target.id, name: target.name, updatedAt: target.updatedAt }
-  const targetMatches = (target) => target && scheme && target.profileId === profile.id && target.id === scheme.id && target.name === scheme.name
+  // Explicit selection is pinned to identity/revision, not to whichever
+  // scheme happens to be active when confirmation arrives.
+  const schemeTarget = target => target && ({profileId:profile.id,id:target.id,name:target.name,updatedAt:target.updatedAt,activeId:scheme?.id})
+  const targetMatches = target => target && target.profileId===profile.id && target.activeId===scheme?.id &&
+    schemes.some(entry=>entry.id===target.id&&entry.name===target.name&&entry.updatedAt===target.updatedAt)
   const saveName = () => {
-    if (!targetMatches(nameDraft)) {
-      setNameDraft(null)
-      showToast('当前方案已变化，请重新选择需要重命名的方案')
-      return
+    if (!targetMatches(nameDraft)) { closeName(); showToast('方案已变化，请重新选择'); return }
+    const text=nameDraft.value.trim()
+    if (!text || text.length>100) { showToast('请输入 1–100 字的方案名称'); return }
+    const name=uniqueSchemeName(schemes.filter(entry=>entry.id!==nameDraft.id),text)
+    if (name===nameDraft.name||commit(renameScheme(document,nameDraft.id,name),{expectedDocument:document})){
+      closeName(); showToast(`已命名为「${name}」`)
     }
-    if (!nameDraft.value.trim()) { showToast('请输入方案名称'); return }
-    if (nameDraft.value.trim() === scheme.name || commit(renameScheme(document, nameDraft.id, nameDraft.value), { expectedDocument: document })) setNameDraft(null)
   }
-
+  const fallbackFor = id => id===scheme?.id ? schemes.find(entry=>entry.id!==id) : null
   const remove = () => {
-    if (!targetMatches(confirm) || confirm.updatedAt !== scheme.updatedAt || schemes.length <= 1) {
-      setConfirm(null)
-      showToast('方案已变化，请重新确认需要删除的方案')
-      return
+    const fallback=fallbackFor(confirm?.id)
+    if (!targetMatches(confirm)||schemes.length<=1||(fallback?.id||null)!==(confirm.fallbackId||null)||(fallback?.name||'')!==(confirm.fallbackName||'')) {
+      closeDelete();showToast('方案已变化，请重新确认');return
     }
-    if (commit(removeScheme(document, confirm.id), { expectedDocument: document })) reset()
+    if(scheme?.weekStart>today && scheme.previousSchemeId===confirm.id){
+      showToast('这套计划仍在使用，请等新计划生效后删除');return
+    }
+    if(commit(removeScheme(document,confirm.id),{expectedDocument:document})){
+      closeDelete();showToast('已删除方案')
+    }
+  }
+  const chooseTarget = action => {
+    const select = id => {
+      const target=schemes.find(entry=>entry.id===id)
+      if(!target)return
+      const pinned=schemeTarget(target)
+      if(action==='rename'){
+        setNameDraft({...pinned,value:target.name||''})
+        layers?.open(nameLayer)
+      }else{
+        const fallback=fallbackFor(id)
+        setConfirm({...pinned,fallbackId:fallback?.id||null,fallbackName:fallback?.name||''})
+        layers?.open(deleteLayer)
+      }
+    }
+    if(action==='rename'&&schemes.length===1)select(schemes[0].id)
+    else picker.open({
+      title:action==='rename'?'重命名':'删除方案',
+      options:schemes.map(entry=>({value:entry.id,label:entry.name,badge:entry.id===scheme?.id?'在用':''})),
+      onPick:select
+    })
   }
 
   const patchDay = (fields) => setEditing((current) => ({ ...current, day: { ...current.day, ...fields } }))
@@ -416,9 +465,9 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
     })
   const pickTemplate = () =>
     picker.open({
-      title: '从模板新建方案',
+      title: '新建计划',
       options: templateList(profile.gymMode === 'generic' ? 'generic' : gymMode).map((template) => ({ value: template.key,
-        label: template.name, sub: template.description })),
+        label: template.key==='blank'?'自己安排':'通用四日计划', sub: template.key==='blank'?'从空白计划开始':'每周练 4 天，上下肢交替' })),
       onPick: create,
     })
   const pickMove = () =>
@@ -436,41 +485,27 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
         if (created) addMove(created.id, created.name)
       },
     })
-  const pickImport = () => {
-    if (!localWeekFiles) { openExchange({ mode: 'week', weekday }); return }
-    picker.open({
-      title: '导入计划',
-      options: [{ value: 'file', label: '从文件导入' }, { value: 'ai', label: 'AI 模板' }],
-      onPick: action => {
-        if (action === 'file') weekFileInput.current?.click()
-        else if (action === 'ai') openExchange({ mode: 'week', weekday })
-      },
-    })
+  const copyForAI = async () => {
+    const owner=profile.id
+    const prompt=buildTrainingPlanPrompt({document,profileId:owner,scheme,gymMode,today})
+    try{
+      await navigator.clipboard.writeText(prompt)
+      if(currentProfile.current===owner)showToast('已复制，请发给 AI')
+    }catch{
+      if(currentProfile.current===owner)openExchange({mode:'copy',weekday,copyText:prompt})
+    }
   }
-  // 低频管理操作全部收进「更多」菜单。
   const openMenu = () => {
-    const options = [
-      ...(scheme ? [{ value: 'rename', label: '重命名' }] : []),
-      { value: 'new', label: '新建方案' },
-      { value: 'import', label: '导入计划' },
-      ...(localWeekFiles?[{value:'file-export',label:'导出计划'}]:[]),
-    ]
-    if (schemes.length > 1) options.push({ value: 'delete', label: `删除${planWord}`, sub: '删除后无法恢复' })
     picker.open({
-      title: `${planWord}管理`,
-      options,
-      onPick: (action) => {
-        if (action === 'rename' && scheme) {
-          setConfirm(null)
-          setNameDraft({ ...schemeTarget(scheme), value: scheme.name || '' })
-        } else if (action === 'new') pickTemplate()
-        else if (action === 'import') pickImport()
-        else if(action==='file-export'&&localWeekFiles) {if(layers)layers.open(fileExportId);else setLocalExport(true)}
-        else if (action === 'delete' && scheme) {
-          setNameDraft(null)
-          setConfirm(schemeTarget(scheme))
-        }
-      },
+      title: '方案管理',
+      options:weekPlanMenuOptions({isFirstPlan,scheme,schemes}),
+      onPick:action=>{
+        if(action==='new')pickTemplate()
+        else if(action==='import')openExchange({mode:'auto',weekday})
+        else if(action==='copy')copyForAI()
+        else if(action==='file-export'){if(layers)layers.open(fileExportId);else setLocalExport(true)}
+        else if(action==='rename'||action==='delete')chooseTarget(action)
+      }
     })
   }
 
@@ -490,7 +525,6 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   return (
     <div className="stack" data-editing={editorOpen ? 'true' : undefined}>
       <div className="stack" inert={editorOpen}>
-          <FirstPlanNext profileId={profile.id} completedFor={firstPlanSuccess} active={planViewActive} onGoToday={typeof onGoToday === 'function' ? goToday : undefined} />
           <section className="card week-calendar" aria-label="周计划日历">
             {schemes.length > 1 && <div className="week-calendar-head">
               <button type="button" className="week-scheme" onClick={pickScheme} aria-label={`当前生效${planWord}`} title={scheme?.name}>
@@ -500,20 +534,6 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
             </div>}
             {weekMenuTarget === undefined && menuButton}
             {weekMenuTarget && planViewActive && createPortal(menuButton, weekMenuTarget)}
-            {nameDraft !== null && (
-              <div className="row wrap week-calendar-edit">
-                <input className="input" value={nameDraft.value} aria-label={`${planWord}名称`} onChange={(event) => setNameDraft(current => current && ({ ...current, value: event.target.value }))} />
-                <button type="button" className="btn btn-sm btn-primary" onClick={saveName}>保存名称</button>
-                <button type="button" className="text-btn" onClick={() => setNameDraft(null)}>取消</button>
-              </div>
-            )}
-            {confirm && (
-              <div className="row wrap week-calendar-edit">
-                <span className="t-sub">删除「{confirm.name}」后无法恢复</span>
-                <button type="button" className="text-btn is-danger is-confirm" onClick={remove}>确认删除</button>
-                <button type="button" className="text-btn" onClick={() => setConfirm(null)}>取消</button>
-              </div>
-            )}
             <div className="week-strip" role="tablist" aria-label="本周">
               {WEEKDAYS.map((index) => {
                 const iso = week[index]
@@ -580,8 +600,17 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
         />
       )}
 
-      {localWeekFiles&&<WeekFileImport key={profile.id} data={document} profile={profile} commit={commit} inputRef={weekFileInput} layers={layers} layerId={fileImportId}/>}
-      {localWeekFiles&&fileExportMounted&&<ExportDialog key={profile.id} data={document} profile={profile} label="导出周计划" plan open={fileExportOpen} onClose={closeFileExport} layers={layers} layerId={fileExportId}/>}
+      {nameDraft&&nameMounted&&<Sheet open={nameOpen} label="重命名" onClose={closeName}>
+        <header className="sheet-head"><h2 className="t-head">重命名</h2><button type="button" className="icon-btn" aria-label="关闭" onClick={closeName}><Icon name="close" size={18}/></button></header>
+        <div className="sheet-body"><input className="input block" maxLength={100} aria-label="方案名称" value={nameDraft.value} onChange={event=>setNameDraft(current=>current&&({...current,value:event.target.value}))}/></div>
+        <footer className="sheet-foot"><button type="button" className="btn btn-primary" onClick={saveName} disabled={!nameDraft.value.trim()}>保存</button></footer>
+      </Sheet>}
+      {confirm&&deleteMounted&&<Sheet open={deleteOpen} label="删除方案" onClose={closeDelete}>
+        <header className="sheet-head"><h2 className="t-head">删除方案</h2><button type="button" className="icon-btn" aria-label="关闭" onClick={closeDelete}><Icon name="close" size={18}/></button></header>
+        <div className="sheet-body stack"><strong className="t-head">删除「{confirm.name}」？</strong><p className="t-sub">训练记录不受影响</p>{confirm.fallbackName&&<p className="t-sub">删除后启用「{confirm.fallbackName}」</p>}</div>
+        <footer className="sheet-foot"><button type="button" className="btn btn-ghost" onClick={closeDelete}>取消</button><button type="button" className="btn btn-primary plan-delete-confirm" onClick={remove}>确认删除</button></footer>
+      </Sheet>}
+      {fileExportMounted&&<ExportDialog key={profile.id} data={document} profile={profile} label="导出计划" plan open={fileExportOpen} onClose={closeFileExport} layers={layers} layerId={fileExportId}/>}
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}
     </div>
   )

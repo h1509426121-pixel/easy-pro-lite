@@ -37,8 +37,8 @@ try:
             p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).plans.some(x=>x.active&&x.source==='generic-balanced')")
             d=saved(p);active=next(x for x in d['plans'] if x['active']);assert not d['sets']
             assert all(not m['id'].startswith('equipment:') and 'pointId' not in m for day in active['days'].values() for m in day['moves'])
-            expect(p.get_by_role('button',name='去今日训练')).to_be_visible()
-            p.get_by_role('button',name='去今日训练').click()
+            expect(p.get_by_role('button',name='去今日训练')).to_have_count(0)
+            p.get_by_role('tab',name='今日训练').click()
             p.get_by_role('tab',name='周计划').click()
             expect(p.get_by_role('button',name='去今日训练')).to_have_count(0)
             p.get_by_role('tab',name='今日训练').click()

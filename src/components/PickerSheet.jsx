@@ -105,7 +105,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   const row = option => (
     <button type="button" className="list-row" disabled={option.disabled} onClick={() => { if (!option.disabled) choose(option.value) }}>
       <span className="list-main">
-        <span className="list-title">{option.label}</span>
+        <span className={option.danger ? "list-title picker-danger" : "list-title"}>{option.label}</span>
         {option.sub && <span className="t-sub">{option.sub}</span>}
       </span>
       {option.badge && option.badge !== '近期使用' && <span className="tag">{option.badge}</span>}

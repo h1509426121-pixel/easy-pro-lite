@@ -1,4 +1,6 @@
 import { activeScheme, targetSets } from './plans.js'
+import { FREE_DAY } from '../data/planTemplates.js'
+import { shortName } from './trainingTitle.js'
 import { makeScheme } from './schema.js'
 import { movementName } from './movements.js'
 import { localDate } from './date.js'
@@ -11,43 +13,43 @@ function field(value, max, required = false) {
   return value.trim()
 }
 // Only the schedule travels. Never import ownership, history, timestamps or sync metadata.
-function cleanDays(input, doc) {
+function cleanDays(input, doc, fillMissing = false) {
   check(input && typeof input === 'object' && !Array.isArray(input))
   const days = {}
-  let total = 0
   for (const i of weekdays) {
-    const d = input[i]
+    const d = input[i] || (fillMissing ? FREE_DAY : null)
     check(d && Array.isArray(d.moves) && d.moves.length <= 80)
     const seen = new Set()
     const moves = d.moves.map(m => {
       check(m && typeof m === 'object')
       let id = field(m.id, 180, true)
       const name = field(m.name || movementName(id, doc.movements), 100, true)
-      if (id.startsWith('custom:') && !doc.movements.some(x=>x.id===id && x.name===name)) {
+      if (!fillMissing && id.startsWith('custom:') && !doc.movements.some(x=>x.id===id && x.name===name)) {
         const matches = doc.movements.filter(x=>x.name===name)
         if (matches.length !== 1) throw Error('本机找不到对应自定义动作，请先添加「'+name+'」。')
         id = matches[0].id
       }
       const label = movementName(id,doc.movements)
-      check(/^(preset|custom|equipment):/.test(id) && label && label !== '未命名动作' && !seen.has(id))
+      check(/^(preset|custom|equipment):.+/.test(id) && ((fillMissing&&id.startsWith('custom:'))||(label&&label!=='未命名动作')) && !seen.has(id))
       seen.add(id)
       const target = field(m.target ?? '',120)
       const count = targetSets(m)
       if (m.targetSets != null) check(m.targetSets === count && count > 0)
       if (/^\d+\s*组/.test(target)) check(count && parseInt(target,10)===count)
-      total++
-      return { id, name, group:m.group==='solo'?'solo':'shared', target, ...(count ? {targetSets:count} : {}) }
+      return { id, name, group:m.group==='solo'?'solo':'shared', target, ...(count ? {targetSets:count} : {}),
+        ...(m.pointId ? {pointId:field(m.pointId,180,true)} : {}),
+        ...(m.altId ? {altId:field(m.altId,180,true), ...(m.altName ? {altName:field(m.altName,100,true)} : {})} : {}) }
     })
     days[i] = {title:field(d.title ?? '',100),category:field(d.category ?? '',60),
-      note:field(d.note ?? '',1500),isFreeDay:!moves.length,moves}
+      note:field(d.note ?? '',1500),isFreeDay:typeof d.isFreeDay === 'boolean' ? d.isFreeDay : !moves.length,
+      ...(shortName(d.manualTitle) ? {manualTitle:shortName(d.manualTitle)} : {}), moves}
   }
-  check(total > 0)
   return days
 }
 export function weekFile(doc, profileId) {
   const plan = activeScheme(doc, profileId)
   if (!plan) throw Error('请先创建周计划。')
-  return JSON.stringify({format,name:plan.name,days:cleanDays(plan.days,doc)},null,2)
+  return JSON.stringify({format,name:plan.name,days:cleanDays(plan.days,doc,true)},null,2)
 }
 export function readWeek(text, doc) {
   if (typeof text!=='string' || text.length > 1000000) throw Error('周计划文件过大。')

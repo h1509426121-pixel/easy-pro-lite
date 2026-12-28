@@ -1369,13 +1369,14 @@ describe('终局升级：4 处交互修复', () => {
     }
     // 周计划页点「AI 模板」带上当前选中的星期几，不再写死周一
     const week = readFileSync(join(SRC_DIR, 'pages/WeekPlanView.jsx'), 'utf8')
-    expect(week).toContain("openExchange({ mode: 'week', weekday })")
+    expect(week).toContain("openExchange({mode:'auto',weekday})")
     expect(week).not.toMatch(/weekday:\s*1\b/)
     // 单日粘贴替换成功后清掉当天的调休覆盖；整周导入用 switchScheme 同步拨旧方案的 updatedAt
     const today = readFileSync(join(SRC_DIR, 'pages/TodayView.jsx'), 'utf8')
     expect(today).toContain('clearDayOverride(device, profile.id, day)')
     const importer = readFileSync(join(SRC_DIR, 'components/PlanImportSheet.jsx'), 'utf8')
-    expect(importer).toContain('switchScheme(named, result.scheme.id)')
+    expect(importer).toContain('applyUnifiedImport({ document, profileId: profile.id, parsed')
+    expect(readFileSync(join(SRC_DIR, 'core/planExchange.js'), 'utf8')).toContain('switchScheme(result.document,result.scheme.id)')
     expect(importer).not.toMatch(/\bactivateScheme\(/)
   })
 
@@ -1471,10 +1472,12 @@ describe('强迫症级 UI 精修', () => {
     expect(html).not.toContain('AI 模板')
     expect(html).toContain('aria-label="方案管理"')
     const source = readFileSync(join(SRC_DIR, 'pages/WeekPlanView.jsx'), 'utf8')
-    expect(source).toContain("else if (action === 'ai') openExchange({ mode: 'week', weekday })")
+    expect(source).toContain("else if(action==='import')openExchange({mode:'auto',weekday})")
     // 导入弹层里的「识别预览」改成与上方一致的全宽按钮
     const importer = readFileSync(join(SRC_DIR, 'components/PlanImportSheet.jsx'), 'utf8')
-    expect(importer).toContain('<button type="button" className="btn btn-primary block" onClick={() => preview(text)}>识别预览</button>')
+    expect(importer).toContain('onClick={paste}>粘贴计划')
+    expect(importer).toContain('onClick={()=>preview(text)}>预览</button>')
+    expect(importer).not.toContain('识别预览')
   })
 
   it('设置：外观直接内嵌分段控制器，二级页已删除', () => {
@@ -1761,7 +1764,7 @@ describe('低风险使用逻辑回归', () => {
     const importer = readFileSync(join(SRC_DIR, 'components/PlanImportSheet.jsx'), 'utf8')
     expect(importer).toContain('onChange={(event) => changeText(event.target.value)}')
     expect(importer).toMatch(/const changeText = \(value\) => \{[\s\S]*?setParsed\(null\)/)
-    expect(importer).toContain('if (!parsed || previewText !== text || open === false) return')
+    expect(importer).toContain('if (!parsed || previewText !== text || open === false || ownerMismatch) return')
     const map = readFileSync(join(SRC_DIR, 'pages/MapPage.jsx'), 'utf8')
     expect(map).toMatch(/useEffect\(\(\) => \{\s*close\('equipment'\)\s*\}, \[profile.id\]\)/)
   })
@@ -1786,7 +1789,7 @@ describe('WebView 表现层轻量清理', () => {
     expect(css).toContain('-webkit-user-select: text; user-select: text; -webkit-touch-callout: default;')
     const importer = readFileSync(join(SRC_DIR, 'components/PlanImportSheet.jsx'), 'utf8')
     expect(importer).toContain('className="input plan-paste"')
-    expect(importer).toContain('navigator.clipboard.writeText')
+    expect(readFileSync(join(SRC_DIR,'pages/WeekPlanView.jsx'),'utf8')).toContain('navigator.clipboard.writeText')
   })
   it('数字控件只隐藏默认微调箭头，不改变实际输入类型', () => {
     expect(css).toContain('input[type="number"] { -moz-appearance: textfield; appearance: textfield; }')
