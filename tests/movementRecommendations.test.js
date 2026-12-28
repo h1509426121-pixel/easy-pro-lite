@@ -137,15 +137,15 @@ describe('周计划编辑页接入', () => {
   })
 
   it('每个动作一行三栏：左名称 + 推荐次数，中组数步进，右删除', () => {
-    expect(source).toContain('className="plan-cols"')
+    expect(source).not.toContain('className="plan-cols"')
     expect(source).toContain('className="plan-move"')
     expect(source).toContain('className="plan-move-info"')
     expect(source).toContain('className="sets-stepper"')
     expect(source).toContain('className="plan-recommend"')
     expect(source).toContain('className="icon-btn plan-drop"')
-    // 列表顶部保留「动作」「组数」栏目标题
-    expect(source).toContain('<span>动作</span>')
-    expect(source).toContain('<span>组数</span>')
+    // 去掉重复表头；数字旁直接展示单位。
+    expect(source).not.toContain('<span>动作</span>')
+    expect(source).toContain('className="sets-unit" aria-hidden="true">组</span>')
     // 组数只出现一次：步进器里一个数字框，没有第二处组数文本
     expect(source.match(/sets-input/g)).toHaveLength(1)
   })
@@ -157,12 +157,13 @@ describe('周计划编辑页接入', () => {
     expect(addMove).not.toContain('target:')
   })
 
-  it('样式：栏目标题与动作行共用三栏网格，步进器是一个整体米灰控件', () => {
+  it('样式：动作行三栏网格，步进器轻量且保留44px热区', () => {
     const css = read('styles.css')
-    expect(css).toContain('.plan-cols, .plan-move { display: grid; grid-template-columns: minmax(0, 1fr) 152px 28px; align-items: center; gap: 8px; }')
-    expect(css).toContain('.sets-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; height: var(--tap); background: var(--surface-2); border-radius: var(--radius-btn); }')
-    // 减号 / 数字 / 加号合在一个控件里：按钮不再各自带底色
-    expect(css).toContain('.sets-stepper .step-btn { background: transparent; }')
+    expect(css).toContain('.plan-move { display: grid; grid-template-columns: minmax(0, 1fr) 134px 44px; align-items: center; gap: 2px; }')
+    expect(css).toContain('.sets-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; min-height: var(--tap); background: transparent; }')
+    // 圆形视觉底不缩小按钮热区。
+    expect(css).toContain('.sets-stepper .step-btn::before')
+    expect(css).toContain('inset: 8px; background: var(--surface-2); border-radius: 50%')
     // 动作之间仍是细分割线，没有额外的大卡片
     expect(css).toContain('.plan-moves li { padding: 10px 0; border-bottom: 1px solid var(--line); }')
   })

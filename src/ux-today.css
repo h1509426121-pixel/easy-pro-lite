@@ -34,8 +34,8 @@
 /* Week calendar only. The seven dates, plan navigation and filled/empty
    markers still come from the same WeekPlanView logic and original styles. */
 .card.week-calendar { padding: 6px 8px 12px; }
-.week-calendar .week-calendar-head { padding: 2px 4px 8px 8px; }
-.week-calendar .week-day { padding: 7px 0; gap: 4px; }
+.week-calendar .week-calendar-head { padding: 0 4px 0 8px; }
+.week-calendar .week-day { padding: 6px 0; gap: 3px; }
 .week-calendar .week-day strong { font-size: 1rem; font-weight: 600; }
 .week-calendar .week-day.is-active { background: var(--cal-selected-bg); color: var(--accent-text); }
 .week-calendar .week-day.is-active strong { color: var(--accent-text); }

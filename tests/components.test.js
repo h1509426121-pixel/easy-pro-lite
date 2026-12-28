@@ -1392,9 +1392,10 @@ describe('强迫症级 UI 精修', () => {
       expect(text, selector).toContain('justify-content: center')
       expect(text, selector).toContain('line-height: 1')
     }
-    // 安卓中文字体可能将 500 映射为伪加粗。只允许用户确认的训练动作名称及原地图文字两处例外；
-    // 其余页面维持原字号与字重规范。
-    expect(css.match(/font-weight:\s*500/g) || []).toHaveLength(1)
+    // 仅限用户确认的训练动作名称；周计划展示和编辑同步减轻字重。
+    expect(css.match(/font-weight:\s*500/g) || []).toHaveLength(3)
+    expect(rule('.plan-name')).toContain('font-weight: 500')
+    expect(rule('.plan-edit-name')).toContain('font-weight: 500')
     expect(rule('.move-name')).toContain('font-size: 16px; font-weight: 500;')
     // 允许折行的按钮保留多行行高
     expect(rule('.fill-btn')).toContain('line-height: 1.35')
@@ -1546,7 +1547,7 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(rule('.chips')).not.toContain('overflow-x')
     expect(rule('.chips--parts')).toContain('grid-template-columns:')
     expect(rule('.chips--metrics')).toContain('grid-template-columns:')
-    expect(rule('.chips--sports')).toContain('repeat(4,')
+    expect(rule('.chips--sports')).toContain('repeat(3,')
     expect(css).not.toContain('chips-edge')
   })
 

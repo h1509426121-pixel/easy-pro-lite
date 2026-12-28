@@ -36,8 +36,8 @@ describe('approved training handoff: local styles and exact geometry',()=>{
  })
  it('sets the week calendar spacing and selected colors without changing today or state dot logic',()=>{
    includes('.card.week-calendar','padding: 6px 8px 12px')
-   includes('.week-calendar .week-calendar-head','padding: 2px 4px 8px 8px')
-   includes('.week-calendar .week-day','padding: 7px 0','gap: 4px')
+   includes('.week-calendar .week-calendar-head','padding: 0 4px 0 8px')
+   includes('.week-calendar .week-day','padding: 6px 0','gap: 3px')
    includes('.week-calendar .week-day strong','font-size: 1rem','font-weight: 600')
    includes('.week-calendar .week-day.is-active','background: var(--cal-selected-bg)','color: var(--accent-text)')
    includes('.week-calendar .week-day.is-active strong','color: var(--accent-text)')

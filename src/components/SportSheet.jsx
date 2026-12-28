@@ -77,7 +77,7 @@ function SportSheetForm({ ctx, open, onClose, openDate }) {
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} label="记其他运动">
+      <Sheet open={open} onClose={onClose} label="记其他运动" className="sport-sheet">
         <header className="sheet-head">
           <h2 className="t-head">{editing ? '修改其他运动' : '记其他运动'}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
@@ -92,18 +92,20 @@ function SportSheetForm({ ctx, open, onClose, openDate }) {
             <span>项目名称</span>
             <input className="input" type="text" value={draft.sportName} onChange={(event) => patch({ sportName: event.target.value })} placeholder="输入运动名称" />
           </label>}
-          <div className="field">
-            <span>日期</span>
-            {/* 统一日期弹层：点一下就选定，没有「清除」，保存时不会写出一条没有日期的记录。 */}
-            <button type="button" className="picker-btn" onClick={() => date.open({ value: draft.day, onPick: (day) => patch({ day }) })} aria-label="日期">
-              <span className="picker-label"><Icon name="calendar" size={16} /> {listDate(draft.day)}</span>
-              <Icon name="chevronDown" size={16} />
-            </button>
+          <div className="sport-fields">
+            <div className="field">
+              <span>日期</span>
+              {/* 统一日期弹层：点一下就选定，没有「清除」，保存时不会写出一条没有日期的记录。 */}
+              <button type="button" className="picker-btn" onClick={() => date.open({ value: draft.day, onPick: (day) => patch({ day }) })} aria-label="日期">
+                <span className="picker-label"><Icon name="calendar" size={16} /> {listDate(draft.day)}</span>
+                <Icon name="chevronDown" size={16} />
+              </button>
+            </div>
+            <label className="field">
+              <span>时长（分钟）</span>
+              <input className="input" type="number" inputMode="numeric" min="0" placeholder="可不填" value={displayedInput(draft.duration)} onInput={(event) => patch({ duration: inputDraftValue(event.currentTarget) })} />
+            </label>
           </div>
-          <label className="field">
-            <span>时长（分钟）</span>
-            <input className="input" type="number" inputMode="numeric" min="0" value={displayedInput(draft.duration)} onInput={(event) => patch({ duration: inputDraftValue(event.currentTarget) })} />
-          </label>
           <label className="field">
             <span>备注</span>
             <input className="input" type="text" value={draft.note} onChange={(event) => patch({ note: event.target.value })} placeholder="可不填" />

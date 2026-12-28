@@ -33,6 +33,8 @@
   --warn-ink: #6B4A00;
   --track: #F3F0EA;
   --track-on: #FFFFFF;
+  --switch-off: #99938A;
+  --switch-thumb: #FFFFFF;
   --choice-groove: #E8E4DC;
   --choice-groove-shadow: inset 0 1px 3px rgba(45, 35, 24, 0.10);
   --choice-ceramic: linear-gradient(180deg, #FFFFFF 0%, #FBFAF7 100%);
@@ -108,6 +110,8 @@
   --warn-ink: #FFD98A;
   --track: #2C2824;
   --track-on: #3A3530;
+  --switch-off: #777066;
+  --switch-thumb: #F5F1EB;
   --choice-groove: #2B2722;
   --choice-groove-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.32);
   --choice-ceramic: linear-gradient(180deg, #494139 0%, #3E3731 100%);
@@ -351,15 +355,12 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .chips--parts, .chips--metrics, .chips--sports, .chips--actions, .chips--segmented { display: grid; }
 .chips--parts { grid-template-columns: repeat(var(--chip-cols, 8), minmax(0, 1fr)); }
 .chips--metrics { grid-template-columns: repeat(var(--chip-cols, 3), minmax(0, 1fr)); }
-.chips--sports { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.chips--sports { grid-template-columns: repeat(3, minmax(0, 1fr)); --choice-groove: var(--surface-3); --choice-shadow: none; }
 .chips--actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .chips--segmented { grid-template-columns: repeat(var(--chip-cols, 2), minmax(0, 1fr)); }
 .chips--compact { flex: none; flex-wrap: nowrap; }
 @media (min-width: 352px) {
   .chips--metrics { grid-template-columns: repeat(var(--chip-wide-cols, 6), minmax(0, 1fr)); }
-}
-@media (max-width: 310px) {
-  .chips--sports { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .chip { position: relative; z-index: 1; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; min-width: 0; min-height: var(--tap); max-width: 100%; padding: 5px 10px; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sub); font-weight: 400; line-height: 1.25; text-align: center; white-space: normal; overflow-wrap: anywhere; touch-action: pan-y; }
 /* 无 JS / 尚未测量尺寸的首帧也要有选中态；测量后只有一块真正的浮片。 */
@@ -369,6 +370,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .chips[data-slider-ready="true"] .chip::before { opacity: 0; }
 .chips--parts .chip, .chips--metrics .chip { padding-inline: 1px; }
 .chips--sports .chip { padding-inline: 4px; }
+.chips--sports .choice-thumb, .chips--sports .chip.is-active::before { outline: 1px solid var(--line); }
 .chips--compact .chip { min-width: 44px; padding-inline: 8px; white-space: nowrap; }
 .chips--segmented .chip { font-size: var(--fs-sub); }
 .chip:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -4px; border-radius: var(--choice-radius); }
@@ -531,23 +533,24 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .plan-rows { display: flex; flex-direction: column; margin-top: 6px; }
 .plan-row { padding: 8px 0; }
 .plan-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.plan-name { min-width: 0; font-weight: 600; }
+.plan-name { min-width: 0; font-size: var(--fs-body); font-weight: 500; overflow-wrap: anywhere; }
 .plan-meta { flex: none; font-size: var(--fs-sub); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .plan-note { margin-top: 2px; }
 .plan-moves li { padding: 10px 0; border-bottom: 1px solid var(--line); }
-/* 单日编辑：栏目标题与每一行共用同一套三栏网格——左名称 + 推荐次数、中组数步进、右删除。
-   三列宽度固定：名称与推荐次数左边缘对齐、步进器左右边缘对齐、删除永远贴最右；步进器是减号 / 数字 / 加号合成的一个米灰控件。 */
-.plan-cols, .plan-move { display: grid; grid-template-columns: minmax(0, 1fr) 152px 28px; align-items: center; gap: 8px; }
-.plan-cols { color: var(--ink-3); font-size: var(--fs-cap); }
-.plan-cols span:nth-child(2) { text-align: center; }
+/* 单日编辑：清晰的三栏布局；加减按钮视觉轻巧，组数可直接输入。 */
+.plan-move { display: grid; grid-template-columns: minmax(0, 1fr) 134px 44px; align-items: center; gap: 2px; }
 .plan-move-info { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
-.plan-edit-name { min-width: 0; font-weight: 600; }
-.plan-recommend { color: var(--ink-2); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
-.sets-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; height: var(--tap); background: var(--surface-2); border-radius: var(--radius-btn); }
-/* 步进器已经是一个整体控件：加减按钮不再各自带底色，禁用时只把符号退成暖灰。 */
-.sets-stepper .step-btn { background: transparent; }
+.plan-edit-name { min-width: 0; font-size: var(--fs-body); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.plan-recommend { color: var(--ink-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
+.sets-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; min-height: var(--tap); background: transparent; }
+.sets-stepper .step-btn { background: transparent; position: relative; isolation: isolate; }
+.sets-stepper .step-btn::before { content: ''; position: absolute; inset: 8px; background: var(--surface-2); border-radius: 50%; z-index: -1; }
 .sets-stepper .step-btn:disabled { background: transparent; }
-.plan-moves .sets-input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; font-size: var(--fs-head); font-weight: 600; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.sets-stepper .step-btn:disabled::before { background: var(--disabled-bg); }
+.sets-stepper .step-btn .icon { width: 15px; height: 15px; }
+.sets-number { display: flex; align-items: center; justify-content: center; gap: 1px; min-height: var(--tap); min-width: 0; }
+.plan-moves .sets-input { width: 2.25ch; flex: none; min-width: 0; padding: 0; border: 0; background: transparent; font-size: var(--fs-body); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.sets-unit { font-size: var(--fs-cap); color: var(--ink-2); }
 .plan-moves .sets-input::-webkit-outer-spin-button, .plan-moves .sets-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 /* 删除按钮视觉只占 28px，热区用伪元素向两侧补到 44px，不撑宽第三列。 */
 .plan-drop { position: relative; width: 28px; min-width: 28px; padding: 0; color: var(--ink-3); }
@@ -911,21 +914,19 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .week-day.is-today strong { color: var(--accent-text); }
 .day-meta { font-size: var(--fs-sub); color: var(--ink-2); }
 /* 周计划编辑沿用设置页的暖底、卡片、正文和按钮规范。 */
-.week-editor-sheet { background: var(--bg); height: auto; max-height: min(78dvh, calc(100dvh - 52px - var(--safe-top) - var(--kb, 0px))); }
+.week-editor-sheet { background: var(--bg); height: auto; max-height: min(85dvh, calc(100dvh - 52px - var(--safe-top) - var(--kb, 0px))); }
 .week-editor-sheet > .sheet-head { border-bottom: 0; }
-.week-editor-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); padding: 2px var(--pad) 4px; flex: none; }
+.week-editor-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); padding: 0 var(--pad); flex: none; }
 .week-editor-nav strong { font-size: var(--fs-body); font-weight: 600; text-align: center; line-height: var(--lh-body); }
 .week-editor-nav .icon-btn { flex: none; min-width: var(--tap); min-height: var(--tap); background: transparent; }
 .week-editor-nav .icon-btn:disabled { color: var(--disabled-ink); }
-.editor-summary-compact { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 var(--pad) 8px; flex: none; flex-wrap: wrap; }
+.editor-summary-compact { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 var(--pad) 4px; flex: none; flex-wrap: wrap; }
 .editor-summary-compact > strong { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .editor-summary-compact > .day-meta { white-space: nowrap; }
-.week-editor-sheet .week-editor-body { padding: 8px var(--pad) 12px; }
+.week-editor-sheet .week-editor-body { padding: 4px var(--pad) 10px; }
 .editor-moves { margin-bottom: var(--stack-gap); padding: 0 12px; }
-.week-editor-sheet .plan-moves li { padding: 6px 0; }
-/* 44px targets, with a full-row fallback when screen or font sizes constrain width. */
-.week-editor-sheet .plan-cols, .week-editor-sheet .plan-move { grid-template-columns: minmax(0, 1fr) 116px 44px; gap: 4px; }
-.week-editor-sheet .plan-cols { padding: 10px 0 0; }
+.week-editor-sheet .plan-moves li { padding: 4px 0; }
+/* All three visible controls keep real 44px touch targets. */
 .week-editor-sheet .plan-drop { width: 44px; min-width: 44px; }
 .week-editor-sheet .plan-drop::after { inset: 0; }
 .week-editor-sheet .sets-stepper { grid-template-columns: 44px minmax(0, 1fr) 44px; }
@@ -946,8 +947,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .editor-confirm-actions { display: flex; gap: var(--space-inline); }
 .editor-confirm-actions .is-danger { color: var(--danger); }
 @media (max-width: 350px) {
-  .week-editor-sheet .plan-cols, .week-editor-sheet .plan-move { grid-template-columns: minmax(0, 1fr) 108px 44px; }
-  .week-editor-sheet .plan-edit-name { overflow-wrap: anywhere; }
+  .week-editor-sheet .editor-moves { padding-inline: 8px; }
 }
 
 /* 数据页：3 列核心身体指标 + 入口行 + 进步数值 */
@@ -1159,13 +1159,14 @@ button.day-count:focus-visible { outline: 2px solid var(--accent); outline-offse
 .movement-picker-body, .movement-replace-body { touch-action: pan-y; }
 /* Minimal feedback controls follow the same surface, type and touch targets. */
 .experience-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.experience-toggle { width: 52px; min-height: 44px; padding: 6px 0; position: relative; flex: none; border: 0; background: none; touch-action: manipulation; }
-.experience-toggle::before { content: ''; position: absolute; inset: 7px 0; background: var(--surface-3); border: 1px solid var(--ink-3); border-radius: 999px; transition: background 160ms var(--ease-out); }
-.experience-toggle > span { position: absolute; z-index: 1; top: 10px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); box-sizing: border-box; box-shadow: var(--shadow-card); transition: transform 160ms var(--ease-out); }
-.experience-toggle[aria-checked="true"]::before { background: var(--accent); border-color: var(--accent); }
-.experience-toggle[aria-checked="true"] > span { transform: translateX(22px); }
+.experience-toggle { width: 44px; min-height: 44px; padding: 0; position: relative; flex: none; border: 0; background: none; touch-action: manipulation; }
+.experience-toggle::before { content: ''; position: absolute; inset: 9px 0; background: var(--switch-off); border: 0; border-radius: 999px; transition: background 160ms var(--ease-out); }
+.experience-toggle > span { position: absolute; z-index: 1; top: 12px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--switch-thumb); border: 0; box-sizing: border-box; transition: transform 160ms var(--ease-out); }
+.experience-toggle[aria-checked="true"]::before { background: var(--accent); }
+.experience-toggle[aria-checked="true"] > span { transform: translateX(18px); }
 .experience-toggle:disabled { cursor: default; }
-.experience-toggle:disabled::before { background: var(--disabled-bg); border-color: var(--disabled-ink); }
+.experience-toggle:disabled::before { background: var(--disabled-bg); }
+.experience-toggle:disabled > span { opacity: .7; }
 .experience-details summary { cursor: pointer; padding-block: 3px; min-height: var(--tap); display: list-item; touch-action: manipulation; }
 .experience-details p { margin-top: 5px; }
 
@@ -1193,3 +1194,18 @@ button.day-count:focus-visible { outline: 2px solid var(--accent); outline-offse
 /* Remote recording target styling: same cards/typography as training UI. */
 .buddy-target-workspace{padding:16px var(--page-pad,16px)}
 .buddy-target-banner{border:1px solid var(--accent,#e8b700)}
+
+/* Other sports: a balanced preset grid and two compact fields. */
+.sport-sheet .sheet-body { display: flex; flex-direction: column; gap: 8px; }
+.sport-sheet .field { margin-top: 0; min-width: 0; }
+.sport-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 4px; }
+.sport-fields > .field { min-width: 0; }
+.sport-fields :is(.input, .picker-btn) { min-width: 0; width: 100%; }
+@media (max-width: 350px) {
+  .sport-fields { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; }
+  .sport-fields .picker-btn { padding-inline: 8px; gap: 4px; }
+  .sport-fields .picker-label { gap: 4px; }
+}
+@media (max-width: 310px) {
+  .sport-fields { grid-template-columns: minmax(0, 1fr); }
+}

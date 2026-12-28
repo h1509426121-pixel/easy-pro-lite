@@ -72,11 +72,6 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
       <div className="sheet-body week-editor-body" ref={editorBody} inert={Boolean(pending)} key={editing.weekday}>
       {!editing.day.isFreeDay && (
         <section className="editor-moves card">
-          {/* 栏目标题与每一行共用同一套三栏网格：名称列、组数列、删除列上下对齐。 */}
-          {hasMoves && <div className="plan-cols">
-            <span>动作</span>
-            <span>组数</span>
-          </div>}
           {hasMoves && <ul className="plan-moves">
             {editing.day.moves.map((move, index) => {
               const sets = targetSets(move) ?? 0
@@ -89,20 +84,22 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
                       <strong className="plan-edit-name">{move.name}</strong>
                       {reps && <span className="plan-recommend">{reps.recommended ? '推荐 ' : ''}{reps.text}</span>}
                     </div>
-                    {/* 中：减号 / 数字 / 加号合成一个等宽控件，各行左右边缘一致。 */}
+                    {/* 中：保留 44px 加减热区，组数单位直接跟在可编辑数字后。 */}
                     <div className="sets-stepper">
                       <button type="button" className="step-btn" aria-label={`减少 ${move.name} 组数`} disabled={sets <= 1} {...stepControl(() => adjust(index, -1))}><Icon name="minus" size={18} /></button>
-                      <input
-                        className="input sets-input"
-                        type="number"
-                        inputMode="numeric"
-                        min="1"
-                        max="99"
-                        value={targetSets(move) ?? ''}
-                        aria-label={`${move.name} 目标组数`}
-                        placeholder="组数"
-                        onChange={(event) => patchMove(index, withTargetSets(move, Number.parseInt(event.target.value, 10) || 0))}
-                      />
+                      <label className="sets-number">
+                        <input
+                          className="input sets-input"
+                          type="number"
+                          inputMode="numeric"
+                          min="1"
+                          max="99"
+                          value={targetSets(move) ?? ''}
+                          aria-label={`${move.name} 目标组数`}
+                          onChange={(event) => patchMove(index, withTargetSets(move, Number.parseInt(event.target.value, 10) || 0))}
+                        />
+                        <span className="sets-unit" aria-hidden="true">组</span>
+                      </label>
                       <button type="button" className="step-btn" aria-label={`增加 ${move.name} 组数`} disabled={sets >= 99} {...stepControl(() => adjust(index, 1))}><Icon name="plus" size={18} /></button>
                     </div>
                     {/* 右：删除固定在每行最右。 */}
@@ -190,6 +187,14 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   const picker = usePicker(openPicker)
   const schemes = schemesOf(document, profile.id)
   const scheme = activeScheme(document, profile.id)
+  // Only shorten the display of an exact current-trainer prefix; never rename
+  // a saved scheme, and retain full labels when shortening would be ambiguous.
+  const schemePrefix = `${profile.name} · `
+  const shortSchemeName = (name) => name?.startsWith(schemePrefix) && name.slice(schemePrefix.length).trim()
+    ? name.slice(schemePrefix.length) : name
+  const schemeLabel = shortSchemeName(scheme?.name)
+  const displaySchemeName = schemes.filter(entry => shortSchemeName(entry.name) === schemeLabel).length > 1
+    ? scheme?.name : schemeLabel
   const isFirstPlan = needsInitialPlan(scheme, planSetupEligible ?? profile.planSetupEligible)
   const moveOptions = useMemo(() => trainingMovementOptions(document.movements, { document }), [document])
   const addOptions = useMemo(() => movementPickerOptions(moveOptions, { gymMode }), [moveOptions, gymMode])
@@ -489,7 +494,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
           <section className="card week-calendar" aria-label="周计划日历">
             {schemes.length > 1 && <div className="week-calendar-head">
               <button type="button" className="week-scheme" onClick={pickScheme} aria-label={`当前生效${planWord}`} title={scheme?.name}>
-                <span>{scheme?.name || `无${planWord}`}</span>
+                <span>{displaySchemeName || `无${planWord}`}</span>
                 <Icon name="chevronDown" size={14} />
               </button>
             </div>}
