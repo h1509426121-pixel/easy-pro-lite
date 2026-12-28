@@ -342,7 +342,8 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
     return true
   }
 
-  useEffect(() => {
+  // 首次绘制前按实际视口定位，避免从默认尺寸跳到全览。
+  useLayoutEffect(() => {
     const node = viewportRef.current
     if (!node) return undefined
     const measure = () => {
@@ -356,7 +357,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready) return
     if (!sized.current) {
       sized.current = true

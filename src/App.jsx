@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import BodySheet from './components/BodySheet.jsx'
 import Chrome from './components/Chrome.jsx'
@@ -37,14 +37,13 @@ import { SCREEN, TAB_SCREEN, SCREEN_TAB, trainingTabProgress, eligiblePlanSetup,
 import { orphanRecoveryMessage } from './core/orphanRecovery.js'
 import { useLayerStack } from './hooks/useLayerStack.js'
 import { useSwipeTrack } from './hooks/useSwipeTrack.js'
+import MapPage from './pages/MapPage.jsx'
 import DataPage from './pages/DataPage.jsx'
 import SettingsDrawer from './pages/SettingsDrawer.jsx'
 import TrainingPage, { TrainingTabs } from './pages/TrainingPage.jsx'
 import { addProfile, rememberSubstitution } from './state/session.js'
 import { useStore } from './state/StoreContext.jsx'
 
-// 地图页连同 58KB 的平面图按需加载：首屏只等主包，开屏不再多等这一块。
-const MapPage = lazy(() => import('./pages/MapPage.jsx'))
 
 const THEME_COLORS = { light: '#F6F4EF', dark: '#151311' }
 
@@ -743,20 +742,18 @@ function TrainingApp({buddyService, initialPlanIntent}) {
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <section className="panel" data-screen="map" inert={screen !== SCREEN.MAP} aria-hidden={screen !== SCREEN.MAP}>
           {(mapVisited || screen === SCREEN.MAP) && <MapErrorBoundary hasDraft={Boolean(mapPick?.draft)} onReturn={() => mapPick ? cancelMapPick(mapPick) : goScreen(SCREEN.TODAY)}>
-            <Suspense fallback={<div className="map-page map-loading" role="status">正在加载地图…</div>}>
-              <MapPage
-                day={day}
-                focus={mapFocus}
-                layers={layers}
-                pick={mapPick}
-                onCancelPick={() => mapPick && cancelMapPick(mapPick)}
-                onReturnToTraining={() => goScreen(SCREEN.TODAY)}
-                onStartPersonalSet={openSet}
-                onStartSet={(equipmentId, movementId, originNonce) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(mapFocus?.day || day, equipmentId, movementId,
-                  { focus: mapFocus, originNonce, profileId: currentOwner.current, selectedDay: day })))}
-                onUseAsReplacement={(equipmentId) => (mapPick ? usePickedEquipment(equipmentId) : useAsReplacement(equipmentId))}
-              />
-            </Suspense>
+            <MapPage
+              day={day}
+              focus={mapFocus}
+              layers={layers}
+              pick={mapPick}
+              onCancelPick={() => mapPick && cancelMapPick(mapPick)}
+              onReturnToTraining={() => goScreen(SCREEN.TODAY)}
+              onStartPersonalSet={openSet}
+              onStartSet={(equipmentId, movementId, originNonce) => (mapPick ? usePickedEquipment(equipmentId, movementId) : openSet(startSetFromMap(mapFocus?.day || day, equipmentId, movementId,
+                { focus: mapFocus, originNonce, profileId: currentOwner.current, selectedDay: day })))}
+              onUseAsReplacement={(equipmentId) => (mapPick ? usePickedEquipment(equipmentId) : useAsReplacement(equipmentId))}
+            />
           </MapErrorBoundary>}
         </section>
         <TrainingPage feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
