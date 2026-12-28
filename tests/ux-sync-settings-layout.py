@@ -40,7 +40,9 @@ class SyncSettingsLayout(unittest.TestCase):
         self.layout_matrix('local',[p.get_by_role('button',name='导出备份')]);self.no_rpc()
     def test_six_mobile_size_modes_existing_legacy_status_can_export_and_stop(self):
         self.start_legacy();self.open_sync();p=self.page
-        self.layout_matrix('legacy',[p.get_by_role('button',name='导出备份'),p.get_by_role('button',name='关闭同步',exact=False)])
+        expect(p.locator('.sync-settings-state')).to_have_text('已同步')
+        expect(p.get_by_role('button',name='导出备份',exact=True)).to_have_count(0)
+        self.layout_matrix('legacy',[p.get_by_role('button',name='立即同步'),p.get_by_role('button',name='关闭同步',exact=False)])
         before=p.evaluate("localStorage.getItem('easy-pro-store-v1')")
         p.get_by_role('button',name='关闭同步',exact=True).click()
         p.get_by_role('button',name='确认关闭',exact=True).click()

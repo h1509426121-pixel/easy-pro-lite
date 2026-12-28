@@ -454,7 +454,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                       <Icon name="sync" size={18} />
                     </button>
                   </li>}
-                  {(legacyConfigured || legacyUnknown) && <li>
+                  {(legacyUnknown || legacyConfigured && sync.status === 'error') && <li>
                     <ExportRow layers={layers} data={document} label="导出备份" />
                   </li>}
                   {(legacyConfigured || legacyUnknown) && !buddyService?.protectedPair && <li>
@@ -548,12 +548,6 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <strong className="t-head">Easy Pro</strong>
                 <p className="t-sub">{`v${version}`}</p>
               </div>
-              <details className="list-group settings-data-info">
-                <summary className="list-row"><span className="list-main"><span className="list-title">数据使用</span></span><Icon name="chevron" size={16}/></summary>
-                <div className="settings-data-content stack">
-                  <p className="t-sub">反馈和使用统计只给维护者，不附训练、昵称或身体数据，统计可关闭。</p>
-                </div>
-              </details>
               <UpdateCard canApply={() => sync.status !== 'syncing' && !window.document.querySelector('[data-editing="true"]')} />
             </section>
           )}

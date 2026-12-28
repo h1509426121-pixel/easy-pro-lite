@@ -60,18 +60,20 @@ def stale(b,w,theme):
         expect(number(p,'次数')).to_have_value('10')
         number(p,'次数').fill('8');two=save(p)
         assert (two['weight'],two['reps'])==(60,8)
-        repeat=btn(p,name+'，再记一组与刚才相同')
-        repeat.click();p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length===3")
-        # Browser double-tap guard: a second click at identical clock time
-        # cannot append another set even if its button is still reachable.
-        repeat.click()
+        expect(btn(p,name+'，再记一组与刚才相同')).to_have_count(0)
+        move_sheet(p,name)
+        expect(number(p,'重量')).to_have_value('60')
+        expect(number(p,'次数')).to_have_value('8')
+        assert len(records(p))==2
+        # Dispatch twice against the same save node; the guard permits one record.
+        sheet(p).locator('.set-save').evaluate("(e)=>{e.click();e.click()}")
+        expect(sheet(p)).to_have_count(0)
         assert len(records(p))==3
         three=records(p)[-1]
         assert (three['weight'],three['reps'])==(60,8)
-        # Advance time with the previously rendered button still on screen.
+        # Idle expiry on a currently visible row never saves anything by itself.
         p.clock.set_fixed_time(start+timedelta(hours=4,milliseconds=1))
-        repeat.click()
-        assert len(records(p))==3, 'stale button saved a wrong new set'
+        assert len(records(p))==3
         move_sheet(p,name)
         expect(number(p,'重量')).to_have_value('')
         expect(sheet(p).locator('.ref-readonly')).to_contain_text('器械未确认 · 仅供参考')
@@ -87,7 +89,7 @@ def stale(b,w,theme):
         expect(number(p,'次数')).to_have_value('9')
         btn(p,'关闭').click();expect(sheet(p)).to_have_count(0)
         assert not calls and not errors,(calls,errors)
-        print(f'PASS {w} {theme}: first save, continuing +, rapid double repeat, stale-click guard, readonly unknown machine, separate fresh session',flush=True)
+        print(f'PASS {w} {theme}: first save, continuing +, rapid double save, idle boundary, readonly unknown machine, separate fresh session',flush=True)
     finally:c.close()
 def alignment(b,w,theme):
     c,p,calls,errors=begin(b,w,theme)
@@ -115,11 +117,9 @@ def clock_rollback(b):
     try:
         name='坐姿器械推胸'
         add(p,name);number(p,'重量').fill('60');number(p,'次数').fill('10');one=save(p)
-        repeat=btn(p,name+'，再记一组与刚才相同')
-        expect(repeat).to_be_visible()
+        expect(btn(p,name+'，再记一组与刚才相同')).to_have_count(0)
         # User/device clock moves backwards by an hour in the same calendar day.
         p.clock.set_fixed_time(start-timedelta(hours=1))
-        repeat.click()
         assert records(p)==[one], 'future timestamp must not auto-record a set'
         move_sheet(p,name);expect(number(p,'重量')).to_have_value('')
         number(p,'重量').fill('47');number(p,'次数').fill('9');two=save(p)

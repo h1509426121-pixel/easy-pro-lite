@@ -3,6 +3,7 @@
 Use TRIAL_DIST to point at the immutable recovered deployment, otherwise dist/.
 No backend traffic leaves the fixture. Account IDs and credentials are synthetic.
 """
+from record_continue import continue_group
 from pathlib import Path
 from os import environ
 from datetime import datetime, timedelta, timezone
@@ -84,8 +85,7 @@ def save_first(p):
     assert first['movementId']=='preset:machine-curl'
     return first
 def reopen_group(p):
-    repeat=btn(p,'器械弯举，再记一组与刚才相同')
-    expect(repeat).to_be_visible();repeat.click()
+    continue_group(p,'器械弯举')
 def manual_offline_group(p):
     # No active workout after finish/restore: stage two intentionally hides
     # quick-repeat; '+' starts a new record without reusing untagged context.

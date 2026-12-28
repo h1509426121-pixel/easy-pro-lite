@@ -18,7 +18,7 @@ describe('三个设置页精简',()=>{
    expect(html).not.toContain('0/1000')
    expect(html).not.toContain('仅发给维护者')
    expect(html).toContain('每周发送使用及报错统计')
-   expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('不含训练、昵称或身体数据')
+   expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('不附训练、昵称和身体数据')
  })
  it('关于页不会开启统计，备份文件入口使用普通语言',()=>{
    const source=readFileSync(new URL('../src/pages/SettingsDrawer.jsx',import.meta.url),'utf8')

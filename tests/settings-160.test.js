@@ -9,7 +9,7 @@ describe('real-phone UI fixes',()=>{
   const visible=html.replace(/<[^>]+>/g,'')
   expect(Array.from(visible).length).toBeLessThanOrEqual(100)
   expect(visible).toContain('使用次数、耗时和报错')
-  expect(visible).toContain('不含训练、昵称或身体数据')
+  expect(visible).toContain('不附训练、昵称和身体数据')
   expect(visible).toContain('人数少时可能被识别')
   expect(visible).toContain('已发不撤回')
  })

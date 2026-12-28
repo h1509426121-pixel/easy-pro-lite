@@ -24,11 +24,11 @@ import { canonicalMovementId, movementName, trainingMovementKey } from './core/m
 import { mapPlanReplacementAllowed, dayDecisionProjection } from './core/dayPlanState.js'
 import { sameEntry } from './core/entryDraft.js'
 import { formalInboxPaused } from './core/formalPartnerTransport.js'
-import { createTrainingFeedback, trainingHaptic } from './core/trainingFeedback.js'
-import { makeSet, withSet, patchSet, validCalendarDay } from './core/schema.js'
-import { planSetIntentFields, planSlotId } from './core/plans.js'
+import { trainingHaptic } from './core/trainingFeedback.js'
+import { patchSet, validCalendarDay } from './core/schema.js'
+import { planSlotId } from './core/plans.js'
 import { trialSessionFresh } from './core/trainingSessionTiming.js'
-import { trialSessionFor, markTrialSaved, finishTrialSession, undoTrialSaved, dismissTrialReview, committedTrialUndo, commonTrainingSessionEnabled, uniqueOpenedPlanSlot } from './core/friendTrialSession.js'
+import { trialSessionFor, markTrialSaved, finishTrialSession, undoTrialSaved, dismissTrialReview, commonTrainingSessionEnabled, uniqueOpenedPlanSlot } from './core/friendTrialSession.js'
 import { recordUsage, flushUsageReports, readUsageSharing } from './core/experienceMetrics.js'
 import { sendUsageReport } from './core/experienceTransport.js'
 import { screenUsageMetric } from './core/experienceFlow.js'
@@ -343,7 +343,6 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const trialDevice = useRef(device)
   trialDevice.current = device
   const [trialUndo, setTrialUndo] = useState(null)
-  const trialRepeatTime = useRef(0)
   const updateTrial = patch => {
     if (!patch || !updateDevice(patch)) return false
     trialDevice.current = { ...trialDevice.current, ...patch }
@@ -398,7 +397,6 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     const candidate = trialUndo
     if (!candidate || !trialEnabled || candidate.profileId !== currentOwner.current || anyOpen || candidate.day !== localDate()) return
     if (candidate.undo() !== true) return
-    trialRepeatTime.current = 0
     updateTrial(undoTrialSaved(trialDevice.current, profile.id, candidate.id))
     setTrialUndo(null)
     setTrainingFeedback(null)
@@ -570,30 +568,6 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     else showToast(event.label || ordinaryMessage)
   }
 
-  const repeatTrialSet = (draft, source) => {
-    if (!trialEnabled || anyOpen || !draft || day !== localDate() || draft.day !== day ||
-      draft.profileId !== currentOwner.current || source !== getCurrentDocument()) return false
-    // A repeat button may have been rendered before the phone was idle for
-    // four hours. Recheck the boundary at the click, not only at render.
-    if (!trialSessionFresh(trialSessionFor(trialDevice.current, profile.id).active)) {
-      const finished = finishTrialSession(trialDevice.current, profile.id, false)
-      if (finished) updateTrial(finished.patch)
-      showToast('训练状态已变化，请重新记组')
-      return false
-    }
-    const intent = planSetIntentFields({ document: source, profile, ctx: draft, day })
-    if ((intent.planSlotId ?? null) !== (draft.planSlotId ?? null)) { showToast('今日计划已变化，请重新记组'); return false }
-    if (Date.now() - trialRepeatTime.current < 350) return false
-    const {planSlotId: _requestedSlot, ...fields} = draft
-    const record = makeSet({...fields,...intent})
-    const next = withSet(source, record)
-    if (!commit(next, { expectedDocument: source })) return false
-    trialRepeatTime.current = Date.now()
-    const saved = committedTrialUndo(record, { getCurrentDocument, currentOwner:()=>currentOwner.current, commit })
-    onTrainingSaved(createTrainingFeedback({ document:source, next:getCurrentDocument(), device:trialDevice.current, set:saved?.record||record }), '已记一组', saved)
-    return true
-  }
-
   const openSet = (ctx) => {
     const pinned = pinOwner(ctx)
     if (!pinned) return
@@ -761,7 +735,6 @@ function TrainingApp({buddyService, initialPlanIntent}) {
           trialSession={trialEnabled ? {
             undoId: trialUndo?.profileId===profile.id && trialUndo?.day===day ? trialUndo.id : null,
             onUndo:undoTrial,
-            onRepeat:repeatTrialSet,
             reviews:trialReviews,onReview:confirmTrialReview,
           } : null}
           showPlanSetup={showPlanSetup} planSetupEligible={planSetupEligible} onChoosePlan={choosePlan} onOpenWeek={choosePlan}

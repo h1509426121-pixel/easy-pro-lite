@@ -137,13 +137,15 @@ describe('generic new training actions',()=>{
    const m={id:'preset:bench-press',name:'卧推',targetSets:3}
    env.store.document.plans[0].days[weekdayNumber(day)]={moves:[m],isFreeDay:false}
    const slot=planSlotId(env.store.document.plans[0],weekdayNumber(day),m)
-   const title=()=>find(render(),n=>n.props?.className==='move-title')
+   const title=()=>find(render(),n=>n.props?.className==='move-main move-main-unified')
    const detail=()=>find(render(),n=>n.props?.className==='move-detail')
    expect(title().props['aria-label']).toBe('卧推，打开记组')
    title().props.onClick()
    expect(onOpenSet).toHaveBeenLastCalledWith({movementId:m.id,equipmentId:'',day,planSlotId:slot})
    expect(title().props['aria-expanded']).toBeUndefined()
-   detail().props.onClick()
+   expect(detail().type).toBe('div')
+   expect(detail().props.onClick).toBeUndefined()
+   title().props.onClick()
    expect(onOpenSet).toHaveBeenCalledTimes(2)
    expect(title().props['aria-expanded']).toBeUndefined()
    env.store.document.sets=[{id:'r',profileId:'p',day,movementId:m.id,mode:'total',weight:30,reps:8,planSlotId:slot,planIntentVersion:1}]
@@ -213,6 +215,18 @@ describe('generic new training actions',()=>{
    const done=render({showPlanSetup:true})
    expect(find(done,n=>n.type===SetProgress).props).toMatchObject({done:1,pending:0})
    expect(find(done,n=>n.props?.mood==='rest')).toBeFalsy()
+ })
+ it('keeps one plus and undo for an active completed free row without a duplicate quick-repeat button',()=>{
+   const row={id:'s1',profileId:'p',day,movementId:'preset:machine-curl',equipmentId:'',loadContext:'',mode:'total',perSide:false,weight:20,reps:10,planSlotId:null,createdAt:new Date().toISOString()}
+   env.store.document.sets=[row]
+   env.store.device.friendTrialSessions={p:{active:{day,ids:[row.id],startedAt:Date.now(),lastActivityAt:Date.now()}}}
+   const onUndo=vi.fn()
+   const view=render({showPlanSetup:true,trialSession:{undoId:row.id,onUndo,onRepeat:vi.fn()}})
+   expect(find(view,n=>n.props?.['aria-label']==='器械弯举，记一组')).toBeTruthy()
+   expect(find(view,n=>n.props?.className==='trial-repeat')).toBeFalsy()
+   find(view,n=>n.type==='button'&&n.props?.children==='撤销').props.onClick()
+   expect(onUndo).toHaveBeenCalledOnce()
+   expect(env.store.commit).not.toHaveBeenCalled()
  })
  it('passes the active recorded series into plus without offering a map shortcut, and never inherits it from an ended workout',()=>{
    const row={id:'set-1',profileId:'p',day,movementId:'preset:machine-curl',equipmentId:'eq-07',loadContext:'',mode:'total',perSide:false,weight:13,reps:10,planSlotId:null}

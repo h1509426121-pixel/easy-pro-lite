@@ -2,6 +2,7 @@
 QA_DIST: new dist; QA_BASE_DIST: optional previous distribution for real same-origin upgrade.
 QA_WIDTHS, QA_THEMES trim the matrix; QA_OUT contains unedited PNGs + report.json.
 """
+from record_continue import continue_group
 import os, sys, re, json, copy, threading, traceback
 from pathlib import Path
 from functools import partial
@@ -104,8 +105,7 @@ def scene(b,w,t,friend,hasmap):
   assert before['plans']==after['plans'] and [r for r in after['sets'] if r['id']!=new[0]['id']]==before['sets']
   assert re.search(r'1\s*/\s*3',day.inner_text()),day.inner_text()
   photo(p,name,'saved')
-  repeat=btn(p,'哑铃弯举，再记一组与刚才相同')
-  expect(repeat).to_be_visible(timeout=1300);repeat.click()
+  continue_group(p,'哑铃弯举')
   repeated=doc(p)['sets'];assert len(repeated)==len(before['sets'])+2
   for prop in ['profileId','movementId','equipmentId','mode','perSide','weight','reps','loadContext','planSlotId']:
    assert repeated[-1].get(prop)==new[0].get(prop), (prop,repeated[-1],new[0])
@@ -172,8 +172,8 @@ def first_visit(b):
   assert '每只' in sheet.inner_text();screen(p,'03-填写第一组')
   sheet.locator('.set-save').click();p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length===1")
   first=doc(p)['sets'][0];assert first['weight']==12.5 and first['reps']==8 and first['profileId']==original['profiles'][0]['id']
-  expect(btn(p,'哑铃弯举，再记一组与刚才相同')).to_be_visible();screen(p,'04-第一组已记下')
-  btn(p,'哑铃弯举，再记一组与刚才相同').click();assert len(doc(p)['sets'])==2
+  expect(btn(p,'哑铃弯举，再记一组与刚才相同')).to_have_count(0);screen(p,'04-第一组已记下')
+  continue_group(p,'哑铃弯举');assert len(doc(p)['sets'])==2
   btn(p,'撤销').click();assert doc(p)['sets']==[first];p.reload();opened(p);assert doc(p)['sets']==[first]
   assert not remote and not errors
  finally:c.close()

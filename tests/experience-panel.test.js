@@ -13,9 +13,9 @@ describe('反馈与体验改进', () => {
 
   it('反馈字段极简、明确收件人、没有自动附带训练信息，状态与关闭选项清晰', () => {
     const html = render()
-    expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('反馈仅给维护者，不附训练记录')
+    expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('反馈及每周统计仅给维护者，不附训练、昵称和身体数据')
     expect(html).toMatch(/maxlength="1000"/i)
-    expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('勿填隐私')
+    expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('请勿填隐私')
     expect(html).toContain('role="switch"')
     expect(html).toContain('aria-checked="false"')
     expect(html).not.toContain('type="file"')

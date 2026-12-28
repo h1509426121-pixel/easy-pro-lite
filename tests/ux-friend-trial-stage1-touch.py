@@ -41,7 +41,7 @@ try:
                     p.screenshot(path=str(folder/f'{width}-{theme}-short.png'),animations='disabled')
                     p.locator('.set-save').tap();qa.wait_count(p,1)
                     p.set_viewport_size({'width':width,'height':780});align(p,'today')
-                    qa.btn(p,'平板杠铃卧推，再记一组与刚才相同').tap()
+                    qa.continue_group(p,'平板杠铃卧推',tap=True)
                     qa.wait_count(p,2);align(p,'today')
                     qa.btn(p,'撤销').tap();qa.wait_count(p,1);align(p,'today')
                     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')

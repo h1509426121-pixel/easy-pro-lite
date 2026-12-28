@@ -92,13 +92,13 @@ def training(browser,width,theme):
         assert progress(p)==0
         screenshot(p,f'{width}-{theme}-empty-plan-row.png')
         # The name (not +) is now an actionable one-tap recording shortcut.
-        plan_row(p).locator('.move-title').click()
+        plan_row(p).locator('.move-main-unified .move-name').click()
         planned=save(p,40,9,BENCH_ID)
         assert planned['planSlotId'] is not None and progress(p)==1
         # After a real record, the title remains the details toggle.
-        plan_row(p).locator('.move-title').click()
+        plan_row(p).locator('.move-main-unified .move-name').click()
         expect(plan_row(p).locator('.record-list .record').first).to_be_visible()
-        plan_row(p).locator('.move-title').click()
+        plan_row(p).locator('.move-main-unified .move-name').click()
         # A deliberate same-movement free addition remains outside plan.
         btn(p,'选择自由加练动作').click();action_picker(p,BENCH)
         free=save(p,42,6,BENCH_ID)
@@ -139,13 +139,13 @@ def reuse(browser):
         p.locator('.today-view .day-date').click()
         p.locator('.cal').get_by_role('button',name=re.compile(r'^12月13日')).click()
         prior_row=p.locator('.free-moves article.move').filter(has_text=BENCH)
-        prior_row.locator('.move-title').click()
+        prior_row.locator('.move-main-unified .move-name').click()
         prior_row.locator('.record-list .record').first.click()
         sheet(p).get_by_role('spinbutton',name='重量',exact=True).fill('31')
         sheet(p).locator('.set-save').click();expect(sheet(p)).to_have_count(0)
         edited=next(r for r in doc(p)['sets'] if r['id']==prior['id'])
         assert edited['day']==PAST and edited['weight']==31 and count(p)==3
-        if not prior_row.locator('.record-list .record').first.is_visible():prior_row.locator('.move-title').click()
+        if not prior_row.locator('.record-list .record').first.is_visible():prior_row.locator('.move-main-unified .move-name').click()
         remove=prior_row.get_by_role('button',name='删除第 1 组')
         remove.click();assert count(p)==3
         remove.click();assert count(p)==2 and not any(r['id']==prior['id'] for r in doc(p)['sets'])

@@ -3,6 +3,7 @@ Run with a local official-mode `npm run build` then:
   CHROMIUM_PATH=/path/to/chromium python tests/ux-training-longterm-browser.py
 Only synthetic loopback data; every non-loopback browser request is aborted.
 """
+from record_continue import continue_group
 import json, os
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -116,7 +117,7 @@ def longterm(browser, width, theme):
         expect(sheet(p).locator('.ref-bar')).to_contain_text('12.5');expect(sheet(p).locator('.ref-bar')).to_contain_text('6')
         screen(p,f'{width}-{theme}-03-reference')
         fourth=save(p,12.5,8,movementId='preset:dumbbell-curl',mode='dumbbell',profileId=pid,day=DAYS[1])
-        before=doc(p)['sets'];btn(p,'哑铃弯举，再记一组与刚才相同').click()
+        before=doc(p)['sets'];continue_group(p,'哑铃弯举')
         expect(btn(p,'撤销')).to_be_visible();assert len(doc(p)['sets'])==len(before)+1
         btn(p,'撤销').click();assert doc(p)['sets']==before
         pick(p,'倒蹬')

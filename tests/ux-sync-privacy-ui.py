@@ -64,8 +64,14 @@ class TestSyncPrivacy(unittest.TestCase):
         before=p.evaluate('k=>localStorage.getItem(k)',DB_KEY)
         self.open_sync()
         self.retired_controls_absent()
-        expect(p.get_by_role('button',name='导出备份')).to_be_visible()
+        expect(p.locator('.sync-settings-state')).to_have_text('已同步')
+        expect(p.get_by_role('button',name='导出备份',exact=True)).to_have_count(0)
         expect(p.get_by_role('button',name='关闭同步',exact=False)).to_be_visible()
+        p.get_by_role('button',name='返回',exact=True).click()
+        p.get_by_role('button',name='账号与备份',exact=False).click()
+        expect(p.get_by_role('button',name='导出备份',exact=False)).to_be_visible()
+        p.get_by_role('button',name='返回',exact=True).click()
+        p.get_by_role('button',name='数据与同步',exact=False).click()
         self.assertEqual(p.evaluate('k=>JSON.parse(localStorage.getItem(k)).roomKey',CLOUD),LEGACY['roomKey'])
         p.reload();expect(p.get_by_role('button',name='设置',exact=True)).to_be_visible();self.open_sync()
         p.wait_for_function('window.fixtureRpcCalls>0')
@@ -89,6 +95,7 @@ class TestSyncPrivacy(unittest.TestCase):
         invalid={'endpoint':'https://synthetic-user:synthetic-password@unsafe.invalid','anonKey':'sb_secret_synthetic-not-real','roomKey':'synthetic-room','cursor':5,'lastPushAt':'','stamps':{}}
         self.start_legacy(invalid);self.open_sync();p=self.page
         self.no_rpc();self.retired_controls_absent()
+        expect(p.get_by_role('button',name='导出备份',exact=True)).to_be_visible()
         self.assertFalse(p.evaluate("document.body.textContent.includes('synthetic-password')||document.body.textContent.includes('sb_secret_synthetic-not-real')"))
         self.assertEqual(p.evaluate('k=>JSON.parse(localStorage.getItem(k))',CLOUD),invalid)
     def test_unconfigured_legacy_cannot_reconnect_old_room(self):

@@ -1,4 +1,5 @@
 """Isolated browser regression: anonymous plates session uses actual last group."""
+from record_continue import continue_group
 from pathlib import Path
 from os import environ
 import runpy
@@ -37,7 +38,7 @@ try:
             sheet.get_by_role('spinbutton',name='次数',exact=True).fill('9')
             sheet.locator('.set-save').click()
             wait_count(p,2)
-            btn(p,'哈克深蹲，再记一组与刚才相同').click()
+            continue_group(p,'哈克深蹲')
             wait_count(p,3)
             last=list(rows(p).values())[-1]
             assert last['mode']=='plates' and last['weight']==25 and last['reps']==9 and not last.get('loadContext')
@@ -51,7 +52,7 @@ try:
             btn(p,'哈克深蹲，记一组').click()
             expect(sheet.get_by_role('spinbutton',name='重量',exact=True)).to_have_value('')
             assert not fixture['calls'] and not fixture['unknown'],(fixture['calls'],fixture['unknown'])
-            print('PASS actual plates 20×10 plus continuation; 25×9 direct repeat; ended workout clears anonymous continuation; plain pending label; isolated network',flush=True)
+            print('PASS actual plates 20×10 plus continuation; 25×9 plus continuation; ended workout clears anonymous continuation; plain pending label; isolated network',flush=True)
         finally:
             context.close();browser.close()
 finally:
