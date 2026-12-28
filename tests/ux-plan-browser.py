@@ -70,7 +70,7 @@ class PlanBrowser(unittest.TestCase):
 
     def test_remote_switch_does_not_rename_wrong_plan(self):
         self.seed(cloud=True)
-        self.open_menu('重命名方案')
+        self.open_menu('重命名')
         self.page.get_by_role('textbox',name='方案名称').fill('拟改甲')
         self.remote_switch()
         self.page.get_by_role('button',name='保存名称').click()

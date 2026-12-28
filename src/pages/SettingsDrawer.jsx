@@ -12,13 +12,13 @@ import TrainingBuddies, { buddyRows } from '../components/TrainingBuddies.jsx'
 import FreshOnboarding from '../components/FreshOnboarding.jsx'
 import PrivateBackupPanel from '../components/PrivateBackupPanel.jsx'
 import AccountBackupRestore from '../components/AccountBackupRestore.jsx'
-import ExperiencePanel, { ExperiencePrivacy } from '../components/ExperiencePanel.jsx'
+import ExperiencePanel from '../components/ExperiencePanel.jsx'
 import { sendFeedback } from '../core/experienceTransport.js'
 import { readUsageSharing, setUsageSharing, markUsageNoticeShown } from '../core/experienceMetrics.js'
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText, syncSummary } from '../components/syncText.js'
-import { ExportRow, WeekFiles, RecordSummary } from '../components/LocalFiles.jsx'
+import { ExportRow, RecordSummary } from '../components/LocalFiles.jsx'
 import { orphanRecoveryMessage } from '../core/orphanRecovery.js'
 import { countProfileRecords, parseBackup, withProfile, withoutProfile } from '../core/schema.js'
 import { createBackupSelection } from '../core/backupSelection.js'
@@ -455,7 +455,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                     </button>
                   </li>}
                   {(legacyConfigured || legacyUnknown) && <li>
-                    <ExportRow data={document} label="导出备份" />
+                    <ExportRow layers={layers} data={document} label="导出备份" />
                   </li>}
                   {(legacyConfigured || legacyUnknown) && !buddyService?.protectedPair && <li>
                     <button type="button" className="list-row" onClick={()=>setStopSyncScope({...cloud})}>
@@ -464,6 +464,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   </li>}
                 </ul>
                 {sync.status==='error'&&!legacyUnknown&&<p className="error" role="alert">{statusText}</p>}
+                {!buddyService?.protectedPair&&<p className="t-sub">共享空间：知道共享信息的人可查看或修改训练和身体数据。</p>}
                 {legacyUnknown&&<p className="error" role="status">原同步待核对，训练记录保留。</p>}
               </section>
               {stopSyncScope && !buddyService?.protectedPair && <div className="card stack settings-action-confirm" role="group" aria-label="确认关闭同步">
@@ -491,7 +492,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   {buddyService?.offlineOwner&&buddyService?.account?.accountName&&<li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">从文件恢复</span></span><span className="list-side">联网后可用</span></div></li>}
                 </> : <>
                 <li>
-                  <ExportRow data={document} label="导出备份文件" />
+                  <ExportRow layers={layers} data={document} label="导出备份文件" />
                 </li>
                 <li>
                   <label className="list-row file-btn" data-pointer-focus={restorePointerFocus ? "true" : undefined} onPointerDown={() => setRestorePointerFocus(true)}>
@@ -506,7 +507,6 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               {!formalAccount && <>
               {orphanRecoveryMessage(document) && <p className="hint" role="status">{orphanRecoveryMessage(document)}</p>}
               <RecoveryHistoryButton />
-              {!preview && <WeekFiles key={profile.id} profile={profile} data={document} commit={commit}/>}
               {importError && <p className="error">{importError}</p>}
               {preview && (
                 <div className="preview backup-preview">
@@ -520,7 +520,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   </p>
                   <p className="t-sub">恢复会替换本机全部数据并关闭云同步，不会将备份自动上传。可以先导出当前备份文件。</p>
                   <div className="row wrap">
-                    <ExportRow data={document} label="先导出当前备份" standalone/>
+                    <ExportRow layers={layers} data={document} label="先导出当前备份" standalone/>
                     <button type="button" className="btn btn-danger is-confirm" onClick={confirmImport}>确认替换本机数据</button>
                     <button type="button" className="btn btn-ghost" onClick={selection.clear}>取消</button>
                   </div>
@@ -551,8 +551,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               <details className="list-group settings-data-info">
                 <summary className="list-row"><span className="list-main"><span className="list-title">数据使用</span></span><Icon name="chevron" size={16}/></summary>
                 <div className="settings-data-content stack">
-                  <ExperiencePrivacy />
-                  {showLegacySync && !buddyService?.protectedPair && <p className="t-body">共享空间：知道共享信息的人可查看或修改训练和身体数据。</p>}
+                  <p className="t-sub">反馈和使用统计只给维护者，不附训练、昵称或身体数据，统计可关闭。</p>
                 </div>
               </details>
               <UpdateCard canApply={() => sync.status !== 'syncing' && !window.document.querySelector('[data-editing="true"]')} />

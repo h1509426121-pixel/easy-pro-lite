@@ -13,15 +13,23 @@
 .drawer-body[data-settings-view] .list-group .list-row:focus-visible { outline-offset: -4px; border-radius: var(--radius-btn); }
 .drawer-body[data-settings-view="backup"] .backup-preview { display: flex; flex-direction: column; gap: 8px; }
 .drawer-body[data-settings-view="backup"] .backup-preview > .row .btn { flex: 1 1 auto; white-space: normal; padding-block: 8px; }
-.drawer-body[data-settings-view="feedback"] .feedback-form { gap: 12px; }
-.drawer-body[data-settings-view="feedback"] .experience-sharing-card { gap: 8px; }
+.drawer-body[data-settings-view="feedback"] .feedback-form { gap: 10px; padding: 12px; box-shadow: none; }
+.drawer-body[data-settings-view="feedback"] .experience-sharing-card { gap: 8px; padding: 3px var(--pad); min-height: 52px; box-shadow: none; }
+.experience-notice-button { display:flex; align-items:center; flex:1; min-width:0; gap:4px; text-align:left; color:var(--ink); background:none; border:0; padding:0; min-height:44px; }
+.experience-notice-button > .icon { flex:none; color:var(--ink-3); }
+.experience-notice-button[aria-expanded="true"] > .icon { transform:rotate(180deg); }
+#experience-privacy { padding-block:8px; border-top:1px solid var(--line); }
+#experience-privacy .t-body { font-size:var(--fs-sub); color:var(--ink-2); }
 .drawer-body[data-settings-view="feedback"] .experience-toggle-row > .list-title { flex: 1; min-width: 0; font-weight: 400; font-size: var(--fs-body); line-height: var(--lh-body); }
 .settings-action-confirm { gap: var(--stack-gap); }
 .settings-action-confirm > .row > .btn { flex: 1; min-width: 0; white-space: normal; }
 .settings-data-info summary { cursor: pointer; list-style: none; }
 .settings-data-info summary::-webkit-details-marker { display: none; }
 .settings-data-info[open] summary > .icon { transform: rotate(90deg); }
-.settings-data-content { padding: var(--pad); }
+.settings-data-content { margin-inline: var(--pad); padding: 12px 0 16px; }
+.settings-data-info > .settings-data-content { border-top: 1px solid var(--line); }
+.export-file-sheet .sheet-body { overflow-wrap: anywhere; }
+.export-file-sheet .list-row { min-height:52px; }
 .legacy-buddy-list .legacy-buddy-avatar { background: var(--surface-3); color: var(--ink-2); }
 .legacy-buddy-state.is-ok .sync-dot { background: var(--ok); }
 .sync-settings-state.is-ok { color: var(--ok); }
@@ -68,7 +76,12 @@
   background: var(--line);
   pointer-events: none;
 }
-
+/* Extend the main row styling to ordinary settings subpages, not forms or pickers. */
+.drawer-body[data-settings-view]:not([data-settings-view="main"]) .list-group .list-row { min-height: 52px; }
+.drawer-body[data-settings-view]:not([data-settings-view="main"]) .list-group > li + li { position:relative; border-top:0; }
+.drawer-body[data-settings-view]:not([data-settings-view="main"]) .list-group > li + li::before {
+  content:''; position:absolute; inset:0 var(--pad) auto; height:1px; background:var(--line); pointer-events:none;
+}
 
 /* Shared account entry: the regular settings header and one form card. */
 .settings-auth-form { gap: 12px; }

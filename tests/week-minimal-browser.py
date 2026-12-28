@@ -59,7 +59,7 @@ class MinimalWeek(unittest.TestCase):
                         expect(notes.get_by_text("保留约两次余力",exact=False)).to_be_visible()
                         notes.locator("summary").click()
                         p.get_by_role("button",name="方案管理").click()
-                        expect(p.get_by_role("dialog").get_by_role("button",name="重命名方案")).to_be_visible()
+                        expect(p.get_by_role("dialog").get_by_role("button",name="重命名")).to_be_visible()
                         p.get_by_role("dialog").get_by_role("button",name="关闭").click()
                         p.get_by_role("button",name="编辑 周一").click()
                         expect(p.get_by_role("dialog",name="编辑计划")).to_be_visible()

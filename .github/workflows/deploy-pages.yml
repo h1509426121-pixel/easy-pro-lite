@@ -95,6 +95,7 @@ jobs:
           python3 tests/ux-stage2-settings.py
           python3 tests/ux-unified-account-entry.py
           python3 tests/ux-account-emergency-restore.py
+          python3 tests/ui-refine-73-browser.py
       - name: Candidate-only mobile browser matrices
         if: github.ref == 'refs/heads/release/v1.0.50-preflight'
         env:

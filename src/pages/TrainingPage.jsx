@@ -36,7 +36,7 @@ export default function TrainingPage({ screen, initialPlanIntent, onPlanIntentCo
         <div className="page-inner stack">
           <WeekPlanView layers={props.layers} openPicker={props.openPicker} openPlanImport={props.openPlanImport}
             initialPlanIntent={screen===SCREEN.WEEK?initialPlanIntent:undefined} onPlanIntentConsumed={onPlanIntentConsumed}
-            planViewActive={screen===SCREEN.WEEK} weekMenuTarget={props.weekMenuTarget} onGoToday={onGoToday} showPlanSetup={planSetupEligible} planSetupEligible={planSetupEligible} />
+            planViewActive={screen===SCREEN.WEEK} weekMenuTarget={props.weekMenuTarget} localWeekFiles={props.localWeekFiles} onGoToday={onGoToday} showPlanSetup={planSetupEligible} planSetupEligible={planSetupEligible} />
         </div>
       </section>
     </>

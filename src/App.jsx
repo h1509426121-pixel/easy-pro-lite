@@ -526,7 +526,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     // A normal map entry may have its equipment card underneath. Keep that
     // pinned form readable instead of closing it along with the stale card.
     if (!mapPick && isOpen('equipment') && isOpen('set')) replaceTail('equipment', ['set'])
-    for (const id of ['personal-gym-add','personal-gym-rename','equipment', 'replace', 'picker', 'date', 'planImport', 'chart']) close(id)
+    for (const id of ['personal-gym-add','personal-gym-rename','equipment', 'replace', 'picker', 'date', 'planImport', 'chart', 'week-file-export', 'week-file-import']) close(id)
     if (mapPick) {
       if (mapPick.draft) {
         cancelMapPick(mapPick)
@@ -757,7 +757,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
             />
           </MapErrorBoundary>}
         </section>
-        <TrainingPage weekMenuTarget={weekMenuTarget} feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
+        <TrainingPage localWeekFiles={!(buddyService?.account&&!buddyService.bindingRequired)} weekMenuTarget={weekMenuTarget} feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
           trialSession={trialEnabled ? {
             undoId: trialUndo?.profileId===profile.id && trialUndo?.day===day ? trialUndo.id : null,
             onUndo:undoTrial,

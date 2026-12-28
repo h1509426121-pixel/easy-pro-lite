@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import Icon from '../components/Icon.jsx'
+import { ExportDialog, WeekFileImport } from '../components/LocalFiles.jsx'
 import { createCustomMovement } from '../components/createMovement.js'
 import { movementPickerOptions, markPlannedItems, recentMovementItems } from '../components/movementPicker.js'
 import PickerSheet from '../components/PickerSheet.jsx'
@@ -176,10 +177,16 @@ export function FirstPlanNext({ profileId, completedFor, active, onGoToday }) {
 }
 
 /** 每周计划：轻量方案头 + 7 天日历条 + 单日计划卡；点铅笔进入该日编辑（编辑时锁定横向切页）。 */
-export default function WeekPlanView({ layers, openPicker, openPlanImport, planSetupEligible, initialPlanIntent, onPlanIntentConsumed, planViewActive = true, weekMenuTarget, onGoToday }) {
+export default function WeekPlanView({ layers, openPicker, openPlanImport, planSetupEligible, initialPlanIntent, onPlanIntentConsumed, planViewActive = true, weekMenuTarget, onGoToday, localWeekFiles = true }) {
   const { document, profile, device, commit, touch } = useStore()
   const gymMode = gymModeFor(device, profile)
   const planWord = '方案'
+  const weekFileInput = useRef(null)
+  const [localExport,setLocalExport]=useState(false)
+  const fileExportId='week-file-export', fileImportId='week-file-import'
+  const fileExportOpen=layers?layers.isOpen(fileExportId):localExport
+  const fileExportMounted=layers?layers.isMounted(fileExportId):localExport
+  const closeFileExport=()=>layers?layers.close(fileExportId):setLocalExport(false)
   const picker = usePicker(openPicker)
   const schemes = schemesOf(document, profile.id)
   const scheme = activeScheme(document, profile.id)
@@ -424,12 +431,24 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
         if (created) addMove(created.id, created.name)
       },
     })
+  const pickImport = () => {
+    if (!localWeekFiles) { openExchange({ mode: 'week', weekday }); return }
+    picker.open({
+      title: '导入计划',
+      options: [{ value: 'file', label: '从文件导入' }, { value: 'ai', label: 'AI 模板' }],
+      onPick: action => {
+        if (action === 'file') weekFileInput.current?.click()
+        else if (action === 'ai') openExchange({ mode: 'week', weekday })
+      },
+    })
+  }
   // 低频管理操作全部收进「更多」菜单。
   const openMenu = () => {
     const options = [
-      ...(scheme ? [{ value: 'rename', label: `重命名${planWord}` }] : []),
-      { value: 'new', label: '从模板新建方案' },
-      { value: 'ai', label: 'AI 模板导入', sub: '复制模板给 AI，再粘贴回来' },
+      ...(scheme ? [{ value: 'rename', label: '重命名' }] : []),
+      { value: 'new', label: '新建方案' },
+      { value: 'import', label: '导入计划' },
+      ...(localWeekFiles?[{value:'file-export',label:'导出计划'}]:[]),
     ]
     if (schemes.length > 1) options.push({ value: 'delete', label: `删除${planWord}`, sub: '删除后无法恢复' })
     picker.open({
@@ -440,7 +459,8 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
           setConfirm(null)
           setNameDraft({ ...schemeTarget(scheme), value: scheme.name || '' })
         } else if (action === 'new') pickTemplate()
-        else if (action === 'ai') openExchange({ mode: 'week', weekday })
+        else if (action === 'import') pickImport()
+        else if(action==='file-export'&&localWeekFiles) {if(layers)layers.open(fileExportId);else setLocalExport(true)}
         else if (action === 'delete' && scheme) {
           setNameDraft(null)
           setConfirm(schemeTarget(scheme))
@@ -555,6 +575,8 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
         />
       )}
 
+      {localWeekFiles&&<WeekFileImport key={profile.id} data={document} profile={profile} commit={commit} inputRef={weekFileInput} layers={layers} layerId={fileImportId}/>}
+      {localWeekFiles&&fileExportMounted&&<ExportDialog key={profile.id} data={document} profile={profile} label="导出周计划" plan open={fileExportOpen} onClose={closeFileExport} layers={layers} layerId={fileExportId}/>}
       {picker.current && <PickerSheet {...picker.current} open={picker.isOpen} onClose={picker.close} />}
     </div>
   )
