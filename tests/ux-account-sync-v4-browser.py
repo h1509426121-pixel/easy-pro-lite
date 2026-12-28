@@ -266,12 +266,14 @@ def free_set(page, reps):
     page.locator('.movement-picker-body').get_by_role('button', name='哑铃弯举', exact=False).first.click()
     expect(page.locator('.set-equipment-row')).to_have_count(0)
     page.get_by_role('spinbutton', name='次数', exact=True).fill(str(reps))
+    page.get_by_role('spinbutton', name='重量', exact=True).fill('10')
+    expect(page.locator('.set-save')).to_be_enabled()
     page.locator('.set-save').click()
     page.wait_for_function('args => JSON.parse(localStorage.getItem(args[0])).sets.length === args[1]',
                            arg=[scoped(), before + 1])
     expect(page.locator('.set-save')).to_have_count(0)
     result = doc(page, scoped())['sets'][-1]
-    assert result['profileId'] == A and result['reps'] == reps
+    assert result['profileId'] == A and result['reps'] == reps and result['weight'] == 10
     return result
 
 
