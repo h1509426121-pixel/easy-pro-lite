@@ -933,7 +933,106 @@ public class MainActivity extends CordovaActivity {
         node.delete();
     }
 
+    // Android's document picker owns the destination and grants access to just this URI.
+    private static final int SAVE_JSON = 0x4e31;
+    private String exportToken;
+    private String exportText;
+    private boolean shareAfterSave;
+
+    private WebView exportPage() {
+        View view = appView == null ? null : appView.getView();
+        if (!(view instanceof WebView) || isFinishing() || isDestroyed()) return null;
+        WebView web = (WebView)view;
+        return inAppScope(baseUrl, web.getUrl()) ? web : null;
+    }
+
+    private void exportResult(String token, String status) {
+        WebView web = exportPage();
+        if (web != null) web.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('easy-file-result',{detail:{token:"
+            + org.json.JSONObject.quote(token) + ",status:" + org.json.JSONObject.quote(status) + "}}))", null);
+    }
+
+    private void finishExport(String status) {
+        String token = exportToken;
+        exportToken = null;
+        exportText = null;
+        shareAfterSave = false;
+        if (token != null) exportResult(token, status);
+    }
+
+    @Override
+    public void onActivityResult(int request, int result, Intent data) {
+        if (request != SAVE_JSON) {
+            super.onActivityResult(request, result, data);
+            return;
+        }
+        if (exportToken == null || exportText == null) return;
+        if (result != RESULT_OK) { finishExport("cancel"); return; }
+        final Uri uri = data == null ? null : data.getData();
+        if (uri == null || !"content".equals(uri.getScheme())) { finishExport("failed"); return; }
+        final String content = exportText;
+        exportText = null;
+        new Thread(() -> {
+            try {
+                byte[] bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                try (java.io.OutputStream stream = getContentResolver().openOutputStream(uri, "wt")) {
+                    if (stream == null) throw new java.io.IOException();
+                    stream.write(bytes);
+                }
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new java.io.IOException();
+                    byte[] block = new byte[8192];
+                    int offset = 0, count;
+                    while ((count = in.read(block)) != -1) {
+                        if (count == 0 || count > bytes.length - offset) throw new java.io.IOException();
+                        for (int i = 0; i < count; i++)
+                            if (bytes[offset++] != block[i]) throw new java.io.IOException();
+                    }
+                    if (offset != bytes.length) throw new java.io.IOException();
+                }
+            } catch (Exception error) {
+                runOnUiThread(() -> finishExport("failed"));
+                return;
+            }
+            runOnUiThread(() -> {
+                if (!shareAfterSave || exportPage() == null) { finishExport("saved"); return; }
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND).setType("application/json");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.setClipData(android.content.ClipData.newRawUri("Easy Pro", uri));
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, "分享文件"));
+                    finishExport("shared");
+                } catch (RuntimeException error) { finishExport("shareFailed"); }
+            });
+        }, "EasyProExport").start();
+    }
+
     private final class ShellBridge {
+        @JavascriptInterface
+        public void saveJson(String token, String filename, String text, boolean share) {
+            if (token == null || !token.matches("[0-9-]{7,50}")) return;
+            runOnUiThread(() -> {
+                if (exportPage() == null) return;
+                if (exportToken != null) { exportResult(token, "busy"); return; }
+                if (filename == null || !filename.matches("easy-pro-(week|backup)-[0-9]{4}-[0-9]{2}-[0-9]{2}[.]json")
+                        || text == null || !text.startsWith("{") || text.length() > 32000000) {
+                    exportResult(token, "failed"); return;
+                }
+                exportToken = token;
+                exportText = text;
+                shareAfterSave = share;
+                try {
+                    Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    save.addCategory(Intent.CATEGORY_OPENABLE);
+                    save.setType("application/json");
+                    save.putExtra(Intent.EXTRA_TITLE, filename);
+                    startActivityForResult(save, SAVE_JSON);
+                } catch (RuntimeException error) { finishExport("failed"); }
+            });
+        }
+
         @JavascriptInterface
         public String getUpdateStatus() {
             return updateStatusJson();

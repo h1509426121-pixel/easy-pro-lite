@@ -18,9 +18,9 @@ import { readUsageSharing, setUsageSharing, markUsageNoticeShown } from '../core
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText, syncSummary } from '../components/syncText.js'
-import { localDate } from '../core/date.js'
+import { ExportRow, WeekFiles, RecordSummary } from '../components/LocalFiles.jsx'
 import { orphanRecoveryMessage } from '../core/orphanRecovery.js'
-import { countProfileRecords, exportBackup, withProfile, withoutProfile } from '../core/schema.js'
+import { countProfileRecords, parseBackup, withProfile, withoutProfile } from '../core/schema.js'
 import { createBackupSelection } from '../core/backupSelection.js'
 import { addProfile } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -32,14 +32,6 @@ const THEMES = [
 ]
 const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '账号与备份', feedback: '反馈建议', about: '关于 Easy Pro' }
 
-const exportFile = (document) => {
-  const url = URL.createObjectURL(new Blob([exportBackup(document)], { type: 'application/json' }))
-  const link = window.document.createElement('a')
-  link.href = url
-  link.download = `easy-pro-backup-${localDate()}.json`
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 // 不能只比较记录数量：同步可能在同一数量下更换或修改了某一组。仅比较真正会被删除的行，避免另一位训练人的普通变动干扰本次确认。
 const profileDeleteSignature = (document, id) => JSON.stringify([
@@ -463,9 +455,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                     </button>
                   </li>}
                   {(legacyConfigured || legacyUnknown) && <li>
-                    <button type="button" className="list-row" onClick={() => exportFile(document)}>
-                      <span className="list-main"><span className="list-title">导出备份</span></span><Icon name="chevron" size={16}/>
-                    </button>
+                    <ExportRow data={document} label="导出备份" />
                   </li>}
                   {(legacyConfigured || legacyUnknown) && !buddyService?.protectedPair && <li>
                     <button type="button" className="list-row" onClick={()=>setStopSyncScope({...cloud})}>
@@ -501,10 +491,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   {buddyService?.offlineOwner&&buddyService?.account?.accountName&&<li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">从文件恢复</span></span><span className="list-side">联网后可用</span></div></li>}
                 </> : <>
                 <li>
-                  <button type="button" className="list-row" onClick={() => exportFile(document)}>
-                    <span className="list-main"><span className="list-title">导出备份文件</span></span>
-                    <span className="list-side"><Icon name="chevron" size={16} /></span>
-                  </button>
+                  <ExportRow data={document} label="导出备份文件" />
                 </li>
                 <li>
                   <label className="list-row file-btn" data-pointer-focus={restorePointerFocus ? "true" : undefined} onPointerDown={() => setRestorePointerFocus(true)}>
@@ -519,10 +506,13 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               {!formalAccount && <>
               {orphanRecoveryMessage(document) && <p className="hint" role="status">{orphanRecoveryMessage(document)}</p>}
               <RecoveryHistoryButton />
+              {!preview && <WeekFiles key={profile.id} profile={profile} data={document} commit={commit}/>}
               {importError && <p className="error">{importError}</p>}
               {preview && (
                 <div className="preview backup-preview">
                   <p className="t-head">恢复前请确认</p>
+                  <strong>当前本机</strong><RecordSummary data={document}/>
+                  <strong>恢复后</strong><RecordSummary data={parseBackup(preview.text)}/>
                   <p className="t-sub">文件：{preview.name}</p>
                   <p className="t-sub">
                     {preview.summary.profiles.length} 位训练人（{preview.summary.profiles.map((entry) => `${entry.name} ${entry.sets} 组`).join('、') || '无'}）、
@@ -530,7 +520,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   </p>
                   <p className="t-sub">恢复会替换本机全部数据并关闭云同步，不会将备份自动上传。可以先导出当前备份文件。</p>
                   <div className="row wrap">
-                    <button type="button" className="btn btn-ghost" onClick={() => exportFile(document)}>先导出当前备份</button>
+                    <ExportRow data={document} label="先导出当前备份" standalone/>
                     <button type="button" className="btn btn-danger is-confirm" onClick={confirmImport}>确认替换本机数据</button>
                     <button type="button" className="btn btn-ghost" onClick={selection.clear}>取消</button>
                   </div>
