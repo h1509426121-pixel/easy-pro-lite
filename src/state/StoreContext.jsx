@@ -1,3 +1,4 @@
+import { revisedWeeks, revisionKey } from '../core/weekRevision.js'
 import { bindDocumentLegacyMovements } from '../core/movements.js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -309,6 +310,26 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
       window.removeEventListener('offline', onOffline)
     }
   }, [wakeups])
+
+  // Only the original local pair. A newer device edit always wins.
+  useEffect(() => {
+    if (accountSyncV4 || store.ownerId || syncFetch || cloud.roomKey || session.warning ||
+        session.recoveryRaw || session.document.profiles.length !== 2) return
+    let cancelled = false
+    const before = session.document
+    async function applyRevision() {
+      if (store.getItem(revisionKey) || store.getItem(PROTECTED_PAIR_CONFIG_KEY) !== null) return
+      const after = await revisedWeeks(before)
+      if (cancelled || before === after || before !== documentRef.current || cloudRef.current.roomKey ||
+          enrolling.current || store.getItem(PROTECTED_PAIR_CONFIG_KEY) !== null) return
+      if (commit(after, { expectedDocument: before })) {
+        store.setItem(revisionKey, '1')
+        setNotice('每周四练已更新，原计划已保留。')
+      }
+    }
+    applyRevision().catch(() => { if (!cancelled) setNotice('请核对本机周计划，更新未能确认。') })
+    return () => { cancelled = true }
+  }, [accountSyncV4, store, syncFetch, cloud.roomKey, session.document, session.warning, session.recoveryRaw, commit])
 
   const value = useMemo(() => {
     const profiles = session.document.profiles
