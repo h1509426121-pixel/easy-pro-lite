@@ -488,6 +488,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     setScreen(next)
   }
   const trainingNav = useRef(null)
+  const [weekMenuTarget, setWeekMenuTarget] = useState(null)
   const updateNavProgress = (progress, following) => {
     const node = trainingNav.current
     if (!node) return
@@ -738,7 +739,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   return (
     <Chrome friendTrial={trialEnabled} accountName={buddyService?.account?.accountName} accountOwnerId={buddyService?.account?.userId} accountSyncWarning={buddyService?.autoSyncWarning} recordingTarget={target} tab={peerMode?'training':SCREEN_TAB[screen]} onTab={(tab) => goScreen(TAB_SCREEN[tab])} onOpenSettings={() => {setReturnedSettings(null);open('settings')}} onOpenTrainingSelector={target ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : buddyService?.enabled && buddyService.account && !buddyService.blocked && !buddyService.bindingRequired && buddyService.recordClient && buddyService.partners?.some(isRecordBuddy) ? ()=>open(TRAINING_BUDDY_SELECTOR_LAYER) : undefined}>
       {peerMode?<BuddyTargetWorkspace key={target.id} target={target} onRecord={hint=>startBuddyRecord({id:target.id},hint?{target:hint}:null)} onToday={buddyService.onBuddyToday} onEdit={buddyService.onEditBuddySet} refreshKey={recordNonce+':'+isOpen('partner-record')} onOwn={()=>chooseRecordingTarget(targetOptions[0].id)}/>:<>
-      <TrainingTabs active={screen} onScreen={goScreen} navRef={trainingNav} />
+      <TrainingTabs active={screen} onScreen={goScreen} navRef={trainingNav} weekMenuRef={setWeekMenuTarget} />
       <div className="track" ref={swipe.ref} {...swipe.handlers} style={{ '--screen': screen }}>
         <section className="panel" data-screen="map" inert={screen !== SCREEN.MAP} aria-hidden={screen !== SCREEN.MAP}>
           {(mapVisited || screen === SCREEN.MAP) && <MapErrorBoundary hasDraft={Boolean(mapPick?.draft)} onReturn={() => mapPick ? cancelMapPick(mapPick) : goScreen(SCREEN.TODAY)}>
@@ -756,7 +757,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
             />
           </MapErrorBoundary>}
         </section>
-        <TrainingPage feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
+        <TrainingPage weekMenuTarget={weekMenuTarget} feedback={screen === SCREEN.TODAY ? trainingFeedback : null} screen={screen} layers={layers} day={day} onDay={setDay} onLocate={locate} onOpenSet={openSet} onOpenReplace={openReplace} onOpenSport={openSport} openPicker={openPicker} openDate={openDate} openPlanImport={openPlanImport}
           trialSession={trialEnabled ? {
             undoId: trialUndo?.profileId===profile.id && trialUndo?.day===day ? trialUndo.id : null,
             onUndo:undoTrial,

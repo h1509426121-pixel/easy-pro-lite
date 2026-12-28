@@ -4,7 +4,7 @@ import WeekPlanView from './WeekPlanView.jsx'
 import { SCREEN, isTrainingScreen, trainingTabProgress } from '../core/navigation.js'
 
 /** 训练模块仅有一份固定二级导航，位于横滑轨道外。 */
-export function TrainingTabs({ active, onScreen, navRef }) {
+export function TrainingTabs({ active, onScreen, navRef, weekMenuRef }) {
   useLayoutEffect(() => {
     if (!navRef?.current) return
     navRef.current.dataset.following = 'false'
@@ -17,6 +17,7 @@ export function TrainingTabs({ active, onScreen, navRef }) {
         <button type="button" role="tab" aria-selected={active === SCREEN.TODAY} className={active === SCREEN.TODAY ? 'is-active' : ''} onClick={() => onScreen?.(SCREEN.TODAY)}>今日训练</button>
         <button type="button" role="tab" aria-selected={active === SCREEN.WEEK} className={active === SCREEN.WEEK ? 'is-active' : ''} onClick={() => onScreen?.(SCREEN.WEEK)}>周计划</button>
       </nav>
+      <div className="week-menu-slot" ref={weekMenuRef} />
     </div>
   )
 }
@@ -35,7 +36,7 @@ export default function TrainingPage({ screen, initialPlanIntent, onPlanIntentCo
         <div className="page-inner stack">
           <WeekPlanView layers={props.layers} openPicker={props.openPicker} openPlanImport={props.openPlanImport}
             initialPlanIntent={screen===SCREEN.WEEK?initialPlanIntent:undefined} onPlanIntentConsumed={onPlanIntentConsumed}
-            planViewActive={screen===SCREEN.WEEK} onGoToday={onGoToday} showPlanSetup={planSetupEligible} planSetupEligible={planSetupEligible} />
+            planViewActive={screen===SCREEN.WEEK} weekMenuTarget={props.weekMenuTarget} onGoToday={onGoToday} showPlanSetup={planSetupEligible} planSetupEligible={planSetupEligible} />
         </div>
       </section>
     </>

@@ -1,6 +1,7 @@
 import { enabledArchiveIds } from '../core/movementPresentation.js'
 import { planTitle, shortName } from '../core/trainingTitle.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import Icon from '../components/Icon.jsx'
 import { createCustomMovement } from '../components/createMovement.js'
@@ -8,7 +9,7 @@ import { movementPickerOptions, markPlannedItems, recentMovementItems } from '..
 import PickerSheet from '../components/PickerSheet.jsx'
 import { Sheet } from '../components/Sheet.jsx'
 import { showToast } from '../components/toast.js'
-import { DAY_NAMES, fullDate, listDate, localDate, weekDates, weekMonthLabel, weekdayNumber } from '../core/date.js'
+import { DAY_NAMES, fullDate, listDate, localDate, weekDates, weekdayNumber } from '../core/date.js'
 import { gymModeFor } from '../core/equipment.js'
 import { trainingMovementKey, trainingMovementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, completePlanSetup, needsInitialPlan, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
@@ -175,7 +176,7 @@ export function FirstPlanNext({ profileId, completedFor, active, onGoToday }) {
 }
 
 /** 每周计划：轻量方案头 + 7 天日历条 + 单日计划卡；点铅笔进入该日编辑（编辑时锁定横向切页）。 */
-export default function WeekPlanView({ layers, openPicker, openPlanImport, planSetupEligible, initialPlanIntent, onPlanIntentConsumed, planViewActive = true, onGoToday }) {
+export default function WeekPlanView({ layers, openPicker, openPlanImport, planSetupEligible, initialPlanIntent, onPlanIntentConsumed, planViewActive = true, weekMenuTarget, onGoToday }) {
   const { document, profile, device, commit, touch } = useStore()
   const gymMode = gymModeFor(device, profile)
   const planWord = '方案'
@@ -211,6 +212,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
   const moves = uniqueDayMoves(rawDay.moves)
   const day = { ...rawDay, moves }
   const visibleNote = displayPlanNote(day.note)
+  const moveNotes = day.isFreeDay ? [] : moves.map((move, index) => ({ name: move.name, note: parseTarget(move).note, index })).filter(item => item.note)
   const groupTotal = planGroupTotal(day)
   const dirty = planDraftDirty(editing)
 
@@ -458,21 +460,21 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
     onPlanIntentConsumed?.()
   }, [initialPlanIntent, planViewActive, profile.id, isFirstPlan])
 
+  const menuButton = <button type="button" className="icon-btn week-menu" onClick={openMenu} disabled={editorOpen} aria-label={`${planWord}管理`}><Icon name="more" size={18} /></button>
+
   return (
     <div className="stack" data-editing={editorOpen ? 'true' : undefined}>
       <div className="stack" inert={editorOpen}>
           <FirstPlanNext profileId={profile.id} completedFor={firstPlanSuccess} active={planViewActive} onGoToday={typeof onGoToday === 'function' ? goToday : undefined} />
           <section className="card week-calendar" aria-label="周计划日历">
-            <div className="week-calendar-head">
-              <h2 className="t-head week-month">{weekMonthLabel(week)}</h2>
-              {schemes.length > 1 && (
-                <button type="button" className="week-scheme" onClick={pickScheme} aria-label={`当前生效${planWord}`} title={scheme?.name}>
-                  <span>{scheme?.name || `无${planWord}`}</span>
-                  <Icon name="chevronDown" size={14} />
-                </button>
-              )}
-              <button type="button" className="icon-btn week-menu" onClick={openMenu} aria-label={`${planWord}管理`}><Icon name="more" size={18} /></button>
-            </div>
+            {schemes.length > 1 && <div className="week-calendar-head">
+              <button type="button" className="week-scheme" onClick={pickScheme} aria-label={`当前生效${planWord}`} title={scheme?.name}>
+                <span>{scheme?.name || `无${planWord}`}</span>
+                <Icon name="chevronDown" size={14} />
+              </button>
+            </div>}
+            {weekMenuTarget === undefined && menuButton}
+            {weekMenuTarget && planViewActive && createPortal(menuButton, weekMenuTarget)}
             {nameDraft !== null && (
               <div className="row wrap week-calendar-edit">
                 <input className="input" value={nameDraft.value} aria-label={`${planWord}名称`} onChange={(event) => setNameDraft(current => current && ({ ...current, value: event.target.value }))} />
@@ -513,12 +515,11 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
               {isFirstPlan ? "+ 添加动作" : <Icon name="edit" size={18} />}
             </button>
           </div>
-          {visibleNote.trim() && <p className="t-sub day-plan-note">{visibleNote}</p>}
           {!day.isFreeDay && moves.length === 0 && <p className="t-sub">还没有动作</p>}
           {!day.isFreeDay && moves.length > 0 && (
             <ul className="plan-rows">
               {moves.map((move, index) => {
-                const { meta, note } = parseTarget(move)
+                const { meta } = parseTarget(move)
                 return (
                   <li key={`${move.id}-${index}`}>
                     {index > 0 && <div className="line" aria-hidden="true" />}
@@ -527,13 +528,19 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
                         <span className="plan-name">{move.name}</span>
                         <span className="plan-meta">{meta}</span>
                       </div>
-                      {note && <p className="t-cap plan-note">{note}</p>}
                     </div>
                   </li>
                 )
               })}
             </ul>
           )}
+          {(visibleNote.trim() || moveNotes.length > 0) && <details key={`${profile.id}:${scheme?.id}:${weekday}`} className="week-training-notes">
+            <summary>训练备注<Icon name="chevronDown" size={16} /></summary>
+            <div className="week-training-notes-body">
+              {visibleNote.trim() && <p className="t-sub day-plan-note">{visibleNote}</p>}
+              {moveNotes.map(({ name, note, index }) => <p key={index} className="t-sub week-move-note"><strong>{name}</strong>：{note}</p>)}
+            </div>
+          </details>}
         </section>
       </div>
 
