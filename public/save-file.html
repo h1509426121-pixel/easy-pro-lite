@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Easy Pro · 保存文件</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:36px 20px;max-width:540px;background:#f6f5f1;color:#242320;font:16px/1.6 system-ui}b{border-bottom:4px solid #fbc100}h1{font-size:28px;margin:22px 0 8px}p{margin:8px 0 18px;color:#626059}textarea{border:1px solid #d8d6d0;border-radius:16px;width:100%;padding:16px;font:15px system-ui;height:126px}button{font:inherit;font-weight:600;border:none;padding:12px 18px;border-radius:14px;color:#181710;background:white}#save{background:#ffca16}button:disabled{opacity:.5}div{display:flex;gap:10px;flex-wrap:wrap}small{display:block;margin-top:32px}output{display:block;margin:14px 0;overflow-wrap:anywhere}
+</style>
+<body><b>Easy Pro</b><h1>保存到手机</h1>
+<p>在应用中点「复制内容」，回到这里长按粘贴。页面只在本机处理，不上传数据。</p>
+<textarea id="raw" autocomplete="off" spellcheck="false" aria-label="备份或周计划" placeholder="粘贴完整备份或单份周计划"></textarea>
+<output id="summary"></output>
+<div><button id="save" disabled>保存文件</button><button id="share" disabled>系统分享</button><button id="clear">清空</button></div>
+<p id="status" role="status"></p>
+<small>完整备份包含私人信息。保存后请清空此页和剪贴板。核验文件时请选刚保存的 JSON。</small>
+<p><label>核对已保存的文件<br><input id="verify" type="file" accept=".json,application/json"></label></p>
+<script>
+const $=id=>document.getElementById(id)
+let file=null
+function update(){
+  file=null
+  $('status').textContent=''
+  const text=$('raw').value
+  try{
+    const d=JSON.parse(text)
+    const week=d.format==='easy-pro-week-v1'&&d.days&&Object.keys(d.days).length===7
+    if(!week&&(!Array.isArray(d.profiles)||!Array.isArray(d.sets)||!Array.isArray(d.plans)))throw Error()
+    const date=new Date()
+    const stamp=new Date(date-date.getTimezoneOffset()*60000).toISOString().slice(0,10)
+    file=new File([text],'easy-pro-'+(week?'week':'backup')+'-'+stamp+'.json',{type:'application/json'})
+    $('summary').textContent=(week?'周计划 · '+d.name:d.profiles.length+' 位训练人 · '+d.sets.length+' 组')+' · '+file.name
+  }catch{$('summary').textContent=text?'内容不完整，请重新复制。':''}
+  $('save').disabled=$('share').disabled=!file
+}
+$('raw').oninput=update
+$('clear').onclick=()=>{$('raw').value='';$('verify').value='';update()}
+$('save').onclick=async()=>{
+  const f=file
+  if(!f)return
+  try{
+    if(window.showSaveFilePicker){
+      const handle=await window.showSaveFilePicker({suggestedName:f.name})
+      const writer=await handle.createWritable()
+      await writer.write(f);await writer.close()
+      if(await (await handle.getFile()).text()!==await f.text())throw Error()
+      $('status').textContent='已保存并验证。'
+    }else{
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove()
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+      $('status').textContent='下载已请求，请前往下载列表查看，再选下方核对文件。'
+    }
+  }catch(e){$('status').textContent=e.name==='AbortError'?'已取消。':'保存未能确认，请换个位置再试。'}
+}
+$('share').onclick=async()=>{
+  if(!file)return
+  try{
+    if(!navigator.canShare?.({files:[file]}))throw Error()
+    await navigator.share({files:[file]});$('status').textContent='请在分享目标中确认。'
+  }catch(e){$('status').textContent=e.name==='AbortError'?'已取消。':'浏览器无法分享此文件，请保存后在文件管理中分享。'}
+}
+$('verify').onchange=async e=>{
+  const f=e.target.files[0],original=file;e.target.value=''
+  if(!f)return
+  try{
+    if(!original||original.size!==f.size||await original.text()!==await f.text()||original!==file)throw Error()
+    $('status').textContent='核对通过，文件与粘贴的内容完全一致。'
+  }catch{$('status').textContent='无法确认一致，请保留原数据并重新核对。'}
+}
+window.addEventListener('pagehide',()=>$('clear').click())
+</script></body></html>

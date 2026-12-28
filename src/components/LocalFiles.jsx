@@ -11,6 +11,7 @@ export function ExportRow({data,profile,label,plan=false,standalone=false}) {
   const [open,setOpen]=useState(false)
   const [message,setMessage]=useState('')
   const [busy,setBusy]=useState(false)
+  const [manual,setManual]=useState('')
   const filename='easy-pro-'+(plan?'week-':'backup-')+localDate()+'.json'
   const run=async action=>{
     if(busy)return
@@ -19,15 +20,16 @@ export function ExportRow({data,profile,label,plan=false,standalone=false}) {
     try {
       const text=plan?weekFile(data,profile.id):exportBackup(data)
       if(action==='copy'){
-        if(!navigator.clipboard?.writeText)throw Error('剪贴板不可用，请更换导出方式。')
-        await navigator.clipboard.writeText(text)
+        try { await navigator.clipboard.writeText(text) } catch {
+          setManual(text);setMessage('请长按下方文本，全选并复制。');return
+        }
         setMessage('已复制。请立即粘贴到可信的本地文本文件并保存为 .json，系统剪贴板可能自动清空。')
       }else setMessage(await transferFile({text,filename},action==='share'))
     }catch(e){setMessage(e.name==='AbortError'?'已取消':('操作未完成。'+(e.message||'请重试。')))}
     finally{setBusy(false)}
   }
   return <>
-    <button type="button" aria-expanded={open} className={standalone?'btn btn-ghost':'list-row'} onClick={()=>{setOpen(!open);setMessage('')}} disabled={busy}>
+    <button type="button" aria-expanded={open} className={standalone?'btn btn-ghost':'list-row'} onClick={()=>{setOpen(!open);setManual('');setMessage('')}} disabled={busy}>
       <span className="list-main"><span className="list-title">{label}</span></span>
       {!standalone&&<span className="list-side">{open?'收起':'›'}</span>}
     </button>
@@ -40,6 +42,8 @@ export function ExportRow({data,profile,label,plan=false,standalone=false}) {
         <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>run('copy')}>复制内容</button>
       </div>
       <p role="status" className="t-sub">{message}</p>
+      {manual&&<textarea aria-label="手动复制" style={{width:'100%'}} readOnly value={manual} onFocus={e=>e.target.select()}/>}
+      {window.EasyProShell&&!window.EasyProShell.saveJson&&<p className="t-sub">旧安卓包请复制内容后，在手机浏览器打开以下地址粘贴保存。<br/>{new URL('save-file.html',window.location.href.startsWith('https:')?window.location.href:'https://h1509426121-pixel.github.io/easy-pro-lite/').href}</p>}
     </div>}
   </>
 }
