@@ -448,7 +448,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .day-count { display: inline-flex; flex: none; align-items: baseline; font-variant-numeric: tabular-nums; }
 .day-count strong { font-size: 26px; font-weight: 700; line-height: 1; }
 .day-count-unit { margin-left: 3px; color: var(--ink-2); font-size: 14px; }
-/* 完成全部计划后仍是黄色反馈：组数与整体进度都不切成绿色，只有吉祥物提示变化。 */
+/* 完成全部计划后仍是黄色反馈：数字保持黑色，金色对勾与进度条表达完成。 */
 .day-count.is-full strong { color: var(--ink); }
 .day-count.is-full .day-count-unit { color: var(--ink-2); }
 .day-progress { height: 4px; overflow: hidden; background: var(--surface-2); border-radius: 999px; }
@@ -525,8 +525,8 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .today-view .today-extra > .card-head > .t-head { font-size: var(--fs-body); font-weight: 400; }
 
 .rest-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px var(--pad); text-align: center; }
-.day-complete { display: flex; align-items: center; gap: 6px; color: var(--accent-text); font-size: var(--fs-sub); }
-.day-complete.is-fresh { animation: training-feedback-in 300ms var(--ease) 190ms both; }
+.day-complete-mark { align-self: center; display: inline-flex; align-items: center; margin-left: 6px; color: var(--accent); }
+.day-complete-mark.is-fresh { animation: training-feedback-in 300ms var(--ease) 190ms both; }
 .day-override { flex: none; color: var(--ink-2); }
 
 /* 周计划：结构化动作行，左名称右等宽副字，行间一条细线。 */

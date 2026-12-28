@@ -230,7 +230,7 @@ describe('训练页', () => {
     expect(render(h(WeekPlanView), withNote)).toContain('测试计划说明')
   })
 
-  it('超额完成时组数封顶并说明多练了几组，不出现「13 / 12 组」', () => {
+  it('超额完成时显示实际有效组数与完成对勾，不再额外说明', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
     // 计划日 4 个动作 × 3 组 = 12 组，全部做完，倒蹬又多做了 1 组。
@@ -240,9 +240,23 @@ describe('训练页', () => {
       }
     }
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
-    expect(html).toContain('<strong>12</strong><span class="day-count-unit"> / 12 组 · 多练 1 组</span>')
-    expect(html).not.toContain('13 / 12 组')
-    expect(html.slice(html.indexOf('class="card day-head"'), html.indexOf('</header>', html.indexOf('class="card day-head"')))).toContain('计划已完成')
+    const header = html.slice(html.indexOf('class="card day-head"'), html.indexOf('</header>', html.indexOf('class="card day-head"')))
+    expect(header).toContain('<strong>13</strong><span class="day-count-unit"> 组</span>')
+    expect(header).toContain('aria-label="今日计划已完成"')
+    expect(header).toContain('class="icon day-complete-check"')
+    expect(header).toContain('aria-valuenow="12"')
+    expect(header).toContain('width:100%')
+    expect(header).not.toContain('多练')
+    expect(header).not.toContain('mascot-completed')
+    expect(header).not.toContain('>今日计划已完成<')
+    // Actual work includes free training, but not warmup or an old incomplete row.
+    const free = makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', mode: 'total', weight: 35, reps: 10, planSlotId: null })
+    const warm = { ...makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', mode: 'total', weight: 5, reps: 10 }), setType: 'warmup' }
+    const partial = { ...makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', mode: 'total', weight: 20, reps: 10 }), weight: null }
+    const updated = [free, warm, partial].reduce(withSet, document)
+    const next = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), updated)
+    expect(next).toContain('<strong>14</strong><span class="day-count-unit"> 组</span>')
+    expect(next).toContain('aria-valuenow="12"')
   })
 
   it('今日动作行：中途换器械后，列表组序和记组弹层一样从头数', () => {
@@ -1206,13 +1220,15 @@ describe('临场变动与个人习惯', () => {
     expect(all).not.toContain('day-progress')
     expect(all).not.toContain('计划已完成')
 
-    // 剩下的都练完了：跳过的那几项不拖累进度，庆祝小人照常出现
+    // 剩下的都练完了：跳过的那几项不拖累进度，完成对勾照常出现
     // （每次 seeded() 都是新档案，id 随机：这一份要用它自己的 profileId）
     let done = seeded()
     const doneProfileId = done.profiles[0].id
     for (let i = 0; i < 3; i += 1) done = withSet(done, makeSet({ profileId: doneProfileId, day: DAY, movementId: 'preset:crunch', movementName: '卷腹', equipmentId: '', mode: 'total', weight: 20, reps: 12 }))
     const doneDevice = { theme: 'light', defaultProfileId: doneProfileId, lastProfileId: doneProfileId, mapMode: 'portrait', subs: {}, skipped: { [doneProfileId]: { [DAY]: { 'preset:leg-press': true, 'preset:seated-leg-curl': true, 'equipment:eq-16': true } } } }
-    expect(render(h(TrainingPage, props), done, doneDevice)).toContain('计划已完成')
+    const finished = render(h(TrainingPage, props), done, doneDevice)
+    expect(finished).toContain('计划已完成')
+    expect(finished).toContain('class="icon day-complete-check"')
   })
 
   it('补录日期跟随：地图开始记组沿用训练页正在看的那一天', () => {
@@ -1712,7 +1728,9 @@ describe('低风险使用逻辑回归', () => {
       for (let i = 0; i < count; i++) doc = withSet(doc, makeSet({ profileId, day: DAY, movementId, movementName: movementId, mode: 'body', reps: 10 }))
     }
     const html = render(h(TrainingPage, props), doc)
-    expect(html).toContain('<strong>10</strong><span class="day-count-unit"> / 12 组 · 多练 2 组</span>')
+    expect(html).toContain('<strong>10</strong><span class="day-count-unit"> / 12 组</span>')
+    expect(html).not.toContain('多练')
+    expect(html).not.toContain('day-complete-check')
     expect(html).toContain('aria-valuenow="10"')
     expect(html).not.toContain('day-count is-full')
     expect(html).not.toContain('计划已完成')

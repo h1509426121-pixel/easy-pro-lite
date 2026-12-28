@@ -185,7 +185,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const activeMoves = plan.moves.filter((entry) => !skippedForDay[entry.move.id])
   const skippedMoves = plan.moves.filter((entry) => skippedForDay[entry.move.id])
   // 被跳过的动作不计入当天目标，也不再拖累进度；全部跳过时不算「已完成」。
-  const { total, done, extra, allDone, percent, full } = planCompletion(activeMoves)
+  const { total, done, percent, full } = planCompletion(activeMoves)
   const moveNodes = useRef(new Map())
   const incomplete = isToday ? nextIncompleteMove(activeMoves) : null
   const jumpToIncomplete = () => {
@@ -425,11 +425,12 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         <div className="day-line2">
           <h2 className="t-head">{recordView ? todaySets.length || sports.length ? historyTitle({ sets: todaySets, sports }) : '无训练记录' : freeTraining ? '自由训练' : planTitle(plan.day)}</h2>
           {(recordView || freeTraining) && todaySets.length > 0 && <span className="day-count" data-breakdown={warmupToday ? true : undefined}><strong>{completedToday}</strong><span className="day-count-unit">{warmupToday ? ` 组 · ${warmupToday} 组热身` : ' 组'}</span></span>}
-          {/* 超额完成时不写「10 / 9 组」这种看着像出错的数字：进度封顶，再单独说明多练了几组。 */}
+          {/* 进行中显示实际计入计划的组数；达标后显示当天全部有效工作组与完成图标。 */}
           {!plan.day.isFreeDay && total > 0 && (
             <span className={full ? 'day-count is-full' : 'day-count'}>
-              <strong>{done}</strong>
-              <span className="day-count-unit">{extra > 0 ? ` / ${total} 组 · 多练 ${extra} 组` : ` / ${total} 组`}</span>
+              <strong>{full ? completedToday : done}</strong>
+              <span className="day-count-unit">{full ? ' 组' : ` / ${total} 组`}</span>
+              {full && <span className={currentFeedback?.dayComplete ? 'day-complete-mark is-fresh' : 'day-complete-mark'} role="img" aria-label={isToday ? '今日计划已完成' : '计划已完成'}><Icon name="check" size={20} className="day-complete-check" /></span>}
             </span>
           )}
         </div>
@@ -444,12 +445,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         )}
           {incomplete && total > 0 && !plan.day.isFreeDay && <button type="button" className="day-progress-hit" aria-label={`定位未完成动作，已完成 ${done}/${total} 组`} onClick={jumpToIncomplete} />}
         </div>
-        {allDone && (
-          <div className={currentFeedback?.dayComplete ? 'day-complete is-fresh' : 'day-complete'}>
-            <MascotIllustration mood="completed" size={24} />
-            <span>{isToday ? '今日计划已完成' : '计划已完成'}</span>
-          </div>
-        )}
       </header>
 
       {plan.day.isFreeDay && !unconfigured && (
