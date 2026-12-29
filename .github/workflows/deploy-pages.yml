@@ -59,6 +59,7 @@ jobs:
           VITE_EASY_ACCOUNT_USERNAME_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_ACCOUNT_SYNC_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_FRIEND_RELEASE: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          VITE_EASY_SIMPLE_SHARING_UI: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_FRIEND_TRIAL_STAGE1: 'false'
           VITE_EASY_FRIEND_TRIAL_STAGE2: 'false'
           VITE_EASY_TRIAL_SUPABASE_URL: ''
@@ -98,12 +99,11 @@ jobs:
           python3 tests/week-plan-unified-browser.py
           python3 tests/week-plan-account-browser.py
           python3 tests/ux-shared-auto-sync-browser.py
-          python3 tests/ux-legacy-reconnect-browser.py
+          python3 tests/ux-simple-sharing-browser.py
           python3 tests/ux-keyless-pair-browser.py
           python3 tests/ux-sync-network-browser.py
           python3 tests/stage2-guest-consent-browser.py
           python3 tests/ux-stage2-settings.py
-          python3 tests/ux-unified-account-entry.py
           python3 tests/ux-account-emergency-restore.py
           python3 tests/ui-refine-73-browser.py
           python3 tests/ui-refine-74-browser.py

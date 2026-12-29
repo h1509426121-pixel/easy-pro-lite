@@ -12,7 +12,7 @@ def guest(browser):
     return p,first,raw(p)
 def credentials(p,register):
     if register:
-        btn(p,'设置').click();p.get_by_text('训练搭子',exact=True).click();p.get_by_text('添加搭子',exact=True).click()
+        btn(p,'设置').click();p.get_by_text('账号与备份',exact=True).click();p.get_by_text('登录账号',exact=True).click()
         p.get_by_text('没有账号？注册',exact=True).click()
     else:base['entry'](p)
     base['form_heading'](p,register)

@@ -58,9 +58,11 @@ jobs:
           VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
           VITE_EASY_PRIVATE_BACKUP_V3: 'true'
           VITE_EASY_PROTECTED_PAIR_V3: 'false'
+          VITE_EASY_KEYLESS_PAIR_V5: 'true'
           VITE_EASY_ACCOUNT_USERNAME_V4: ${{ steps.apk_policy.outputs.mode == 'release' && 'true' || 'false' }}
           VITE_EASY_ACCOUNT_SYNC_V4: ${{ steps.apk_policy.outputs.mode == 'release' && 'true' || 'false' }}
           VITE_EASY_FRIEND_RELEASE: ${{ steps.apk_policy.outputs.mode == 'release' && 'true' || 'false' }}
+          VITE_EASY_SIMPLE_SHARING_UI: ${{ steps.apk_policy.outputs.mode == 'release' && 'true' || 'false' }}
           VITE_EASY_FRIEND_TRIAL_STAGE1: 'false'
           VITE_EASY_FRIEND_TRIAL_STAGE2: 'false'
           VITE_EASY_TRIAL_SUPABASE_URL: ''

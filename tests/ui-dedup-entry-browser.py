@@ -49,9 +49,10 @@ with sync_playwright() as pw:
  btn(p,'平板杠铃卧推，记一组').click();expect(form.get_by_role('spinbutton',name='重量')).to_have_value('20');expect(form.get_by_role('spinbutton',name='次数')).to_have_value('12');snap(p,'03-加号延续记录');btn(p,'关闭').click()
  c.close()
  # new guest feedback and about
- c,p=page();p.goto(url);btn(p,'设置').click();p.get_by_text('帮助与反馈',exact=True).click()
+ c,p=page();p.goto(url);btn(p,'设置').click();simple=p.locator('[data-settings-view=main]').get_attribute('data-simple-sharing')=='true';p.get_by_text('反馈建议' if simple else '帮助与反馈',exact=True).click()
  snap(p,'04-帮助与反馈-默认')
  p.locator('.experience-notice-button').click();snap(p,'05-帮助与反馈-展开说明')
+ if simple:btn(p,'返回').click()
  p.get_by_text('关于 Easy Pro',exact=True).click();expect(p.get_by_text('数据使用',exact=True)).to_have_count(0);snap(p,'06-关于EasyPro')
  c.close()
  # legacy sync, synthetic RPC success + failure; original room is untouched
@@ -64,11 +65,22 @@ with sync_playwright() as pw:
    if(window.fixtureMode==='fail')throw new TypeError('Failed to fetch');
    const body=JSON.parse(opts.body);return {ok:true,json:async()=>String(url).endsWith('_pull')?[]:{applied:(body.p_items||[]).length,kept:0}};};
  })()""".replace('CLOUD',json.dumps(cl)).replace('ENDPOINT',json.dumps(RPC_ENDPOINT)))
- p.goto(url);btn(p,'设置').click();p.get_by_role('button',name='数据与同步',exact=False).click()
- expect(p.locator('.sync-settings-state')).to_have_text('已同步',timeout=6000);expect(btn(p,'导出备份')).to_have_count(0);snap(p,'07-数据与同步-正常')
- p.evaluate("window.fixtureMode='fail'");btn(p,'立即同步').click();expect(p.locator('.sync-settings-state')).to_have_text('同步失败',timeout=6000)
- expect(p.get_by_role('button',name='导出备份',exact=False)).to_be_visible();snap(p,'08-数据与同步-异常保留导出')
- btn(p,'返回').click();p.get_by_role('button',name='账号与备份',exact=False).click();snap(p,'09-账号与备份')
+ p.goto(url);btn(p,'设置').click()
+ if simple:
+  expect(p.get_by_role('button',name='数据与同步',exact=False)).to_have_count(0)
+  p.get_by_role('button',name='账号与备份',exact=False).click()
+  expect(p.locator('.sync-settings-state')).to_have_text('已同步',timeout=6000)
+  expect(btn(p,'立即同步')).to_have_count(0);snap(p,'07-账号与备份-自动同步正常')
+  p.evaluate("window.fixtureMode='fail'");p.clock.run_for(12000)
+  expect(p.locator('.sync-settings-state')).to_have_text('同步失败',timeout=6000)
+  expect(p.get_by_role('button',name='导出备份文件',exact=True)).to_be_visible();snap(p,'08-账号与备份-异常保留导出')
+ else:
+  p.get_by_role('button',name='数据与同步',exact=False).click()
+  expect(p.locator('.sync-settings-state')).to_have_text('已同步',timeout=6000);expect(btn(p,'导出备份')).to_have_count(0);snap(p,'07-数据与同步-正常')
+  p.evaluate("window.fixtureMode='fail'");btn(p,'立即同步').click();expect(p.locator('.sync-settings-state')).to_have_text('同步失败',timeout=6000)
+  expect(p.get_by_role('button',name='导出备份',exact=False)).to_be_visible();snap(p,'08-数据与同步-异常保留导出')
+  btn(p,'返回').click();p.get_by_role('button',name='账号与备份',exact=False).click()
+ snap(p,'09-账号与备份')
  expect(p.get_by_role('button',name='导出备份文件',exact=True)).to_be_visible()
  expect(p.get_by_role('button',name='从文件恢复',exact=True)).to_be_visible()
  assert p.evaluate("JSON.parse(localStorage.getItem('easy-pro-cloud-v1')).roomKey")=='synthetic-room'

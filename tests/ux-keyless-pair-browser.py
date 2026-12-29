@@ -106,8 +106,12 @@ class Keyless(unittest.TestCase):
             return p
         def enroll(p,email):
             p.get_by_role('button',name='设置',exact=True).click()
-            p.get_by_role('button',name='训练搭子',exact=False).click()
-            p.get_by_role('button',name='登录双人账号',exact=True).click()
+            if p.locator('[data-settings-view=main][data-simple-sharing=true]').count():
+                p.get_by_role('button',name='账号与备份',exact=False).click()
+                p.get_by_role('button',name='恢复双人同步',exact=True).click()
+            else:
+                p.get_by_role('button',name='训练搭子',exact=False).click()
+                p.get_by_role('button',name='登录双人账号',exact=True).click()
             p.get_by_label('本人已有账号').fill(email)
             p.get_by_label('本人账号密码').fill('fixture-secret')
             p.get_by_role('button',name='登录并开启共享',exact=True).click()

@@ -2,7 +2,7 @@ name: Official release candidate checks (no deployment)
 on:
   workflow_dispatch:
   push:
-    branches: [feat/stage2-integration, candidate/release-1.0.61, candidate/account-entry-unification, candidate/emergency-backup-buddy-units, candidate/shared-auto-sync-1.0.79, candidate/legacy-reconnect-1.0.80, candidate/keyless-pair-1.0.81, candidate/resume-pair-1.0.82]
+    branches: [feat/stage2-integration, candidate/release-1.0.61, candidate/account-entry-unification, candidate/emergency-backup-buddy-units, candidate/shared-auto-sync-1.0.79, candidate/legacy-reconnect-1.0.80, candidate/keyless-pair-1.0.81, candidate/resume-pair-1.0.82, candidate/simple-sharing-1.0.83]
 permissions:
   contents: read
 concurrency:
@@ -57,6 +57,34 @@ jobs:
           python3 tests/stage2-recording-browser.py
           python3 tests/stage2-guest-consent-browser.py
           python3 tests/ux-stage2-settings.py
+      - name: Compile simplified production UI and run actual release mobile flows
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
+          VITE_EASY_PRIVATE_BACKUP_V3: 'true'
+          VITE_EASY_PROTECTED_PAIR_V3: 'false'
+          VITE_EASY_KEYLESS_PAIR_V5: 'true'
+          VITE_EASY_ACCOUNT_USERNAME_V4: 'true'
+          VITE_EASY_ACCOUNT_SYNC_V4: 'true'
+          VITE_EASY_FRIEND_RELEASE: 'true'
+          VITE_EASY_SIMPLE_SHARING_UI: 'true'
+          VITE_EASY_FRIEND_TRIAL_STAGE1: 'false'
+          VITE_EASY_FRIEND_TRIAL_STAGE2: 'false'
+          VITE_EASY_TRIAL_SUPABASE_URL: ''
+          VITE_EASY_TRIAL_SUPABASE_KEY: ''
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_ANON_KEY: ''
+        run: |
+          npm run build
+          EASYPRO_VERIFY_RELEASE_DIST=1 npx vitest run tests/official-release-build-policy.test.js
+          python3 tests/ux-simple-sharing-browser.py
+          python3 tests/ux-keyless-pair-browser.py
+          python3 tests/ux-shared-auto-sync-browser.py
+          python3 tests/ux-sync-network-browser.py
+          python3 tests/stage2-guest-consent-browser.py
+          python3 tests/ux-stage2-settings.py
+          python3 tests/ux-account-emergency-restore.py
+          python3 tests/ui-dedup-entry-browser.py
       - name: Verify actual buddy display and authored edit units
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome

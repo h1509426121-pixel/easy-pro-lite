@@ -4,6 +4,7 @@ import Icon from './Icon.jsx'
 import { buddyDisplayLabel } from '../core/buddyDisplay.js'
 import ProtectedPairEnrollment from './ProtectedPairEnrollment.jsx'
 import { accountNameValid } from '../core/accountName.js'
+import { SIMPLE_SHARING_UI } from '../core/sharingUiPolicy.js'
 
 export function buddyRows(rows) {
   return Array.isArray(rows) ? rows.filter(p=>typeof p?.id==='string'&&p.id&&(p.allow===true||p.allowForMe===true)) : []
@@ -15,7 +16,7 @@ const accountOK=value=>/^\d{11}$/.test(String(value).replace(/[\s-]/g,''))
  * No network traffic on render. Parent provides verified identity, explicit scoped data and actions.
  * Never creates a new account, shows another user's records, or infers grants from display names.
  */
-export default function TrainingBuddies({service,showHeading=true,legacyCompatibility=false,legacyProfiles=[],onOpenLogin,initialInvite=false}) {
+export default function TrainingBuddies({service,showHeading=true,legacyCompatibility=false,legacyProfiles=[],onOpenLogin,initialInvite=false,maintenanceOnly=false}) {
   const [panel,setPanel]=useState(initialInvite?'invite':null)
   const [number,setNumber]=useState('')
   const [busy,setBusy]=useState(false)
@@ -36,6 +37,28 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
     finally{working.current=false;setBusy(false)}
   }
   if(!service?.enabled)return null
+  // Keep existing permission revocation and unsent drafts accessible under
+  // Account & Backup, but never expose new invitations or acceptance here.
+  if(maintenanceOnly){
+    if(!service.account||service.blocked)return null
+    const partners=buddyRows(service.partners),links=Array.isArray(service.links)?service.links:[]
+    let drafts=[],draftError=false
+    try{drafts=service.recordClient?.listDrafts?.().filter(row=>!partners.some(p=>p.id===row.ownerId&&p.allow))||[]}catch{draftError=true}
+    if(!partners.length&&!links.length&&!drafts.length&&!draftError&&!service.inboxPaused&&!service.bindingRequired)return null
+    return <section className="group stack">
+      <h3 className="t-sub group-title">已有协作</h3>
+      <ul className="list-group">
+        {service.bindingRequired&&<li><button type="button" className="list-row" onClick={service.onBind}>确认自己的训练档案</button></li>}
+        {!service.bindingRequired&&partners.map(p=><li key={p.id}><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{buddyDisplayLabel(p,partners)}</span></span><button type="button" className="text-btn" disabled={busy||!service.onCloseBuddy} onClick={()=>run(()=>service.onCloseBuddy(p),'已关闭搭子')}>关闭搭子</button></div></li>)}
+        {!service.bindingRequired&&links.map(l=><li key={l.id}><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{l.incoming?(l.otherName||'原有邀请'):'原有邀请'}</span></span>{l.incoming?<button type="button" className="text-btn" disabled={busy||!service.onRespond} onClick={()=>run(()=>service.onRespond(l,false),'已拒绝')}>拒绝</button>:<button type="button" className="text-btn" disabled={busy||!service.onCancel} onClick={()=>run(()=>service.onCancel(l),'已撤回')}>撤回</button>}</div></li>)}
+      </ul>
+      {drafts.length>0&&<button type="button" className="text-btn" onClick={()=>run(()=>navigator.clipboard.writeText(JSON.stringify(drafts)),'已复制未确认原件')}>复制待确认原件（{drafts.length}组）</button>}
+      {draftError&&<p className="error" role="status">未确认记录暂无法核对，请保留原件。</p>}
+      {service.inboxPaused&&<button type="button" className="text-btn" onClick={service.onResumeInbox}>恢复接收原有记录</button>}
+      {status&&<p className="t-sub" role="status">{status}</p>}{error&&<p className="error" role="alert">{error}</p>}
+    </section>
+  }
+  if(SIMPLE_SHARING_UI)return null
   if(service.protectedPair)return <section className="group stack">
     {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
     <p className="t-sub">{service.protectedPairStatus==='blocked'?'双人同步身份待核对，本机训练照常。':'原有双人档案保留，右上角照常直接切换。远程同步必须经过账号和成员验证。'}</p>
