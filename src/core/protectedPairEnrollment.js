@@ -137,3 +137,85 @@ export async function enrollProtectedPair({storage,apiFactory=createAccountPartn
   fail('无法确认双人同步成员资格或网络连接，未接入。原记录保持不变。')
  }
 }
+
+// Account-only migration follows the existing protected marker/lease fence,
+// but the opaque route is a public pair ID, never the historical shared key.
+export const KEYLESS_PAIR_ENABLED=import.meta.env?.VITE_EASY_KEYLESS_PAIR_V5==='true'
+const keylessRoute=pairId=>'pair-v5:'+pairId
+const keylessSource=storage=>{
+  const docRaw=storage.getItem(STORE_KEY),cloudRaw=storage.getItem(CLOUD_KEY),markerRaw=storage.getItem(PROTECTED_PAIR_CONFIG_KEY),sessionRaw=storage.getItem(SESSION),lease=storage.getItem(LEASE)
+  if(typeof docRaw!=='string')unavailable()
+  const doc=parse(docRaw),cloud=cloudRaw===null?{}:parse(cloudRaw)
+  if(validateDocument(doc)||!TRAINING_ARRAYS.every(k=>Array.isArray(doc[k]))||doc.profiles.length!==2||!object(cloud))unavailable()
+  const ids=doc.profiles.map(p=>p.id).sort()
+  if(new Set(ids).size!==2||ids.some(id=>typeof id!=='string'||!id))unavailable()
+  let marker=null
+  if(markerRaw!==null){
+    marker=parse(markerRaw)
+    if(!object(marker)||marker.format!==FORMAT||marker.endpoint!==ENDPOINT||!validId(marker.ownerId)||
+       typeof marker.roomKey!=='string'||!marker.roomKey.startsWith('pair-v5:')||!validId(marker.roomKey.slice(8)))blocked()
+  }
+  if(sessionRaw!==null&&(!marker||!sessionBelongsToProtectedOwner(sessionRaw,marker.ownerId)))blocked()
+  return {docRaw,cloudRaw,markerRaw,sessionRaw,lease,marker,cloud,ids}
+}
+export function keylessPairEnrollmentAvailable(storage,enabled=KEYLESS_PAIR_ENABLED){
+  if(!enabled)return false
+  try{keylessSource(storage);return true}catch{return false}
+}
+export async function enrollKeylessPair({storage,apiFactory=createAccountPartnerV2,account,password,consent,enabled=KEYLESS_PAIR_ENABLED}={}){
+  const input=typeof account==='string'?account.trim():''
+  if(!enabled||consent!==true||!input||typeof password!=='string'||!password.length||password.length>1024)
+    fail('请使用自己的已有账号，确认后接入原双人空间。')
+  const src=keylessSource(storage)
+  const stable=()=>storage.getItem(STORE_KEY)===src.docRaw&&storage.getItem(CLOUD_KEY)===src.cloudRaw&&
+    storage.getItem(PROTECTED_PAIR_CONFIG_KEY)===src.markerRaw&&storage.getItem(SESSION)===src.sessionRaw&&storage.getItem(LEASE)===src.lease
+  const ephemeral=memoryStorage()
+  const api=apiFactory({storage:ephemeral,enabled:true})
+  let markerCommitted=false,sessionRaw=null,leaseRaw=null,sessionWritten=false,leaseWritten=false
+  try{
+    const me=await api.login(input,password),owner=me?.user_id
+    if(!validId(owner)||me.must_change_password!==false||me.active===false||me.is_anonymous===true||
+      api.localIdentity()!==owner||(src.marker&&src.marker.ownerId!==owner))unavailable()
+    const info=await api.keylessPairInfo(owner)
+    const samePair=value=>validId(value?.pair_id)&&Array.isArray(value?.profile_ids)&&value.profile_ids.length===2&&
+      JSON.stringify([...value.profile_ids].sort())===JSON.stringify(src.ids)&&src.ids.includes(value.own_profile_id)
+    if(!samePair(info)||!stable())unavailable()
+    const route=keylessRoute(info.pair_id)
+    if(src.marker&&src.marker.roomKey!==route)unavailable()
+    const joined=await api.keylessPairJoin(src.ids,owner)
+    if(!samePair(joined)||joined.pair_id!==info.pair_id||joined.own_profile_id!==info.own_profile_id||joined.consented!==true||api.localIdentity()!==owner||!stable())unavailable()
+    if(!Array.isArray(await api.pairPull(route,0,owner))||api.localIdentity()!==owner||!stable())unavailable()
+    leaseRaw=ephemeral.getItem(LEASE);sessionRaw=ephemeral.getItem(SESSION)
+    if(!sessionMatches(sessionRaw,leaseRaw,owner,{requireFresh:true}))unavailable()
+    const markerRaw=JSON.stringify({format:FORMAT,ownerId:owner,roomKey:route,endpoint:ENDPOINT})
+    // Always full-pull through verified account route. Preserve local training
+    // and stamp evidence; there is never a fallback to the prior public key.
+    const cloudRaw=JSON.stringify({endpoint:ENDPOINT,anonKey:'',roomKey:route,offline:false,cursor:0,lastPushAt:'',stamps:object(src.cloud.stamps)?src.cloud.stamps:{}})
+    if(src.markerRaw===null)storage.setItem(PROTECTED_PAIR_CONFIG_KEY,markerRaw)
+    markerCommitted=true
+    if(storage.getItem(PROTECTED_PAIR_CONFIG_KEY)!==(src.markerRaw??markerRaw)||storage.getItem(STORE_KEY)!==src.docRaw||
+       storage.getItem(CLOUD_KEY)!==src.cloudRaw||storage.getItem(SESSION)!==src.sessionRaw||storage.getItem(LEASE)!==src.lease)blocked()
+    storage.setItem(CLOUD_KEY,cloudRaw)
+    const actual=readProtectedPairConfig(storage)
+    if(storage.getItem(CLOUD_KEY)!==cloudRaw||actual.status!=='ready'||actual.config.roomKey!==route||
+        storage.getItem(STORE_KEY)!==src.docRaw)blocked()
+    if(leaseRaw!==src.lease){leaseWritten=true;storage.setItem(LEASE,leaseRaw)}
+    if(storage.getItem(LEASE)!==leaseRaw||storage.getItem(SESSION)!==src.sessionRaw)blocked()
+    if(sessionRaw!==src.sessionRaw){sessionWritten=true;storage.setItem(SESSION,sessionRaw)}
+    if(storage.getItem(SESSION)!==sessionRaw||storage.getItem(LEASE)!==leaseRaw||storage.getItem(CLOUD_KEY)!==cloudRaw||
+       storage.getItem(PROTECTED_PAIR_CONFIG_KEY)!==(src.markerRaw??markerRaw)||storage.getItem(STORE_KEY)!==src.docRaw)blocked()
+    ephemeral.clear()
+    return {status:'ready',ownerId:owner}
+  }catch(error){
+    let uncertain=markerCommitted
+    try{
+      if(storage.getItem(PROTECTED_PAIR_CONFIG_KEY)!==src.markerRaw)uncertain=true
+      if(sessionWritten&&storage.getItem(SESSION)===sessionRaw){storage.removeItem(SESSION);if(storage.getItem(SESSION)!==null)uncertain=true}
+      if(leaseWritten&&storage.getItem(LEASE)===leaseRaw){storage.removeItem(LEASE);if(storage.getItem(LEASE)!==null)uncertain=true}
+    }catch{uncertain=true}
+    try{if(ephemeral.getItem(SESSION)!==null)await api.logout()}catch{}
+    ephemeral.clear()
+    if(uncertain)blocked()
+    fail('未能确认原双人账号及档案，原记录保留。')
+  }
+}

@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState,useRef,useCallback } from 'react'
 import App from '../App.jsx'
 import { StoreProvider } from '../state/StoreContext.jsx'
 import { createAccountPartnerV2 } from '../core/accountPartnerV2.js'
-import {enrollProtectedPair,protectedPairEnrollmentAvailable} from '../core/protectedPairEnrollment.js'
-import { createProtectedPairTransport, blockedProtectedPairTransport } from '../core/protectedPairConfig.js'
+import {enrollProtectedPair,protectedPairEnrollmentAvailable,enrollKeylessPair,keylessPairEnrollmentAvailable} from '../core/protectedPairEnrollment.js'
+import { createProtectedPairTransport, blockedProtectedPairTransport, readProtectedPairConfig } from '../core/protectedPairConfig.js'
 
 // No identity/account UI gates the established two-profile local archive.
 // The original screen and direct profile switch are preserved, while every
@@ -11,19 +11,28 @@ import { createProtectedPairTransport, blockedProtectedPairTransport } from '../
 // Invalid identity/membership/config can produce a sync error only; it must
 // never clear local data, infer a user from a nickname or use public RPCs.
 export default function ProtectedPairHost({storage,api:injected}) {
+  const [api]=useState(()=>injected||createAccountPartnerV2({storage,enabled:true}))
   const [transport]=useState(()=>{
     try {
-      const api=injected||createAccountPartnerV2({storage,enabled:true})
       return createProtectedPairTransport({storage,api})
     } catch {
       return blockedProtectedPairTransport()
     }
   })
-  const service={
+  const [config]=useState(()=>readProtectedPairConfig(storage).config)
+  const ready=useRef(false),readyFlight=useRef(false)
+  const markReady=useCallback(async cursor=>{
+    if(ready.current||readyFlight.current||!config?.roomKey.startsWith('pair-v5:')||!transport.isCurrent())return
+    readyFlight.current=true
+    try{if(await api.keylessPairReady(config.roomKey.slice(8),cursor,config.ownerId)===true)ready.current=true}
+    finally{readyFlight.current=false}
+  },[api,config,transport])
+  const keylessPair=keylessPairEnrollmentAvailable(storage)
+  const service={keylessPair,
     enabled:true,blocked:true,protectedPair:true,
     legacyUnknown:transport.status==='blocked',
     protectedPairStatus:transport.status,
-    onEnrollPair:protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
+    onEnrollPair:keylessPair?args=>enrollKeylessPair({storage,...args}):protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
   }
-  return <StoreProvider storage={storage} syncFetch={transport.fetch} syncRouteActive={transport.isCurrent}><App buddyService={service}/></StoreProvider>
+  return <StoreProvider storage={storage} syncFetch={transport.fetch} syncRouteActive={transport.isCurrent} onPairSyncReady={config?.roomKey.startsWith('pair-v5:')?markReady:undefined}><App buddyService={service}/></StoreProvider>
 }

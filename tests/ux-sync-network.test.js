@@ -87,6 +87,14 @@ describe('request timeout, including reading the response body', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('retries transient verified-account transport errors but not authorization denial', async()=>{
+    for(const [error,retryable] of [[Object.assign(new Error('network'),{code:'NETWORK'}),true],[Object.assign(new Error('timeout'),{code:'TIMEOUT'}),true],[Object.assign(new Error('service'),{code:'SERVICE_UNAVAILABLE',status:503}),true],[Object.assign(new Error('denied'),{code:'SESSION_REQUIRED',status:403}),false]]){
+      let failure
+      try{await syncOnce({...cfg,document:doc(),fetchImpl:async()=>{throw error}})}catch(e){failure=e}
+      expect(failure?.syncRetryable===true).toBe(retryable)
+    }
+  })
+
   it('does not even start an already cancelled sync', async () => {
     const controller = new AbortController()
     controller.abort()

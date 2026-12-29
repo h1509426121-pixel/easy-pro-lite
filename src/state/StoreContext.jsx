@@ -35,7 +35,7 @@ const keepProfile = (document, { profileId, device }) =>
   document.profiles.some((profile) => profile.id === profileId) ? profileId : resolveProfileId(document, device)
 
 /** 全局状态：文档与设备设置。每次操作都经 saveDocument / saveDevice 同步落盘并回读校验，失败时给出提示而不是假装成功。 */
-export function StoreProvider({ storage, children, syncFetch, syncRouteActive, accountSyncV4 = false }) {
+export function StoreProvider({ storage, children, syncFetch, syncRouteActive, onPairSyncReady, accountSyncV4 = false }) {
   const store = storage || globalThis.localStorage
   const [session, setSession] = useState(() => openSession(store))
   const [notice, setNotice] = useState('')
@@ -279,12 +279,13 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
       persistCloud({ ...cloudRef.current, ...result.progress })
       wakeups.succeeded()
       setSync({ status: 'ok', message: `已同步：上传 ${result.pushed} 条，下载 ${result.pulled} 条` })
+      if(onPairSyncReady && !Object.keys(result.document._syncPending||{}).length) void Promise.resolve(onPairSyncReady(result.progress.cursor)).catch(()=>{})
     },
     onError: (error) => {
       setSync({ status: 'error', message: error.message })
       wakeups.failed(error)
     },
-  }), [commit, persistCloud, assertDocumentSafe, wakeups, syncFetch, syncRouteActive])
+  }), [commit, persistCloud, assertDocumentSafe, wakeups, syncFetch, syncRouteActive, onPairSyncReady])
   requestRef.current = () => {
     if(localOnly||enrolling.current)return Promise.resolve(false)
     clearTimeout(timer.current)

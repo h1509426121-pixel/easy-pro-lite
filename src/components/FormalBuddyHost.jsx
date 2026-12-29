@@ -7,7 +7,7 @@ import { ACCOUNT_AUTO_SYNC_ENABLED } from '../core/accountAutoSync.js'
 import { markAccountEntryV4, rememberAccountNameV4, lastAccountNameV4,lastAccountEntryWasLoginV4 } from '../core/accountEntryV4.js'
 import ProtectedPairHost from './ProtectedPairHost.jsx'
 import {readProtectedPairConfig} from '../core/protectedPairConfig.js'
-import {enrollProtectedPair,protectedPairEnrollmentAvailable} from '../core/protectedPairEnrollment.js'
+import {enrollProtectedPair,protectedPairEnrollmentAvailable,enrollKeylessPair,keylessPairEnrollmentAvailable} from '../core/protectedPairEnrollment.js'
 import {StoreProvider} from '../state/StoreContext.jsx'
 import {GUEST_ORIGIN_KEY} from '../core/freshOnboarding.js'
 import {isTrialGuest,trialAdoption,trialRegistrationIntent,trialArchive} from '../core/trialGuest.js'
@@ -327,7 +327,8 @@ function EnabledHost({storage,api:injected,initialPlanIntent,accountEntry,onLega
    if(!scoped.active||controller.snapshot().scope!==scoped)throw Error('账号已变化，请重新核对。')
    return result
  }
- const service={stage2Buddy:stage2Mode,stage2Cap,
+ const keylessPair=!state.account&&keylessPairEnrollmentAvailable(storage)
+ const service={stage2Buddy:stage2Mode,stage2Cap,keylessPair,
    onCreateBuddyCode:stage2Cap?stage2Action(()=>api.createStage2BuddyCode(scoped.ownerId)):undefined,
    onCancelBuddyCode:stage2Cap?stage2Action(()=>api.cancelStage2BuddyCode(scoped.ownerId)):undefined,
    onClaimBuddyCode:stage2Cap?stage2Action(async code=>{const result=await api.claimStage2BuddyCode(code,scoped.ownerId);await controller.refresh();return result}):undefined,
@@ -350,7 +351,7 @@ friendTrialGuest:trialLocal,friendTrialAccount:FRIEND_PRODUCT_STAGE1_ENABLED&&Bo
    onLogin:(a,p)=>canAdoptTrialNow()?submitTrial(a,p,'login'):controller.login(a,p),onRegister:typeof api.register==='function'&&!(trialGuest&&(archive||trialJournal?.phase==='complete'))?((a,p)=>canAdoptTrialNow()?submitTrial(a,p,'register'):controller.register(a,p)):undefined,onInvite:stage2Mode?undefined:n=>controller.invite(n),onUpgrade:stage2Mode?undefined:p=>controller.upgrade(p),onRespond:stage2Mode?undefined:(l,a)=>controller.respond(l,a),onCancel:stage2Mode?undefined:l=>controller.cancel(l),onCloseBuddy:p=>controller.closeBuddy(p),
    recordClient:scoped?(stage2Mode?(stage2Cap?stage2RecordClient:null):recordClient):null,onInbox:scoped?receiveInbox:null, onAccountBackup:scoped?()=>downloadPersonalAccountBackup(exportAccountBackup({scope:scoped})):undefined, onLogout:logout,onLegacyScopeChanged:notifyCloudChanged,
    usernameEnabled:autoSyncAvailable,backupV3Available:!usernameAccount&&backupAvailable,backupV3Enabled:backupEnabled,backupV3Status:backupStatus,onEnableBackup:()=>toggleBackup(true),onDisableBackup:()=>toggleBackup(false),onBackupNow:runBackup,
-   onEnrollPair:!state.account&&protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
+   onEnrollPair:keylessPair?args=>enrollKeylessPair({storage,...args}):!state.account&&protectedPairEnrollmentAvailable(storage)?args=>enrollProtectedPair({storage,...args}):undefined,
    guestArchive:!state.account&&(storage.getItem('easy-pro-lite-v3-guest-adopted-owner')!==null||trialJournal?.phase==='complete'||Boolean(archive)),
    warning:error, _deviceScopeChanged:deviceScopeChanged}
  if(usernameAccount&&!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号暂不可用</h1><p className="t-sub">原记录保留，自动同步服务暂未验证。</p></main>

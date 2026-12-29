@@ -401,16 +401,38 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
         return {remoteRevoked:true}
       }catch{return {remoteRevoked:false}}
     },
+    async keylessPairInfo(expectedOwner){
+      const c=capture(expectedOwner)
+      const data=take(await rpc(c,'easy_v5_pair_info'))
+      assert(MAP(data)&&UID(data.pair_id)&&Array.isArray(data.profile_ids)&&data.profile_ids.length===2&&data.profile_ids.every(v=>safeString(v,1024))&&new Set(data.profile_ids).size===2&&data.profile_ids.includes(data.own_profile_id)&&typeof data.consented==='boolean','INVALID_RESPONSE')
+      return data
+    },
+    async keylessPairJoin(profileIds,expectedOwner){
+      const c=capture(expectedOwner)
+      assert(Array.isArray(profileIds)&&profileIds.length===2&&profileIds.every(v=>safeString(v,1024))&&new Set(profileIds).size===2,'INVALID_INPUT')
+      const data=take(await rpc(c,'easy_v5_pair_join',{p_profile_ids:profileIds}))
+      assert(MAP(data)&&UID(data.pair_id)&&Array.isArray(data.profile_ids)&&data.profile_ids.length===2&&typeof data.consented==='boolean','INVALID_RESPONSE')
+      return data
+    },
+    async keylessPairReady(pairId,cursor,expectedOwner){
+      const c=capture(expectedOwner)
+      assert(UID(pairId)&&Number.isSafeInteger(cursor)&&cursor>=0,'INVALID_INPUT')
+      const data=take(await rpc(c,'easy_v5_pair_ready',{p_pair_id:pairId,p_cursor:cursor}))
+      assert(data===true,'INVALID_RESPONSE')
+      return data
+    },
     async pairPull(roomKey,rev,expectedOwner){
       const c=capture(expectedOwner)
       assert(typeof roomKey==='string'&&roomKey.length>=8&&Number.isSafeInteger(rev)&&rev>=0,'INVALID_INPUT')
-      const data=take(await rpc(c,'easy_v3_lite_pair_pull',{p_room_key:roomKey,p_rev:rev}))
+      const pairId=roomKey.startsWith('pair-v5:')?requireUID(roomKey.slice(8)):null
+      const data=take(await (pairId?rpc(c,'easy_v5_pair_pull',{p_pair_id:pairId,p_rev:rev}):rpc(c,'easy_v3_lite_pair_pull',{p_room_key:roomKey,p_rev:rev})))
       assert(Array.isArray(data),'INVALID_RESPONSE');return data
     },
     async pairPush(roomKey,items,expectedOwner){
       const c=capture(expectedOwner)
       assert(typeof roomKey==='string'&&roomKey.length>=8&&Array.isArray(items),'INVALID_INPUT')
-      return take(await rpc(c,'easy_v3_lite_pair_push',{p_room_key:roomKey,p_items:items}))
+      const pairId=roomKey.startsWith('pair-v5:')?requireUID(roomKey.slice(8)):null
+      return take(await (pairId?rpc(c,'easy_v5_pair_push',{p_pair_id:pairId,p_items:items}):rpc(c,'easy_v3_lite_pair_push',{p_room_key:roomKey,p_items:items})))
     },
     async getPrivateBackup(expectedOwner) {
       const c=capture(expectedOwner)

@@ -478,7 +478,7 @@ const monoNow = () => globalThis.performance?.now?.() ?? Date.now()
 const cancelledSync = () => new Error('云同步已取消，进度未保存')
 const networkSyncError = (message, cause) => Object.assign(new Error(message, { cause }), { syncRetryable: true })
 const timedOutSync = () => networkSyncError('云同步超时，本机记录仍在，请检查网络后重试')
-const transportFailure = error => error?.name === 'TypeError' || error?.name === 'NetworkError' || error?.name === 'TimeoutError'
+const transportFailure = error => error?.name === 'TypeError' || error?.name === 'NetworkError' || error?.name === 'TimeoutError' || ['NETWORK','TIMEOUT','RATE_LIMITED'].includes(error?.code) || error?.code==='SERVICE_UNAVAILABLE'&&error.status>=500
 export const isRetryableSyncError = error => error?.syncRetryable === true
 
 async function rpc({ endpoint, anonKey, name, body, fetchImpl, signal, timeoutMs = RPC_TIMEOUT_MS }) {

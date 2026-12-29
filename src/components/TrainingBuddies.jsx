@@ -39,7 +39,7 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
   if(service.protectedPair)return <section className="group stack">
     {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
     <p className="t-sub">{service.protectedPairStatus==='blocked'?'双人同步身份待核对，本机训练照常。':'原有双人档案保留，右上角照常直接切换。远程同步必须经过账号和成员验证。'}</p>
-    <ProtectedPairEnrollment enabled={Boolean(service.onEnrollPair)} onEnroll={service.onEnrollPair}/>
+    <ProtectedPairEnrollment enabled={Boolean(service.onEnrollPair)} onEnroll={service.onEnrollPair} keyless={service.keylessPair}/>
   </section>
   const legacyPanel = 'legacy-optin'
   const legacyExpanded = service.blocked && panel===legacyPanel
@@ -54,14 +54,15 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
     </div></li>)}
     <li><button type="button" className="list-row" aria-expanded={legacyExpanded} onClick={()=>service.blocked?setPanel(legacyExpanded?null:legacyPanel):onOpenLogin?.()}><Icon name="plus" size={18}/><span className="list-main"><span className="list-title">添加搭子</span></span><Icon name="chevron" size={16}/></button></li>
   </ul>
-  if(service.blocked&&service.onEnrollPair)return <section className="group stack">
+  if(service.blocked&&service.onEnrollPair&&!service.keylessPair)return <section className="group stack">
     {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
     <p className="t-sub">原有协作已开启，右上角照常切换。完成一次本人身份核对后才可接入受保护的双人空间。</p>
-    <ProtectedPairEnrollment enabled onEnroll={service.onEnrollPair}/>
+    <ProtectedPairEnrollment enabled onEnroll={service.onEnrollPair} keyless={service.keylessPair}/>
   </section>
   if(service.blocked)return <section className="group stack">
     {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
     {legacyCompatibility&&legacyRows}
+    {legacyCompatibility&&service.keylessPair&&service.onEnrollPair&&<ProtectedPairEnrollment enabled onEnroll={service.onEnrollPair} keyless/>}
     {(!legacyCompatibility||legacyExpanded)&&<div className="card stack" role="status">
       <p className="t-body">暂不能添加新搭子</p>
       <p className="t-sub">{service.legacyUnknown?'原同步状态待核对，训练记录保留。':'原共享账号身份未核对。现有训练和共享不受影响。'}</p>
@@ -81,6 +82,7 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
   if(authenticated&&service.recordClient?.listDrafts){try{unmatchedDrafts=service.recordClient.listDrafts().filter(row=>!partners.some(p=>p.id===row.ownerId&&p.allow))}catch{draftReadError=true}}
   return <section className="group stack">
     {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
+    {!authenticated&&legacyCompatibility&&service.keylessPair&&service.onEnrollPair&&<ProtectedPairEnrollment enabled onEnroll={service.onEnrollPair} keyless/>}
     {!authenticated ? (legacyCompatibility ? legacyRows : <ul className="list-group"><li><button type="button" className="list-row" onClick={onOpenLogin||service.onStartTrialRegistration} disabled={!onOpenLogin&&!service.onStartTrialRegistration}><Icon name="plus" size={18}/><span className="list-main"><span className="list-title">添加搭子</span></span><Icon name="chevron" size={16}/></button></li></ul>) :
     <ul className="list-group">
       {service.bindingRequired && <li><button type="button" className="list-row" onClick={service.onBind}><span className="list-main"><span className="list-title">确认自己的训练档案</span><span className="t-sub">只需一次，不按姓名自动关联</span></span><Icon name="chevron" size={16}/></button></li>}

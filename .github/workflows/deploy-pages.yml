@@ -34,6 +34,7 @@ jobs:
           VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
           VITE_EASY_PRIVATE_BACKUP_V3: 'true'
           VITE_EASY_PROTECTED_PAIR_V3: 'false'
+          VITE_EASY_KEYLESS_PAIR_V5: 'true'
           VITE_EASY_ACCOUNT_USERNAME_V4: 'true'
           VITE_EASY_ACCOUNT_SYNC_V4: 'true'
           VITE_EASY_FRIEND_RELEASE: 'false'
@@ -53,6 +54,7 @@ jobs:
           VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
           # Private backup is verified; protected-pair enrollment remains opt-in gated off until explicit owner verification.
           VITE_EASY_PROTECTED_PAIR_V3: 'false'
+          VITE_EASY_KEYLESS_PAIR_V5: 'true'
           VITE_EASY_PRIVATE_BACKUP_V3: 'true'
           VITE_EASY_ACCOUNT_USERNAME_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_ACCOUNT_SYNC_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
@@ -97,6 +99,7 @@ jobs:
           python3 tests/week-plan-account-browser.py
           python3 tests/ux-shared-auto-sync-browser.py
           python3 tests/ux-legacy-reconnect-browser.py
+          python3 tests/ux-keyless-pair-browser.py
           python3 tests/ux-sync-network-browser.py
           python3 tests/stage2-guest-consent-browser.py
           python3 tests/ux-stage2-settings.py
@@ -128,6 +131,7 @@ jobs:
         run: |
           npm ci --prefix tests/lite-v2-db
           node tests/lite-v2-db/feedback-permissions.mjs
+          PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/lite-v5-pair-db/permissions.mjs
           node tests/lite-v4-username-db/permissions.mjs
           node tests/lite-v4-username-db/reset-permissions.mjs
           node tests/lite-v2-db/account-sync-permissions.mjs
