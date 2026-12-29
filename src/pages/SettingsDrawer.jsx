@@ -30,7 +30,7 @@ const THEMES = [
   ['light', '浅色'],
   ['dark', '深色'],
 ]
-const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '账号与备份', feedback: '反馈建议', about: '关于 Easy Pro' }
+const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '账号与备份', feedback: '反馈建议', about: '关于 Easy Pro', recovery: '恢复原同步' }
 
 
 // 不能只比较记录数量：同步可能在同一数量下更换或修改了某一组。仅比较真正会被删除的行，避免另一位训练人的普通变动干扰本次确认。
@@ -42,7 +42,7 @@ const cloudScopeChanged = (before, current) => ['roomKey', 'endpoint', 'anonKey'
 
 /** 设置抽屉：主列表只放单行入口与状态摘要，低频操作进二级子视图；系统返回键先退回主列表。 */
 export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup, buddyService, initialSettingsView }) {
-  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, syncNow, disconnectCloud } = useStore()
+  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, syncNow, disconnectCloud, reconnectLegacy, getLegacyRecoveryCode, legacyRecoveryAvailable } = useStore()
   // Stage2 changes only independent friend-trial profiles, never the original pair.
   const stage2Settings = FRIEND_TRIAL_STAGE2_ENABLED && Boolean(buddyService?.friendTrialGuest || buddyService?.friendTrialAccount || buddyService?.guestArchive) && profile.gymMode === 'generic' && !buddyService?.protectedPair
   // Old local/shared use stays exactly the same; this status is descriptive,
@@ -55,6 +55,12 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const legacyUnknown = Boolean(buddyService?.legacyUnknown)
   const legacyConfigured = typeof cloud.roomKey === 'string' && Boolean(cloud.roomKey)
   const showLegacySync = !formalAccount && (legacyConfigured || legacyUnknown)
+  const canRecoverLegacy = legacyCollaboration && legacyRecoveryAvailable && !formalAccount && !buddyService?.protectedPair && !legacyUnknown && !legacyConfigured && !buddyService?.guestArchive
+  const canCopyLegacy = legacyCollaboration && legacyRecoveryAvailable && !formalAccount && !buddyService?.protectedPair && !legacyUnknown && legacyConfigured && /^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{64})$/.test(cloud.roomKey)
+  const [recoverCode,setRecoverCode]=useState('')
+  const [recoverError,setRecoverError]=useState('')
+  const [copyStatus,setCopyStatus]=useState('')
+  const [copyFallback,setCopyFallback]=useState('')
   // Keep the independent backup flow out of legacy rooms; migration must
   // establish the account scope before any data can be sent there.
   const autoSync = Boolean(formalAccount && buddyService?.autoSync === true && buddyService?.account && !showLegacySync)
@@ -137,7 +143,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
     setNav('forward'); setView(next)
     layers?.open?.('settings-sub')
   }
-  const parentView = view==='auth' ? authOrigin : view==='profiles'&&accountProfileFromBackup ? 'backup' : stage2Settings && view === 'profiles' ? 'backup' : stage2Settings && view === 'about' ? 'feedback' : 'main'
+  const parentView = view==='recovery' ? 'buddies' : view==='auth' ? authOrigin : view==='profiles'&&accountProfileFromBackup ? 'backup' : stage2Settings && view === 'profiles' ? 'backup' : stage2Settings && view === 'about' ? 'feedback' : 'main'
   const resetAuthPage=()=>{setAuthTitle('登录账号');setAuthPageEpoch(n=>n+1)}
   useEffect(() => layers?.registerBackGuard?.('settings-sub', () => {
     if (authBusyRef.current) return false
@@ -166,6 +172,34 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
             : '本机模式，仅保存在本机'
   const syncModeTitle = buddyService?.protectedPair ? '双人训练同步' : legacyUnknown ? '共享同步' : legacyConfigured ? '共享同步' : '仅本机'
   const syncLabel = buddyService?.protectedPair ? (sync.status==='ok'?'已同步':'双人空间') : legacyUnknown ? '待核对' : syncSummary(sync.status, cloud.roomKey)
+  useEffect(() => {
+    if (!open || view!=='recovery') { setRecoverCode('');setRecoverError('') }
+    if (!open || view!=='sync') { setCopyStatus('');setCopyFallback('') }
+  },[open,view])
+  const copyLegacyRecovery=async()=>{
+    const code=getLegacyRecoveryCode()
+    if(!code){setCopyStatus('原同步身份已变化，请重新打开。');return}
+    try{await navigator.clipboard.writeText(code);setCopyStatus('已复制。请只在原来的另一台手机使用。')}
+    catch{
+      const field=globalThis.document.createElement('textarea')
+      field.value=code;field.style.cssText='position:fixed;left:-9999px;top:0;opacity:0'
+      globalThis.document.body.appendChild(field)
+      try{field.select();if(!globalThis.document.execCommand('copy'))throw Error();setCopyStatus('已复制。请只在原来的另一台手机使用。')}
+      catch{setCopyFallback(code);setCopyStatus('请长按复制恢复码。')}
+      finally{field.remove()}
+    }
+  }
+  const restoreLegacy=async()=>{
+    if(authBusyRef.current||!canRecoverLegacy)return
+    markAuthBusy(true);setRecoverError('')
+    try {
+      await reconnectLegacy(recoverCode)
+      setRecoverCode('')
+      buddyService?.onLegacyScopeChanged?.()
+      enter('sync')
+    }catch(e){setRecoverError(e?.message||'暂未恢复，原记录保留。')}
+    finally{markAuthBusy(false)}
+  }
   const stopLegacySync = () => {
     if (!stopSyncScope || cloudScopeChanged(stopSyncScope, cloud) || buddyService?.protectedPair) { setStopSyncScope(null); return }
     setStopSyncScope(null)
@@ -431,9 +465,19 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           )}
 
           {view === 'buddies' && buddyService?.enabled && (
+            <>
             <TrainingBuddies service={{ ...buddyService, onResolveLegacy: undefined, onOpenLegacySync: showLegacySync ? () => enter('sync') : undefined }}
               showHeading={false} onOpenLogin={()=>openLogin('buddies')} initialInvite={inviteOnReturn} legacyCompatibility={legacyCollaboration} legacyProfiles={document.profiles.filter(entry=>entry.id!==profile.id)} />
+            {canRecoverLegacy&&<section className="group"><ul className="list-group">{row('恢复原同步','','recovery')}</ul></section>}
+            </>
           )}
+
+          {view==='recovery'&&canRecoverLegacy&&<section className="group stack">
+            <p className="t-sub">在仍能同步的原手机，打开设置 → 数据与同步 → 复制恢复码。只恢复相同的两人档案，保留本机记录。</p>
+            <label className="field"><span>恢复码</span><input className="input" aria-label="恢复码" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} value={recoverCode} onChange={e=>{setRecoverCode(e.target.value);setRecoverError('')}} placeholder="粘贴恢复码" /></label>
+            <button type="button" className="btn btn-primary" disabled={!recoverCode.trim()||authBusy} onClick={restoreLegacy}>{authBusy?'核对中…':'确认恢复同步'}</button>
+            {recoverError&&<p className="error" role="alert">{recoverError}</p>}
+          </section>}
 
           {stage2Settings && view === 'buddies' && !buddyService?.enabled && <section className="group"><ul className="list-group"><li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">联网后使用</span></span>{buddyService?.online&&buddyService?.onReconnect&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li></ul></section>}
           {view === 'sync' && !formalAccount && (
@@ -454,6 +498,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                       <Icon name="sync" size={18} />
                     </button>
                   </li>}
+                  {canCopyLegacy&&<li><button type="button" className="list-row" onClick={copyLegacyRecovery}><span className="list-main"><span className="list-title">复制恢复码</span></span><Icon name="chevron" size={16}/></button></li>}
                   {(legacyUnknown || legacyConfigured && sync.status === 'error') && <li>
                     <ExportRow layers={layers} data={document} label="导出备份" />
                   </li>}
@@ -463,13 +508,16 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                     </button>
                   </li>}
                 </ul>
+                {canCopyLegacy&&<p className="t-sub">恢复码是原共享钥匙，只给原来已授权的另一台手机，不要公开或发送给第三方。</p>}
+                {copyStatus&&<p className="t-sub" role="status">{copyStatus}</p>}
+                {copyFallback&&canCopyLegacy&&<input className="input" aria-label="恢复码（仅原两台手机使用）" readOnly value={copyFallback} onFocus={e=>e.target.select()}/>}
                 {sync.status==='error'&&!legacyUnknown&&<p className="error" role="alert">{statusText}</p>}
                 {!buddyService?.protectedPair&&<p className="t-sub">共享空间：知道共享信息的人可查看或修改训练和身体数据。</p>}
                 {legacyUnknown&&<p className="error" role="status">原同步待核对，训练记录保留。</p>}
               </section>
               {stopSyncScope && !buddyService?.protectedPair && <div className="card stack settings-action-confirm" role="group" aria-label="确认关闭同步">
                 <h3 className="t-head">关闭共享同步？</h3>
-                <p className="t-body">保留本机记录，但关闭后不能从设置重新连接原共享空间。</p>
+                <p className="t-body">{canCopyLegacy?'保留本机记录；之后如有原手机的恢复码，可核对后重新连接。':'保留本机记录，但关闭后不能从设置重新连接原共享空间。'}</p>
                 <div className="row"><button type="button" className="btn btn-ghost" onClick={()=>setStopSyncScope(null)}>取消</button><button type="button" className="btn btn-danger is-confirm" onClick={stopLegacySync}>确认关闭</button></div>
               </div>}
             </div>

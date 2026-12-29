@@ -4,6 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { CLOUD_KEY, createSyncRunner, loadCloudState, prepareLocalCommit, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
 import { createSyncWakeups, FOREGROUND_SYNC_INTERVAL } from '../core/syncWakeups.js'
+import { legacyRecoveryEligible, legacyRecoveryCode, verifyLegacyReconnect } from '../core/legacyReconnect.js'
+export { legacyRecoveryCode, verifyLegacyReconnect } from '../core/legacyReconnect.js'
 import { STORE_KEY, DEVICE_KEY, preserveRecoveryRaw } from '../core/store.js'
 import { parseBackup } from '../core/schema.js'
 import { isoNow } from '../core/date.js'
@@ -19,6 +21,7 @@ const ENV = import.meta.env || {}
 // Public endpoint defaults support existing persisted legacy room configuration only.
 // No built-in legacy room identifier or join action; fresh users remain local.
 const PUBLIC_ENDPOINT = 'https://imamiqvdqyhhxbzabnao.supabase.co'
+const TRUSTED_LEGACY_ENDPOINT = ENV.VITE_SUPABASE_URL || PUBLIC_ENDPOINT
 const PUBLIC_ANON_KEY = 'sb_publishable_fHXqlbBUM2WFbl2mHdja6w_AqmoT0bW'
 
 export const withEnvDefaults = (cloud, localOnly = FRIEND_TRIAL_ENABLED) => localOnly ? { ...cloud, endpoint:'', anonKey:'', roomKey:'', offline:true, cursor:0, lastPushAt:'', stamps:{} } : ({
@@ -121,6 +124,34 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
     },
     [store, assertCurrent],
   )
+
+  const legacyRecoveryAllowed = useCallback(() => {
+    try {
+      return !localOnly && !store.ownerId && !syncFetch && !syncRouteActive &&
+        active.current && store.getItem(PROTECTED_PAIR_CONFIG_KEY) === null &&
+        legacyRecoveryEligible({config:cloudRef.current,document:documentRef.current,trustedEndpoint:TRUSTED_LEGACY_ENDPOINT})
+    } catch { return false }
+  },[localOnly,store,syncFetch,syncRouteActive])
+  const getLegacyRecoveryCode = useCallback(() => {
+    if (!legacyRecoveryAllowed() || enrolling.current) return ''
+    try { assertCurrent() } catch { return '' }
+    return legacyRecoveryCode({config:cloudRef.current,document:documentRef.current,trustedEndpoint:TRUSTED_LEGACY_ENDPOINT})
+  },[legacyRecoveryAllowed,assertCurrent])
+  const reconnectLegacy = useCallback(async code => {
+    if (!legacyRecoveryAllowed() || cloudRef.current.roomKey || enrolling.current)
+      throw Error('当前档案不能恢复原同步。')
+    return runWhileCloudPaused(async () => {
+      assertDocumentSafe()
+      const config=cloudRef.current, before=documentRef.current
+      const verified=await verifyLegacyReconnect({config,document:before,code,trustedEndpoint:TRUSTED_LEGACY_ENDPOINT})
+      if (!legacyRecoveryAllowed() || documentRef.current!==before || cloudRef.current!==config)
+        throw Error('本机档案已变化，请重新核对，原记录保留。')
+      assertDocumentSafe()
+      persistCloud(verified)
+      setSync({status:'idle',message:''})
+      return true
+    })
+  },[legacyRecoveryAllowed,runWhileCloudPaused,assertDocumentSafe,persistCloud])
 
   const commit = useCallback(
     (next, { fromSync = false, expectedDocument, onError } = {}) => {
@@ -360,9 +391,12 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
       sync,
       syncNow,
       disconnectCloud,
+      reconnectLegacy,
+      getLegacyRecoveryCode,
+      legacyRecoveryAvailable: legacyRecoveryAllowed(),
       touch,
     }
-  }, [session, notice, dismissWarning, commit, getCurrentDocument, updateDevice, switchProfile, importText, runWhileCloudPaused, cloud, sync, syncNow, disconnectCloud, touch])
+  }, [session, notice, dismissWarning, commit, getCurrentDocument, updateDevice, switchProfile, importText, runWhileCloudPaused, cloud, sync, syncNow, disconnectCloud, reconnectLegacy, getLegacyRecoveryCode, legacyRecoveryAllowed, touch])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

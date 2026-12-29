@@ -96,6 +96,7 @@ jobs:
           python3 tests/week-plan-unified-browser.py
           python3 tests/week-plan-account-browser.py
           python3 tests/ux-shared-auto-sync-browser.py
+          python3 tests/ux-legacy-reconnect-browser.py
           python3 tests/ux-sync-network-browser.py
           python3 tests/stage2-guest-consent-browser.py
           python3 tests/ux-stage2-settings.py
