@@ -85,6 +85,13 @@ class DeviceRecovery(unittest.TestCase):
                 p.clock.run_for(12000)
                 p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-cloud-v1')||'{}').roomKey?.startsWith('epd6_')")
                 p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length>=2")
+                p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-cloud-v1')).cursor>0")
+            # A legacy source may already have merged both rows. Wait for the
+            # new device route's persisted cursor and explicit ready RPC,
+            # rather than merely counting already present local records.
+            for _ in range(10):
+                if ready=={'a','b'}:break
+                a.clock.run_for(1000);b.clock.run_for(1000)
             self.assertEqual(ready,{'a','b'})
             self.assertEqual({x['id'] for x in sets(a)},{x['id'] for x in sets(b)})
             a.get_by_role('button',name='切换训练人，当前：合成甲').click()
