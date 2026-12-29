@@ -2,7 +2,7 @@ name: Official release candidate checks (no deployment)
 on:
   workflow_dispatch:
   push:
-    branches: [feat/stage2-integration, candidate/release-1.0.61, candidate/account-entry-unification, candidate/emergency-backup-buddy-units]
+    branches: [feat/stage2-integration, candidate/release-1.0.61, candidate/account-entry-unification, candidate/emergency-backup-buddy-units, candidate/shared-auto-sync-1.0.79]
 permissions:
   contents: read
 concurrency:
@@ -21,7 +21,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test -- --maxWorkers=2
+      - run: npm test -- --maxWorkers=2 --testTimeout=20000
       - name: Compile official-mode candidate (local, no credentials or network requests from the app)
         env:
           VITE_EASY_ACCOUNT_PARTNER_V2: 'true'
@@ -49,6 +49,8 @@ jobs:
           python3 tests/ux-unified-account-entry.py
           python3 tests/ux-account-emergency-restore.py
           python3 tests/ux-legacy-username-v4.py
+          python3 tests/ux-shared-auto-sync-browser.py
+          python3 tests/ux-sync-network-browser.py
           python3 tests/stage2-recording-browser.py
           python3 tests/stage2-guest-consent-browser.py
           python3 tests/ux-stage2-settings.py

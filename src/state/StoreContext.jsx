@@ -3,7 +3,7 @@ import { bindDocumentLegacyMovements } from '../core/movements.js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CLOUD_KEY, createSyncRunner, loadCloudState, prepareLocalCommit, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
-import { createSyncWakeups } from '../core/syncWakeups.js'
+import { createSyncWakeups, FOREGROUND_SYNC_INTERVAL } from '../core/syncWakeups.js'
 import { STORE_KEY, DEVICE_KEY, preserveRecoveryRaw } from '../core/store.js'
 import { parseBackup } from '../core/schema.js'
 import { isoNow } from '../core/date.js'
@@ -53,9 +53,11 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
   const epoch = useRef(0)
   const requestRef = useRef(() => {})
   const enrolling=useRef(false)
+  const inFlight = useRef(null)
   const wakeups = useMemo(() => createSyncWakeups({
     enabled: () => active.current && !enrolling.current && Boolean(cloudRef.current.roomKey),
     available: () => globalThis.document?.visibilityState !== 'hidden' && globalThis.navigator?.onLine !== false,
+    busy: () => Boolean(inFlight.current),
     request: () => requestRef.current(),
   }), [])
   const disk = useRef(null)
@@ -90,7 +92,6 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
       setSession(current => ({ ...current, recoveryRaw: undefined, warning: '异常原件已另存，请核对恢复后的训练记录。' }))
     }
   }, [assertCurrent, store])
-  const inFlight = useRef(null)
   const stopPending = useCallback(() => {
     epoch.current++
     clearTimeout(timer.current)
@@ -301,11 +302,20 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, a
     }
     const onOnline = () => wakeups.wake(true)
     const onOffline = () => wakeups.suspend()
+    // A partner may add a set while both phones remain on the training
+    // screen. A bounded, foreground-only periodic pull closes that gap.
+    // The existing serial runner owns all merge/version/pending-write rules.
+    const interval = setInterval(() => wakeups.poll(), FOREGROUND_SYNC_INTERVAL)
     document.addEventListener('visibilitychange', onVisibility)
+    document.addEventListener('resume', onOnline)
+    window.addEventListener('focus', onVisibility)
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
     return () => {
+      clearInterval(interval)
       document.removeEventListener('visibilitychange', onVisibility)
+      document.removeEventListener('resume', onOnline)
+      window.removeEventListener('focus', onVisibility)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
     }

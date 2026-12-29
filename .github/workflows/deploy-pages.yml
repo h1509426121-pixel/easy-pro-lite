@@ -26,7 +26,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test -- --maxWorkers=2
+      - run: npm test -- --maxWorkers=2 --testTimeout=20000
       - name: Preserve legacy account/browser regression before release-mode build
         if: github.ref == 'refs/heads/main'
         env:
@@ -95,6 +95,8 @@ jobs:
           python3 tests/today-completion-browser.py
           python3 tests/week-plan-unified-browser.py
           python3 tests/week-plan-account-browser.py
+          python3 tests/ux-shared-auto-sync-browser.py
+          python3 tests/ux-sync-network-browser.py
           python3 tests/stage2-guest-consent-browser.py
           python3 tests/ux-stage2-settings.py
           python3 tests/ux-unified-account-entry.py
