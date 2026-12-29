@@ -144,7 +144,7 @@ const gate = singleWriterPage({
     // without an interactive login. Never invent credentials from local IDs.
     // A native OTA watchdog only needs a safe committed startup frame; the
     // usual local experience continues when the route cannot be authenticated.
-    if(!fresh && canResumeExistingKeylessPair(storage)) {
+    if(!fresh && canResumeExistingKeylessPair(storage) && navigator.onLine !== false) {
       root.render(<PairResumeGate />)
       await resumeExistingKeylessPair({storage})
       if(!canWrite())return

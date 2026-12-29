@@ -252,27 +252,48 @@ function pendingMatches(document, rows, stamps) {
   }).map(itemKey)
 }
 
+export const isPairScopedRoute = roomKey =>
+  typeof roomKey === 'string' && (roomKey.startsWith('epd6_') || roomKey.startsWith('pair-v5:'))
+
+const crossProfileCollision = (local, kind, payload) =>
+  CHILD_KINDS.includes(kind) && Boolean(local && payload)
+  && typeof local.profileId === 'string' && local.profileId.length > 0
+  && typeof payload.profileId === 'string' && payload.profileId.length > 0
+  && local.profileId !== payload.profileId
+
+function preserveConflictRecord(document, entryType, item) {
+  const entry = { entryType, ...item }
+  const existing = (document.correctionBackups ?? []).filter(row => row?.entryType === entryType)
+  if (existing.some(saved => canonicalPayload(saved) === canonicalPayload(entry))) return document
+  return { ...document, correctionBackups: [...(document.correctionBackups ?? []), entry] }
+}
+
 /** 真正同时编辑同一条时旧云接口只有整条 LWW，无法可靠合并。
- * 新版已明确尚未确认的不同内容不得静默被覆盖。原文留在主档和导出中。 */
-function assertPendingNotOverwritten(document, rows, stamps) {
-  if (!Object.keys(document._syncPending ?? {}).length) return
-  const locals = new Map(collectItems(document, stamps).filter(item => pendingKey(document, itemKey(item))).map(item => [itemKey(item),item]))
-  const ownerDeletes = new Map(rows.filter(row => row.kind === 'profile' && row.deleted).map(row => [row.item_id,row.updated_at]))
+ * 新版已明确尚未确认的不同内容不得静默被覆盖，也不得阻断整批其他正常记录。
+ * 返回冲突条目的 key 集合，由调用方隔离保留本机原件并继续同步其余记录。 */
+function findPendingConflicts(document, rows, stamps) {
+  const conflicts = new Set()
+  if (!Object.keys(document._syncPending ?? {}).length) return conflicts
+  const locals = new Map(collectItems(document, stamps).filter(item => pendingKey(document, itemKey(item))).map(item => [itemKey(item), item]))
+  const ownerDeletes = new Map(rows.filter(row => row.kind === 'profile' && row.deleted).map(row => [row.item_id, row.updated_at]))
   for (const row of rows) {
-    const item = locals.get(stampKey(row.kind,row.item_id))
-    if (!item || itemMatchesRow(item,row) || (item.deleted && row.deleted)) continue
-    // 子记录/归属者删除另有隔离并保全原文的恢复流程，必须交给 applyRemote，
-    // 不能被普通同一记录冲突的拦截阻止，也不得将该子记录复活或重发。
+    const key = stampKey(row.kind, row.item_id)
+    const item = locals.get(key)
+    if (!item || itemMatchesRow(item, row) || (item.deleted && row.deleted)) continue
+    // 子记录/归属者删除与自定义动作删除另有隔离并保全原文的恢复流程，必须交给 applyRemote，
+    // 不能被普通同一记录冲突的拦截阻止，也不得将该记录复活或重发。
     if (!item.deleted && CHILD_KINDS.includes(row.kind)) {
       const ownerId = item.payload?.profileId, owner = document.profiles.find(profile => profile.id === ownerId)
       const ownerDelete = ownerDeletes.get(ownerId)
-      if (row.deleted || deletedOwner(document,item.payload) || (ownerDelete !== undefined &&
-        (!owner || atLeast(ownerDelete,liveVersion(document,'profile',owner,stamps))))) continue
+      if (row.deleted || deletedOwner(document, item.payload) || (ownerDelete !== undefined &&
+        (!owner || atLeast(ownerDelete, liveVersion(document, 'profile', owner, stamps))))) continue
     }
-    if (isNewer(row.updated_at,item.updatedAt) || sameCommittedStamp(row.updated_at,item.updatedAt)) {
-      throw new Error('同一条待同步记录在另一设备已有不同版本，本机原记录已保留。请先导出备份并核对冲突后再同步。')
+    if (!item.deleted && row.kind === 'movement' && row.deleted) continue
+    if (isNewer(row.updated_at, item.updatedAt) || sameCommittedStamp(row.updated_at, item.updatedAt)) {
+      conflicts.add(key)
     }
   }
+  return conflicts
 }
 
 /** 文档拆成一条条记录与墓碑。 */
@@ -345,11 +366,12 @@ function dropItem(document, kind, id, stamp, stamps, freshChildren, covered) {
 }
 
 /** 逐条套用远端增量：保留较新的本机值，相同 ISO 版本有冲突时采用服务器已提交的值。 */
-export function applyRemote(document, rows, stamps = {}) {
+export function applyRemote(document, rows, stamps = {}, { skipKeys = null } = {}) {
   assertSyncIdentitySafety(document,rows,stamps,false)
   let next = document
   let nextStamps = stamps
   let changed = false
+  const profileConflicts = []
   const freshChildren = new Map()
   // 同一批明确删除的子记录可能在训练人删除之后才到；先知道删除版本，避免把正常删除误标为冲突。
   const batchTombs = new Map()
@@ -394,18 +416,28 @@ export function applyRemote(document, rows, stamps = {}) {
     const field = KIND_FIELD[row.kind]
     if (!field || typeof row.item_id !== 'string') continue
     const key = stampKey(row.kind, row.item_id)
+    if (skipKeys?.has(key)) continue
     const remote = row.updated_at || ''
     assertValidStamp(remote)
     const local = next[field].find((entry) => entry.id === row.item_id)
     const tomb = next._tombstones?.[row.item_id]
     const localStamp = local ? liveVersion(next, row.kind, local, nextStamps, key) : nextStamps[key] ?? ''
     if (row.deleted) {
-      if (local && (isNewer(remote, localStamp) || sameCommittedStamp(remote, localStamp))) {
-        if (CHILD_KINDS.includes(row.kind) && pendingChild(next,row.kind,row.item_id)) {
+      // UUID 类记录（set/sport/scheme）不会在原 ID 上重建；若另一设备已在云端删除且本机
+      // 尚未收到删除前因时钟偏快做了离线修改，删除优先并保全本机修改原件，防止已删除记录复活。
+      const uuidDeleteWins = Boolean(local) && isIsoStamp(remote)
+        && (row.kind === 'set' || row.kind === 'sport' || row.kind === 'scheme')
+        && !childTomb(next, row.kind, row.item_id)
+        && isNewer(localStamp, remote)
+      if (local && (isNewer(remote, localStamp) || sameCommittedStamp(remote, localStamp) || uuidDeleteWins)) {
+        if (CHILD_KINDS.includes(row.kind) && (pendingChild(next,row.kind,row.item_id) || uuidDeleteWins)) {
           // 子记录墓碑可能先于档案墓碑，甚至在另一批到达。已知待上传的本机修改不能就此丢失。
           const ownerDelete = arrivingOwnerTomb(next,local)
           next = preserveLocalOrphan(next,row.kind,local,localStamp,ownerDelete ?? null,
             ownerDelete === undefined ? remote : undefined)
+        } else if (row.kind === 'movement' && pendingChild(next, row.kind, row.item_id)) {
+          next = preserveConflictRecord(next, 'syncDeleteConflictRecovery', { kind: row.kind, itemId: row.item_id, version: localStamp, deletedAt: remote, record: local })
+          next = clearPending(next, [key])
         }
         next = dropItem(next, row.kind, row.item_id, remote, nextStamps, freshChildren, covered)
         changed = true
@@ -432,6 +464,17 @@ export function applyRemote(document, rows, stamps = {}) {
         continue
       }
     }
+    // 同 ID 但归属不同训练人时，绝不允许跨人覆盖/串号；保留本机原件并归档远端冲突副本。
+    if (crossProfileCollision(local, row.kind, payload)) {
+      const preserved = preserveConflictRecord(next, 'syncProfileConflictRecovery', {
+        kind: row.kind, itemId: row.item_id, localProfileId: local.profileId,
+        remoteProfileId: payload.profileId, version: remote, record: payload,
+      })
+      changed ||= preserved !== next
+      next = preserved
+      profileConflicts.push(key)
+      continue
+    }
     if (tomb && !isNewer(remote, tomb.updatedAt || '') && !sameCommittedStamp(remote, tomb.updatedAt)) continue
     if (local && !isNewer(remote, localStamp)) {
       if (!sameCommittedStamp(remote, localStamp) || JSON.stringify(local) === JSON.stringify(payload)) continue
@@ -454,7 +497,7 @@ export function applyRemote(document, rows, stamps = {}) {
   const before = JSON.stringify(next.plans)
   const normalized = normalizeSchemes(next)
   const after = JSON.stringify(normalized.plans)
-  return { document: normalized, stamps: nextStamps, changed: changed || before !== after }
+  return { document: normalized, stamps: nextStamps, changed: changed || before !== after, profileConflicts }
 }
 
 /** 全新设备（只有空白档案「我」和默认通用周计划）加入已有房间时，直接采用房间内容。 */
@@ -586,14 +629,15 @@ function checkedRevision(row, previous) {
 export async function pull({ endpoint, anonKey, roomKey, cursor = 0, fullBootstrap = false, fetchImpl = fetch, signal, timeoutMs }) {
   const rows = []
   let rev = cursor
-  for (let page = 0; fullBootstrap || page < 50; page += 1) {
+  let page = 0
+  for (; fullBootstrap || page < 50; page += 1) {
     const batch = await rpc({ endpoint, anonKey, name: 'easy_lite_pull', body: { p_room_key: roomKey, p_rev: rev }, fetchImpl, signal, timeoutMs })
     if (!Array.isArray(batch)) throw new Error('云同步返回格式不正确')
     for (const row of batch) rev = checkedRevision(row, rev)
     rows.push(...batch)
-    if (batch.length < PAGE_SIZE) break
+    if (batch.length < PAGE_SIZE) return { rows, cursor: rev }
   }
-  return { rows, cursor: rev }
+  throw new Error('云端记录页数过多，进度未保存，请重试')
 }
 
 export async function push({ endpoint, anonKey, roomKey, items, fetchImpl = fetch, signal, timeoutMs }) {
@@ -604,51 +648,114 @@ export async function push({ endpoint, anonKey, roomKey, items, fetchImpl = fetc
   return ack
 }
 
-/** 一次同步 = 先拉后推：远端增量逐条套用，本机增量逐条上传，冲突一律由时间规则裁决。 */
-export async function syncOnce({ endpoint, anonKey, roomKey, document, cursor = 0, lastPushAt = '', stamps = {}, fetchImpl = fetch, signal, timeoutMs }) {
+const sameStamps = (a, b) => a === b || canonicalPayload(a) === canonicalPayload(b)
+
+/** 一次同步 = 先拉并落盘，再按差异上传：远端增量逐条套用，单条冲突或受限旧墓碑不得阻断其余记录。 */
+export async function syncOnce({ endpoint, anonKey, roomKey, document, cursor = 0, lastPushAt = '', stamps = {}, fullReconcile = false, onPulled, fetchImpl = fetch, signal, timeoutMs }) {
   if (!endpoint || !anonKey || !roomKey) throw new Error('云备份还没有配置完整')
   if (signal?.aborted) throw cancelledSync()
   assertSyncIdentitySafety(document,[],stamps)
   const startedAt = new Date().toISOString()
+  const pairScoped = isPairScopedRoute(roomKey)
   const bootstrap = cursor === 0 && lastPushAt === '' && Object.keys(stamps).length === 0 && isPristineDevice(document)
-  const pulled = await pull({ endpoint, anonKey, roomKey, cursor, fetchImpl, fullBootstrap: bootstrap, signal, timeoutMs })
+  const effectiveCursor = fullReconcile ? 0 : cursor
+  const pulledFromZero = effectiveCursor === 0
+  const pulled = await pull({ endpoint, anonKey, roomKey, cursor: effectiveCursor, fetchImpl, fullBootstrap: bootstrap || pulledFromZero, signal, timeoutMs })
   if (signal?.aborted) throw cancelledSync()
   // 增量从来不是整份房间快照。即使进度丢失，房间已认识本机档案时仍应做合并。
   const adopt = bootstrap && !pulled.rows.some(row => row.kind === 'profile' && row.item_id === document.profiles[0].id)
     && pulled.rows.some(row => row.kind === 'profile' && !row.deleted && typeof row.item_id === 'string' && row.item_id
       && row.payload?.id === row.item_id && typeof row.payload?.name === 'string' && row.payload.name.trim())
-  // 先保全未确认的本机版本。旧数据仍按旧协议合并，新版明确的冲突不能静默吞掉。
-  assertPendingNotOverwritten(document, pulled.rows, stamps)
-  const merged = applyRemote(adopt ? emptyDocument() : document, pulled.rows, stamps)
+  const remoteMap = pulledFromZero ? new Map(pulled.rows.map(row => [stampKey(row.kind, row.item_id), row])) : null
+  const allowedProfiles = pairScoped && pulledFromZero
+    ? new Set(pulled.rows.filter(row => row.kind === 'profile' && !row.deleted).map(row => row.item_id))
+    : null
+  // 先保全未确认的本机冲突原件，其余正常记录照常合并与上传，不被单条冲突阻断。
+  const pendingConflicts = findPendingConflicts(document, pulled.rows, stamps)
+  const merged = applyRemote(adopt ? emptyDocument() : document, pulled.rows, stamps, { skipKeys: pendingConflicts })
   assertSyncIdentitySafety(merged.document,[],merged.stamps)
+  const profileConflicts = merged.profileConflicts || []
   const confirmed = pendingMatches(merged.document, pulled.rows, merged.stamps)
   let resultDocument = clearPending(merged.document, confirmed)
   let resultStamps = merged.stamps
-  let resultCursor = pulled.cursor
+  let resultCursor = pendingConflicts.size ? cursor : pulled.cursor
   let downloadCount = pulled.rows.length
-  // 仍兼容旧文档水位；新版待传记录不受水位左右，重启/回拨后恢复也能送达。
-  const since = isNewer(lastPushAt, startedAt) ? '' : lastPushAt
+  const pullChanged = merged.changed || resultDocument !== merged.document
+  // 下载结果先独立落盘，再执行上传：即使上传失败（如 403/断网/超时），已拉取的数据也已安全保存。
+  if (onPulled && (pullChanged || resultCursor !== cursor || !sameStamps(resultStamps, stamps))) {
+    onPulled({
+      document: resultDocument,
+      changed: pullChanged,
+      progress: { cursor: resultCursor, stamps: resultStamps },
+      conflicts: [...pendingConflicts, ...profileConflicts],
+    })
+  }
   const matched = new Set(confirmed)
-  const items = adopt ? [] : outbox(resultDocument, resultStamps, since).filter(item => !matched.has(itemKey(item)))
+  const blocked = new Set([...pendingConflicts, ...profileConflicts])
+  const skippedItems = []
+  const allowedForRoute = item => {
+    if (!pairScoped) return true
+    // V5/V6 受保护双人通道禁止删除双人档案或写入非本空间成员的记录；保留在本机但不随批次上传以免触发整批 403。
+    if (item.kind === 'profile' && item.deleted) return false
+    if (allowedProfiles && allowedProfiles.size === 2) {
+      if (item.kind === 'profile' && !allowedProfiles.has(item.id)) return false
+      if (!item.deleted && CHILD_KINDS.includes(item.kind) && !allowedProfiles.has(item.payload?.profileId)) return false
+      if (!item.deleted && item.kind === 'movement' && item.payload?.profileId != null && !allowedProfiles.has(item.payload.profileId)) return false
+    }
+    return true
+  }
+  // 仍兼容旧文档水位；全量对账时严格按云端快照差集决定待上传条目：
+  // 1) 刚下载或云端已有同/新版本的条目不重复上传；
+  // 2) 本机有、云端无且无删除标记的历史条目安全补传（即使 lastPushAt 已超过记录时间）。
+  const since = isNewer(lastPushAt, startedAt) ? '' : lastPushAt
+  const candidates = adopt ? [] : (pulledFromZero ? collectItems(resultDocument, resultStamps) : outbox(resultDocument, resultStamps, since))
+  const items = candidates.filter(item => {
+    const key = itemKey(item)
+    if (matched.has(key) || blocked.has(key)) return false
+    if (!allowedForRoute(item)) {
+      skippedItems.push(key)
+      return false
+    }
+    if (remoteMap) {
+      const remote = remoteMap.get(key)
+      if (remote) return isNewer(item.updatedAt, remote.updated_at)
+    }
+    return true
+  })
   const sentPending = items.filter(item => pendingKey(resultDocument, itemKey(item))).map(itemKey)
   const pushed = items.length ? await push({ endpoint, anonKey, roomKey, items, fetchImpl, signal, timeoutMs }) : { applied: 0, kept: 0 }
   if (signal?.aborted) throw cancelledSync()
+  let allConflicts = [...pendingConflicts, ...profileConflicts]
   if (pushed.applied === items.length) {
     // 无 kept 时整个批次每条都已写入。提交时 runner 仍核对原文档身份，旧 ACK
     // 不能清掉同步期间新编辑的队列。
     resultDocument = clearPending(resultDocument, sentPending)
   } else if (sentPending.length) {
     // 后端只返回 applied/kept 总数，无法从混合回执猜测哪些条成功。
-    // 保守全拉一次，逐条比对实际版本和 payload；仍不明确则完整保留本机与旧进度。
+    // 保守全拉一次，逐条比对实际版本和 payload；先落盘可确认部分，仍不明确则完整保留本机与旧水位。
     const reconciled = await pull({ endpoint, anonKey, roomKey, cursor: 0, fullBootstrap: true, fetchImpl, signal, timeoutMs })
     if (reconciled.cursor < resultCursor) throw new Error('云端记录进度异常，本机待同步记录已保留')
-    assertPendingNotOverwritten(resultDocument, reconciled.rows, resultStamps)
-    const verified = applyRemote(resultDocument, reconciled.rows, resultStamps)
+    const reconcileConflicts = findPendingConflicts(resultDocument, reconciled.rows, resultStamps)
+    const verified = applyRemote(resultDocument, reconciled.rows, resultStamps, { skipKeys: reconcileConflicts })
     assertSyncIdentitySafety(verified.document,[],verified.stamps)
-    resultDocument = clearPending(verified.document, pendingMatches(verified.document, reconciled.rows, verified.stamps))
+    const verifiedConfirmed = pendingMatches(verified.document, reconciled.rows, verified.stamps)
+    const prevDoc = resultDocument
+    const prevCursor = resultCursor
+    const prevStamps = resultStamps
+    resultDocument = clearPending(verified.document, verifiedConfirmed)
     resultStamps = verified.stamps
-    resultCursor = reconciled.cursor
+    resultCursor = reconcileConflicts.size ? resultCursor : reconciled.cursor
     downloadCount += reconciled.rows.length
+    allConflicts = [...new Set([...allConflicts, ...reconcileConflicts, ...(verified.profileConflicts || [])])]
+    const verifiedChanged = verified.changed || resultDocument !== verified.document || verifiedConfirmed.length > 0
+    if (onPulled && (verifiedChanged || resultCursor !== prevCursor || !sameStamps(resultStamps, prevStamps) || resultDocument !== prevDoc)) {
+      onPulled({
+        document: resultDocument,
+        changed: verifiedChanged || resultDocument !== prevDoc,
+        progress: { cursor: resultCursor, stamps: resultStamps },
+        conflicts: allConflicts,
+      })
+    }
     if (sentPending.some(key => pendingKey(resultDocument, key))) {
       throw new Error('云端尚未逐条确认本机记录，原记录和同步进度已保留，请重新同步')
     }
@@ -656,10 +763,17 @@ export async function syncOnce({ endpoint, anonKey, roomKey, document, cursor = 
   if (signal?.aborted) throw cancelledSync()
   return {
     document: resultDocument,
-    changed: merged.changed || resultDocument !== merged.document,
+    changed: pullChanged || resultDocument !== merged.document,
     pushed: Number(pushed?.applied) || 0,
     pulled: downloadCount,
-    progress: { cursor: resultCursor, lastPushAt: startedAt, stamps: resultStamps },
+    conflicts: allConflicts,
+    skipped: skippedItems,
+    fullReconciled: pulledFromZero && allConflicts.length === 0,
+    progress: {
+      cursor: resultCursor,
+      lastPushAt: pendingConflicts.size ? lastPushAt : startedAt,
+      stamps: resultStamps,
+    },
   }
 }
 
@@ -704,24 +818,28 @@ export function createSyncRunner({ snapshot, run, apply, onStart = () => {}, onE
         pending = false
         const before = snapshot()
         if (!canRun(before)) break
+        let expected = before
+        const adoptSnapshot = patch => {
+          if (patch && typeof patch === 'object') expected = { ...expected, ...patch }
+        }
         onStart()
         let applying = false
         try {
-          const result = await run(before)
+          const result = await run(before, { adoptSnapshot })
           const current = snapshot()
-          if (!sameSnapshot(current, before)) {
+          if (!sameSnapshot(current, expected)) {
             pending = canRun(current)
             continue
           }
           applying = true
-          apply(result, before)
+          apply(result, expected)
         } catch (error) {
           const current = snapshot()
           // apply 可能已成功写入文档，只是云游标落盘失败；此时不得因 document
           // 引用变化而忙循环。真正过时的网络请求则服务最新会话，不显示旧错误。
           if (applying) {
-            if (sameLife(current, before) && current.config === before.config) onError(error)
-          } else if (sameSnapshot(current, before)) onError(error)
+            if (sameLife(current, expected) && current.config === expected.config) onError(error)
+          } else if (sameSnapshot(current, expected)) onError(error)
           else pending = canRun(current)
         } finally {
           onFinish()

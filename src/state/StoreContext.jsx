@@ -2,6 +2,7 @@ import { revisedWeeks, revisionKey } from '../core/weekRevision.js'
 import { bindDocumentLegacyMovements } from '../core/movements.js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
+import { normalizeCloudEndpoint } from '../core/cloudConfig.js'
 import { CLOUD_KEY, createSyncRunner, loadCloudState, prepareLocalCommit, saveCloudState, stampKey, syncOnce } from '../core/cloudSync.js'
 import { createSyncWakeups, FOREGROUND_SYNC_INTERVAL } from '../core/syncWakeups.js'
 import { legacyRecoveryEligible, legacyRecoveryCode, verifyLegacyReconnect } from '../core/legacyReconnect.js'
@@ -46,7 +47,9 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
   const [cloud, setCloud] = useState(() => withEnvDefaults(loadCloudState(store), localOnly))
   const [sync, setSync] = useState({ status: cloud.roomKey ? 'idle' : 'off', message: '' })
   const [deviceRecoveryCode,setDeviceRecoveryCode]=useState('')
-  const deviceReady=useRef({token:'',done:false,busy:false})
+  const deviceReady=useRef({token:'',cursor:-1,busy:false})
+  // 冷启动、重连、切通道后先执行一次全量对账，防止本机 cursor 超前于实际保存文档导致漏拉或漏补传。
+  const needsFullReconcile=useRef(true)
 
   bindDocumentLegacyMovements(session.document)
   const documentRef = useRef(session.document)
@@ -150,6 +153,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
       if (!legacyRecoveryAllowed() || documentRef.current!==before || cloudRef.current!==config)
         throw Error('本机档案已变化，请重新核对，原记录保留。')
       assertDocumentSafe()
+      needsFullReconcile.current = true
       persistCloud(verified)
       setSync({status:'idle',message:''})
       return true
@@ -264,16 +268,43 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
 
   const syncRunner = useMemo(() => createSyncRunner({
     snapshot: () => ({ config: cloudRef.current, document: documentRef.current, active: active.current, epoch: epoch.current }),
-    run: async ({ config, document, epoch: startedEpoch }) => {
+    run: async ({ config, document, epoch: startedEpoch }, runnerCtx) => {
       const controller = new AbortController()
       inFlight.current = controller
+      let expectedConfig = config
+      let expectedDocument = document
+      const checkLive = () => {
+        if (syncRouteActive && syncRouteActive() !== true) throw new Error('双人同步授权或访问方式已变化，未发送。')
+        if (!active.current || epoch.current !== startedEpoch || cloudRef.current !== expectedConfig || documentRef.current !== expectedDocument) {
+          throw new Error('本机数据或同步设置已变更，请重新同步')
+        }
+      }
       try {
-        return await syncOnce({ ...config, document, signal: controller.signal, fetchImpl: (url, options) => {
-          assertDocumentSafe()
-          if(syncRouteActive&&syncRouteActive()!==true)throw new Error('双人同步授权或访问方式已变化，未发送。')
-          if (!active.current || epoch.current !== startedEpoch || cloudRef.current !== config || documentRef.current !== document) throw new Error('本机数据或同步设置已变更，请重新同步')
-          return syncFetch ? syncFetch(url, options) : globalThis.fetch(url, options)
-        } })
+        return await syncOnce({
+          ...config,
+          document,
+          fullReconcile: needsFullReconcile.current,
+          signal: controller.signal,
+          onPulled: pulled => {
+            assertDocumentSafe()
+            checkLive()
+            let nextDoc = expectedDocument
+            if (pulled.changed && pulled.document !== documentRef.current) {
+              if (!commit(pulled.document, { fromSync: true })) throw new Error('云同步数据未能保存到本机')
+              nextDoc = pulled.document
+            }
+            const nextCloud = { ...cloudRef.current, ...pulled.progress }
+            persistCloud(nextCloud)
+            expectedConfig = nextCloud
+            expectedDocument = nextDoc
+            runnerCtx?.adoptSnapshot?.({ config: nextCloud, document: nextDoc })
+          },
+          fetchImpl: (url, options) => {
+            assertDocumentSafe()
+            checkLive()
+            return syncFetch ? syncFetch(url, options) : globalThis.fetch(url, options)
+          },
+        })
       } finally {
         if (inFlight.current === controller) inFlight.current = null
       }
@@ -281,16 +312,32 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
     onStart: () => { wakeups.suspend(); setSync({ status: 'syncing', message: '' }) },
     apply: (result) => {
       if(syncRouteActive&&syncRouteActive()!==true)throw new Error('双人同步授权或访问方式已变化，未更新本机进度。')
-      if (result.changed && !commit(result.document, { fromSync: true })) throw new Error('云同步数据未能保存到本机')
+      if (result.document !== documentRef.current && !commit(result.document, { fromSync: true })) throw new Error('云同步数据未能保存到本机')
       persistCloud({ ...cloudRef.current, ...result.progress })
+      const hasConflicts = Boolean(result.conflicts?.length)
+      const pendingLeft = Object.keys(result.document._syncPending || {}).length > 0
+      if (result.fullReconciled && !pendingLeft) needsFullReconcile.current = false
+      // 单条冲突已隔离保留本机原件；继续保持前台轮询，确保对方新增记录仍能自动到达。
       wakeups.succeeded()
-      setSync({ status: 'ok', message: `已同步：上传 ${result.pushed} 条，下载 ${result.pulled} 条` })
-      if(onPairSyncReady && !Object.keys(result.document._syncPending||{}).length) void Promise.resolve(onPairSyncReady(result.progress.cursor)).catch(()=>{})
-      if(isDeviceToken(cloudRef.current.roomKey)&&!Object.keys(result.document._syncPending||{}).length){
+      setSync({
+        status: 'ok',
+        message: hasConflicts
+          ? '部分记录存在冲突已保留本机原件，其余记录已同步'
+          : `已同步：上传 ${result.pushed} 条，下载 ${result.pulled} 条`,
+      })
+      if(onPairSyncReady && !pendingLeft && !hasConflicts) void Promise.resolve(onPairSyncReady(result.progress.cursor)).catch(()=>{})
+      if(isDeviceToken(cloudRef.current.roomKey) && !pendingLeft && !hasConflicts){
         const token=cloudRef.current.roomKey
-        if(deviceReady.current.token!==token)deviceReady.current={token,done:false,busy:false}
+        const cursor=result.progress.cursor
+        if(deviceReady.current.token!==token)deviceReady.current={token,cursor:-1,busy:false}
         const state=deviceReady.current
-        if(!state.done&&!state.busy){state.busy=true;void reportDeviceReady(cloudRef.current,result.progress.cursor).then(ok=>{state.done=ok===true}).catch(()=>{}).finally(()=>{state.busy=false})}
+        if(cursor>state.cursor&&!state.busy){
+          state.busy=true
+          void reportDeviceReady(cloudRef.current,cursor)
+            .then(ok=>{if(ok===true&&deviceReady.current.token===token)deviceReady.current.cursor=Math.max(deviceReady.current.cursor,cursor)})
+            .catch(()=>{})
+            .finally(()=>{if(deviceReady.current.token===token)deviceReady.current.busy=false})
+        }
       }
     },
     onError: (error) => {
@@ -338,13 +385,16 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
   }, [wakeups, stopPending])
 
   // 重连不受 5 秒成功冷却约束；只有普通切回前台才需防抖。
-  // 在后台或断网期间不排队重复拉取，下一次可用事件自动补传。
+  // 在后台或断网期间不排队重复拉取，下一次可用事件自动补传并全量核对历史。
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === 'visible') wakeups.wake()
       else wakeups.suspend()
     }
-    const onOnline = () => wakeups.wake(true)
+    const onOnline = () => {
+      needsFullReconcile.current = true
+      wakeups.wake(true)
+    }
     const onOffline = () => wakeups.suspend()
     // A partner may add a set while both phones remain on the training
     // screen. A bounded, foreground-only periodic pull closes that gap.
@@ -384,17 +434,19 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
         await runWhileCloudPaused(async()=>{
           const live=cloudRef.current,proof=JSON.parse(store.getItem(DEVICE_RECOVERY_KEY)||'null')
           if(cancelled||!active.current||ids(documentRef.current)!==roster||store.getItem(PROTECTED_PAIR_CONFIG_KEY)!==null||
-             live.endpoint!==before.endpoint||live.roomKey!==before.roomKey||live.offline!==before.offline||proof?.disabled===true||proof?.token!==result.config.roomKey)return
+             normalizeCloudEndpoint(live.endpoint)!==normalizeCloudEndpoint(before.endpoint)||live.roomKey!==before.roomKey||live.offline!==before.offline||proof?.disabled===true||proof?.token!==result.config.roomKey)return
           assertDocumentSafe()
-          persistCloud({...live,roomKey:result.config.roomKey,offline:false,cursor:0,lastPushAt:'',stamps:live.stamps||{}})
+          needsFullReconcile.current=true
+          deviceReady.current={token:'',cursor:-1,busy:false}
+          persistCloud({...live,endpoint:result.config.endpoint,roomKey:result.config.roomKey,offline:false,cursor:0,lastPushAt:'',stamps:live.stamps||{}})
           setSync({status:'idle',message:''});setDeviceRecoveryCode('')
         })
       }catch{/* local use remains available; no synthetic authorization */}
       finally{busy=false}
     }
     void check();const timer=setInterval(check,10000)
-    window.addEventListener('online',check);document.addEventListener('visibilitychange',check)
-    return()=>{cancelled=true;clearInterval(timer);window.removeEventListener('online',check);document.removeEventListener('visibilitychange',check)}
+    window.addEventListener('online',check);window.addEventListener('focus',check);document.addEventListener('visibilitychange',check);document.addEventListener('resume',check)
+    return()=>{cancelled=true;clearInterval(timer);window.removeEventListener('online',check);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);document.removeEventListener('resume',check)}
   },[localOnly,store,syncFetch,syncRouteActive,accountSyncV4,runWhileCloudPaused,assertDocumentSafe,persistCloud])
 
   // Only the original local pair. A newer device edit always wins.

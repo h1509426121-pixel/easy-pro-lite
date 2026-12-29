@@ -9,6 +9,10 @@ export function safeCloudEndpoint(value) {
   } catch { return '' }
 }
 
+export const normalizeCloudEndpoint = value =>
+  typeof value === 'string' ? value.trim().replace(/\/+$/, '') : ''
+
+
 function isServerKey(value) {
   // Modern Supabase server credentials and legacy privileged JWTs are not
   // client keys. Decoding a JWT is only a local rejection check, not auth.

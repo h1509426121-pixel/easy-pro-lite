@@ -1,9 +1,11 @@
+import { normalizeCloudEndpoint } from './cloudConfig.js'
 // Per-install proof: only a newly generated cryptographic token authenticates
 // an approved device. The displayed short code is never a login credential.
 export const DEVICE_RECOVERY_ENABLED=import.meta.env?.VITE_EASY_DEVICE_RECOVERY_V6==='true'
 const TARGET_ROSTER=import.meta.env?.VITE_EASY_DEVICE_RECOVERY_ROSTER||''
 export const DEVICE_RECOVERY_KEY='easy-pro-device-recovery-v6'
 const ENDPOINT='https://imamiqvdqyhhxbzabnao.supabase.co'
+const sameEndpoint=value=>normalizeCloudEndpoint(value)===ENDPOINT
 const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
 export const isDeviceToken=s=>typeof s==='string'&&/^epd6_[a-f0-9]{64}$/.test(s)
 const profileIds=doc=>{
@@ -20,7 +22,7 @@ export function disableDeviceRecovery(storage){
  persist(storage,{disabled:true})
 }
 async function rpc(config,name,body,fetchImpl){
- if(config.endpoint!==ENDPOINT||typeof config.anonKey!=='string'||!config.anonKey)throw Error('设备网络不可用')
+ if(!sameEndpoint(config?.endpoint)||typeof config?.anonKey!=='string'||!config.anonKey)throw Error('设备网络不可用')
  const controller=new AbortController()
  const timeout=setTimeout(()=>controller.abort(),6000)
  try{
@@ -30,7 +32,7 @@ async function rpc(config,name,body,fetchImpl){
  }finally{clearTimeout(timeout)}
 }
 export async function checkDeviceRecovery({storage,config,document,cryptoImpl=globalThis.crypto,fetchImpl=globalThis.fetch,enabled=DEVICE_RECOVERY_ENABLED,expectedRoster=TARGET_ROSTER}){
- if(!enabled||config.endpoint!==ENDPOINT||!config.anonKey||isDeviceToken(config.roomKey))return null
+ if(!enabled||!sameEndpoint(config?.endpoint)||!config?.anonKey||isDeviceToken(config.roomKey))return null
  const ids=profileIds(document)
  if(!ids||!(/^[a-f0-9]{64}$/.test(expectedRoster))||await digest(JSON.stringify(ids),cryptoImpl)!==expectedRoster)return null
  const raw=storage.getItem(DEVICE_RECOVERY_KEY)
@@ -55,7 +57,7 @@ export async function checkDeviceRecovery({storage,config,document,cryptoImpl=gl
  if(result?.state==='approved'){
   result=await status()
   if(!same()||result?.state!=='approved')return null
-  return {state:'approved',config:{...config,roomKey:state.token,offline:false,cursor:0,lastPushAt:'',stamps:config.stamps||{}}}
+  return {state:'approved',config:{...config,endpoint:ENDPOINT,roomKey:state.token,offline:false,cursor:0,lastPushAt:'',stamps:config.stamps||{}}}
  }
  if(result?.state==='pending'&&/^[a-f0-9]{12}$/.test(result.code)&&typeof result.expires_at==='string')return {state:'pending',code:result.code}
  return null

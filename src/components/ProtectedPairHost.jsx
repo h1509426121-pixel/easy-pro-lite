@@ -20,11 +20,11 @@ export default function ProtectedPairHost({storage,api:injected}) {
     }
   })
   const [config]=useState(()=>readProtectedPairConfig(storage).config)
-  const ready=useRef(false),readyFlight=useRef(false)
+  const readyCursor=useRef(-1),readyFlight=useRef(false)
   const markReady=useCallback(async cursor=>{
-    if(ready.current||readyFlight.current||!config?.roomKey.startsWith('pair-v5:')||!transport.isCurrent())return
+    if(cursor<=readyCursor.current||readyFlight.current||!config?.roomKey.startsWith('pair-v5:')||!transport.isCurrent())return
     readyFlight.current=true
-    try{if(await api.keylessPairReady(config.roomKey.slice(8),cursor,config.ownerId)===true)ready.current=true}
+    try{if(await api.keylessPairReady(config.roomKey.slice(8),cursor,config.ownerId)===true)readyCursor.current=Math.max(readyCursor.current,cursor)}
     finally{readyFlight.current=false}
   },[api,config,transport])
   const keylessPair=keylessPairEnrollmentAvailable(storage)

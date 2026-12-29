@@ -103,4 +103,25 @@ try {
  await as(null,'anon');await assert.rejects(()=>oldPull(tokenA));assert.equal((await oldPull(tokenB)).length,7)
  console.log('PASS pending device cannot read, admin-approved per-device proof, both devices exchange records, revoke scoped, legacy remains closed')
 
+ // Hardening migration: cross-profile overwrite and deleted UUID resurrection are kept safely without blocking the rest of the batch.
+ await db.exec('reset role')
+ await db.exec(await readFile(new URL('../../supabase/easy_v6_sync_hardening.sql',import.meta.url),'utf8'))
+ await as(null,'anon')
+ const later='2026-12-29T12:00:00Z',muchLater='2026-12-29T13:00:00Z'
+ assert.deepEqual(await oldPush(tokenB,[
+   {kind:'set',id:'old-A',updatedAt:later,deleted:false,payload:{id:'old-A',profileId:'B',weight:99,reps:1}},
+   {kind:'set',id:'del-target',updatedAt:stamp,deleted:false,payload:{id:'del-target',profileId:'B',weight:10,reps:10}},
+ ]),{applied:1,kept:1})
+ assert.deepEqual(await oldPush(tokenB,[{kind:'set',id:'del-target',updatedAt:later,deleted:true,payload:null}]),{applied:1,kept:0})
+ assert.deepEqual(await oldPush(tokenB,[
+   {kind:'set',id:'del-target',updatedAt:muchLater,deleted:false,payload:{id:'del-target',profileId:'B',weight:50,reps:5}},
+   {kind:'set',id:'valid-after',updatedAt:muchLater,deleted:false,payload:{id:'valid-after',profileId:'B',weight:30,reps:8}},
+ ]),{applied:1,kept:1})
+ const afterHardening=await oldPull(tokenB)
+ assert.equal(afterHardening.find(r=>r.kind==='set'&&r.item_id==='old-A').payload.profileId,'A')
+ assert.equal(afterHardening.find(r=>r.kind==='set'&&r.item_id==='del-target').deleted,true)
+ assert.equal(afterHardening.find(r=>r.kind==='set'&&r.item_id==='valid-after').payload.weight,30)
+ await assert.rejects(()=>db.query('select easy_private.easy_lite_push_v5_impl($1,$2)',[room,'[]']))
+ console.log('PASS hardening preserves cross-profile owner, keeps deleted UUID records deleted, and applies valid sibling items')
+
 }finally{await db.close()}

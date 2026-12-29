@@ -7,7 +7,7 @@ import { ACCOUNT_AUTO_SYNC_ENABLED } from '../core/accountAutoSync.js'
 import { markAccountEntryV4, rememberAccountNameV4, lastAccountNameV4,lastAccountEntryWasLoginV4 } from '../core/accountEntryV4.js'
 import ProtectedPairHost from './ProtectedPairHost.jsx'
 import {readProtectedPairConfig} from '../core/protectedPairConfig.js'
-import {enrollProtectedPair,protectedPairEnrollmentAvailable,enrollKeylessPair,keylessPairEnrollmentAvailable} from '../core/protectedPairEnrollment.js'
+import {enrollProtectedPair,protectedPairEnrollmentAvailable,enrollKeylessPair,keylessPairEnrollmentAvailable,canResumeExistingKeylessPair,attemptResumeExistingKeylessPair} from '../core/protectedPairEnrollment.js'
 import {StoreProvider} from '../state/StoreContext.jsx'
 import {GUEST_ORIGIN_KEY} from '../core/freshOnboarding.js'
 import {isTrialGuest,trialAdoption,trialRegistrationIntent,trialArchive} from '../core/trialGuest.js'
@@ -22,13 +22,56 @@ import {cacheVerifiedOfflineOwner,openOfflineOwnerStorage} from '../core/offline
 import {createFormalBuddyController} from '../core/formalBuddyController.js'
 import {createFormalPartnerDraftAdapter,syncFormalPartnerInbox} from '../core/formalPartnerTransport.js'
 
+const PAUSED_LEGACY_FETCH = async () => {
+  throw Object.assign(new Error('等待联网恢复双人同步，本机记录已保存'), { syncRetryable: true })
+}
+const PAUSED_ROUTE = () => false
+
+function PendingV5ResumeHost({storage,api:injected,onResumed,onFallback,initialPlanIntent}){
+  const ready=useRef(false)
+  useEffect(()=>{
+    let cancelled=false,busy=false
+    const check=async()=>{
+      if(cancelled||busy||ready.current||navigator.onLine===false||document.visibilityState==='hidden')return
+      const editing=document.activeElement?.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('[data-editing=true]')
+      if(editing)return
+      busy=true
+      try{
+        const result=await attemptResumeExistingKeylessPair({storage,...(injected?{apiFactory:()=>injected}:{})})
+        if(cancelled)return
+        if(result.status==='resumed'){ready.current=true;onResumed()}
+        else if(result.status==='denied'||result.status==='ineligible')onFallback()
+      }catch{}
+      finally{busy=false}
+    }
+    void check()
+    const timer=setInterval(check,10000)
+    window.addEventListener('online',check)
+    window.addEventListener('focus',check)
+    document.addEventListener('visibilitychange',check)
+    return()=>{
+      cancelled=true
+      clearInterval(timer)
+      window.removeEventListener('online',check)
+      window.removeEventListener('focus',check)
+      document.removeEventListener('visibilitychange',check)
+    }
+  },[storage,injected,onResumed,onFallback])
+  const keylessPair=keylessPairEnrollmentAvailable(storage)
+  const service={keylessPair,enabled:true,blocked:true,protectedPair:false,legacyUnknown:false,
+    onEnrollPair:keylessPair?args=>enrollKeylessPair({storage,...args}):undefined}
+  return <StoreProvider storage={storage} syncFetch={PAUSED_LEGACY_FETCH} syncRouteActive={PAUSED_ROUTE}><App buddyService={service} initialPlanIntent={initialPlanIntent}/></StoreProvider>
+}
+
 // Only mounted behind the formal account release gate. The legacy guest store
 // and the verified account store are never mounted at the same time.
 export default function FormalBuddyHost({storage,enabled=ACCOUNT_PARTNER_V2_ENABLED,api:injected,initialPlanIntent,accountEntry=false,onLegacyRestore}){
  // An existing protected marker, including malformed/unreadable marker, must
  // never fall through to the public room path, even when a flag is disabled.
- const [protectedPair]=useState(()=>readProtectedPairConfig(storage).status!=='absent')
+ const [protectedPair,setProtectedPair]=useState(()=>readProtectedPairConfig(storage).status!=='absent')
+ const [pendingV5Resume,setPendingV5Resume]=useState(()=>!protectedPair&&enabled&&canResumeExistingKeylessPair(storage))
  if(protectedPair)return <ProtectedPairHost storage={storage} api={injected}/>
+ if(pendingV5Resume)return <PendingV5ResumeHost storage={storage} api={injected} initialPlanIntent={initialPlanIntent} onResumed={()=>setProtectedPair(true)} onFallback={()=>setPendingV5Resume(false)}/>
  if(accountEntry&&!enabled)return <main className="boot"><h2 className="t-head">账号暂不可用</h2><p className="t-sub">原记录保留，请更新后重新打开。</p></main>
  if(!enabled)return <StoreProvider storage={storage}><App initialPlanIntent={initialPlanIntent}/></StoreProvider>
  return <OfflineAwareHost storage={storage} api={injected} initialPlanIntent={initialPlanIntent} accountEntry={accountEntry} onLegacyRestore={onLegacyRestore}/>
