@@ -108,7 +108,8 @@ class Keyless(unittest.TestCase):
             p.get_by_role('button',name='设置',exact=True).click()
             if p.locator('[data-settings-view=main][data-simple-sharing=true]').count():
                 p.get_by_role('button',name='账号与备份',exact=False).click()
-                p.get_by_role('button',name='恢复双人同步',exact=True).click()
+                p.get_by_text('更多连接选项',exact=True).click()
+                p.get_by_role('button',name='恢复搭子同步',exact=True).click()
             else:
                 p.get_by_role('button',name='训练搭子',exact=False).click()
                 p.get_by_role('button',name='登录双人账号',exact=True).click()

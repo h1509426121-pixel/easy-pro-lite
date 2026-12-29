@@ -534,12 +534,9 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           {view === 'backup' && (simple || stage2Settings || !formalAccount || showPrivateBackup) && (
             <section className="group stack">
               {simple&& (legacyCollaboration||showLegacySync) && <ul className="list-group">
-                <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{legacyCollaboration?'双人同步':'自动同步'}</span></span><span className="list-side sync-settings-state" role="status">{simpleSyncLabel}</span></div></li>
-                {showLegacySync&&!buddyService?.protectedPair&&<li><button type="button" className="list-row" onClick={()=>setStopSyncScope({...cloud})}>关闭同步</button></li>}
+                <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{legacyCollaboration?'搭子同步':'自动同步'}</span></span><span className="list-side sync-settings-state" role="status">{simpleSyncLabel}</span></div></li>
               </ul>}
               {simple&&deviceRecoveryCode&&<p className="t-sub" role="status">设备确认码：<strong>{deviceRecoveryCode}</strong>（不是密码）</p>}
-              {simple&&legacyCollaboration&&!deviceRecoveryCode&&buddyService?.onEnrollPair&&<ProtectedPairEnrollment enabled onEnroll={buddyService.onEnrollPair} keyless={buddyService.keylessPair} simplified/>}
-              {simple&&stopSyncScope&&!buddyService?.protectedPair&&<div className="card stack settings-action-confirm" role="group" aria-label="确认关闭同步"><h3 className="t-head">关闭共享同步？</h3><p className="t-body">保留本机记录，不再拉取或上传原共享空间。</p><div className="row"><button type="button" className="btn btn-ghost" onClick={()=>setStopSyncScope(null)}>取消</button><button type="button" className="btn btn-danger is-confirm" onClick={stopLegacySync}>确认关闭</button></div></div>}
               {!formalAccount && !showLegacySync && !showPrivateBackup && !legacyCollaboration && <p className="t-sub">记录只保存在本机。换手机前请导出备份文件。</p>}
               {(formalAccount&&buddyService?.account || canLogin&&!showLegacySync&&!buddyService?.blocked || stage2Settings&&(buddyService?.guestArchive||buddyService?.offlineOwner) || showPrivateBackup&&buddyService?.account) && <ul className="list-group">
                 {formalAccount&&buddyService?.account&&<li><button type="button" className="list-row" onClick={()=>{setAccountProfileFromBackup(true);enter('profiles')}}><span className="list-main"><span className="list-title">我的账号</span></span><span className="list-side">{accountName||buddyService.account.accountName||buddyService.account.displayName}</span><Icon name="chevron" size={16}/></button></li>}
@@ -566,6 +563,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 </li>
                 </>}
               </ul>
+              {simple&&legacyCollaboration&&!buddyService?.protectedPair&&!deviceRecoveryCode&&buddyService?.onEnrollPair&&<details className="card stack"><summary className="t-sub">更多连接选项</summary><ProtectedPairEnrollment enabled onEnroll={buddyService.onEnrollPair} keyless={buddyService.keylessPair} simplified/></details>}
               {simple&&buddyService?.account&&!buddyService?.protectedPair&&<TrainingBuddies service={buddyService} maintenanceOnly/>}
               {simple&&formalAccount&&!autoSync&&buddyService?.onLogout&&<button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>}
               {accountBackupError&&<p className="error" role="alert">{accountBackupError}</p>}

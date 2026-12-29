@@ -26,15 +26,28 @@ describe('simplified official sharing UI',()=>{
    for(const item of ['训练搭子','数据与同步','添加搭子','复制恢复码','立即同步'])expect(html).not.toContain(item)
   }
  })
- it('keeps one private pair identity recovery and local backup inside account & backup',()=>{
-  const html=settings({view:'backup'})
-  expect(html).toContain('恢复双人同步')
-  expect(html).toContain('导出备份文件');expect(html).toContain('从文件恢复')
-  for(const label of ['复制恢复码','恢复原同步','添加搭子','立即同步'])expect(html).not.toContain(label)
+ it('uses 搭子同步, removes 关闭同步, and tucks pair recovery inside collapsed options unless already protected',()=>{
+  const protectedHtml=settings({view:'backup',connected:true,buddy:{...service,protectedPair:true}})
+  expect(protectedHtml).toContain('搭子同步')
+  expect(protectedHtml).not.toContain('双人同步')
+  for(const label of ['关闭同步','恢复搭子同步','恢复双人同步','更多连接选项','复制恢复码','恢复原同步','添加搭子','立即同步'])expect(protectedHtml).not.toContain(label)
+  expect(protectedHtml).toContain('导出备份文件');expect(protectedHtml).toContain('从文件恢复')
+
+  for(const connected of [false,true]){
+   const html=settings({view:'backup',connected})
+   expect(html).toContain('搭子同步')
+   expect(html).not.toContain('关闭同步')
+   expect(html).toContain('<details')
+   expect(html).toContain('更多连接选项')
+   expect(html).toContain('恢复搭子同步')
+   expect(html.indexOf('从文件恢复')).toBeLessThan(html.indexOf('更多连接选项'))
+   expect(html).toContain('导出备份文件');expect(html).toContain('从文件恢复')
+   for(const label of ['双人同步','复制恢复码','恢复原同步','添加搭子','立即同步'])expect(html).not.toContain(label)
+  }
  })
  it('ordinary single-person archives do not display a pair recovery control',()=>{
   const html=settings({view:'backup',solo:true,buddy:{enabled:true,onLogin:vi.fn()}})
-  expect(html).toContain('登录账号');expect(html).not.toContain('恢复双人同步')
+  expect(html).toContain('登录账号');expect(html).not.toContain('恢复搭子同步');expect(html).not.toContain('恢复双人同步')
  })
  it('prior remote collaboration can be revoked but new invitations and permission upgrades are absent',()=>{
   const html=renderToStaticMarkup(h(TrainingBuddies,{maintenanceOnly:true,service:{enabled:true,account:{userId:'a'},partners:[{id:'b',name:'已授权者',allow:true,allowForMe:false}],links:[{id:'l',incoming:true,otherName:'待确认者',mutual:true}],onCloseBuddy:vi.fn(),onRespond:vi.fn(),onInvite:vi.fn()}}))

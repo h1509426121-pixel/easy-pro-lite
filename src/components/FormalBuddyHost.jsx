@@ -23,7 +23,7 @@ import {createFormalBuddyController} from '../core/formalBuddyController.js'
 import {createFormalPartnerDraftAdapter,syncFormalPartnerInbox} from '../core/formalPartnerTransport.js'
 
 const PAUSED_LEGACY_FETCH = async () => {
-  throw Object.assign(new Error('等待联网恢复双人同步，本机记录已保存'), { syncRetryable: true })
+  throw Object.assign(new Error('等待联网恢复搭子同步，本机记录已保存'), { syncRetryable: true })
 }
 const PAUSED_ROUTE = () => false
 
