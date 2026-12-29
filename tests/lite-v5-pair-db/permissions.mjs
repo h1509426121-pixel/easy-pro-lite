@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 const {PGlite}=await import(process.env.PGLITE_PACKAGE||'@electric-sql/pglite')
 const db=new PGlite()
@@ -67,4 +68,39 @@ try {
  await as(B);assert.deepEqual(await push([set('new-B','B')]),{applied:1,kept:0})
  await as(A);assert.equal((await pull()).length,6)
  console.log('PASS account-only dual-member access, wrong IDs and outsider denied, preserved rows, private cutover and unrelated room intact')
+ await db.exec('reset role')
+ await db.exec(await readFile(new URL('../../supabase/easy_v6_device_recovery.sql',import.meta.url),'utf8'))
+ const tokenA='epd6_'+'1'.repeat(64),tokenB='epd6_'+'2'.repeat(64),tokenC='epd6_'+'3'.repeat(64)
+ const hash=t=>createHash('sha256').update(t).digest('hex')
+ const request=async(t,ids)=>(await db.query('select public.easy_v6_device_request($1,$2) v',[hash(t),ids])).rows[0].v
+ const status=async(t)=>(await db.query('select public.easy_v6_device_status($1) v',[t])).rows[0].v
+ const ready=async(t,c)=>(await db.query('select public.easy_v6_device_ready($1,$2) v',[t,c])).rows[0].v
+ await as(null,'anon')
+ await assert.rejects(()=>request(tokenC,['A','wrong']))
+ await assert.rejects(()=>db.query('select public.easy_v6_device_request($1,$2,$3)',[hash(tokenC),['A','B'],hash('wrong-room')]))
+ const pending=await request(tokenA,['B','A']),pendingB=await request(tokenB,['A','B'])
+ assert.match(pending.code,/^[a-f0-9]{12}$/);assert.equal((await status(tokenA)).state,'pending')
+ assert.equal((await request(tokenA,['A','B'])).code,pending.code)
+ await assert.rejects(()=>oldPull(tokenA));await assert.rejects(()=>oldPush(tokenA,[set('forged','A')]))
+ await assert.rejects(()=>db.query('select easy_private.lite_v6_approve_device($1,$2)',[pending.code,A]))
+ await assert.rejects(()=>oldPull(tokenC));await assert.rejects(()=>oldPull(room))
+ await db.exec('reset role')
+ await assert.rejects(()=>db.query('select easy_private.lite_v6_approve_device($1,$2)',[pending.code,C]))
+ await db.query('select easy_private.lite_v6_approve_device($1,$2)',[pending.code,A])
+ await db.query('select easy_private.lite_v6_approve_device($1,$2)',[pendingB.code,B])
+ await assert.rejects(()=>db.query('select easy_private.lite_v6_approve_device($1,$2)',[pending.code,B]))
+ await as(null,'anon');assert.equal((await status(tokenA)).state,'approved')
+ assert.equal((await oldPull(tokenA)).length,6)
+ const third=await request(tokenC,['A','B']);await db.exec('reset role');await assert.rejects(()=>db.query('select easy_private.lite_v6_approve_device($1,$2)',[third.code,A]));await as(null,'anon');await assert.rejects(()=>oldPull(tokenC))
+ await assert.rejects(()=>oldPush(tokenA,[set('outside','C')]))
+ await assert.rejects(()=>oldPush(tokenA,[prof('C','other')]))
+ assert.deepEqual(await oldPush(tokenA,[set('device-new-A','A')]),{applied:1,kept:0})
+ const received=await oldPull(tokenB);assert.equal(received.length,7)
+ assert.equal(await ready(tokenA,received.at(-1).rev),true)
+ assert.equal(await ready(tokenB,received.at(-1).rev),true)
+ await assert.rejects(()=>oldPull(room));assert.deepEqual(await oldPull(outside),other)
+ await db.exec('reset role');await db.query('update easy_private.lite_v6_device_requests set revoked_at=now() where device_hash=$1',[hash(tokenA)])
+ await as(null,'anon');await assert.rejects(()=>oldPull(tokenA));assert.equal((await oldPull(tokenB)).length,7)
+ console.log('PASS pending device cannot read, admin-approved per-device proof, both devices exchange records, revoke scoped, legacy remains closed')
+
 }finally{await db.close()}

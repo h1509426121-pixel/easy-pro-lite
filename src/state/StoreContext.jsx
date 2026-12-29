@@ -13,6 +13,7 @@ import { GUEST_ORIGIN_KEY } from '../core/freshOnboarding.js'
 import { FRIEND_TRIAL_ENABLED } from '../core/friendTrialConfig.js'
 import { FRIEND_TRIAL_ENABLED as FRIEND_PRODUCT_ENABLED, isTrialGuest } from '../core/trialGuest.js'
 import { PROTECTED_PAIR_CONFIG_KEY } from '../core/protectedPairConfig.js'
+import { DEVICE_RECOVERY_ENABLED, DEVICE_RECOVERY_KEY, checkDeviceRecovery, disableDeviceRecovery, isDeviceToken, reportDeviceReady, revokeDevice } from '../core/deviceRecovery.js'
 import { commitDevice, commitDocument, openSession, replaceDocument, resolveProfileId, storageErrorText } from './session.js'
 
 const StoreContext = createContext(null)
@@ -44,6 +45,8 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
   const localOnly = FRIEND_TRIAL_ENABLED || (!store.ownerId && FRIEND_PRODUCT_ENABLED && isTrialGuest(store))
   const [cloud, setCloud] = useState(() => withEnvDefaults(loadCloudState(store), localOnly))
   const [sync, setSync] = useState({ status: cloud.roomKey ? 'idle' : 'off', message: '' })
+  const [deviceRecoveryCode,setDeviceRecoveryCode]=useState('')
+  const deviceReady=useRef({token:'',done:false,busy:false})
 
   bindDocumentLegacyMovements(session.document)
   const documentRef = useRef(session.document)
@@ -219,7 +222,10 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
 
   const disconnectCloud = useCallback(() => {
     try {
-      persistCloud({ ...cloudRef.current, roomKey: '', offline: true, cursor: 0, lastPushAt: '', stamps: {} })
+      const previous=cloudRef.current
+      if(DEVICE_RECOVERY_ENABLED&&!store.ownerId&&!syncFetch){disableDeviceRecovery(store);setDeviceRecoveryCode('')}
+      persistCloud({ ...previous, roomKey: '', offline: true, cursor: 0, lastPushAt: '', stamps: {} })
+      if(isDeviceToken(previous.roomKey))void revokeDevice(previous).catch(()=>{})
       stopPending()
       setSync({ status: 'off', message: '' })
       return true
@@ -227,7 +233,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
       setNotice(storageErrorText(error))
       return false
     }
-  }, [persistCloud, stopPending])
+  }, [persistCloud, stopPending, store, syncFetch])
 
   const importText = useCallback(
     (text, { expectedDocument, expectedCloud } = {}) => {
@@ -280,6 +286,12 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
       wakeups.succeeded()
       setSync({ status: 'ok', message: `已同步：上传 ${result.pushed} 条，下载 ${result.pulled} 条` })
       if(onPairSyncReady && !Object.keys(result.document._syncPending||{}).length) void Promise.resolve(onPairSyncReady(result.progress.cursor)).catch(()=>{})
+      if(isDeviceToken(cloudRef.current.roomKey)&&!Object.keys(result.document._syncPending||{}).length){
+        const token=cloudRef.current.roomKey
+        if(deviceReady.current.token!==token)deviceReady.current={token,done:false,busy:false}
+        const state=deviceReady.current
+        if(!state.done&&!state.busy){state.busy=true;void reportDeviceReady(cloudRef.current,result.progress.cursor).then(ok=>{state.done=ok===true}).catch(()=>{}).finally(()=>{state.busy=false})}
+      }
     },
     onError: (error) => {
       setSync({ status: 'error', message: error.message })
@@ -353,6 +365,38 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
     }
   }, [wakeups])
 
+  // Only a server-approved device proof may replace a legacy route. The
+  // pending public display code is intentionally not a data credential.
+  useEffect(()=>{
+    if(!DEVICE_RECOVERY_ENABLED||localOnly||store.ownerId||syncFetch||syncRouteActive||accountSyncV4)return
+    let cancelled=false,busy=false
+    const ids=doc=>JSON.stringify(doc?.profiles?.map(p=>p.id).sort())
+    const check=async()=>{
+      if(cancelled||busy||!active.current||enrolling.current||isDeviceToken(cloudRef.current.roomKey)||document.visibilityState==='hidden'||navigator.onLine===false)return
+      if(store.getItem(PROTECTED_PAIR_CONFIG_KEY)!==null||documentRef.current.profiles.length!==2)return
+      busy=true
+      try{
+        const before=cloudRef.current,roster=ids(documentRef.current)
+        const result=await checkDeviceRecovery({storage:store,config:before,document:documentRef.current})
+        if(cancelled||!active.current||!result||ids(documentRef.current)!==roster||store.getItem(PROTECTED_PAIR_CONFIG_KEY)!==null)return
+        if(result.state==='pending'){setDeviceRecoveryCode(result.code);return}
+        if(result.state!=='approved')return
+        await runWhileCloudPaused(async()=>{
+          const live=cloudRef.current,proof=JSON.parse(store.getItem(DEVICE_RECOVERY_KEY)||'null')
+          if(cancelled||!active.current||ids(documentRef.current)!==roster||store.getItem(PROTECTED_PAIR_CONFIG_KEY)!==null||
+             live.endpoint!==before.endpoint||live.roomKey!==before.roomKey||live.offline!==before.offline||proof?.disabled===true||proof?.token!==result.config.roomKey)return
+          assertDocumentSafe()
+          persistCloud({...live,roomKey:result.config.roomKey,offline:false,cursor:0,lastPushAt:'',stamps:live.stamps||{}})
+          setSync({status:'idle',message:''});setDeviceRecoveryCode('')
+        })
+      }catch{/* local use remains available; no synthetic authorization */}
+      finally{busy=false}
+    }
+    void check();const timer=setInterval(check,10000)
+    window.addEventListener('online',check);document.addEventListener('visibilitychange',check)
+    return()=>{cancelled=true;clearInterval(timer);window.removeEventListener('online',check);document.removeEventListener('visibilitychange',check)}
+  },[localOnly,store,syncFetch,syncRouteActive,accountSyncV4,runWhileCloudPaused,assertDocumentSafe,persistCloud])
+
   // Only the original local pair. A newer device edit always wins.
   useEffect(() => {
     if (accountSyncV4 || store.ownerId || syncFetch || cloud.roomKey || session.warning ||
@@ -390,6 +434,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
       runWhileCloudPaused,
       cloud,
       sync,
+      deviceRecoveryCode,
       syncNow,
       disconnectCloud,
       reconnectLegacy,
@@ -397,7 +442,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
       legacyRecoveryAvailable: legacyRecoveryAllowed(),
       touch,
     }
-  }, [session, notice, dismissWarning, commit, getCurrentDocument, updateDevice, switchProfile, importText, runWhileCloudPaused, cloud, sync, syncNow, disconnectCloud, reconnectLegacy, getLegacyRecoveryCode, legacyRecoveryAllowed, touch])
+  }, [session, notice, dismissWarning, commit, getCurrentDocument, updateDevice, switchProfile, importText, runWhileCloudPaused, cloud, sync, deviceRecoveryCode, syncNow, disconnectCloud, reconnectLegacy, getLegacyRecoveryCode, legacyRecoveryAllowed, touch])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

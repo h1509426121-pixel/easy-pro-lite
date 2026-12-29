@@ -44,7 +44,7 @@ const cloudScopeChanged = (before, current) => ['roomKey', 'endpoint', 'anonKey'
 
 /** 设置抽屉：主列表只放单行入口与状态摘要，低频操作进二级子视图；系统返回键先退回主列表。 */
 export default function SettingsDrawer({ open, onClose, layers, formalAccount, onAccountBackup, buddyService, initialSettingsView, simplifiedSharing = SIMPLE_SHARING_UI }) {
-  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, syncNow, disconnectCloud, reconnectLegacy, getLegacyRecoveryCode, legacyRecoveryAvailable } = useStore()
+  const { document, device, profile, commit, updateDevice, switchProfile, importText, touch, cloud, sync, deviceRecoveryCode, syncNow, disconnectCloud, reconnectLegacy, getLegacyRecoveryCode, legacyRecoveryAvailable } = useStore()
   // Stage2 changes only independent friend-trial profiles, never the original pair.
   const simple = Boolean(simplifiedSharing)
   const stage2Settings = !simple && FRIEND_TRIAL_STAGE2_ENABLED && Boolean(buddyService?.friendTrialGuest || buddyService?.friendTrialAccount || buddyService?.guestArchive) && profile.gymMode === 'generic' && !buddyService?.protectedPair
@@ -403,7 +403,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                         items={THEMES.map(([value, label]) => ({ value, label }))} />
                     </div>
                   </li>
-                  {(simple||!formalAccount || showPrivateBackup) && row('账号与备份', simple&&showLegacySync?simpleSyncLabel:showLegacySync ? '' : privateBackupLabel, 'backup')}
+                  {(simple||!formalAccount || showPrivateBackup) && row('账号与备份', simple&&deviceRecoveryCode?'设备码 '+deviceRecoveryCode:simple&&showLegacySync?simpleSyncLabel:showLegacySync ? '' : privateBackupLabel, 'backup')}
                   {!simple && formalAccount && !showPrivateBackup && onAccountBackup && <li><button type="button" className="list-row" onClick={exportAccountFile}><span className="list-main"><span className="list-title">导出备份文件</span></span><Icon name="chevron" size={16}/></button></li>}
                 </ul>
               </section>
@@ -537,7 +537,8 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{legacyCollaboration?'双人同步':'自动同步'}</span></span><span className="list-side sync-settings-state" role="status">{simpleSyncLabel}</span></div></li>
                 {showLegacySync&&!buddyService?.protectedPair&&<li><button type="button" className="list-row" onClick={()=>setStopSyncScope({...cloud})}>关闭同步</button></li>}
               </ul>}
-              {simple&&legacyCollaboration&&buddyService?.onEnrollPair&&<ProtectedPairEnrollment enabled onEnroll={buddyService.onEnrollPair} keyless={buddyService.keylessPair} simplified/>}
+              {simple&&deviceRecoveryCode&&<p className="t-sub" role="status">设备确认码：<strong>{deviceRecoveryCode}</strong>（不是密码）</p>}
+              {simple&&legacyCollaboration&&!deviceRecoveryCode&&buddyService?.onEnrollPair&&<ProtectedPairEnrollment enabled onEnroll={buddyService.onEnrollPair} keyless={buddyService.keylessPair} simplified/>}
               {simple&&stopSyncScope&&!buddyService?.protectedPair&&<div className="card stack settings-action-confirm" role="group" aria-label="确认关闭同步"><h3 className="t-head">关闭共享同步？</h3><p className="t-body">保留本机记录，不再拉取或上传原共享空间。</p><div className="row"><button type="button" className="btn btn-ghost" onClick={()=>setStopSyncScope(null)}>取消</button><button type="button" className="btn btn-danger is-confirm" onClick={stopLegacySync}>确认关闭</button></div></div>}
               {!formalAccount && !showLegacySync && !showPrivateBackup && !legacyCollaboration && <p className="t-sub">记录只保存在本机。换手机前请导出备份文件。</p>}
               {(formalAccount&&buddyService?.account || canLogin&&!showLegacySync&&!buddyService?.blocked || stage2Settings&&(buddyService?.guestArchive||buddyService?.offlineOwner) || showPrivateBackup&&buddyService?.account) && <ul className="list-group">

@@ -60,6 +60,8 @@ jobs:
           VITE_EASY_ACCOUNT_SYNC_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_FRIEND_RELEASE: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_SIMPLE_SHARING_UI: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          VITE_EASY_DEVICE_RECOVERY_V6: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          VITE_EASY_DEVICE_RECOVERY_ROSTER: 'ae4e57ea0b7685e66a878945d543c861f7c7b8cba3377d8891591e81cd65289f'
           VITE_EASY_FRIEND_TRIAL_STAGE1: 'false'
           VITE_EASY_FRIEND_TRIAL_STAGE2: 'false'
           VITE_EASY_TRIAL_SUPABASE_URL: ''
