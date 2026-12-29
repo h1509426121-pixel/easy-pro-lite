@@ -23,6 +23,10 @@ class Keyless(unittest.TestCase):
     setUpClass=classmethod(Shell.setUpClass.__func__)
     tearDownClass=classmethod(Shell.tearDownClass.__func__)
     def test_login_then_automatic_pair_data_no_old_key(self):
+        self.check_pair(False)
+    def test_existing_accounts_reconnect_without_any_taps(self):
+        self.check_pair(True)
+    def check_pair(self,automatic):
         d=legacy_document('合成甲')
         d['profiles'][0]['gymMode']='generic'
         id_a=d['profiles'][0]['id'];id_b='synthetic-other'
@@ -90,7 +94,15 @@ class Keyless(unittest.TestCase):
             if connected:
                 cfg={'endpoint':ENDPOINT,'anonKey':'fixture','roomKey':OLD,'cursor':revision,'lastPushAt':TIME,'stamps':{},'offline':False}
                 p.add_init_script("if(!localStorage.getItem('easy-pro-cloud-v1'))localStorage.setItem('easy-pro-cloud-v1',JSON.stringify(%s))"%json.dumps(cfg))
+            if automatic:
+                user=A if who=='a' else B
+                lease='existing-device-lease-'+who
+                auth={'tenant':ENDPOINT,'user_id':user,'access_token':'token-'+user,'refresh_token':'refresh-'+user,'expires_at':1893456000,'lease':lease,'must_change_password':False}
+                p.add_init_script("""if(!localStorage.getItem('easy-pro-v2-account-auth-v1')){localStorage.setItem('easy-pro-v2-account-auth-v1',JSON.stringify(%s));localStorage.setItem('easy-pro-v2-account-lease-v1',%s)}"""%(json.dumps(auth),json.dumps(lease)))
             p.goto(self.url);p.get_by_role('button',name='设置',exact=True).wait_for()
+            if automatic:
+                p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-cloud-v1')||'{}').roomKey?.startsWith('pair-v5:')")
+                p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length>=2")
             return p
         def enroll(p,email):
             p.get_by_role('button',name='设置',exact=True).click()
@@ -108,12 +120,15 @@ class Keyless(unittest.TestCase):
         try:
             a=page('a',{**d,'sets':[local]})
             b=page('b',{**d,'sets':[remote]},True)
-            enroll(a,'alpha@fixture.invalid')
+            if not automatic:enroll(a,'alpha@fixture.invalid')
             a.get_by_role('button',name='切换训练人，当前：合成甲').click()
             expect(a.get_by_role('button',name='切换训练人，当前：合成乙')).to_be_visible()
             expect(a.locator('.today-view .day-count strong')).to_have_text('1')
-            enroll(b,'beta@fixture.invalid')
+            if not automatic:enroll(b,'beta@fixture.invalid')
             expect(b.locator('.today-view .day-count strong')).to_have_text('1')
+            if automatic:
+                self.assertFalse(any(path=='/auth/v1/token' for who in calls for path,_,_ in calls[who]))
+                self.assertFalse(any(path.endswith('/easy_lite_pull') or path.endswith('/easy_lite_push') for who in calls for path,_,_ in calls[who]))
             self.assertEqual(consent,{A,B})
             self.assertEqual(ready,{A,B})
             for p in [a,b]:

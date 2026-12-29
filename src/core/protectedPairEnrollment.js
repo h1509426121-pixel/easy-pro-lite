@@ -219,3 +219,49 @@ export async function enrollKeylessPair({storage,apiFactory=createAccountPartner
     fail('未能确认原双人账号及档案，原记录保留。')
   }
 }
+
+// Automatic continuation of an already authenticated, pre-reviewed original
+// shared archive. Local names/IDs and the legacy room secret are NOT proof of
+// identity. A missing/revoked device session never grants remote access.
+export function canResumeExistingKeylessPair(storage,enabled=KEYLESS_PAIR_ENABLED){
+ if(!enabled)return false
+ try{
+   const raw=storage.getItem(SESSION),lease=storage.getItem(LEASE),doc=parse(storage.getItem(STORE_KEY))
+   const owner=raw&&parse(raw)?.user_id
+   return storage.getItem(PROTECTED_PAIR_CONFIG_KEY)===null&&validId(owner)&&sessionMatches(raw,lease,owner)&&
+     !validateDocument(doc)&&doc.profiles.length===2&&new Set(doc.profiles.map(p=>p.id)).size===2
+ }catch{return false}
+}
+export async function resumeExistingKeylessPair({storage,apiFactory=createAccountPartnerV2,enabled=KEYLESS_PAIR_ENABLED}={}){
+ if(!canResumeExistingKeylessPair(storage,enabled))return false
+ try{
+   const docRaw=storage.getItem(STORE_KEY),cloudRaw=storage.getItem(CLOUD_KEY),lease=storage.getItem(LEASE)
+   if(storage.getItem(PROTECTED_PAIR_CONFIG_KEY)!==null||!docRaw||!lease)return false
+   const doc=parse(docRaw),cloud=cloudRaw===null?{}:parse(cloudRaw)
+   if(validateDocument(doc)||!TRAINING_ARRAYS.every(k=>Array.isArray(doc[k]))||doc.profiles.length!==2||!object(cloud))return false
+   const ids=doc.profiles.map(p=>p.id).sort()
+   if(new Set(ids).size!==2||ids.some(id=>typeof id!=='string'||!id))return false
+   const api=apiFactory({storage,enabled:true,timeoutMs:5000}),owner=api.localIdentity()
+   if(!validId(owner)||!sessionMatches(storage.getItem(SESSION),lease,owner))return false
+   const stable=()=>storage.getItem(STORE_KEY)===docRaw&&storage.getItem(CLOUD_KEY)===cloudRaw&&
+     storage.getItem(PROTECTED_PAIR_CONFIG_KEY)===null&&storage.getItem(LEASE)===lease&&
+     sessionMatches(storage.getItem(SESSION),lease,owner,{requireFresh:true})&&api.localIdentity()===owner
+   const me=await api.restore()
+   if(me?.user_id!==owner||me.active===false||me.must_change_password!==false||me.is_anonymous===true||!stable()) return false
+   const info=await api.keylessPairInfo(owner)
+   const samePair=v=>validId(v?.pair_id)&&Array.isArray(v.profile_ids)&&v.profile_ids.length===2&&
+     JSON.stringify([...v.profile_ids].sort())===JSON.stringify(ids)&&ids.includes(v.own_profile_id)
+   if(!samePair(info)||!stable())return false
+   const route=keylessRoute(info.pair_id)
+   const joined=info.consented===true?info:await api.keylessPairJoin(ids,owner)
+   if(!samePair(joined)||joined.pair_id!==info.pair_id||joined.own_profile_id!==info.own_profile_id||joined.consented!==true||!stable())return false
+   if(!Array.isArray(await api.pairPull(route,0,owner))||!stable())return false
+   const markerRaw=JSON.stringify({format:FORMAT,ownerId:owner,roomKey:route,endpoint:ENDPOINT})
+   const nextCloud=JSON.stringify({endpoint:ENDPOINT,anonKey:'',roomKey:route,offline:false,cursor:0,lastPushAt:'',stamps:object(cloud.stamps)?cloud.stamps:{}})
+   storage.setItem(PROTECTED_PAIR_CONFIG_KEY,markerRaw)
+   if(storage.getItem(PROTECTED_PAIR_CONFIG_KEY)!==markerRaw||storage.getItem(STORE_KEY)!==docRaw||storage.getItem(CLOUD_KEY)!==cloudRaw||
+      storage.getItem(LEASE)!==lease||api.localIdentity()!==owner)return false
+   storage.setItem(CLOUD_KEY,nextCloud)
+   return storage.getItem(CLOUD_KEY)===nextCloud&&readProtectedPairConfig(storage).status==='ready'
+ }catch{return false}
+}

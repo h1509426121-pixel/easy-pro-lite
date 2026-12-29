@@ -13,6 +13,7 @@ import './ux-onboarding.css'
 import { singleWriterPage, guardStorage, StorageAccessError } from './core/singleWriter.js'
 import { STORE_KEY, BACKUP_KEY, DEVICE_KEY, CORRUPT_KEY } from './core/store.js'
 import { CLOUD_KEY } from './core/cloudSync.js'
+import { canResumeExistingKeylessPair, resumeExistingKeylessPair } from './core/protectedPairEnrollment.js'
 import { createUpgradeRescue, ensureUpgradeSnapshot } from './core/upgradeSnapshot.js'
 import { version } from '../package.json'
 import { RecoveryRawActions } from './components/RecoveryExport.jsx'
@@ -81,6 +82,10 @@ function UpgradeRecoveryGate({ loadRescue }) {
   </main>
 }
 
+function PairResumeGate(){
+  useEffect(()=>{window.EasyProShell?.markReady?.()},[])
+  return <main className="boot"><p>正在打开训练记录…</p></main>
+}
 function StorageAccessGate() {
   return <GateMessage title="无法访问本机存储"
     detail="训练数据暂时无法读取，本页不会写入或同步。请允许应用或浏览器访问本机存储后重新检查，不要清除本站或应用数据。"
@@ -133,6 +138,15 @@ const gate = singleWriterPage({
         if (canWrite()) root.render(<UpgradeRecoveryGate loadRescue={()=>createUpgradeRescue(options)} />)
         return
       }
+      if(!canWrite())return
+    }
+    // A valid, retained account session may resume the exact original pair
+    // without an interactive login. Never invent credentials from local IDs.
+    // A native OTA watchdog only needs a safe committed startup frame; the
+    // usual local experience continues when the route cannot be authenticated.
+    if(!fresh && canResumeExistingKeylessPair(storage)) {
+      root.render(<PairResumeGate />)
+      await resumeExistingKeylessPair({storage})
       if(!canWrite())return
     }
     const renderApp = (initialPlanIntent, accountEntry = false) => root.render(
