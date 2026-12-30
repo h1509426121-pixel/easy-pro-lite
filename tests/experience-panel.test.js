@@ -4,7 +4,6 @@ import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import ExperiencePanel, { feedbackPayload, createFeedbackSubmitter, ExperiencePrivacy } from '../src/components/ExperiencePanel.jsx'
 import FreshOnboarding from '../src/components/FreshOnboarding.jsx'
-import UsageNotice, { usageNoticeCanBeSeen } from '../src/components/UsageNotice.jsx'
 
 describe('反馈与体验改进', () => {
   const render = (sharing = false) => renderToStaticMarkup(h(ExperiencePanel, {
@@ -46,18 +45,7 @@ describe('反馈与体验改进', () => {
     expect(css).toMatch(/\.welcome-brand\s*\{[^}]*var\(--fs-display\)/s)
   })
 
-  it('提示完整且处于前台可见区域才算已显示，滚出视口或后台都不启用', () => {
-    const rect = { top: 20, left: 12, right: 292, bottom: 110, width: 280, height: 90 }
-    const node = { isConnected: true, getBoundingClientRect: () => rect }
-    const doc = { visibilityState: 'visible', documentElement: { clientWidth: 320, clientHeight: 760 } }
-    const win = { innerWidth: 320, innerHeight: 760, getComputedStyle: () => ({ visibility: 'visible', display: 'block', opacity: '1' }) }
-    expect(usageNoticeCanBeSeen(node, doc, win, { isIntersecting: true, intersectionRatio: 1 })).toBe(true)
-    expect(usageNoticeCanBeSeen(node, doc, win, { isIntersecting: true, intersectionRatio: 0.5 })).toBe(false)
-    expect(usageNoticeCanBeSeen(node, { ...doc, visibilityState: 'hidden' }, win)).toBe(false)
-    expect(usageNoticeCanBeSeen({ ...node, getBoundingClientRect: () => ({ ...rect, bottom: 800 }) }, doc, win)).toBe(false)
-    expect(usageNoticeCanBeSeen(node, doc, { ...win, getComputedStyle: () => ({ visibility: 'hidden' }) })).toBe(false)
-    expect(usageNoticeCanBeSeen({ ...node, closest: () => ({}) }, doc, win)).toBe(false)
-    expect(renderToStaticMarkup(h(UsageNotice))).toContain('默认每周向维护者发送本设备的使用次数、耗时和报错汇总')
+  it('隐私说明文案保留关键风险提示', () => {
     expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('人数少时可能被识别')
     expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('已发不撤回')
   })

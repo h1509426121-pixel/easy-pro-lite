@@ -16,6 +16,7 @@ import { FRIEND_TRIAL_ENABLED as FRIEND_PRODUCT_ENABLED, isTrialGuest } from '..
 import { PROTECTED_PAIR_CONFIG_KEY } from '../core/protectedPairConfig.js'
 import { DEVICE_RECOVERY_ENABLED, DEVICE_RECOVERY_KEY, checkDeviceRecovery, disableDeviceRecovery, isDeviceToken, reportDeviceReady, revokeDevice } from '../core/deviceRecovery.js'
 import { commitDevice, commitDocument, openSession, replaceDocument, resolveProfileId, storageErrorText } from './session.js'
+import { recordUsage } from '../core/experienceMetrics.js'
 
 const StoreContext = createContext(null)
 const ENV = import.meta.env || {}
@@ -187,6 +188,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
         if(next.profiles.length!==documentRef.current.profiles.length||next.profiles.some(p=>!documentRef.current.profiles.some(old=>old.id===p.id)))invalidateGuestOrigin()
         disk.current.doc = commitDocument(store, next)
       } catch (error) {
+        if (error?.name !== 'QuotaExceededError') recordUsage('storage_error')
         return fail(storageErrorText(error))
       }
       documentRef.current = next
@@ -210,6 +212,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
         setSession((current) => ({ ...current, device: next }))
         return true
       } catch (error) {
+        if (error?.name !== 'QuotaExceededError') recordUsage('storage_error')
         setNotice(storageErrorText(error))
         return false
       }
@@ -234,6 +237,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
       setSync({ status: 'off', message: '' })
       return true
     } catch (error) {
+      if (error?.name !== 'QuotaExceededError') recordUsage('storage_error')
       setNotice(storageErrorText(error))
       return false
     }
@@ -241,11 +245,13 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
 
   const importText = useCallback(
     (text, { expectedDocument, expectedCloud } = {}) => {
+      let writing = false
       try {
         if (expectedDocument !== undefined && documentRef.current !== expectedDocument) throw new Error('本机记录已更新，请重新核对备份后再恢复')
         if (expectedCloud && ['roomKey', 'endpoint', 'anonKey', 'offline'].some(key => cloudRef.current[key] !== expectedCloud[key])) throw new Error('同步设置已更新，请重新核对备份后再恢复')
         // 先拒绝无效备份，再持久停用同步，最后才写入；停用失败绝不能把新资料放进旧房间。
         parseBackup(text)
+        writing = true
         assertDocumentSafe()
         invalidateGuestOrigin()
         if (!disconnectCloud()) return false
@@ -257,6 +263,7 @@ export function StoreProvider({ storage, children, syncFetch, syncRouteActive, o
         setNotice('备份已恢复到本机；云同步保持关闭。')
         return true
       } catch (error) {
+        if (writing && error?.name !== 'QuotaExceededError') recordUsage('storage_error')
         setNotice(storageErrorText(error))
         return false
       }

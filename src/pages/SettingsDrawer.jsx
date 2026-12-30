@@ -104,7 +104,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const [logoutError, setLogoutError] = useState('')
   const logoutBusy = useRef(false)
   const [loggingOut,setLoggingOut]=useState(false)
-  const logoutAccount=async()=>{if(logoutBusy.current)return;logoutBusy.current=true;setLoggingOut(true);setLogoutError('');try{await buddyService?.onLogout?.()}catch(e){setLogoutError(e?.message||'未能退出，请重试。')}finally{logoutBusy.current=false;setLoggingOut(false)}}
+  const logoutAccount=async()=>{if(logoutBusy.current)return;logoutBusy.current=true;setLoggingOut(true);setLogoutError('');try{await buddyService?.onLogout?.()}catch(e){if(latest.current?.open!==false&&['backup','profiles'].includes(latest.current?.view))setLogoutError(e?.message||'未能退出，请重试。')}finally{logoutBusy.current=false;setLoggingOut(false)}}
   const renameId = renameTarget?.id
   const confirmId = confirmTarget?.id
   const [menu, setMenu] = useState(null)
