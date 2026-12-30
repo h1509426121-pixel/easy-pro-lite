@@ -128,7 +128,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const picker = usePicker(openPicker)
   const date = usePicker(openDate)
   // 通用档案的当日决定随训练档案备份；旧映射档案仍使用原本的本机设置。
-  const decisions = dayDecisionProjection(document, device, profile.id, day)
+  const decisions = useMemo(() => dayDecisionProjection(document, device, profile.id, day), [document, device, profile.id, day])
   const { overrideWeekday, plan: scheduled } = decisions
   const durableDay = usesDurableDayDecisions(profile)
   const saveDayDecision = (command, source = document) => {
@@ -164,8 +164,9 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
     })
   const moveOptions = useMemo(() => trainingMovementOptions(document.movements, { document, gymMode }), [document, gymMode])
   const freeOptions = useMemo(() => movementPickerOptions(moveOptions, { gymMode }), [moveOptions, gymMode])
-  const todaySets = orderedSets(document.sets.filter((set) => set.profileId === profile.id && set.day === day))
-  const sports = document.sports.filter((sport) => sport.profileId === profile.id && sport.day === day)
+  const setsUpToDay = useMemo(() => document.sets.filter((set) => set.day <= day), [document.sets, day])
+  const todaySets = useMemo(() => orderedSets(document.sets.filter((set) => set.profileId === profile.id && set.day === day)), [document.sets, profile.id, day])
+  const sports = useMemo(() => document.sports.filter((sport) => sport.profileId === profile.id && sport.day === day), [document.sports, profile.id, day])
   const today = localDate()
   // 这一页也能翻到别的日期（补录、看历史），文案里的「今天」只在真的是今天时才说。
   const isToday = day === today
@@ -177,17 +178,17 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   // A configured week can still have an empty (non-rest) day. Recording is
   // equally direct on that day; keep plan-day swapping available if configured.
   const freeTraining = unconfigured || (isToday && !scheduled.day.isFreeDay && !scheduled.moves.length)
-  const completedToday = todaySets.filter(isCountablePlanSet).length
-  const warmupToday = todaySets.filter(set=>set.setType==='warmup' && !pendingSet(set)).length
-  const plan = recordView ? { ...scheduled, day: { isFreeDay: false, moves: [] }, moves: [] } : scheduled
+  const completedToday = useMemo(() => todaySets.filter(isCountablePlanSet).length, [todaySets])
+  const warmupToday = useMemo(() => todaySets.filter(set=>set.setType==='warmup' && !pendingSet(set)).length, [todaySets])
+  const plan = useMemo(() => recordView ? { ...scheduled, day: { isFreeDay: false, moves: [] }, moves: [] } : scheduled, [recordView, scheduled])
   // 不改周计划模板，通用档案按具体方案和当天槽位保存。
   const skippedForDay = decisions.skippedForDay
-  const activeMoves = plan.moves.filter((entry) => !skippedForDay[entry.move.id])
-  const skippedMoves = plan.moves.filter((entry) => skippedForDay[entry.move.id])
+  const activeMoves = useMemo(() => plan.moves.filter((entry) => !skippedForDay[entry.move.id]), [plan.moves, skippedForDay])
+  const skippedMoves = useMemo(() => plan.moves.filter((entry) => skippedForDay[entry.move.id]), [plan.moves, skippedForDay])
   // 被跳过的动作不计入当天目标，也不再拖累进度；全部跳过时不算「已完成」。
-  const { total, done, percent, full } = planCompletion(activeMoves)
+  const { total, done, percent, full } = useMemo(() => planCompletion(activeMoves), [activeMoves])
   const moveNodes = useRef(new Map())
-  const incomplete = isToday ? nextIncompleteMove(activeMoves) : null
+  const incomplete = useMemo(() => isToday ? nextIncompleteMove(activeMoves) : null, [isToday, activeMoves])
   const jumpToIncomplete = () => {
     const node = incomplete && moveNodes.current.get(incomplete.move.id)
     if (node) node.scrollIntoView({ block: 'nearest', behavior: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
@@ -277,7 +278,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   // 沿用原有备选动作记组入口，不修改计划和历史记录。
   const startAlt = (move) => {
     if (generic) { startChosenAlternative(move, move.altId); return }
-    const altEquipmentId = resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: move.altId }, gymMode })
+    const altEquipmentId = resolveEquipmentForMove(setsUpToDay, { profileId: profile.id, move: { id: move.altId }, gymMode })
     onOpenSet({ movementId: move.altId, equipmentId: altEquipmentId, day, ...intentFor(move) })
   }
 
@@ -309,14 +310,14 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
       filters: freeOptions.filters,
       searchPlaceholder: '搜索动作，或输入新动作名称',
       onPick: (movementId) => {
-        const equipmentId = resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: movementId }, gymMode })
+        const equipmentId = resolveEquipmentForMove(setsUpToDay, { profileId: profile.id, move: { id: movementId }, gymMode })
         onOpenSet({ movementId, equipmentId, day, planSlotId: null })
       },
       // 新建自定义动作：写进档案并给云同步记一笔，然后直接进记组弹层。
       onCreate: (name) => {
         const created = createCustomMovement({ document, name, commit: next => commit(next, { expectedDocument: document }), touch })
         if (!created) return
-        const equipmentId = resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: created.id }, gymMode })
+        const equipmentId = resolveEquipmentForMove(setsUpToDay, { profileId: profile.id, move: { id: created.id }, gymMode })
         onOpenSet({ movementId: created.id, equipmentId, day, planSlotId: null })
       },
     })
@@ -349,23 +350,28 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   </div>
 
   // 今日计划外的已练动作：自由加练记完第 1 组就固定在今日列表里，直接点「记一组」续加，不用再回动作库搜一遍。
-  const plannedSetIds = new Set(plan.moves.flatMap(entry => entry.rows.map(row => row.id)))
-  const freeGroups = []
-  const freeIndex = new Map()
-  for (const set of todaySets) {
-    const key = canonicalMovementId(set.movementId)
-    if (plannedSetIds.has(set.id)) continue
-    if (!freeIndex.has(key)) {
-      freeIndex.set(key, freeGroups.length)
-      freeGroups.push([])
+  const { freeGroups, freeIndex, freeRows } = useMemo(() => {
+    const plannedSetIds = new Set(plan.moves.flatMap(entry => entry.rows.map(row => row.id)))
+    const groups = []
+    const index = new Map()
+    for (const set of todaySets) {
+      const key = canonicalMovementId(set.movementId)
+      if (plannedSetIds.has(set.id)) continue
+      if (!index.has(key)) {
+        index.set(key, groups.length)
+        groups.push([])
+      }
+      groups[index.get(key)].push(set)
     }
-    freeGroups[freeIndex.get(key)].push(set)
-  }
-  const freeRows = freeGroups.flat()
-  const knownOptions = new Set(moveOptions.map(option => option.id))
-  const reusableIds = generic && isToday && !plan.moves.length ? lastSessionMovements(document.sets, profile.id, day).filter(id => knownOptions.has(id) &&
-    !plan.moves.some(entry => canonicalMovementId(entry.move.id) === id || canonicalMovementId(entry.move.altId) === id || canonicalMovementId(plannedAlternative(entry.move)) === id) &&
-    !freeIndex.has(id)) : []
+    return { freeGroups: groups, freeIndex: index, freeRows: groups.flat() }
+  }, [plan.moves, todaySets])
+  const reusableIds = useMemo(() => {
+    if (!(generic && isToday && !plan.moves.length)) return []
+    const knownOptions = new Set(moveOptions.map(option => option.id))
+    return lastSessionMovements(document.sets, profile.id, day).filter(id => knownOptions.has(id) &&
+      !plan.moves.some(entry => canonicalMovementId(entry.move.id) === id || canonicalMovementId(entry.move.altId) === id || canonicalMovementId(plannedAlternative(entry.move)) === id) &&
+      !freeIndex.has(id))
+  }, [generic, isToday, plan.moves, document.sets, profile.id, day, moveOptions, freeIndex, decisions])
   const repeatSelected = device.repeatTrainingDay?.[profile.id] === day
   const repeatMovements = () => {
     const next = { ...device.repeatTrainingDay }
@@ -467,9 +473,9 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             const alternative = plannedAlternative(move)
             const actualMovementId = alternative || move.id
             const actualName = alternative ? movementName(alternative, document.movements) : move.name
-            const equipmentId = generic ? '' : equipmentSupports(subs[move.id], move.id) ? subs[move.id] : resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move, gymMode })
+            const equipmentId = generic ? '' : equipmentSupports(subs[move.id], move.id) ? subs[move.id] : resolveEquipmentForMove(setsUpToDay, { profileId: profile.id, move, gymMode })
             const item = EQUIPMENT_BY_ID[equipmentId]
-            const substituted = generic ? Boolean(alternative) : subs[move.id] != null && subs[move.id] !== defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, gymMode })
+            const substituted = generic ? Boolean(alternative) : subs[move.id] != null && subs[move.id] !== defaultEquipmentForDay(setsUpToDay, { profileId: profile.id, move, day, gymMode })
             const last = generic ? [...rows].reverse().find(row => canonicalMovementId(row.movementId) === canonicalMovementId(actualMovementId)) : rows.at(-1)
             const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
             const lastText = last ? describeSet(last,{missingAsDash:true}) : alternative ? '仅替代今天计划' : plannedTargetText(move.target, target)
@@ -575,10 +581,10 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                 // For explicit-intent profiles, a same-name free group cannot
                 // inherit or reset the unrelated planned row's device override.
                 const freeEquipmentOverride = explicit ? undefined : subs[movementId]
-                const equipmentId = !knownMovement ? '' : recordView ? last.equipmentId : generic ? '' : equipmentSupports(freeEquipmentOverride, movementId) ? freeEquipmentOverride : equipmentSupports(last.equipmentId, movementId) ? last.equipmentId : resolveEquipmentForMove(document.sets.filter(set => set.day <= day), { profileId: profile.id, move: { id: movementId }, gymMode })
+                const equipmentId = !knownMovement ? '' : recordView ? last.equipmentId : generic ? '' : equipmentSupports(freeEquipmentOverride, movementId) ? freeEquipmentOverride : equipmentSupports(last.equipmentId, movementId) ? last.equipmentId : resolveEquipmentForMove(setsUpToDay, { profileId: profile.id, move: { id: movementId }, gymMode })
                 const item = EQUIPMENT_BY_ID[equipmentId]
                 const move = { id: movementId, name }
-                const substituted = knownMovement && !recordView && freeEquipmentOverride != null && freeEquipmentOverride !== defaultEquipmentForDay(document.sets, { profileId: profile.id, move, day, free: true, gymMode })
+                const substituted = knownMovement && !recordView && freeEquipmentOverride != null && freeEquipmentOverride !== defaultEquipmentForDay(setsUpToDay, { profileId: profile.id, move, day, free: true, gymMode })
                 const locate = Boolean(item && !recordView)
                 const Main = locate ? "div" : "button"
                 const Detail = locate ? "button" : "div"

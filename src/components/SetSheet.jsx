@@ -343,7 +343,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
 
   const controlProps = useStepHold(open !== false)
 
-  const ref = reference(draft)
+  const ref = useMemo(() => reference(draft), [document.sets, ownerId, movementId, draft.equipmentId, generic, draft.loadContext, draft.mode, draft.perSide, draft.day, editing?.id])
   // Other or unconfirmed resistance scales are useful reading-only hints.
   // Even a mapped station's different-machine history is not a one-tap copy.
   const historyHint = useMemo(() => ref.aligned ? null : readOnlyLoadReference(document.sets, {
