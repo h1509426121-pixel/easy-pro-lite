@@ -19,7 +19,7 @@ it('guest buddy and backup share a lightweight entry; legacy presentation unaffe
  const service={enabled:true,usernameEnabled:true,onStartTrialRegistration:vi.fn(),backupV3Available:true}
  const buddy=renderToStaticMarkup(h(TrainingBuddies,{service,showHeading:false}))
  expect(buddy).toContain('添加搭子');expect(buddy).not.toContain('登录后可邀请朋友');expect(buddy).not.toContain('开启训练搭子');expect(buddy).not.toContain('name="password"')
- const backup=renderToStaticMarkup(h(PrivateBackupPanel,{service}));expect(backup).toContain('云备份');expect(backup).not.toContain('form')
+ const backup=renderToStaticMarkup(h(PrivateBackupPanel,{service}));expect(backup).toContain('联网自动同步');expect(backup).not.toContain('可开启云备份');expect(backup).not.toContain('form')
  const legacy=renderToStaticMarkup(h(TrainingBuddies,{service:{enabled:true,usernameEnabled:true},showHeading:false}))
  expect(legacy).toContain('添加搭子');expect(service.onStartTrialRegistration).not.toHaveBeenCalled()
 })

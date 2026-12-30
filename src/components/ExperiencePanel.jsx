@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-
-import UsageNotice from './UsageNotice.jsx'
+import { useRef, useState } from 'react'
 
 const categories = [
   { value: 'issue', label: '遇到问题' },
@@ -41,32 +39,12 @@ export function ExperiencePrivacy() {
   </div>
 }
 
-export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsageSharing, markUsageNoticeShown, noticeActive = true }) {
+export default function ExperiencePanel({ sendFeedback }) {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const running = useRef(false)
   const [submit] = useState(() => createFeedbackSubmitter(sendFeedback))
-  const readSharing = () => {
-    try { return readUsageSharing() === true } catch { return false }
-  }
-  const [sharing, setSharing] = useState(readSharing)
-  const [noticeSeen, setNoticeSeen] = useState(false)
-  const [sharingError, setSharingError] = useState('')
-  const [stopFailed, setStopFailed] = useState(false)
-  useEffect(() => {
-    const refresh = () => setSharing(readSharing())
-    window.addEventListener('storage', refresh)
-    return () => window.removeEventListener('storage', refresh)
-  }, [readUsageSharing])
-  const changeSharing = enabled => {
-    let persisted = false
-    try { persisted = setUsageSharing(enabled) === true } catch { /* safe fallback reported below */ }
-    const current = readSharing()
-    setSharing(current)
-    setStopFailed(!enabled && (!persisted || current))
-    setSharingError(persisted && current === enabled ? '' : enabled ? '未能开启发送，请重试。' : '未能保存停止发送的设置，请重试。')
-  }
   const send = async event => {
     event.preventDefault()
     if (running.current || !feedbackPayload({ message })) return
@@ -87,34 +65,16 @@ export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsa
     }
   }
   return (
-    <>
-      <section className="group">
-        <form className="card stack feedback-form" onSubmit={send}>
-          <textarea className="input" aria-label="有什么想改的？" rows={4}
-            style={{ minHeight: 94, maxHeight: 240, overflowY: 'auto' }} maxLength={1000}
-            value={message} placeholder="有什么想改的？" disabled={busy}
-            onChange={event => { if (!running.current) { setMessage(event.target.value); setStatus('') } }} />
-          <button type="submit" className="btn btn-primary" disabled={busy || !feedbackPayload({ message })}>{busy ? '发送中…' : '发送反馈'}</button>
-          {status === 'sent' && <p className="t-sub" role="status">反馈已提交，谢谢！</p>}
-          {status === 'failed' && <p className="error" role="alert">暂未确认提交成功，内容已保留，可以重试。</p>}
-        </form>
-      </section>
-      <section className="group">
-        <div className="card stack experience-sharing-card">
-          <div className="experience-toggle-row">
-            <div className="experience-notice-button"><UsageNotice compact id="experience-sharing-notice" active={noticeActive} onShown={() => {
-              setNoticeSeen(true)
-              try { markUsageNoticeShown?.() } catch { /* local use unaffected */ }
-              setSharing(readSharing())
-            }} /></div>
-            <button type="button" className="experience-toggle" role="switch" aria-label="每周发送使用及报错统计"
-              aria-checked={sharing} disabled={stopFailed || (!sharing && !noticeSeen)}
-              onClick={() => changeSharing(!sharing)}><span aria-hidden="true" /></button>
-          </div>
-          {sharingError && <p className="error" role="alert">{sharingError}</p>}
-          {stopFailed && <button type="button" className="text-btn" onClick={() => changeSharing(false)}>再次停止发送</button>}
-        </div>
-      </section>
-    </>
+    <section className="group">
+      <form className="card stack feedback-form" onSubmit={send}>
+        <textarea className="input" aria-label="有什么想改的？" rows={4}
+          style={{ minHeight: 94, maxHeight: 240, overflowY: 'auto' }} maxLength={1000}
+          value={message} placeholder="有什么想改的？" disabled={busy}
+          onChange={event => { if (!running.current) { setMessage(event.target.value); setStatus('') } }} />
+        <button type="submit" className="btn btn-primary" disabled={busy || !feedbackPayload({ message })}>{busy ? '发送中…' : '发送反馈'}</button>
+        {status === 'sent' && <p className="t-sub" role="status">反馈已提交，谢谢！</p>}
+        {status === 'failed' && <p className="error" role="alert">暂未确认提交成功，内容已保留，可以重试。</p>}
+      </form>
+    </section>
   )
 }

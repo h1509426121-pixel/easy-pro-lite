@@ -11,20 +11,20 @@ describe('反馈与体验改进', () => {
     sendFeedback: vi.fn(), readUsageSharing: () => sharing, setUsageSharing: vi.fn(),
   }))
 
-  it('反馈字段极简、明确收件人、没有自动附带训练信息，状态与关闭选项清晰', () => {
+  it('反馈字段极简、没有自动附带训练信息，且不在前台展示统计开关', () => {
     const html = render()
     expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('反馈及每周统计仅给维护者，不附训练、昵称和身体数据')
     expect(html).toMatch(/maxlength="1000"/i)
     expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('请勿填隐私')
-    expect(html).toContain('role="switch"')
-    expect(html).toContain('aria-checked="false"')
+    expect(html).not.toContain('role="switch"')
+    expect(html).not.toContain('每周发送使用及报错统计')
     expect(html).not.toContain('type="file"')
     expect(html).toMatch(/<button[^>]+type="submit"[^>]+disabled/)
   })
 
-  it('已开启的用户能在同一页随时停止上传', () => {
-    expect(render(true)).toContain('role="switch"')
-    expect(render(true)).toContain('aria-checked="true"')
+  it('后台统计默认开启时前台反馈页依然不展示切换开关', () => {
+    expect(render(true)).not.toContain('role="switch"')
+    expect(render(true)).not.toContain('aria-checked="true"')
   })
 
   it('全屏欢迎页保留品牌、昵称、开始使用和直接恢复入口，分析说明延后', () => {

@@ -90,9 +90,8 @@ class Refine(unittest.TestCase):
                         self.assertEqual(doc_of(p)['sports'][-1]['sportName'],'羽毛球')
                         p.get_by_role('button',name='设置',exact=True).click()
                         p.get_by_role('button',name='反馈建议',exact=True).click()
-                        feedback=p.get_by_role('switch',name='每周发送使用及报错统计')
-                        expect(feedback).to_be_visible()
-                        self.assertEqual(track(feedback)[:4],[44,44,26,'0px'])
+                        expect(p.get_by_role('button',name='发送反馈',exact=True)).to_be_visible()
+                        expect(p.get_by_role('switch',name='每周发送使用及报错统计')).to_have_count(0)
                         self.assertEqual(errors,[])
                     finally:p.close()
 del Shell

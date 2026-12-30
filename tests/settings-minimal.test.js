@@ -6,18 +6,16 @@ import ExperiencePanel, { ExperiencePrivacy } from '../src/components/Experience
 import PrivateBackupPanel from '../src/components/PrivateBackupPanel.jsx'
 const feedback=sharing=>renderToStaticMarkup(h(ExperiencePanel,{sendFeedback:vi.fn(),readUsageSharing:()=>sharing,setUsageSharing:vi.fn()}))
 describe('三个设置页精简',()=>{
- it('一栏文字输入、一个发送按钮、一个开关，无重复说明',()=>{
-   const html=feedback(false)
+ it('反馈页仅保留文字输入与发送按钮，不在前台展示统计开关',()=>{
+   const html=feedback(true)
    expect(html).toContain('placeholder="有什么想改的？"')
-   expect(html).toContain('role="switch"')
-   expect(html).toContain('aria-checked="false"')
-   expect(feedback(true)).toContain('aria-checked="true"')
+   expect(html).toContain('发送反馈')
+   expect(html).not.toContain('role="switch"')
    expect(html).not.toContain('<details')
-   expect(html).not.toMatch(/<details[^>]*\sopen(?:[=>\s])/)
    expect(html).not.toContain('功能建议')
    expect(html).not.toContain('0/1000')
    expect(html).not.toContain('仅发给维护者')
-   expect(html).toContain('每周发送使用及报错统计')
+   expect(html).not.toContain('每周发送使用及报错统计')
    expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('不附训练、昵称和身体数据')
  })
  it('关于页不会开启统计，备份文件入口使用普通语言',()=>{
@@ -29,7 +27,8 @@ describe('三个设置页精简',()=>{
  it('未登录只显示统一登录入口，不展示密码表单',()=>{
    const html=renderToStaticMarkup(h(PrivateBackupPanel,{service:{backupV3Available:true}}))
    expect(html).toContain('登录账号')
-   expect(html).toContain('可开启云备份')
+   expect(html).toContain('联网自动同步')
+   expect(html).not.toContain('可开启云备份')
    expect(html).not.toContain('<input')
    expect(html).not.toContain('11位数字账号')
    expect(html).not.toContain('开启自动备份')

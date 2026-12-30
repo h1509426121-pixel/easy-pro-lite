@@ -14,13 +14,6 @@
 .drawer-body[data-settings-view="backup"] .backup-preview { display: flex; flex-direction: column; gap: 8px; }
 .drawer-body[data-settings-view="backup"] .backup-preview > .row .btn { flex: 1 1 auto; white-space: normal; padding-block: 8px; }
 .drawer-body[data-settings-view="feedback"] .feedback-form { gap: 10px; padding: 12px; box-shadow: none; }
-.drawer-body[data-settings-view="feedback"] .experience-sharing-card { gap: 8px; padding: 3px var(--pad); min-height: 52px; box-shadow: none; }
-.experience-notice-button { display:flex; align-items:center; flex:1; min-width:0; gap:4px; text-align:left; color:var(--ink); background:none; border:0; padding:0; min-height:44px; }
-.experience-notice-button > .icon { flex:none; color:var(--ink-3); }
-.experience-notice-button[aria-expanded="true"] > .icon { transform:rotate(180deg); }
-#experience-privacy { padding-block:8px; border-top:1px solid var(--line); }
-#experience-privacy .t-body { font-size:var(--fs-sub); color:var(--ink-2); }
-.drawer-body[data-settings-view="feedback"] .experience-toggle-row > .list-title { flex: 1; min-width: 0; font-weight: 400; font-size: var(--fs-body); line-height: var(--lh-body); }
 .settings-action-confirm { gap: var(--stack-gap); }
 .settings-action-confirm > .row > .btn { flex: 1; min-width: 0; white-space: normal; }
 .settings-data-info summary { cursor: pointer; list-style: none; }

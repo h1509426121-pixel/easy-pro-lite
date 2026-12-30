@@ -33,7 +33,7 @@ export default function PrivateBackupPanel({service,onOpenLogin}){
  }
  const autoSync=service?.autoSync===true&&Boolean(service.account)
  if(!service?.backupV3Available&&!autoSync)return null
- if(!service.account&&!service.blocked)return <li><button type="button" className="list-row" onClick={onOpenLogin||service.onStartTrialRegistration} disabled={!onOpenLogin&&!service.onStartTrialRegistration}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">可开启云备份</span></span><Icon name="chevron" size={16}/></button></li>
+ if(!service.account&&!service.blocked)return <li><button type="button" className="list-row" onClick={onOpenLogin||service.onStartTrialRegistration} disabled={!onOpenLogin&&!service.onStartTrialRegistration}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">联网自动同步</span></span><Icon name="chevron" size={16}/></button></li>
  const status=privateBackupStatus(service)
  const statusClass=['list-side','backup-status',backupStatusTone(status)].filter(Boolean).join(' ')
  const toggle=()=>{

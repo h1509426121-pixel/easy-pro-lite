@@ -29,7 +29,8 @@ def review(p,source,choice,expected_before):
         expect(view.get_by_text('训练搭子邀请尚未开放，本机训练照常。',exact=True)).to_be_visible()
     p.get_by_role('dialog',name='设置').get_by_role('button',name='关闭',exact=True).click()
 def logout(p):
-    btn(p,'设置').click();p.get_by_text('账号与备份',exact=True).click();p.get_by_text('我的账号',exact=True).click()
+    btn(p,'设置').click();p.get_by_text('账号与备份',exact=True).click()
+    expect(p.locator('[data-settings-view=backup]').get_by_text('我的账号',exact=True)).to_have_count(0)
     btn(p,'退出登录').click();expect(btn(p,'设置')).to_be_visible(timeout=45000)
 def restore(p,expected,source=None):
     base['entry'](p)

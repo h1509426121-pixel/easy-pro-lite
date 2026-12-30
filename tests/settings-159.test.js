@@ -4,11 +4,11 @@ import { describe,it,expect,vi } from 'vitest'
 import ExperiencePanel from '../src/components/ExperiencePanel.jsx'
 import TrainingBuddies from '../src/components/TrainingBuddies.jsx'
 describe('1.0.59 approved settings layout',()=>{
- it('feedback normal state is just entry, send button, truthful sending toggle',()=>{
-   const html=renderToStaticMarkup(h(ExperiencePanel,{sendFeedback:vi.fn(),readUsageSharing:()=>true,setUsageSharing:vi.fn()}))
+ it('feedback normal state is just entry and send button without stats toggle',()=>{
+   const html=renderToStaticMarkup(h(ExperiencePanel,{sendFeedback:vi.fn()}))
    expect(html).toContain('发送反馈')
-   expect(html).toContain('每周发送使用及报错统计')
-   expect(html).toContain('aria-checked="true"')
+   expect(html).not.toContain('每周发送使用及报错统计')
+   expect(html).not.toContain('role="switch"')
    expect(html).not.toContain('仅发给维护者')
    expect(html).not.toContain('<details')
    expect(html).not.toContain('隐私说明')

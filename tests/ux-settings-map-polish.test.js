@@ -51,10 +51,10 @@ describe('地图与设置精修',()=>{
    expect(source).toContain('确认替换本机数据')
    expect(source).not.toContain('<UsageNotice')
  })
- it('反馈维持独立隐私披露，自动同步不新增开关或重复账号表单',()=>{
-   const feedback=renderToStaticMarkup(h(ExperiencePanel,{sendFeedback:vi.fn(),readUsageSharing:()=>false,setUsageSharing:vi.fn()}))
-   expect(feedback).toContain('role="switch"')
-   expect(feedback).toContain('每周发送使用及报错统计')
+ it('反馈页面不展示统计开关，自动同步不新增开关或重复账号表单',()=>{
+   const feedback=renderToStaticMarkup(h(ExperiencePanel,{sendFeedback:vi.fn()}))
+   expect(feedback).not.toContain('role="switch"')
+   expect(feedback).not.toContain('每周发送使用及报错统计')
    expect(renderToStaticMarkup(h(ExperiencePrivacy))).toContain('不附训练、昵称和身体数据')
    const account=renderToStaticMarkup(h(PrivateBackupPanel,{service:{autoSync:true,account:{accountName:'合成'},autoSyncStatus:'等待联网'}}))
    expect(account).toContain('自动同步')

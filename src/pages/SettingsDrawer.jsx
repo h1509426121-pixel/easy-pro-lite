@@ -16,7 +16,6 @@ import PrivateBackupPanel from '../components/PrivateBackupPanel.jsx'
 import AccountBackupRestore from '../components/AccountBackupRestore.jsx'
 import ExperiencePanel from '../components/ExperiencePanel.jsx'
 import { sendFeedback } from '../core/experienceTransport.js'
-import { readUsageSharing, setUsageSharing, markUsageNoticeShown } from '../core/experienceMetrics.js'
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText, syncSummary } from '../components/syncText.js'
@@ -464,7 +463,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   )
                 })}
               </ul>
-              {autoSync&&buddyService?.onLogout&&<button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>}
+              {(!simple||stage2Settings)&&autoSync&&buddyService?.onLogout&&<button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>}
               {!formalAccount && !buddyService?.protectedPair && !preservePairRoster && (document.profiles.length>1||profile.gymMode!=='generic') && <div className="row">
                 <input className="input" value={newName} placeholder="训练人姓名" aria-label="训练人姓名" onChange={(event) => setNewName(event.target.value)} />
                 <button type="button" className="btn btn-ghost" disabled={!newName.trim()} onClick={add}>添加训练人</button>
@@ -538,9 +537,9 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               </ul>}
               {simple&&deviceRecoveryCode&&<p className="t-sub" role="status">设备确认码：<strong>{deviceRecoveryCode}</strong>（不是密码）</p>}
               {!formalAccount && !showLegacySync && !showPrivateBackup && !legacyCollaboration && <p className="t-sub">记录只保存在本机。换手机前请导出备份文件。</p>}
-              {(formalAccount&&buddyService?.account || canLogin&&!showLegacySync&&!buddyService?.blocked || stage2Settings&&(buddyService?.guestArchive||buddyService?.offlineOwner) || showPrivateBackup&&buddyService?.account) && <ul className="list-group">
-                {formalAccount&&buddyService?.account&&<li><button type="button" className="list-row" onClick={()=>{setAccountProfileFromBackup(true);enter('profiles')}}><span className="list-main"><span className="list-title">我的账号</span></span><span className="list-side">{accountName||buddyService.account.accountName||buddyService.account.displayName}</span><Icon name="chevron" size={16}/></button></li>}
-                {!formalAccount&&canLogin&&!showLegacySync&&!buddyService?.blocked&&<li>{simple&&legacyCollaboration&&buddyService?.onEnrollPair?<details className="card stack"><summary className="t-sub">个人账号（独立档案）</summary><button type="button" className="list-row" onClick={()=>openLogin('backup')}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">现有双人记录不会自动转入</span></span><Icon name="chevron" size={16}/></button></details>:<button type="button" className="list-row" onClick={()=>openLogin('backup')}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">{buddyService.localArchiveOnly?'本机旧记录不会自动转入':'可开启云备份'}</span></span><Icon name="chevron" size={16}/></button>}</li>}
+              {((!simple||stage2Settings)&&formalAccount&&buddyService?.account || canLogin&&!showLegacySync&&!buddyService?.blocked || stage2Settings&&(buddyService?.guestArchive||buddyService?.offlineOwner) || showPrivateBackup&&buddyService?.account) && <ul className="list-group">
+                {(!simple||stage2Settings)&&formalAccount&&buddyService?.account&&<li><button type="button" className="list-row" onClick={()=>{setAccountProfileFromBackup(true);enter('profiles')}}><span className="list-main"><span className="list-title">我的账号</span></span><span className="list-side">{accountName||buddyService.account.accountName||buddyService.account.displayName}</span><Icon name="chevron" size={16}/></button></li>}
+                {!formalAccount&&canLogin&&!showLegacySync&&!buddyService?.blocked&&<li>{simple&&legacyCollaboration&&buddyService?.onEnrollPair?<details className="card stack"><summary className="t-sub">个人账号（独立档案）</summary><button type="button" className="list-row" onClick={()=>openLogin('backup')}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">现有搭子记录不会自动转入</span></span><Icon name="chevron" size={16}/></button></details>:<button type="button" className="list-row" onClick={()=>openLogin('backup')}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">{buddyService.localArchiveOnly?'本机旧记录不会自动转入':'联网自动同步'}</span></span><Icon name="chevron" size={16}/></button>}</li>}
                 {stage2Settings && buddyService?.guestArchive && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">本机记录</span><span className="t-sub">账号内的记录仍保留，登录后查看。</span></span></div></li>}
                 {stage2Settings && buddyService?.offlineOwner && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">离线记录</span></span>{buddyService.online&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li>}
                 {showPrivateBackup && buddyService?.account && <PrivateBackupPanel service={buddyService} />}
@@ -564,7 +563,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 </>}
               </ul>
               {simple&&buddyService?.account&&!buddyService?.protectedPair&&<TrainingBuddies service={buddyService} maintenanceOnly/>}
-              {simple&&formalAccount&&!autoSync&&buddyService?.onLogout&&<button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>}
+              {simple&&formalAccount&&buddyService?.onLogout&&<button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>}
               {accountBackupError&&<p className="error" role="alert">{accountBackupError}</p>}
               {!formalAccount && <>
               {orphanRecoveryMessage(document) && <p className="hint" role="status">{orphanRecoveryMessage(document)}</p>}
@@ -599,7 +598,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
             onResetPassword={buddyService.onResetPassword} localArchiveOnly={Boolean(buddyService.localArchiveOnly)}/>}
 
           {view === 'feedback' && (<>
-            <ExperiencePanel sendFeedback={sendFeedback} readUsageSharing={readUsageSharing} setUsageSharing={setUsageSharing} markUsageNoticeShown={markUsageNoticeShown} noticeActive={open} />
+            <ExperiencePanel sendFeedback={sendFeedback} />
             {stage2Settings && <ul className="list-group">{row('关于 Easy Pro', `v${version}`, 'about')}</ul>}
           </>)}
 

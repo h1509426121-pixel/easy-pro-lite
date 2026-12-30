@@ -29,7 +29,7 @@ import { patchSet, validCalendarDay } from './core/schema.js'
 import { planSlotId } from './core/plans.js'
 import { trialSessionFresh } from './core/trainingSessionTiming.js'
 import { trialSessionFor, markTrialSaved, finishTrialSession, undoTrialSaved, dismissTrialReview, commonTrainingSessionEnabled, uniqueOpenedPlanSlot } from './core/friendTrialSession.js'
-import { recordUsage, flushUsageReports, readUsageSharing } from './core/experienceMetrics.js'
+import { recordUsage, flushUsageReports, readUsageSharing, markUsageNoticeShown } from './core/experienceMetrics.js'
 import { sendUsageReport } from './core/experienceTransport.js'
 import { screenUsageMetric } from './core/experienceFlow.js'
 import { localDate, rolloverDay } from './core/date.js'
@@ -287,6 +287,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const [screen, setScreen] = useState(() => initialTrainingScreen(trainingDocument,profile,initialPlanIntent))
   const recordedScreen = useRef(null)
   useEffect(() => {
+    markUsageNoticeShown()
     if (recordedScreen.current === screen) return
     recordedScreen.current = screen
     const metric = screenUsageMetric(screen)
@@ -298,12 +299,14 @@ function TrainingApp({buddyService, initialPlanIntent}) {
     if(error&&!recordedSyncError.current)recordUsage('sync_error')
     recordedSyncError.current=error
   }, [sync?.status])
-  // Only a valid reporting generation enables a network request. No dependency on an account,
-  // room, trainer, or training document. Background errors never block training.
+  // Usage reporting is enabled by default unless explicitly stopped in storage.
+  // No dependency on an account, room, trainer, or training document.
   useEffect(() => {
     let last = -Infinity
     const flush = () => {
-      if(document.visibilityState === 'hidden' || navigator.onLine === false || !readUsageSharing()) return
+      if(document.visibilityState === 'hidden' || navigator.onLine === false) return
+      markUsageNoticeShown()
+      if(!readUsageSharing()) return
       if(Date.now()-last<60_000)return
       last=Date.now();void flushUsageReports(sendUsageReport).catch(()=>{})
     }
