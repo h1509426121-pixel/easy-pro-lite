@@ -563,7 +563,6 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 </li>
                 </>}
               </ul>
-              {simple&&legacyCollaboration&&!buddyService?.protectedPair&&!deviceRecoveryCode&&buddyService?.onEnrollPair&&<details className="card stack"><summary className="t-sub">更多连接选项</summary><ProtectedPairEnrollment enabled onEnroll={buddyService.onEnrollPair} keyless={buddyService.keylessPair} simplified/></details>}
               {simple&&buddyService?.account&&!buddyService?.protectedPair&&<TrainingBuddies service={buddyService} maintenanceOnly/>}
               {simple&&formalAccount&&!autoSync&&buddyService?.onLogout&&<button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>}
               {accountBackupError&&<p className="error" role="alert">{accountBackupError}</p>}

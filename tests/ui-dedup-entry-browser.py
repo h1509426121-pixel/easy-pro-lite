@@ -51,7 +51,7 @@ with sync_playwright() as pw:
  # new guest feedback and about
  c,p=page();p.goto(url);btn(p,'设置').click();simple=p.locator('[data-settings-view=main]').get_attribute('data-simple-sharing')=='true';p.get_by_text('反馈建议' if simple else '帮助与反馈',exact=True).click()
  snap(p,'04-帮助与反馈-默认')
- p.locator('.experience-notice-button').click();snap(p,'05-帮助与反馈-展开说明')
+ expect(p.locator('#experience-privacy')).to_have_count(0)
  if simple:btn(p,'返回').click()
  p.get_by_text('关于 Easy Pro',exact=True).click();expect(p.get_by_text('数据使用',exact=True)).to_have_count(0);snap(p,'06-关于EasyPro')
  c.close()

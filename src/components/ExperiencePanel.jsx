@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
 import UsageNotice from './UsageNotice.jsx'
-import Icon from './Icon.jsx'
 
 const categories = [
   { value: 'issue', label: '遇到问题' },
@@ -52,7 +51,6 @@ export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsa
     try { return readUsageSharing() === true } catch { return false }
   }
   const [sharing, setSharing] = useState(readSharing)
-  const [privacyOpen,setPrivacyOpen]=useState(false)
   const [noticeSeen, setNoticeSeen] = useState(false)
   const [sharingError, setSharingError] = useState('')
   const [stopFailed, setStopFailed] = useState(false)
@@ -104,16 +102,15 @@ export default function ExperiencePanel({ sendFeedback, readUsageSharing, setUsa
       <section className="group">
         <div className="card stack experience-sharing-card">
           <div className="experience-toggle-row">
-            <button type="button" className="experience-notice-button" aria-expanded={privacyOpen} aria-controls="experience-privacy" onClick={()=>setPrivacyOpen(v=>!v)}><UsageNotice compact id="experience-sharing-notice" active={noticeActive} onShown={() => {
+            <div className="experience-notice-button"><UsageNotice compact id="experience-sharing-notice" active={noticeActive} onShown={() => {
               setNoticeSeen(true)
               try { markUsageNoticeShown?.() } catch { /* local use unaffected */ }
               setSharing(readSharing())
-            }} /><Icon name="chevronDown" size={14}/></button>
+            }} /></div>
             <button type="button" className="experience-toggle" role="switch" aria-label="每周发送使用及报错统计"
               aria-checked={sharing} disabled={stopFailed || (!sharing && !noticeSeen)}
               onClick={() => changeSharing(!sharing)}><span aria-hidden="true" /></button>
           </div>
-          {privacyOpen&&<div id="experience-privacy"><ExperiencePrivacy/></div>}
           {sharingError && <p className="error" role="alert">{sharingError}</p>}
           {stopFailed && <button type="button" className="text-btn" onClick={() => changeSharing(false)}>再次停止发送</button>}
         </div>
