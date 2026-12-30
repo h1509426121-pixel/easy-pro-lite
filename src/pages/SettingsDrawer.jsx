@@ -101,9 +101,10 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const [nameDraft, setNameDraft] = useState('')
   const [confirmTarget, setConfirmTarget] = useState(null)
   const [profileError, setProfileError] = useState('')
+  const [logoutError, setLogoutError] = useState('')
   const logoutBusy = useRef(false)
   const [loggingOut,setLoggingOut]=useState(false)
-  const logoutAccount=async()=>{if(logoutBusy.current)return;logoutBusy.current=true;setLoggingOut(true);setProfileError('');try{await buddyService?.onLogout?.()}catch(e){setProfileError(e?.message||'未能退出，请重试。')}finally{logoutBusy.current=false;setLoggingOut(false)}}
+  const logoutAccount=async()=>{if(logoutBusy.current)return;logoutBusy.current=true;setLoggingOut(true);setLogoutError('');try{await buddyService?.onLogout?.()}catch(e){setLogoutError(e?.message||'未能退出，请重试。')}finally{logoutBusy.current=false;setLoggingOut(false)}}
   const renameId = renameTarget?.id
   const confirmId = confirmTarget?.id
   const [menu, setMenu] = useState(null)
@@ -112,6 +113,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const [accountBackupError,setAccountBackupError]=useState('')
   const exportAccountFile=()=>{setAccountBackupError('');try{onAccountBackup?.()}catch(e){setAccountBackupError(e?.message||'未能导出备份，请重试。')}}
   useEffect(()=>{if(open===false||!['backup','main'].includes(view))setAccountBackupError('')},[open,view])
+  useEffect(()=>{if(open===false||!['backup','profiles'].includes(view))setLogoutError('')},[open,view])
   // 弹层菜单回调与文件读取完成时间可能晚于 React 重绘，读取最新已呈现的上下文。
   const latest = useRef(null)
   latest.current = { document, device, cloud, open, view }
@@ -463,7 +465,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   )
                 })}
               </ul>
-              {(!simple||stage2Settings)&&autoSync&&buddyService?.onLogout&&<button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>}
+              {(!simple||stage2Settings)&&autoSync&&buddyService?.onLogout&&<><button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>{logoutError&&<p className="error" role="alert">{logoutError}</p>}</>}
               {!formalAccount && !buddyService?.protectedPair && !preservePairRoster && (document.profiles.length>1||profile.gymMode!=='generic') && <div className="row">
                 <input className="input" value={newName} placeholder="训练人姓名" aria-label="训练人姓名" onChange={(event) => setNewName(event.target.value)} />
                 <button type="button" className="btn btn-ghost" disabled={!newName.trim()} onClick={add}>添加训练人</button>
@@ -533,7 +535,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           {view === 'backup' && (simple || stage2Settings || !formalAccount || showPrivateBackup) && (
             <section className="group stack">
               {simple&& (legacyCollaboration||showLegacySync) && <ul className="list-group">
-                <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{legacyCollaboration?'搭子同步':'自动同步'}</span></span><span className="list-side sync-settings-state" role="status">{simpleSyncLabel}</span></div></li>
+                <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{legacyCollaboration?'搭子同步':'自动同步'}</span></span><span className={`list-side sync-settings-state ${legacyUnknown?'':syncTone}`.trim()} role="status">{simpleSyncLabel}</span></div></li>
               </ul>}
               {simple&&deviceRecoveryCode&&<p className="t-sub" role="status">设备确认码：<strong>{deviceRecoveryCode}</strong>（不是密码）</p>}
               {!formalAccount && !showLegacySync && !showPrivateBackup && !legacyCollaboration && <p className="t-sub">记录只保存在本机。换手机前请导出备份文件。</p>}
@@ -563,7 +565,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 </>}
               </ul>
               {simple&&buddyService?.account&&!buddyService?.protectedPair&&<TrainingBuddies service={buddyService} maintenanceOnly/>}
-              {simple&&formalAccount&&buddyService?.onLogout&&<button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>}
+              {simple&&formalAccount&&buddyService?.onLogout&&<><button type="button" className="btn btn-ghost block" disabled={loggingOut} onClick={logoutAccount}>{loggingOut?'正在退出…':'退出登录'}</button>{logoutError&&<p className="error" role="alert">{logoutError}</p>}</>}
               {accountBackupError&&<p className="error" role="alert">{accountBackupError}</p>}
               {!formalAccount && <>
               {orphanRecoveryMessage(document) && <p className="hint" role="status">{orphanRecoveryMessage(document)}</p>}

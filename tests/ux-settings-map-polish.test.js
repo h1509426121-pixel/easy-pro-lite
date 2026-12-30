@@ -61,5 +61,8 @@ describe('地图与设置精修',()=>{
    expect(account).toContain('等待联网')
    expect(account).not.toContain('开启自动备份')
    expect(account).not.toContain('确认替换本机数据')
+   const failed=renderToStaticMarkup(h(PrivateBackupPanel,{service:{autoSync:true,account:{accountName:'合成'},autoSyncStatus:'未同步'}}))
+   expect(failed).toContain('is-error')
+   expect(failed).toContain('未同步')
  })
 })

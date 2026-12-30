@@ -18,7 +18,7 @@ export function privateBackupStatus(service){
 // Match only known short summaries; do not infer a successful upload.
 function backupStatusTone(status) {
  if(status==='已同步'||status.startsWith('已备份 · '))return 'is-ok'
- if(status==='未完成')return 'is-error'
+ if(status==='未完成'||status==='未同步')return 'is-error'
  if(['待核对','待备份','等待同步','等待联网','同步中','正在同步'].includes(status))return 'is-syncing'
  return ''
 }

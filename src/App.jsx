@@ -295,10 +295,10 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   }, [screen])
   const recordedSyncError = useRef(false)
   useEffect(() => {
-    const error=sync?.status==='error'
+    const error=sync?.status==='error'||buddyService?.autoSyncStatus==='未同步'
     if(error&&!recordedSyncError.current)recordUsage('sync_error')
     recordedSyncError.current=error
-  }, [sync?.status])
+  }, [sync?.status, buddyService?.autoSyncStatus])
   // Usage reporting is enabled by default unless explicitly stopped in storage.
   // No dependency on an account, room, trainer, or training document.
   useEffect(() => {

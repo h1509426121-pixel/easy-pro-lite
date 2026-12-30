@@ -18,18 +18,18 @@ const version=pkg.version
 
 describe('official release candidate policy',()=>{
  it('maintains official package/Pages URL and monotonic metadata',()=>{
-  expect(version).toBe('1.0.88')
+  expect(version).toBe('1.0.89')
   expect([lock.version,lock.packages[''].version]).toEqual([version,version])
   const code=versionCodeFor(version)
-  expect(code).toBe(10088)
+  expect(code).toBe(10089)
   const config=renderAndroidConfig(native,{version,code},officialURL)
   expect(config).toContain('id="io.github.h1509426121pixel.easypro.lite"')
-  expect(config).toContain('version="1.0.88" android-versionCode="10088"')
+  expect(config).toContain('version="1.0.89" android-versionCode="10089"')
   expect(config).toContain(officialURL)
   expect(config).not.toContain('easypro-friend-trial.localhost')
   expect(trial).toContain('io.github.h1509426121pixel.easypro.lite.friendtrial')
-  expect(verifyBadging("package: name='io.github.h1509426121pixel.easypro.lite' versionCode='10088' versionName='1.0.88'",{version,code})).toBeUndefined()
-  expect(()=>verifyBadging("package: name='io.github.h1509426121pixel.easypro.lite.friendtrial' versionCode='10088' versionName='1.0.88'",{version,code})).toThrow()
+  expect(verifyBadging("package: name='io.github.h1509426121pixel.easypro.lite' versionCode='10089' versionName='1.0.89'",{version,code})).toBeUndefined()
+  expect(()=>verifyBadging("package: name='io.github.h1509426121pixel.easypro.lite.friendtrial' versionCode='10089' versionName='1.0.89'",{version,code})).toThrow()
  })
  it('never allows missing production signing inputs or an unpinned/mismatched previous signer',()=>{
   expect(()=>resolveBuildPolicy({version,eventName:'push',refType:'branch',refName:'main',credentials:{}})).toThrow()
