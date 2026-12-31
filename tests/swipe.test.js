@@ -2,7 +2,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useSwipeTrack } from '../src/hooks/useSwipeTrack.js'
+import { swipeTransitionMs, useSwipeTrack } from '../src/hooks/useSwipeTrack.js'
 
 globalThis.window = { innerWidth: 390 }
 
@@ -183,14 +183,61 @@ describe('横向轨道手势', () => {
     expect(tap.preventDefault).not.toHaveBeenCalled()
   })
 
-  it('翻页时先把目标页写进 --screen，再清空跟手 transform（松手没有反向回抽的一帧）', () => {
+  it('翻页时先把 --track-ms 与目标页写进 --screen，再清空跟手 transform（松手没有反向回抽的一帧）', () => {
     const api = mount(0)
     const written = []
     api.node.style.setProperty = (name, value) => written.push([name, value])
     gesture(api, 300, 100)
-    expect(written).toEqual([['--screen', '1']])
+    expect(written).toHaveLength(2)
+    expect(written[0][0]).toBe('--track-ms')
+    expect(written[0][1]).toMatch(/^\d+ms$/)
+    const ms = Number.parseInt(written[0][1], 10)
+    expect(ms).toBeGreaterThanOrEqual(180)
+    expect(ms).toBeLessThanOrEqual(340)
+    expect(written[1]).toEqual(['--screen', '1'])
     expect(api.onIndex).toHaveBeenCalledWith(1)
     expect(api.node.style.transform).toBe('')
+  })
+
+  it('跟手落位时长随松手速度收敛在 180–340ms，定时到期或取消时清理 --track-ms', () => {
+    expect(swipeTransitionMs(0)).toBe(340)
+    expect(swipeTransitionMs(0.15)).toBe(340)
+    expect(swipeTransitionMs(0.65)).toBe(250)
+    expect(swipeTransitionMs(1.2)).toBe(180)
+
+    vi.useFakeTimers()
+    const now = vi.spyOn(performance, 'now')
+    try {
+      const api = mount(0)
+      const written = []
+      const removed = []
+      api.node.style.setProperty = (name, value) => written.push([name, value])
+      api.node.style.removeProperty = (name) => removed.push(name)
+      const base = { pointerId: 1, pointerType: 'touch', button: 0, target, currentTarget: api.ref.current }
+
+      // 慢速拖动：speed = 0.1 → 340ms
+      now.mockReturnValue(1000)
+      api.handlers.onPointerDown({ ...base, clientX: 300, clientY: 400 })
+      now.mockReturnValue(2000)
+      api.handlers.onPointerMove({ ...base, clientX: 250, clientY: 400 })
+      now.mockReturnValue(3000)
+      api.handlers.onPointerMove({ ...base, clientX: 100, clientY: 400 })
+      api.handlers.onPointerUp({ ...base, clientX: 100, clientY: 400 })
+      expect(written[0]).toEqual(['--track-ms', '340ms'])
+      vi.advanceTimersByTime(380)
+      expect(removed).toContain('--track-ms')
+
+      // 取消手势：立即清理 --track-ms
+      removed.length = 0
+      now.mockReturnValue(4000)
+      api.handlers.onPointerDown({ ...base, clientX: 300, clientY: 400 })
+      api.handlers.onPointerMove({ ...base, clientX: 200, clientY: 400 })
+      api.handlers.onPointerCancel({ ...base, clientX: 0, clientY: 0 })
+      expect(removed).toContain('--track-ms')
+    } finally {
+      now.mockRestore()
+      vi.useRealTimers()
+    }
   })
 
   it('不翻页时绝不写 --screen：取消、捕获丢失与没拖够阈值都只复位', () => {
@@ -206,7 +253,7 @@ describe('横向轨道手势', () => {
     const written = []
     api.node.style.setProperty = (name, value) => written.push([name, value])
     gesture(api, 200, 190)
-    expect(written).toEqual([])
+    expect(written.map(([name]) => name)).toEqual(['--track-ms'])
     expect(api.onIndex).not.toHaveBeenCalled()
     // 真的抬手复位过：跟手 transform 被清空
     expect(api.node.style.transform).toBe('')

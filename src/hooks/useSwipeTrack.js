@@ -8,6 +8,8 @@ const FLING_MIN = 36
 const FLING_SPEED = 0.3
 const TURN_RATIO = 0.3
 
+export const swipeTransitionMs = (speed) => Math.round(Math.max(180, Math.min(340, 340 - Math.max(0, speed - 0.15) * 180)))
+
 // 控件、弹层编辑态与「已放大的地图」不参与切页。
 const blocked = (target) =>
   Boolean(target?.closest?.('.chips, .cal, .chart, .map-buttons, input, textarea, button.step-btn, [data-editing="true"], .map-viewport[data-zoomed="true"]'))
@@ -24,9 +26,17 @@ export function useSwipeTrack({ count, index, onIndex, locked, onProgress }) {
   // 只拦截上一轮横滑补发的 click；新的主指针按下立即解除，键盘激活也不拦。
   const suppressClick = useRef(Number.NEGATIVE_INFINITY)
   const frame = useRef(0)
+  const settleTimer = useRef(0)
   const pending = useRef('')
   const latest = useRef({ index, onIndex, locked, onProgress })
   latest.current = { index, onIndex, locked, onProgress }
+
+  const clearSettleTimer = useCallback(() => {
+    if (settleTimer.current) {
+      clearTimeout(settleTimer.current)
+      settleTimer.current = 0
+    }
+  }, [])
 
   const reset = useCallback((targetIndex = latest.current.index) => {
     const node = ref.current
@@ -42,6 +52,8 @@ export function useSwipeTrack({ count, index, onIndex, locked, onProgress }) {
   }, [])
 
   const onPointerDown = useCallback((event) => {
+    clearSettleTimer()
+    ref.current?.style.removeProperty?.('--track-ms')
     // 新的一次真实按压（即使落在控件或边缘）已经不是上一轮横滑的补发 click。
     if (event.isPrimary !== false && (event.pointerType !== 'mouse' || event.button === 0)) {
       suppressClick.current = Number.NEGATIVE_INFINITY
@@ -58,7 +70,7 @@ export function useSwipeTrack({ count, index, onIndex, locked, onProgress }) {
     if (event.clientX < EDGE || event.clientX > window.innerWidth - EDGE) return
     if (blocked(event.target)) return
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, t: performance.now(), axis: null }
-  }, [])
+  }, [clearSettleTimer, reset])
 
   const onPointerMove = useCallback((event) => {
     const state = drag.current
@@ -107,6 +119,13 @@ export function useSwipeTrack({ count, index, onIndex, locked, onProgress }) {
     if (horizontal) {
       suppressClick.current = performance.now()
       suppressGestureClick(event)
+      const ms = swipeTransitionMs(speed)
+      node.style.setProperty?.('--track-ms', `${ms}ms`)
+      clearSettleTimer()
+      settleTimer.current = setTimeout(() => {
+        settleTimer.current = 0
+        ref.current?.style.removeProperty?.('--track-ms')
+      }, ms + 40)
     }
     const turn = horizontal && (Math.abs(dx) >= (node.clientWidth / count) * TURN_RATIO || (Math.abs(dx) >= FLING_MIN && speed >= FLING_SPEED))
     const next = turn ? latest.current.index + (dx < 0 ? 1 : -1) : -1
@@ -116,18 +135,26 @@ export function useSwipeTrack({ count, index, onIndex, locked, onProgress }) {
     if (page >= 0) node.style.setProperty?.('--screen', String(page))
     reset(page >= 0 ? page : latest.current.index)
     if (page >= 0) latest.current.onIndex(page)
-  }, [count, reset])
+  }, [clearSettleTimer, count, reset])
 
   // 取消一律复位，不翻页。
   const onPointerCancel = useCallback((event) => {
-    if (drag.current && event.pointerId === drag.current.id) reset()
-  }, [reset])
+    if (drag.current && event.pointerId === drag.current.id) {
+      clearSettleTimer()
+      ref.current?.style.removeProperty?.('--track-ms')
+      reset()
+    }
+  }, [clearSettleTimer, reset])
 
   // 子元素（如地图画布）冒泡上来的捕获丢失不算数，只复位不翻页。
   const onLostPointerCapture = useCallback((event) => {
     if (event.target !== event.currentTarget) return
-    if (drag.current && event.pointerId === drag.current.id) reset()
-  }, [reset])
+    if (drag.current && event.pointerId === drag.current.id) {
+      clearSettleTimer()
+      ref.current?.style.removeProperty?.('--track-ms')
+      reset()
+    }
+  }, [clearSettleTimer, reset])
 
   // 横向锁定后用非被动 touchmove 稳住跟手拖动，避免 WebView 抢断成滚动。
   useEffect(() => {
@@ -137,8 +164,11 @@ export function useSwipeTrack({ count, index, onIndex, locked, onProgress }) {
       if (drag.current?.axis === 'x' && event.cancelable) event.preventDefault()
     }
     node.addEventListener('touchmove', onTouchMove, { passive: false })
-    return () => node.removeEventListener('touchmove', onTouchMove)
-  }, [])
+    return () => {
+      clearSettleTimer()
+      node.removeEventListener('touchmove', onTouchMove)
+    }
+  }, [clearSettleTimer])
 
   const onClickCapture = useCallback((event) => {
     if (event.detail !== 0 && performance.now() - suppressClick.current < 400) {

@@ -26,7 +26,7 @@ import DataPage from '../src/pages/DataPage.jsx'
 import DataSheets, { chartDefaultMetric, metricFor, weightUnit, historyMonthRange, daysInMonth, HistoryMonthPicker } from '../src/components/DataSheets.jsx'
 import { createCustomMovement } from '../src/components/createMovement.js'
 import Chrome, { nextProfile, pillText } from '../src/components/Chrome.jsx'
-import MapPage, { liveTransform, readableScale, settledStyle, settledTransform, settleView } from '../src/pages/MapPage.jsx'
+import MapPage, { isDoubleTap, liveTransform, readableScale, settledStyle, settledTransform, settleView } from '../src/pages/MapPage.jsx'
 import SettingsDrawer from '../src/pages/SettingsDrawer.jsx'
 import TrainingPage from '../src/pages/TrainingPage.jsx'
 import { MoveActions, MoveMeta, plannedTargetText, SetProgress } from '../src/pages/TodayView.jsx'
@@ -1518,9 +1518,24 @@ describe('强迫症级 UI 精修', () => {
     const html = render(h(MapPage, { focus: null, layers, onStartSet: noop, onUseAsReplacement: noop }), seeded())
     const node = html.slice(html.indexOf('class="map-content"'))
     expect(node.slice(0, node.indexOf('>'))).not.toContain('scale(')
-    // 合成层只在手势期间临时开
+    // 合成层只在手势或平滑过渡期间临时开
     expect(rule('.map-content')).not.toContain('will-change')
     expect(rule('.map-content.is-gesturing')).toContain('will-change: transform')
+    expect(rule('.map-content.is-animating')).toContain('will-change: transform')
+    expect(rule('.map-content.is-animating')).toContain('transition: transform 220ms')
+    expect(rule('.track')).toContain('var(--track-ms, 340ms)')
+    // 空白区域双击判定边界（300ms / 24px）
+    expect(isDoubleTap({ x: 100, y: 100, t: 1000 }, { x: 112, y: 116, t: 1250 })).toBe(true)
+    expect(isDoubleTap({ x: 100, y: 100, t: 1000 }, { x: 100, y: 100, t: 1300 })).toBe(true)
+    expect(isDoubleTap({ x: 100, y: 100, t: 1000 }, { x: 100, y: 100, t: 1301 })).toBe(false)
+    expect(isDoubleTap({ x: 100, y: 100, t: 1000 }, { x: 125, y: 100, t: 1150 })).toBe(false)
+    expect(isDoubleTap({ x: 100, y: 100, t: 1000 }, { x: 100, y: 100, t: 1000 })).toBe(false)
+    expect(isDoubleTap(null, { x: 100, y: 100, t: 1100 })).toBe(false)
+    // 备注框提供完成键并拦截输入法组合态回车
+    const setSheetSource = readFileSync(join(SRC_DIR, 'components/SetSheet.jsx'), 'utf8')
+    expect(setSheetSource).toContain('enterKeyHint="done"')
+    expect(setSheetSource).toContain('event.nativeEvent.isComposing || event.keyCode === 229')
+    expect(setSheetSource).toContain('if (!event.repeat) event.currentTarget.blur()')
   })
 })
 
@@ -1584,7 +1599,7 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(css).toContain('transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out)')
     expect(css).not.toContain('background-image: linear-gradient(var(--press)')
     expect(css).not.toContain('scale(0.98)')
-    expect(css).toContain('transition: transform 340ms var(--ease-out)')
+    expect(css).toContain('transition: transform var(--track-ms, 340ms) var(--ease-out)')
     expect(css).toContain('animation: sheet-up 320ms var(--ease-out) both')
     expect(css).toContain('animation: drawer-in 320ms var(--ease-out) both')
     expect(css).toContain('animation: backdrop-in 320ms var(--ease-out) both')
@@ -1766,7 +1781,7 @@ describe('低风险使用逻辑回归', () => {
     expect(importer).toMatch(/const changeText = \(value\) => \{[\s\S]*?setParsed\(null\)/)
     expect(importer).toContain('if (!parsed || previewText !== text || open === false || ownerMismatch) return')
     const map = readFileSync(join(SRC_DIR, 'pages/MapPage.jsx'), 'utf8')
-    expect(map).toMatch(/useEffect\(\(\) => \{\s*close\('equipment'\)\s*\}, \[profile.id\]\)/)
+    expect(map).toMatch(/useEffect\(\(\) => \{\s*lastEmptyTap\.current = null\s*close\('equipment'\)\s*\}, \[profile.id\]\)/)
   })
 })
 
@@ -1956,7 +1971,8 @@ describe('低风险微交互：局部视觉反馈', () => {
       '.text-tabs[data-active="1"] button:first-child::before',
     ]) expect(css).toContain(rule)
     expect(css).toContain('animation: none !important; transition: none !important')
-    expect(css).not.toMatch(/\.map-content[^{}]*\{[^}]*transition:/)
+    expect(css).not.toMatch(/\.map-content(?:\.is-gesturing)?\s*\{[^}]*transition:/)
+    expect(css).toMatch(/\.map-content\.is-animating\s*\{[^}]*transition:\s*transform 220ms cubic-bezier\(0\.22, 1, 0\.36, 1\);/)
     const micro = css.slice(css.indexOf('/* 微交互：'), css.indexOf('/* 系统开了「减少动态效果」'))
     expect(micro).not.toMatch(/transition:[^;{}]*\b(?:height|width|all)\s+\d/)
   })

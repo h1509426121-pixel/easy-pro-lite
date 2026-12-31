@@ -85,6 +85,10 @@ export function overviewNameReadable(fontSize, fitScale, lineCount) {
   return fontSize * fitScale >= (lineCount > 2 ? 9.5 : 7.6)
 }
 
+export function isDoubleTap(prev, next, maxMs = 300, maxDist = 24) {
+  return Boolean(prev && next && next.t - prev.t > 0 && next.t - prev.t <= maxMs && Math.hypot(next.x - prev.x, next.y - prev.y) <= maxDist)
+}
+
 /** 手机竖屏示意：390×592 的双行短名称布局；训练凳按需出现，收纳架画符号。 */
 const PortraitMap = memo(function PortraitMap({ visibleIds, selectedId, filtered, fitScale }) {
   return (
@@ -201,6 +205,9 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   // 容器当前真正落盘的倍率：手势中只在这上面叠相对 scale，停稳后再由 commit 把它写成真实尺寸（矢量重绘）。
   const settledScaleRef = useRef(transform.scale)
   const frame = useRef(0)
+  const animTimer = useRef(0)
+  const lastEmptyTap = useRef(null)
+  const wasEquipmentOpen = useRef(equipmentOpen)
   const dirty = useRef(false)
   const sized = useRef(false)
 
@@ -230,13 +237,22 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
     [content.width, content.height],
   )
 
+  const cancelAnimation = useCallback(() => {
+    if (animTimer.current) {
+      clearTimeout(animTimer.current)
+      animTimer.current = 0
+    }
+    contentRef.current?.classList.remove('is-animating')
+  }, [])
+
   // 停稳态：只写位移，容器宽高由 React 按真实倍率重绘——SVG 文字与边线重新按矢量轮廓光栅化，放大也清晰。
   const paint = useCallback((view) => {
+    cancelAnimation()
     transformRef.current = view
     settledScaleRef.current = view.scale
     const node = contentRef.current
     if (node) node.style.transform = settledTransform(view)
-  }, [])
+  }, [cancelAnimation])
 
   // 非手势路径（按钮缩放、定位、夹紧）：写 DOM 的同时同步 state。
   const commit = useCallback(
@@ -245,6 +261,41 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
       setTransform(view)
     },
     [paint],
+  )
+
+  // 非手势平滑定位：只动合成层 transform（220ms），停稳后再切回真实宽高清晰重绘 SVG。
+  const commitAnimated = useCallback(
+    (view) => {
+      const node = contentRef.current
+      const current = transformRef.current
+      const unchanged = Math.abs(view.x - current.x) < 0.5 && Math.abs(view.y - current.y) < 0.5 && Math.abs(view.scale - current.scale) < 0.002
+      const reduced = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+      if (!node || !sized.current || unchanged || reduced) {
+        if (!unchanged || !animTimer.current) commit(view)
+        return
+      }
+      cancelAnimation()
+      if (frame.current) {
+        cancelAnimationFrame(frame.current)
+        frame.current = 0
+      }
+      dirty.current = false
+      node.classList.remove('is-gesturing')
+      transformRef.current = view
+      const nowZoomed = view.scale > fitScale * 1.02
+      zoomedRef.current = nowZoomed
+      if (viewportRef.current) viewportRef.current.dataset.zoomed = nowZoomed ? 'true' : 'false'
+      node.classList.add('is-animating')
+      // Ensure starting transform is flushed before applying the target transform.
+      node.getBoundingClientRect()
+      node.style.transform = liveTransform(view, settledScaleRef.current)
+      animTimer.current = setTimeout(() => {
+        animTimer.current = 0
+        if (contentRef.current === node) node.classList.remove('is-animating')
+        commit(view)
+      }, 230)
+    },
+    [cancelAnimation, commit, fitScale],
   )
 
   // 手势跟手：只改 transformRef 与 DOM（rAF 合帧），手势结束再由 flush 同步 state。
@@ -288,7 +339,10 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
     contentRef.current?.classList.remove('is-gesturing')
   }, [commit])
 
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  useEffect(() => () => {
+    cancelAnimationFrame(frame.current)
+    cancelAnimation()
+  }, [cancelAnimation])
 
   const apply = useCallback(
     (factor, dx, dy, px, py) => {
@@ -311,7 +365,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
     const visible = visibleHeight ?? node.clientHeight * 0.54
     // 缩放从 ref 读最新值：切换模式那一帧的闭包里还是旧模式的缩放，直接用会把平面图放大 5 倍。
     const scale = zoom ? zoomScale : transformRef.current.scale
-    commit(clamp({ scale, x: width / 2 - (b.x + b.width / 2) * scale, y: visible / 2 - (b.y + b.height / 2) * scale }, visible))
+    commitAnimated(clamp({ scale, x: width / 2 - (b.x + b.width / 2) * scale, y: visible / 2 - (b.y + b.height / 2) * scale }, visible))
   }
 
   // 把器械放在「详情卡上方」的黄金可见区：按卡片实际高度算，而不是固定比例。
@@ -327,7 +381,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
       if (!bounds) return
       const current = transformRef.current
       const next = mapCardAdjustment(current, bounds, { width: node.clientWidth, height: visible })
-      if (next.x !== current.x || next.y !== current.y) commit(clamp(next, visible))
+      if (next.x !== current.x || next.y !== current.y) commitAnimated(clamp(next, visible))
     }
   }
 
@@ -388,6 +442,8 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   }, [selectionNonce, selectedId, equipmentOpen])
  
   useEffect(() => {
+    const closing = wasEquipmentOpen.current && !equipmentOpen
+    wasEquipmentOpen.current = equipmentOpen
     // Only reset on a real close, not an unrelated render with a new
     // isOpen callback while a location request is opening the card.
     if (equipmentOpen) return
@@ -395,11 +451,13 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
     pendingCenter.current = null
     setSelectedId('')
     // 卡片关掉后按整个视口把地图夹回原位：开卡时为了给卡片让位把它挪偏了，全览下又拖不回去。
-    commit(settle(transformRef.current))
+    if (closing) commitAnimated(settle(transformRef.current))
+    else commit(settle(transformRef.current))
   }, [equipmentOpen])
 
   // 换人仍关闭旧档案器械详情，保留地图的合法缩放和位置。
   useEffect(() => {
+    lastEmptyTap.current = null
     close('equipment')
   }, [profile.id])
 
@@ -418,10 +476,12 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
 
   const onPointerDown = (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (animTimer.current) commit(transformRef.current)
     const point = local(event)
     // 上一轮若丢了抬起事件，先清掉陈旧指针，否则会被误判成双指或误触发点选。
     if (pointers.current.size > 1) pointers.current.clear()
     pointers.current.set(event.pointerId, point)
+    if (pointers.current.size > 1) lastEmptyTap.current = null
     gesture.current = null
     // 记下屏幕坐标：轨道跟手滑动时画布会跟着手指走，用本地坐标判断会把拖动误认成点选。
     tap.current = pointers.current.size === 1 ? { ...point, clientX: event.clientX, clientY: event.clientY } : null
@@ -460,12 +520,32 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
     // 手指全抬起来了：把手势期间只写在 DOM 上的视图同步回 state（没拖动过就不触发重渲染）。
     if (pointers.current.size === 0) flush()
     if (!isTap) {
+      lastEmptyTap.current = null
       suppressGestureClick(event)
       return
     }
     const hit = window.document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-eq]')
-    // 收纳设施没有 data-eq，不打开详情；训练器械保持原来的点选流程。
-    if (hit && select(hit.dataset.eq)) suppressGestureClick(event)
+    // 收纳设施没有 data-eq，不打开详情；训练器械保持原来的点选流程，零延迟响应。
+    if (hit) {
+      lastEmptyTap.current = null
+      if (select(hit.dataset.eq)) suppressGestureClick(event)
+      return
+    }
+    const nowTap = { x: event.clientX, y: event.clientY, t: performance.now() }
+    if (isDoubleTap(lastEmptyTap.current, nowTap)) {
+      lastEmptyTap.current = null
+      suppressGestureClick(event)
+      if (zoomedRef.current) {
+        commitAnimated(settle({ scale: fitScale, x: 0, y: 0 }))
+      } else {
+        const pt = local(event)
+        const current = transformRef.current
+        const ratio = zoomScale / current.scale
+        commitAnimated(clamp({ scale: zoomScale, x: pt.x - (pt.x - current.x) * ratio, y: pt.y - (pt.y - current.y) * ratio }))
+      }
+      return
+    }
+    lastEmptyTap.current = nowTap
   }
 
   const selected = isOpen('equipment') ? EQUIPMENT_BY_ID[selectedId] : null
@@ -488,7 +568,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
             {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
           </div>
           {(zoomed || Math.abs(transform.y - settle(transform).y) > 2 || (onDisableMap && !pick)) && <div className="map-buttons">
-            {(zoomed || Math.abs(transform.y - settle(transform).y) > 2) && <button type="button" className="text-btn map-reset" aria-label="恢复地图全览" onClick={() => { close('equipment'); commit(settle({ scale: fitScale, x: 0, y: 0 })) }}>全览</button>}
+            {(zoomed || Math.abs(transform.y - settle(transform).y) > 2) && <button type="button" className="text-btn map-reset" aria-label="恢复地图全览" onClick={() => { close('equipment'); commitAnimated(settle({ scale: fitScale, x: 0, y: 0 })) }}>全览</button>}
             {onDisableMap && !pick && <button type="button" className="text-btn" aria-label="关闭这份地图" onClick={onDisableMap}>关闭地图</button>}
           </div>}
         </div>

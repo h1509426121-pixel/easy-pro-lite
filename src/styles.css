@@ -274,7 +274,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .page { position: relative; --training-nav-height: 44px; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
 .page-inner { padding: 0 var(--pad) 16px; }
 /* 4 屏横向轨道：今日 / 周计划 / 地图 / 数据；视口本身不横向溢出，每屏各自滚动。 */
-.track { display: flex; flex: 1; min-height: 0; width: 400%; transform: translateX(calc(var(--screen, 0) * -25%)); transition: transform 340ms var(--ease-out); will-change: transform; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.track { display: flex; flex: 1; min-height: 0; width: 400%; transform: translateX(calc(var(--screen, 0) * -25%)); transition: transform var(--track-ms, 340ms) var(--ease-out); will-change: transform; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
 /* 禁止原生图片拖拽与文字选中：否则浏览器会接管手势并发出 pointercancel，切页被打断。 */
 .track img { -webkit-user-drag: none; }
 .track input, .track textarea { -webkit-user-select: text; user-select: text; }
@@ -793,6 +793,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
    只有手指拖动 / 双指捏合期间才临时开 will-change，保证 60fps 跟手。 */
 .map-content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .map-content.is-gesturing { will-change: transform; }
+.map-content.is-animating { will-change: transform; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
 /* 只让主动展开的器械详情卡浮在画布上；空白区域不拦地图手势。 */
 .map-overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; }
 /* 与搜索框并列的工具组，真实 44px 热区，不用侵入相邻控件的透明扩展区。 */

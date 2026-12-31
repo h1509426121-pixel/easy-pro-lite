@@ -602,7 +602,19 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             )}
             <label className="field">
               <span>备注</span>
-              <input className="input" type="text" value={draft.note} onChange={(event) => patch({ note: event.target.value })} placeholder="可不填" />
+              <input
+                className="input"
+                type="text"
+                enterKeyHint="done"
+                value={draft.note}
+                onChange={(event) => patch({ note: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
+                  event.preventDefault()
+                  if (!event.repeat) event.currentTarget.blur()
+                }}
+                placeholder="可不填"
+              />
             </label>
           </details>
         </div>
