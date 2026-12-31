@@ -16,7 +16,7 @@
 
 .set-machine-tag { min-width:0; overflow-wrap:anywhere; }
 
-/* Optional lightweight setType + RIR row: single-line airy feel, zero forced taps. */
+/* Optional lightweight RIR row: single-line airy feel, zero forced taps. */
 .set-meta-controls { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .set-meta-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .set-meta-label { font-size: var(--fs-cap); color: var(--ink-3); flex: none; }

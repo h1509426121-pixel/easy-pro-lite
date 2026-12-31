@@ -27,7 +27,6 @@ import { sameEntry } from '../core/entryDraft.js'
 import { orderedSets, ordinalOnDay, preferredMode, hasUncertainLoadNote } from '../core/setReference.js'
 import { feedbackForRows } from '../core/trainingFeedback.js'
 import { setMetaSuffix } from '../core/trainingMetricsMeta.js'
-import DailyRecoveryFold from '../components/DailyRecoveryFold.jsx'
 import { usePicker } from '../hooks/usePicker.js'
 import { clearDayOverride, clearSkip, rememberDayOverride, rememberSkip, rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -653,14 +652,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         <button type="button" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={16} />补录动作</button>
         <button type="button" onClick={() => onOpenSport({ day })} aria-label="记其他运动"><Icon name="plus" size={16} />其他运动</button>
       </div>}
-
-      {!previewOnly && (
-        <DailyRecoveryFold
-          profileId={profile.id}
-          day={day}
-          plannedMovementIds={activeMoves.map(entry => entry.move?.id).filter(Boolean)}
-        />
-      )}
 
       {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}

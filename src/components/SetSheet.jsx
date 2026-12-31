@@ -275,7 +275,6 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     const state = { day: ctx.day, equipmentId, loadContext, mode, perSide, note: '' }
     return restoreMapDraft({ ...state, ...prefillFor(reference(state), timed || distance) }, ctx.draft)
   })
-  const [setType, setSetType] = useState(() => (editing ? (editing.setType === 'warmup' || editing.setType === 'work' ? editing.setType : '') : 'work'))
   const [rir, setRir] = useState(() => (editing ? normalizeRir(editing).rir : null))
   const [eqSpecs, setEqSpecs] = useState({})
   useEffect(() => {
@@ -454,7 +453,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       // context; clear the old marker if changing the associated counting mode.
       ...(draft.loadContext || editing?.loadContext ? { loadContext: loadContextOf({ ...draft, movementId }) || null } : {}),
       ...planSetIntentFields({ document, profile, ctx: { ...ctx, profileId: ownerId }, day: draft.day, editing }),
-      ...(setType === 'warmup' || setType === 'work' ? { setType } : {}),
+      ...(editing ? (editing.setType === 'warmup' || editing.setType === 'work' ? { setType: editing.setType } : {}) : { setType: 'work' }),
       ...(rir === null
         ? (editing && editing.rir !== undefined ? { rir: null, rirCapped: null } : {})
         : { rir, ...(rir === 4 ? { rirCapped: true } : { rirCapped: null }) }),
@@ -594,14 +593,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             decProps={controlProps(() => stepReps(-1))}
             incProps={controlProps(() => stepReps(1))}
           />
-          <div className="set-meta-controls" role="group" aria-label="组类型与剩余次数（选填）">
-            <div className="set-meta-line">
-              <span className="set-meta-label">类型</span>
-              <div className="set-inline-pills" role="group" aria-label="组类型">
-                <button type="button" className="set-mini-pill" disabled={ownerMismatch} aria-pressed={setType === 'work'} onClick={() => setSetType('work')}>正式</button>
-                <button type="button" className="set-mini-pill" disabled={ownerMismatch} aria-pressed={setType === 'warmup'} onClick={() => setSetType('warmup')}>热身</button>
-              </div>
-            </div>
+          <div className="set-meta-controls" role="group" aria-label="剩余次数（选填）">
             <div className="set-meta-line">
               <span className="set-meta-label">还能做几次</span>
               <div className="set-inline-pills" role="group" aria-label="剩余次数">
