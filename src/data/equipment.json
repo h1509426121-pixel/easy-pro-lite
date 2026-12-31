@@ -1119,18 +1119,19 @@
         "35"
       ],
       "name": "挂片上斜推胸机",
-      "actionName": "坐姿器械推胸",
+      "actionName": "挂片上斜推胸",
       "suggestedMoves": [
         "machine-chest-press"
       ],
       "primaryMuscles": [
         "胸大肌"
       ],
-      "muscleNote": "胸大肌锁骨部",
+      "muscleNote": "胸大肌上束",
       "floor": 2,
       "zone": "E",
       "category": "machine",
-      "nameStatus": "按器械功能命名",
+      "nameStatus": "已确认",
+      "modelStatus": "Newtech Plate Loaded Incline",
       "locationStatus": "相对位置",
       "bounds": {
         "x": 1135,
@@ -1140,6 +1141,15 @@
       },
       "parentId": null,
       "photoPaths": [],
+      "searchAliases": [
+        "上斜推胸",
+        "上斜",
+        "推胸",
+        "挂片",
+        "挂片式上斜推胸机",
+        "Newtech",
+        "Plate Loaded Incline"
+      ],
       "weightMode": "plates",
       "movementModes": {
         "preset:machine-chest-press": "plates",

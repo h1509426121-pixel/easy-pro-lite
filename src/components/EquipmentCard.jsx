@@ -51,7 +51,7 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
   const fullFamilies = part ? main.filter(family => category(family) === part) : main
   const visibleFamilies = mode === 'full' ? fullFamilies : preview
   const variantEntries = activeFamily?.entries || []
-  const hints = (selected && hintsForMove(selected)) || hintsFor(item)
+  const hints = (moves.length === 1 && item.actionName ? hintsFor(item) : null) || (selected && hintsForMove(selected)) || hintsFor(item)
   const parts = [categoryLabel(hints.category), targetMusclesText(item, selected), locationText(item)].filter(Boolean)
   const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected || movementForEquipment(item.id), day })
   const recordMove = selected || movementForEquipment(item.id)

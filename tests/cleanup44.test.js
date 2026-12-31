@@ -24,7 +24,7 @@ it('默认方案不按姓名猜测，通用模板使用具体动作',()=>{
  expect(templateList().map(t=>t.key)).toEqual(['balanced','blank'])
  expect(JSON.stringify(templateList())).not.toContain('preset:core-training')
 })
-it('肌群可检索，挂片夹胸与配重夹胸各自计重',()=>{
+it('肌群可检索，挂片上斜推胸与配重夹胸各自计重',()=>{
  expect(JSON.stringify(EQUIPMENT)).not.toMatch(/暂定|待核|沿用此前识别/)
  expect(filterEquipment({query:'暂定'})).toHaveLength(0)
  expect(defaultMode('preset:pec-deck-fly','eq-35')).toBe('plates')
