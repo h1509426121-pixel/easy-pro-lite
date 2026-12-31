@@ -12,6 +12,7 @@ import { buddyDisplayLabel } from './core/buddyDisplay.js'
 import RecoveryExport, { ReadableBackupButton, RecoveryHistoryButton } from './components/RecoveryExport.jsx'
 import MapErrorBoundary from './components/MapErrorBoundary.jsx'
 import DataSheets from './components/DataSheets.jsx'
+import HealthDataSheet from './components/HealthDataSheet.jsx'
 import DateSheet from './components/DateSheet.jsx'
 import PickerSheet from './components/PickerSheet.jsx'
 import PlanImportSheet from './components/PlanImportSheet.jsx'
@@ -415,6 +416,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
   const [replaceCtx, setReplaceCtx] = useState(null)
   const [sportCtx, setSportCtx] = useState(null)
   const [bodyCtx, setBodyCtx] = useState(null)
+  const [healthMode, setHealthMode] = useState('recovery')
   const [picker, setPicker] = useState(null)
   const pickerSequence = useRef(0)
   const [dateCtx, setDateCtx] = useState(null)
@@ -751,6 +753,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
             onOpenHistory={() => open('history')}
             onOpenGrowth={() => open('growth')}
             onOpenChart={openChart}
+            onOpenHealth={(mode) => { setHealthMode(mode); open('healthData') }}
           />
         </section>
       </div>
@@ -764,6 +767,13 @@ function TrainingApp({buddyService, initialPlanIntent}) {
         onOpenSport={openSport}
         onOpenBody={openBody}
       />
+      {isMounted('healthData') && (
+        <HealthDataSheet
+          mode={healthMode}
+          open={isOpen('healthData')}
+          onClose={() => close('healthData')}
+        />
+      )}
       </>}
       {/* 弹层用 isMounted 挂载：关掉后还会多留一小会儿播退场动画，open 则告诉它现在该不该退场。 */}
       {target&&isMounted(TRAINING_BUDDY_SELECTOR_LAYER)&&<RecordingTargetSelector targets={targetOptions} currentId={target.id} onSelect={chooseRecordingTarget} onClose={()=>close(TRAINING_BUDDY_SELECTOR_LAYER)} open={isOpen(TRAINING_BUDDY_SELECTOR_LAYER)}/>}

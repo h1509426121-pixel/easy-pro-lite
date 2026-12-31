@@ -26,6 +26,8 @@ import { withoutRecord } from '../core/schema.js'
 import { sameEntry } from '../core/entryDraft.js'
 import { orderedSets, ordinalOnDay, preferredMode, hasUncertainLoadNote } from '../core/setReference.js'
 import { feedbackForRows } from '../core/trainingFeedback.js'
+import { setMetaSuffix } from '../core/trainingMetricsMeta.js'
+import DailyRecoveryFold from '../components/DailyRecoveryFold.jsx'
 import { usePicker } from '../hooks/usePicker.js'
 import { clearDayOverride, clearSkip, rememberDayOverride, rememberSkip, rememberSubstitution } from '../state/session.js'
 import { useStore } from '../state/StoreContext.jsx'
@@ -57,7 +59,7 @@ function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, con
           <li key={set.id} className={review ? 'has-plan-review' : undefined}>
             <button type="button" className="record" disabled={!onEdit} onClick={onEdit ? () => onEdit(set.id) : undefined}>
               <span className="equipment-record-title">第 {ordinal} 组{otherMove && <span className="tag">{actualName}</span>}{onOther && <span className="tag">{equipmentLabel(rowItem)}</span>}</span>
-              <span className="t-sub">{describeSet(set,{missingAsDash:true})}</span>
+              <span className="t-sub">{describeSet(set,{missingAsDash:true})}{(() => { const m = setMetaSuffix(set); return m ? ` · ${m}` : '' })()}</span>
             </button>
             <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => onRemove(set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="close" size={18} />}</button>
             {review && <div className="trial-review-item record-plan-review" role="group" aria-label="确认训练动作">
@@ -651,6 +653,14 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         <button type="button" onClick={startFree} aria-label="选择自由加练动作"><Icon name="plus" size={16} />补录动作</button>
         <button type="button" onClick={() => onOpenSport({ day })} aria-label="记其他运动"><Icon name="plus" size={16} />其他运动</button>
       </div>}
+
+      {!previewOnly && (
+        <DailyRecoveryFold
+          profileId={profile.id}
+          day={day}
+          plannedMovementIds={activeMoves.map(entry => entry.move?.id).filter(Boolean)}
+        />
+      )}
 
       {picker.current && <PickerSheet {...picker.current} onClose={picker.close} />}
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}

@@ -5,6 +5,7 @@ import { categoryLabel, categoryOf, displayName, equipmentSupports, hintsFor, hi
 import { canonicalMovementId, describeSet, equipmentMoves, movementForEquipment, movementName, isTrainingStation } from '../core/movements.js'
 import { compactPreviewLimit, enabledArchiveIds, movementFamilies, previewFamilies } from '../core/movementPresentation.js'
 import { bodyCategoryShortLabel } from '../data/catalog.js'
+import { listEquipmentSpecs, saveEquipmentSpec } from '../core/healthStore.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
 import ChipGroup from './ChipGroup.jsx'
@@ -104,6 +105,25 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
   const familyItems = visibleFamilies.map(family => ({
     value: family.key, label: family.primary.label, variantMenu: family.variants.length > 0,
   }))
+  const [specBar, setSpecBar] = useState('')
+  const [specLoaded, setSpecLoaded] = useState(false)
+  const [specSaved, setSpecSaved] = useState('')
+  const loadSpec = () => {
+    if (specLoaded) return
+    setSpecLoaded(true)
+    listEquipmentSpecs(profile.id).then(map => {
+      const s = map[item.id]
+      if (s && Number.isFinite(s.barWeightKg)) setSpecBar(String(s.barWeightKg))
+      else if (s && Number.isFinite(s.baseWeightKg)) setSpecBar(String(s.baseWeightKg))
+    }).catch(() => {})
+  }
+  const saveSpec = async () => {
+    const num = specBar.trim() === '' ? null : Number(specBar)
+    if (num === null || !Number.isFinite(num) || num < 0) { setSpecSaved('请输入有效公斤数'); return }
+    const field = /杠铃/.test(item.name || '') ? 'barWeightKg' : 'baseWeightKg'
+    await saveEquipmentSpec(profile.id, item.id, { [field]: num, weightUnit: 'kg', loadVerified: true })
+    setSpecSaved(`已确认 ${num} kg（仅影响后续记录）`)
+  }
   const details = (
     <>
       <div className="eq-detail-top">
@@ -122,6 +142,21 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
           <details className="eq-guide" key={`${item.id}:${selected}`}>
             <summary><span>动作指导</span><Icon name="chevronDown" size={14} /></summary>
             <ul className="hints">{hints.lines.map(line => <li key={line}>{line}</li>)}</ul>
+          </details>
+        )}
+        {!storage && (
+          <details className="eq-guide" onToggle={e => { if (e.currentTarget.open) loadSpec() }}>
+            <summary><span>器械参数</span><Icon name="chevronDown" size={14} /></summary>
+            <div className="stack" style={{ paddingTop: 6, gap: 6 }}>
+              <label className="field" style={{ marginTop: 0 }}>
+                <span className="t-cap">空杆/起始阻力（kg，选填）</span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input className="input" type="number" inputMode="decimal" min="0" step="0.5" value={specBar} onChange={e => { setSpecBar(e.target.value); setSpecSaved('') }} placeholder="未确认不假设20kg" />
+                  <button type="button" className="btn btn-sm" onClick={saveSpec}>保存</button>
+                </div>
+              </label>
+              {specSaved && <p className="t-cap" role="status">{specSaved}</p>}
+            </div>
           </details>
         )}
       </div>

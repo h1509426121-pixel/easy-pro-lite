@@ -12,6 +12,8 @@ import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, isDistance, isTimed,
 import { withoutRecord } from '../core/schema.js'
 import { historyDays } from '../core/stats.js'
 import { orderedSetOrdinals } from '../core/setReference.js'
+import { groupTrainingSessions } from '../core/trainingSessionTiming.js'
+import { formatClockTime, setMetaSuffix } from '../core/trainingMetricsMeta.js'
 import { useStore } from '../state/StoreContext.jsx'
 import { BODY_FIELDS } from './BodySheet.jsx'
 import ChipGroup from './ChipGroup.jsx'
@@ -319,8 +321,19 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                       <span className="t-sub">{entry.sets.filter(set=>!isPendingTrainingSet(set)&&set.setType!=='warmup').length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其他运动` : ''}</span>
                       <Icon name="chevron" size={16} />
                     </summary>
-                    {openDays.has(entry.day) && (
-                      <ul className="record-list">
+                    {openDays.has(entry.day) && (() => {
+                      const daySessions = groupTrainingSessions(entry.sets, { profileId: profile.id }).filter(s => s.timeQuality !== 'unknown')
+                      const timedSummary = daySessions.map(s => {
+                        const start = formatClockTime(s.firstAt, s.timezone)
+                        const end = formatClockTime(s.lastAt, s.timezone)
+                        const span = s.spanMinutes !== null && s.spanMinutes > 0 ? `记录跨度约 ${Math.round(s.spanMinutes)} 分钟` : ''
+                        const gap = s.medianIntervalSec !== null ? `中位组间间隔 ${s.medianIntervalSec} 秒` : ''
+                        return [start && end ? `${start}–${end}` : '', span, gap].filter(Boolean).join(' · ')
+                      }).filter(Boolean)
+                      return (
+                      <>
+                        {timedSummary.length > 0 && <p className="t-cap" style={{ padding: '4px 12px 2px' }}>{timedSummary.join(' / ')}</p>}
+                        <ul className="record-list">
                         {orderedSetOrdinals(entry.sets).map(({set, ordinal}) => {
                           const item = EQUIPMENT_BY_ID[set.equipmentId]
                           const knownMovement = typeof set.movementId === 'string' && Boolean(set.movementId.trim())
@@ -329,13 +342,14 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                           const station = item ? equipmentLabel(item) : loadContextLabel(set)
                           const namedStation = item || loadContextOf(set).startsWith('machine:') ? station : ''
                           const score = describeSet(set,{missingAsDash:true})
+                          const meta = setMetaSuffix(set)
                           const editLabel = `编辑 ${set.day} 第 ${ordinal} 组，${name}，${score}${namedStation ? `，${namedStation}` : ''}`
                           return (
                             <li key={set.id}>
                               <button type="button" className="record" disabled={!knownMovement} onClick={knownMovement ? () => onOpenSet({ editId: set.id, profileId: profile.id }) : undefined} aria-label={knownMovement ? editLabel : undefined}>
                                 {/* 带上器械名称：同一个动作在两台器械上练过，行长得一模一样就分不出是哪台。 */}
                                 <span className="equipment-record-title">{name}{station && <span className="tag">{station}</span>}</span>
-                                <span className="t-sub">{score}{set.setType === 'warmup' && ' · 热身'}</span>
+                                <span className="t-sub">{score}{meta ? ` · ${meta}` : ''}</span>
                               </button>
                             </li>
                           )
@@ -349,7 +363,9 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                           </li>
                         ))}
                       </ul>
-                    )}
+                      </>
+                      )
+                    })()}
                   </details>
                 ))}
               </>

@@ -30,7 +30,11 @@ import { FREE_WEIGHT_CONTEXT, loadContextOf, loadContextLabel, machineContext, s
 import { FRIEND_TRIAL_STAGE2_ENABLED } from '../core/friendTrialPhase.js'
 import { personalMachineChoices } from '../core/personalGymMap.js'
 import { trialSessionFor } from '../core/friendTrialSession.js'
-import { trialSessionFresh } from '../core/trainingSessionTiming.js'
+import { assignSetSessionId, trialSessionFresh } from '../core/trainingSessionTiming.js'
+import { RIR_OPTIONS, SET_SCHEMA_VERSION, localTimeZone, normalizeRir } from '../core/trainingMetricsMeta.js'
+import { buildLoadSnapshot } from '../core/loadStandardization.js'
+import { listEquipmentSpecs } from '../core/healthStore.js'
+import { isoNow } from '../core/date.js'
 import { createTrainingFeedback } from '../core/trainingFeedback.js'
 import { recordUsage } from '../core/experienceMetrics.js'
 import { createSetExperience } from '../core/experienceFlow.js'
@@ -271,6 +275,14 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     const state = { day: ctx.day, equipmentId, loadContext, mode, perSide, note: '' }
     return restoreMapDraft({ ...state, ...prefillFor(reference(state), timed || distance) }, ctx.draft)
   })
+  const [setType, setSetType] = useState(() => (editing ? (editing.setType === 'warmup' || editing.setType === 'work' ? editing.setType : '') : 'work'))
+  const [rir, setRir] = useState(() => (editing ? normalizeRir(editing).rir : null))
+  const [eqSpecs, setEqSpecs] = useState({})
+  useEffect(() => {
+    let activeFlag = true
+    listEquipmentSpecs(ownerId).then(specs => { if (activeFlag) setEqSpecs(specs || {}) }).catch(() => {})
+    return () => { activeFlag = false }
+  }, [ownerId])
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
   const saved = useRef(false)
@@ -422,6 +434,11 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       setError(message)
       return
     }
+    const todayIso = localDate()
+    const isBackfill = draft.day !== todayIso
+    const nowStamp = isoNow()
+    const eqSpec = draft.equipmentId ? eqSpecs[draft.equipmentId] : null
+    const snapshot = !editing ? buildLoadSnapshot(eqSpec, { equipmentId: draft.equipmentId, movementId, mode: draft.mode, perSide: draft.perSide }) : undefined
     const fields = {
       profileId: ownerId,
       day: draft.day,
@@ -437,6 +454,21 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       // context; clear the old marker if changing the associated counting mode.
       ...(draft.loadContext || editing?.loadContext ? { loadContext: loadContextOf({ ...draft, movementId }) || null } : {}),
       ...planSetIntentFields({ document, profile, ctx: { ...ctx, profileId: ownerId }, day: draft.day, editing }),
+      ...(setType === 'warmup' || setType === 'work' ? { setType } : {}),
+      ...(rir === null
+        ? (editing && editing.rir !== undefined ? { rir: null, rirCapped: null } : {})
+        : { rir, ...(rir === 4 ? { rirCapped: true } : { rirCapped: null }) }),
+      ...(editing ? {} : {
+        recordedAt: nowStamp,
+        performedAt: isBackfill ? null : nowStamp,
+        recordSource: isBackfill ? 'backfill' : 'live',
+        timeAccuracy: isBackfill ? 'unknown' : 'estimated',
+        timezone: localTimeZone(),
+        sessionId: assignSetSessionId(document.sets, { profileId: ownerId, day: draft.day, performedAt: isBackfill ? null : nowStamp, createdAt: nowStamp }),
+        ...(weighted ? { weightUnit: 'kg' } : {}),
+        ...(snapshot ? { loadSnapshot: snapshot } : {}),
+        schemaVersion: SET_SCHEMA_VERSION,
+      }),
     }
     const record = editing ? null : makeSet(fields)
     const next = editing ? patchSet(document, editing.id, fields) : withSet(document, record)
@@ -562,6 +594,33 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             decProps={controlProps(() => stepReps(-1))}
             incProps={controlProps(() => stepReps(1))}
           />
+          <div className="set-meta-controls" role="group" aria-label="组类型与剩余次数（选填）">
+            <div className="set-meta-line">
+              <span className="set-meta-label">类型</span>
+              <div className="set-inline-pills" role="group" aria-label="组类型">
+                <button type="button" className="set-mini-pill" disabled={ownerMismatch} aria-pressed={setType === 'work'} onClick={() => setSetType('work')}>正式</button>
+                <button type="button" className="set-mini-pill" disabled={ownerMismatch} aria-pressed={setType === 'warmup'} onClick={() => setSetType('warmup')}>热身</button>
+              </div>
+            </div>
+            <div className="set-meta-line">
+              <span className="set-meta-label">还能做几次</span>
+              <div className="set-inline-pills" role="group" aria-label="剩余次数">
+                {RIR_OPTIONS.map(opt => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className="set-mini-pill"
+                    disabled={ownerMismatch}
+                    aria-label={opt.value === 0 ? '力竭' : opt.capped ? '至少还能做4次' : `还能做${opt.label}`}
+                    aria-pressed={rir === opt.value}
+                    onClick={() => setRir(cur => (cur === opt.value ? null : opt.value))}
+                  >
+                    {opt.value === 0 ? '力竭' : opt.capped ? '4+' : String(opt.value)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
           {(!generic || draft.equipmentId) && <div className="set-equipment-row">
             <div className="set-equipment-info">
               <span className="set-equipment-name">{item ? equipmentLabel(item) : '未指定器械'}</span>

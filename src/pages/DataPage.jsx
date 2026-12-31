@@ -31,7 +31,7 @@ export default function DataPage({ active = true, ...actions }) {
   return <DataPageContent {...actions} {...snapshot} />
 }
 
-function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetail, onOpenHistory, onOpenGrowth, onOpenChart }) {
+function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetail, onOpenHistory, onOpenGrowth, onOpenChart, onOpenHealth }) {
   const datedSets = useMemo(() => datedProfileRows(document.sets, profile.id), [document.sets, profile.id])
   const datedSports = useMemo(() => datedProfileRows(document.sports, profile.id), [document.sports, profile.id])
   const recorded = useMemo(() => ({ sets: datedSets.valid, sports: datedSports.valid }), [datedSets, datedSports])
@@ -130,6 +130,21 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
           </ul> : <p className="t-sub">还没有动作记录</p>)}
         </details>}
       </section>
+
+      {onOpenHealth && <section className="card data-infra-card" aria-label="进阶数据与导出">
+        <button type="button" className="entry-row" onClick={() => onOpenHealth('recovery')}>
+          <span>肌群与恢复</span>
+          <Icon name="chevron" size={16} />
+        </button>
+        <button type="button" className="entry-row" onClick={() => onOpenHealth('import')}>
+          <span>健康数据与导入</span>
+          <Icon name="chevron" size={16} />
+        </button>
+        <button type="button" className="entry-row" onClick={() => onOpenHealth('export')}>
+          <span>AI 分析导出</span>
+          <Icon name="chevron" size={16} />
+        </button>
+      </section>}
     </div>
   )
 }

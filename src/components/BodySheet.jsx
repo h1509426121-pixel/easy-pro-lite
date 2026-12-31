@@ -1,9 +1,10 @@
 import { Fragment, useRef, useState } from 'react'
 
 import { conflictMessage, displayedInput, inputDraftValue, parseEntryNumber, sameEntry } from '../core/entryDraft.js'
-import { listDate, localDate } from '../core/date.js'
+import { BODY_EXTRA_NUMERIC_FIELDS, BODY_EXTRA_TEXT_FIELDS, makeBodyStat, withoutRecord, withBodyStat } from '../core/schema.js'
 import { isDataDay } from '../core/dataDates.js'
-import { makeBodyStat, withoutRecord, withBodyStat } from '../core/schema.js'
+import { MEASURE_CONDITIONS } from '../core/healthDataSchema.js'
+import { isoNow, listDate, localDate } from '../core/date.js'
 import { usePicker } from '../hooks/usePicker.js'
 import DateSheet from './DateSheet.jsx'
 import Icon from './Icon.jsx'
@@ -19,17 +20,39 @@ export const BODY_FIELDS = [
   { key: 'hips', label: '臀围（cm）' },
 ]
 
-const hasExtra = (values) => BODY_FIELDS.slice(3).some(({ key }) => parseEntryNumber(values[key]) !== null)
+export const EXTRA_BODY_NUMERIC_FIELDS = [
+  { key: 'height', label: '身高（cm）' },
+  { key: 'leanMass', label: '去脂体重（kg）' },
+  { key: 'fatMass', label: '脂肪重量（kg）' },
+  { key: 'bodyWater', label: '身体水分（%）' },
+  { key: 'bmr', label: '基础代谢（kcal）' },
+  { key: 'visceralFat', label: '内脏脂肪等级（级）' },
+  { key: 'arm', label: '上臂围（cm）' },
+  { key: 'thigh', label: '大腿围（cm）' },
+  { key: 'calf', label: '小腿围（cm）' },
+  { key: 'neck', label: '颈围（cm）' },
+]
 
-const valuesOf = (stat) => Object.fromEntries(BODY_FIELDS.map(({ key }) => [key, stat?.[key] ?? '']))
+const ALL_NUMERIC_FIELDS = [...BODY_FIELDS, ...EXTRA_BODY_NUMERIC_FIELDS]
+
+const hasExtra = (values) =>
+  ALL_NUMERIC_FIELDS.slice(3).some(({ key }) => parseEntryNumber(values[key]) !== null) ||
+  Boolean(values.measureCondition || values.measureDevice)
+
+const valuesOf = (stat) => Object.fromEntries([
+  ...ALL_NUMERIC_FIELDS.map(({ key }) => [key, stat?.[key] ?? '']),
+  ['measureCondition', stat?.measureCondition ?? ''],
+  ['measureDevice', stat?.measureDevice ?? ''],
+])
 
 /** 保存前的校验：全空与负数都不放行（全空会写出一条「未填数值」的垃圾记录）。 */
 export const bodyError = (values) => {
-  const numbers = BODY_FIELDS.map(({ key }) => parseEntryNumber(values[key]))
+  const numbers = ALL_NUMERIC_FIELDS.map(({ key }) => parseEntryNumber(values[key]))
   if (numbers.some(Number.isNaN)) return '请输入有效的数值'
   if (numbers.every((value) => value === null)) return '请至少填写一项'
   if (numbers.some((value) => value !== null && value < 0)) return '数值不能小于 0'
   if (parseEntryNumber(values.bodyFat) > 100) return '体脂率不能超过 100%'
+  if (parseEntryNumber(values.bodyWater) > 100) return '身体水分不能超过 100%'
   return ''
 }
 
@@ -38,7 +61,24 @@ export const bodyError = (values) => {
  * 改日期 = 切换到那一天的记录（载入该日已有数值），保存只写这一天，绝不动到原来那天的数据。
  */
 export function bodyDraftRecord(profileId, day, values, old) {
-  const fresh = makeBodyStat({ profileId, day, ...Object.fromEntries(BODY_FIELDS.map(({ key }) => [key, parseEntryNumber(values[key])])) })
+  const nums = Object.fromEntries(ALL_NUMERIC_FIELDS.map(({ key }) => [key, parseEntryNumber(values[key])]))
+  const extraNums = {}
+  for (const key of BODY_EXTRA_NUMERIC_FIELDS) {
+    if (Number.isFinite(nums[key])) extraNums[key] = nums[key]
+  }
+  const extraText = {
+    ...(values.measureCondition ? { measureCondition: String(values.measureCondition).trim() } : {}),
+    ...(values.measureDevice ? { measureDevice: String(values.measureDevice).trim() } : {}),
+    measuredAt: old?.measuredAt || isoNow(),
+    dataSource: old?.dataSource || 'manual',
+  }
+  const fresh = makeBodyStat({
+    profileId,
+    day,
+    ...Object.fromEntries(BODY_FIELDS.map(({ key }) => [key, nums[key]])),
+    ...extraNums,
+    ...Object.fromEntries(Object.entries(extraText).filter(([k]) => BODY_EXTRA_TEXT_FIELDS.includes(k))),
+  })
   return old ? { ...old, ...fresh, id: old.id } : fresh
 }
 
@@ -81,7 +121,9 @@ function BodySheetForm({ ctx, open, onClose, openDate }) {
     if (pendingDay) setPendingDay('')
     if (confirm) setConfirm(false)
   }
-  const dirty = BODY_FIELDS.some(({ key }) => !Object.is(parseEntryNumber(values[key]), parseEntryNumber(baseline?.[key])))
+  const dirty = ALL_NUMERIC_FIELDS.some(({ key }) => !Object.is(parseEntryNumber(values[key]), parseEntryNumber(baseline?.[key])))
+    || (values.measureCondition || '') !== (baseline?.measureCondition || '')
+    || (values.measureDevice || '') !== (baseline?.measureDevice || '')
 
   // 标题与删除按钮都以「当前日期那条记录」为准。
   const current = baseline ? document.bodyStats.find(stat => stat.id === baseline.id && stat.profileId === ownerId) ?? null : atDay(day)
@@ -148,7 +190,7 @@ function BodySheetForm({ ctx, open, onClose, openDate }) {
               <Icon name="chevronDown" size={16} />
             </button>
           </div>
-          {BODY_FIELDS.map(({ key, label }, index) => (
+          {ALL_NUMERIC_FIELDS.map(({ key, label }, index) => (
             <Fragment key={key}>
               {index === 3 && <button type="button" className="text-btn body-extra-toggle" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>更多身体数据<Icon name="chevronDown" size={16} /></button>}
               {(index < 3 || expanded) && <label className="body-form-row">
@@ -168,6 +210,21 @@ function BodySheetForm({ ctx, open, onClose, openDate }) {
             </label>}
             </Fragment>
           ))}
+          {expanded && <>
+            <label className="body-form-row">
+              <span>测量条件</span>
+              <select className="input" aria-label="测量条件" value={values.measureCondition} onChange={(event) => patch('measureCondition', event.target.value)}>
+                <option value="">未选择</option>
+                {MEASURE_CONDITIONS.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <span className="body-form-unit" />
+            </label>
+            <label className="body-form-row">
+              <span>测量设备</span>
+              <input className="input" type="text" enterKeyHint="done" aria-label="测量设备" value={values.measureDevice} onChange={(event) => patch('measureDevice', event.target.value)} placeholder="选填（如小米体脂秤）" />
+              <span className="body-form-unit" />
+            </label>
+          </>}
         </div>
         {(blocked || error) && <p className="error sheet-inline-error" role="alert">{ownerMismatch ? '原训练人已切换或删除，本次草稿不会记入其他档案。' : initialMissing ? conflictMessage : error}</p>}
         {pendingDay && !blocked && <div style={{ padding: '8px var(--pad)' }} role="group" aria-label="确认切换日期">
@@ -179,7 +236,7 @@ function BodySheetForm({ ctx, open, onClose, openDate }) {
         </div>}
         <footer className="sheet-foot">
           {baseline && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} disabled={blocked || Boolean(pendingDay)} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-primary" disabled={blocked || Boolean(pendingDay) || BODY_FIELDS.every(({ key }) => parseEntryNumber(values[key]) === null)} onClick={save}>保存</button>
+          <button type="button" className="btn btn-lg btn-primary" disabled={blocked || Boolean(pendingDay) || ALL_NUMERIC_FIELDS.every(({ key }) => parseEntryNumber(values[key]) === null)} onClick={save}>保存</button>
         </footer>
       </Sheet>
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}

@@ -15,3 +15,33 @@
 .record-set-sheet .ref-readonly .ref-bar-right strong { white-space: normal; overflow-wrap: anywhere; }
 
 .set-machine-tag { min-width:0; overflow-wrap:anywhere; }
+
+/* Optional lightweight setType + RIR row: single-line airy feel, zero forced taps. */
+.set-meta-controls { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.set-meta-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.set-meta-label { font-size: var(--fs-cap); color: var(--ink-3); flex: none; }
+.set-inline-pills { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.set-mini-pill {
+  min-height: 34px;
+  min-width: 40px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-cap);
+  line-height: 1;
+  touch-action: manipulation;
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+.set-mini-pill[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #111;
+  font-weight: 600;
+}
+.set-mini-pill:disabled { opacity: 0.5; }
+@media (max-width: 360px) {
+  .set-mini-pill { padding: 0 8px; min-width: 36px; }
+}
+

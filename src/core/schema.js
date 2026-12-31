@@ -6,6 +6,7 @@ import { validatePersonalGymMap } from './personalGymMap.js'
 import { TEMPLATES, cloneTemplateDays } from '../data/planTemplates.js'
 import { isoNow } from './date.js'
 import { isIsoStamp } from './syncVersion.js'
+import { sanitizeSetCaptureFields } from './trainingMetricsMeta.js'
 
 export const SCHEMA_VERSION = 1
 export const TRAINING_ARRAYS = ['profiles', 'movements', 'sets', 'activities', 'sports', 'bodyStats', 'plans', 'correctionBackups']
@@ -152,11 +153,13 @@ function setCreatedAt() {
   return new Date(lastSetCreatedAt).toISOString()
 }
 
-export function makeSet({ profileId, day, movementId, movementName, equipmentId = '', mode, weight = null, reps = null, perSide = false, note = '', loadContext, planSlotId, planIntentVersion }) {
+export function makeSet({ profileId, day, movementId, movementName, equipmentId = '', mode, weight = null, reps = null, perSide = false, note = '', loadContext, planSlotId, planIntentVersion, ...rest }) {
   const context = loadContextOf({ movementId, equipmentId, mode, loadContext })
+  const createdAt = setCreatedAt()
+  const extra = sanitizeSetCaptureFields(rest)
   return {
     id: newId(),
-    createdAt: setCreatedAt(),
+    createdAt,
     profileId,
     day,
     movementId,
@@ -170,6 +173,7 @@ export function makeSet({ profileId, day, movementId, movementName, equipmentId 
     ...(context ? { loadContext: context } : {}),
     ...(planIntentVersion === 1 ? { planIntentVersion: 1 } : {}),
     ...(planSlotId === null || (typeof planSlotId === 'string' && planSlotId.length > 0 && planSlotId.length <= 1024) ? { planSlotId } : planIntentVersion === 1 ? { planSlotId: null } : {}),
+    ...extra,
     updatedAt: isoNow(),
   }
 }
@@ -187,8 +191,18 @@ export function makeSport({ profileId, day, sportName, duration = null, intensit
   }
 }
 
-export function makeBodyStat({ profileId, day, weight = null, bodyFat = null, skeletalMuscle = null, chest = null, waist = null, hips = null }) {
+export const BODY_EXTRA_NUMERIC_FIELDS = ['height', 'leanMass', 'fatMass', 'bodyWater', 'bmr', 'visceralFat', 'arm', 'thigh', 'calf', 'neck']
+export const BODY_EXTRA_TEXT_FIELDS = ['measureDevice', 'measuredAt', 'measureCondition', 'dataSource']
+
+export function makeBodyStat({ profileId, day, weight = null, bodyFat = null, skeletalMuscle = null, chest = null, waist = null, hips = null, ...rest }) {
   const num = (v) => (Number.isFinite(v) ? v : null)
+  const extra = {}
+  for (const key of BODY_EXTRA_NUMERIC_FIELDS) {
+    if (Object.hasOwn(rest, key) && Number.isFinite(rest[key]) && rest[key] >= 0) extra[key] = rest[key]
+  }
+  for (const key of BODY_EXTRA_TEXT_FIELDS) {
+    if (typeof rest[key] === 'string' && rest[key].trim()) extra[key] = rest[key].trim().slice(0, 128)
+  }
   return {
     id: `body:${profileId}:${day}`,
     profileId,
@@ -199,6 +213,7 @@ export function makeBodyStat({ profileId, day, weight = null, bodyFat = null, sk
     chest: num(chest),
     waist: num(waist),
     hips: num(hips),
+    ...extra,
     updatedAt: isoNow(),
   }
 }
