@@ -399,7 +399,16 @@
       "mode": "total",
       "muscles": "腹直肌",
       "aliases": [
-        "绳索卷腹"
+        "跪姿拉索卷腹"
+      ]
+    },
+    {
+      "id": "preset:rope-crunch",
+      "name": "绳索卷腹",
+      "mode": "total",
+      "muscles": "腹直肌",
+      "aliases": [
+        "拉索卷腹"
       ]
     },
     {

@@ -18,25 +18,25 @@ afterEach(() => { vi.unstubAllEnvs(); vi.resetModules() })
 describe('stage 1 unified catalog is test-build-only', () => {
   it('keeps normal catalog and raw legacy aliases unchanged', async () => {
     const m = await activate(false)
-    expect(m.movementOptions()).toHaveLength(97)
-    expect(m.movementOptions([], { gymMode:'generic' })).toHaveLength(97)
+    expect(m.movementOptions()).toHaveLength(98)
+    expect(m.movementOptions([], { gymMode:'generic' })).toHaveLength(98)
     for (const eq of Object.keys(confirmed)) expect(m.canonicalMovementId('equipment:'+eq)).toBe('equipment:'+eq)
     expect(m.canonicalMovementId('equipment:eq-26')).toBe('preset:leg-press')
   })
-  it('exposes the same 104 distinct actions, the same labels and search options with or without a map', async () => {
+  it('exposes the same 105 distinct actions, the same labels and search options with or without a map', async () => {
     const m = await activate(true)
     const { movementPickerOptions } = await import('../src/components/movementPicker.js')
     const { filterPickerOptions } = await import('../src/components/PickerSheet.jsx')
     const choices = ['mapped','generic',undefined].map(gymMode => m.movementOptions([], {gymMode}))
-    expect(choices[0]).toHaveLength(104)
-    expect(new Set(choices[0].map(x=>x.id)).size).toBe(104)
+    expect(choices[0]).toHaveLength(105)
+    expect(new Set(choices[0].map(x=>x.id)).size).toBe(105)
     expect(choices[1]).toEqual(choices[0])
     expect(choices[2]).toEqual(choices[0])
     const options = ['mapped','generic',undefined].map((gymMode,i)=>movementPickerOptions(choices[i], {gymMode}))
     expect(options[1]).toEqual(options[0])
     expect(options[2]).toEqual(options[0])
     // Audit every visible/archived action by its exact label, not only a few
-    // examples. The new user's search must find all 104 without needing a map.
+    // examples. The new user's search must find all 105 without needing a map.
     for (const item of choices[0]) {
       const rows=filterPickerOptions(options[0].items,{query:item.name,filter:'',movementList:true})
       expect(rows.some(row=>row.value===item.id),item.name).toBe(true)

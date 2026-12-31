@@ -12,3 +12,8 @@ android/.gradle/
 android-shell/icon.png
 # 分享打包缓存，体积大且与业务无关，不提交
 .trae-html-share-packages/
+
+# Local equipment release screenshots, never package these.
+eq03d_rope_crunch_*.png
+eq35_corrected.png
+__pycache__/

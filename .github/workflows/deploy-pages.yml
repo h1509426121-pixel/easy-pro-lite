@@ -111,6 +111,7 @@ jobs:
           python3 tests/ui-refine-74-browser.py
           python3 tests/ui-single-record-entry-browser.py
           python3 tests/ui-dedup-entry-browser.py
+          python3 tests/eq35-rope-crunch-browser.py
       - name: Candidate-only mobile browser matrices
         if: github.ref == 'refs/heads/release/v1.0.50-preflight'
         env:
@@ -138,6 +139,7 @@ jobs:
           node tests/lite-v4-username-db/reset-permissions.mjs
           node tests/lite-v2-db/account-sync-permissions.mjs
           PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/stage2-buddy-db/permissions.mjs
+          PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/stage2-buddy-db/training-v2.mjs
       - name: Record OTA fingerprint
         id: ota
         run: node -e 'const m = require("./dist/manifest-ota.json"); console.log("version=" + m.version)' >> "$GITHUB_OUTPUT"

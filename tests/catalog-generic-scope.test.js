@@ -78,7 +78,7 @@ describe('通用动作目录的可发现性', () => {
       expect(canonicalMovementId(id)).toBe(id)
     }
     expect(isPerSide('preset:dumbbell-bulgarian-split-squat')).toBe(true)
-    expect(PRESETS).toHaveLength(85)
+    expect(PRESETS).toHaveLength(86)
     expect(equipmentMoves('eq-16')).not.toContain('preset:machine-hip-thrust')
     expect(canonicalMovementId('equipment:eq-16')).toBe('equipment:eq-16')
   })

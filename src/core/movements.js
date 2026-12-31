@@ -73,6 +73,7 @@ const ALIAS = {
   "equipment:eq-01": "preset:lat-pulldown",
   "equipment:eq-04": "preset:machine-lateral-raise",
   "equipment:eq-06": "preset:machine-lateral-raise",
+  // Historical raw ID only: future eq-35 records use movementForEquipment below.
   "equipment:eq-35": "preset:pec-deck-fly",
   "equipment:eq-34": "preset:machine-chest-press",
   "equipment:eq-29": "preset:bench-press",
@@ -130,6 +131,8 @@ export function movementName(movementId, customMovements = []) {
   if (typeof movementId !== 'string' || !movementId) return ''
   if (movementId.startsWith('preset:')) return PRESET_BY_ID[movementId]?.name || '未命名动作'
   if (movementId.startsWith('equipment:')) {
+    // This raw historic movement predates the station correction. Do not rename it.
+    if (movementId === 'equipment:eq-35') return '挂片夹胸机'
     const item = EQUIPMENT_BY_ID[movementId.slice(10)]
     return item?.actionName || item?.name || '未命名动作'
   }

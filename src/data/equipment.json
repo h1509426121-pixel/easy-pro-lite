@@ -495,6 +495,7 @@
         "rope-curl",
         "rope-extension",
         "cable-crunch",
+        "rope-crunch",
         "woodchop",
         "pallof",
         "kickback",
@@ -1117,14 +1118,15 @@
       "legacyCodes": [
         "35"
       ],
-      "name": "挂片夹胸机",
+      "name": "挂片上斜推胸机",
+      "actionName": "坐姿器械推胸",
       "suggestedMoves": [
-        "pec-deck-fly"
+        "machine-chest-press"
       ],
       "primaryMuscles": [
         "胸大肌"
       ],
-      "muscleNote": "胸大肌",
+      "muscleNote": "胸大肌锁骨部",
       "floor": 2,
       "zone": "E",
       "category": "machine",
@@ -1140,6 +1142,7 @@
       "photoPaths": [],
       "weightMode": "plates",
       "movementModes": {
+        "preset:machine-chest-press": "plates",
         "preset:pec-deck-fly": "plates"
       }
     },

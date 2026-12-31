@@ -127,5 +127,73 @@ try{
   await as(B);const saved=(await db.query("select public.easy_v4_lite_sync_pull('0',null) r")).rows[0].r
   for(const p of movements)assert(saved.rows.some(r=>r.value?.movementId===p.id&&r.value?.movementName===p.name))
  })
- console.log('STAGE2 V2 SQL LOCAL 7/7 PASS')
+ await step('eq-35 and independent rope crunch: production-mirror migration, legacy history, actual V2 shared plan and submit, permissions',async()=>{
+  await as(B)
+  const owned=(await db.query("select public.easy_v4_lite_sync_pull('0',null) r")).rows[0].r
+  const scheme=owned.rows.find(x=>x.kind==='scheme'),profile=owned.rows.find(x=>x.kind==='profile')
+  const profileValue={...profile.value};delete profileValue.dayPlanState
+  const catalog=[
+   {id:'equipment:eq-35',name:'器械夹胸',pointId:'eq-35',mode:'plates',perSide:false},
+   {id:'preset:machine-chest-press',name:'坐姿器械推胸',pointId:'eq-35',mode:'plates',perSide:false},
+   {id:'preset:cable-crunch',name:'跪姿绳索卷腹',pointId:'eq-03d',mode:'total',perSide:false},
+   {id:'preset:rope-crunch',name:'绳索卷腹',pointId:'eq-03d',mode:'total',perSide:false},
+  ]
+  const createPayload=m=>({day:time.today,movementId:m.id,movementName:m.name,equipmentId:m.pointId,weight:20,reps:8,mode:m.mode,perSide:m.perSide,note:'',planIntentVersion:1,planSlotId:JSON.stringify([scheme.id,time.weekday,m.id])})
+  const legacyRows=[catalog[0],catalog[2]].map((m,i)=>change('set','old-catalog-'+i,{...createPayload(m),id:'old-catalog-'+i,profileId:B,weight:33+i,day:time.yesterday,createdAt:time.yesterday+'T05:00:00.000Z'}))
+  assert.equal((await push(B,12,[change('profile',B,profileValue,profile.revision),change('scheme',scheme.id,{...scheme.value,days:{[time.weekday]:{isFreeDay:false,moves:catalog.map(({id,name,pointId})=>({id,name,pointId,target:'3组'}))}}},scheme.revision),...legacyRows])).status,'applied')
+  await as(A)
+  const beforePlan=await rpc('today_v2',[B])
+  assert.equal(beforePlan.plan.length,3);assert(!beforePlan.plan.some(m=>m.movementId==='preset:rope-crunch'))
+  await assert.rejects(()=>rpc('submit_v2',[B,'old-catalog-rope',JSON.stringify(createPayload(catalog[3]))]),/INVALID_LITE_MOVEMENT/)
+  await assert.rejects(()=>rpc('submit_v2',[B,'old-catalog-chest',JSON.stringify(createPayload(catalog[1]))]),/INVALID_LITE_EQUIPMENT/)
+
+  await db.exec('reset role')
+  const records=async()=>(await db.query("select p.oid::text oid,p.oid::regprocedure::text name,pg_get_functiondef(p.oid) def,p.proacl,p.prosecdef,p.provolatile,p.proconfig,p.proowner from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('easy_stage2_private','easy_private','public') and p.prokind='f' order by p.oid::regprocedure::text")).rows
+  const before=await records()
+  const migration=await read('../../scripts/sql/easy_stage2_catalog_eq35_rope_crunch.sql')
+  await db.exec(migration)
+  const after=await records()
+  const changed=['easy_stage2_private.public_movement_name(text)','easy_stage2_private.station_supports(text,text)']
+  assert.deepEqual(before.map(({def,...fields})=>fields),after.map(({def,...fields})=>fields))
+  assert.deepEqual(before.filter(r=>!changed.includes(r.name)),after.filter(r=>!changed.includes(r.name)))
+  for(const sig of changed)assert.notEqual(before.find(r=>r.name===sig).def,after.find(r=>r.name===sig).def)
+  await db.exec(migration);assert.deepEqual(await records(),after)
+  const scalar=async(sql,args=[])=>(await db.query(sql,args)).rows[0].v
+  assert.equal(await scalar("select easy_stage2_private.training_key('equipment:eq-35') v"),'preset:pec-deck-fly')
+  assert.equal(await scalar("select easy_stage2_private.public_movement_name('preset:rope-crunch') v"),'绳索卷腹')
+  assert.equal(await scalar("select easy_stage2_private.public_movement_name('preset:cable-crunch') v"),'跪姿绳索卷腹')
+  assert.equal(await scalar("select easy_stage2_private.public_movement_name('preset:invented') v"),null)
+  assert.equal(await scalar("select easy_stage2_private.station_supports('eq-20','preset:rope-crunch') v"),false)
+  assert.equal(await scalar("select easy_stage2_private.station_supports('eq-35','preset:barbell-incline-press') v"),false)
+  for(const m of catalog)assert.equal(await scalar('select easy_stage2_private.station_supports($1,$2) v',[m.pointId,m.id]),true)
+
+  await as(C)
+  await assert.rejects(()=>rpc('today_v2',[B]))
+  await assert.rejects(()=>rpc('submit_v2',[B,'catalog-bad-owner',JSON.stringify(createPayload(catalog[3]))]))
+  await as(A)
+  await assert.rejects(()=>db.query("select easy_stage2_private.public_movement_name('preset:rope-crunch')"))
+  const projected=await rpc('today_v2',[B])
+  assert.equal(projected.plan.length,4)
+  for(const m of catalog)assert.equal(projected.plan.find(x=>x.movementId===m.id).name,m.name)
+  assert.equal(projected.plan.find(x=>x.movementId===catalog[0].id).previous.weight,33)
+  assert.equal(projected.plan.find(x=>x.movementId===catalog[2].id).previous.weight,34)
+  // Neither new action inherits the old fly or kneeling crunch history.
+  assert.equal(projected.plan.find(x=>x.movementId===catalog[1].id).previous,null)
+  assert.equal(projected.plan.find(x=>x.movementId===catalog[3].id).previous,null)
+  await assert.rejects(()=>rpc('submit_v2',[B,'catalog-wrong-slot',JSON.stringify({...createPayload(catalog[3]),planSlotId:createPayload(catalog[2]).planSlotId})]),/STAGE2_PLAN_CHANGED/)
+  await assert.rejects(()=>rpc('submit_v2',[B,'catalog-other-machine',JSON.stringify({...createPayload(catalog[3]),equipmentId:'eq-20'})]),/INVALID_LITE_EQUIPMENT/)
+  for(const [i,m] of catalog.entries()){
+   const row=createPayload(m),clientId='catalog-eq35-rope-'+i
+   const ack=await rpc('submit_v2',[B,clientId,JSON.stringify(row)])
+   assert.equal(ack.duplicate,false)
+   assert.equal((await rpc('submit_v2',[B,clientId,JSON.stringify(row)])).duplicate,true)
+  }
+  // Old V1 still accepts its original exact whitelist, and no migration rewrites rows.
+  const {planIntentVersion,planSlotId,...oldV1}=createPayload(catalog[2])
+  assert.equal((await rpc('submit',[B,'old-client-original-move',JSON.stringify(oldV1)])).duplicate,false)
+  await as(B);const saved=(await db.query("select public.easy_v4_lite_sync_pull('0',null) r")).rows[0].r
+  for(const row of legacyRows)assert.deepEqual(saved.rows.find(r=>r.id===row.id).value,row.value)
+  for(const m of catalog)assert(saved.rows.some(r=>r.value?.movementId===m.id&&r.value?.movementName===m.name&&r.value?.mode===m.mode&&r.value?.perSide===m.perSide&&r.value?.day===time.today))
+ })
+ console.log('STAGE2 V2 SQL LOCAL 8/8 PASS')
 }finally{await db.close()}

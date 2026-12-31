@@ -1,5 +1,5 @@
 // Canonical muscle taxonomy, movement ↔ muscle ↔ joint graph, and strict/lenient load stats.
-// Covers all 109 catalog presets without altering existing preset IDs or
+// Covers all catalog presets without altering existing preset IDs or
 // double-counting multi-muscle movements into total training sets.
 import { canonicalMovementId, EQUIPMENT_BY_ID } from './movements.js'
 import { normalizeSetType, normalizeRir } from './trainingMetricsMeta.js'
@@ -192,6 +192,7 @@ export const PRESET_MUSCLE_MAP = Object.freeze({
   'preset:hanging-knee-raise': m(['腹直肌'], ['腹斜肌', '前臂']),
   'preset:hanging-straight': m(['腹直肌'], ['腹斜肌', '前臂']),
   'preset:cable-crunch': m(['腹直肌'], ['腹斜肌']),
+  'preset:rope-crunch': m(['腹直肌'], ['腹斜肌']),
   'preset:crunch': m(['腹直肌'], []),
   'preset:reverse-crunch': m(['腹直肌'], []),
   'preset:lying-raise': m(['腹直肌'], []),

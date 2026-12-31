@@ -32,7 +32,7 @@ describe('统一动作展示层（不改变记录身份）', () => {
     expect(EQUIPMENT).toHaveLength(50)
   })
   it('多功能器械默认只合并相关变式，区分上斜、平板、侧肩和后肩等动作', () => {
-    for (const [equipmentId, common, other] of [['eq-03d', 12, 8], ['eq-20', 10, 6], ['eq-31', 12, 2], ['eq-33c', 5, 0], ['eq-30a', 7, 0], ['eq-30b', 7, 0]]) {
+    for (const [equipmentId, common, other] of [['eq-03d', 13, 8], ['eq-20', 10, 6], ['eq-31', 12, 2], ['eq-33c', 5, 0], ['eq-30a', 7, 0], ['eq-30b', 7, 0]]) {
       const groups = movementFamilies(equipmentMoves(equipmentId).map(item))
       expect(groups.filter(g => !g.additional)).toHaveLength(common)
       expect(groups.filter(g => g.additional)).toHaveLength(other)
@@ -98,13 +98,13 @@ describe('统一动作展示层（不改变记录身份）', () => {
 })
 
 describe('精简目录与自适应首屏回归', () => {
-  it('97 个原始内置动作均存在，11 个变式和 14 个归档项不占 72 个首层入口', () => {
+  it('98 个内置动作均存在，11 个变式和 14 个归档项不占 73 个首层入口', () => {
     const options = movementOptions()
-    expect(options).toHaveLength(97)
+    expect(options).toHaveLength(98)
     expect(options.filter(o => isMovementVariant(o.id))).toHaveLength(11)
     expect(ADDITIONAL_MOVEMENTS.size).toBe(14)
     const visible = options.map(o => ({ value:o.id,label:o.name })).filter(o => visibleMovementChoice(o))
-    expect(movementFamilies(visible).filter(g => !g.additional)).toHaveLength(72)
+    expect(movementFamilies(visible).filter(g => !g.additional)).toHaveLength(73)
   })
   it('低频归档动作只在精确搜索或已启用时出现，不允许同名新建', () => {
     const archived = { value:'preset:hang', label:'静态悬垂', aliases:['悬垂静止'] }

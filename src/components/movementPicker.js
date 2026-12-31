@@ -58,7 +58,7 @@ const commonRanks = new Map([
   'lat-pulldown','seated-cable-row','chest-supported-row','dumbbell-row','barbell-row','pull-up','assisted-pull-up','back-extension',
   'dumbbell-shoulder-press','machine-shoulder-press','dumbbell-lateral-raise','cable-lateral-raise','machine-reverse-fly','barbell-overhead-press','face-pull',
   'dumbbell-curl','hammer-curl','triceps-pushdown','barbell-curl','dumbbell-extension','machine-curl','rope-extension',
-  'plank','crunch','sit-up','hanging-leg-raise','russian-twist','ab-wheel','cable-crunch',
+  'plank','crunch','sit-up','hanging-leg-raise','russian-twist','ab-wheel','cable-crunch','rope-crunch',
   'hip-abduction','barbell-hip-thrust','dumbbell-romanian-deadlift','barbell-romanian-deadlift','machine-hip-thrust','bridge','smith-hip-thrust',
   'barbell-squat','leg-press','leg-extension','seated-leg-curl','lying-leg-curl','goblet-squat','deadlift','dumbbell-bulgarian-split-squat','hack-squat',
 ].map((id,index)=>['preset:'+id,index]))

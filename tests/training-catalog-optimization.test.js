@@ -29,8 +29,8 @@ const logical=rows=>rows.map(row=>trainingMovementKey(row.value))
 describe('training catalogue candidate expansion and search',()=>{
  it('adds missing actions with stable distinct IDs, matching units, muscles, guidance and recommendations',()=>{
   const rows=items()
-  expect(rows).toHaveLength(116)
-  expect(new Set(logical(rows)).size).toBe(116)
+  expect(rows).toHaveLength(117)
+  expect(new Set(logical(rows)).size).toBe(117)
   for (const [slug,name,category,mode,side] of existing){
    const id='preset:'+slug
    const definition=PRESET_BY_ID[id]

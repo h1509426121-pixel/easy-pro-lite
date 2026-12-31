@@ -9,7 +9,7 @@ const setup=async({release=true,trial=false}={})=>{
 }
 afterEach(()=>{vi.unstubAllEnvs();vi.resetModules()})
 describe('release catalog scope',()=>{
- it('switching old → independent → old/mixed accounts activates precisely 104 only when proven generic',async()=>{
+ it('switching old → independent → old/mixed accounts activates precisely 105 only when proven generic',async()=>{
   const m=await setup()
   const {movementPickerOptions}=await import('../src/components/movementPicker.js')
   const {substitutes}=await import('../src/core/equipment.js')
@@ -20,7 +20,7 @@ describe('release catalog scope',()=>{
    m.bindDocumentLegacyMovements(doc)
    const modern=doc===generic
    const options=m.movementOptions([],{gymMode:modern?'generic':'mapped'})
-   expect(options.length).toBe(modern?104:97)
+   expect(options.length).toBe(modern?105:98)
    for(const [eq,[slug,mode]] of Object.entries(confirmed)){
     const raw='equipment:'+eq,canonical='preset:'+slug
     expect(m.canonicalMovementId(raw)).toBe(modern?canonical:raw)
@@ -63,8 +63,8 @@ describe('release catalog scope',()=>{
   expect(setReference(rows,{profileId:'new',movementId:canonical,equipmentId:'eq-11',mode:'plates',day}).aligned).toBeNull()
  })
  it('existing builds and trial build keep their established flag behavior',async()=>{
-  const off=await setup({release:false});off.bindDocumentLegacyMovements(generic);expect(off.movementOptions([],{gymMode:'generic'})).toHaveLength(97)
-  const trial=await setup({release:false,trial:true});trial.bindDocumentLegacyMovements(mapped);expect(trial.movementOptions()).toHaveLength(104)
+  const off=await setup({release:false});off.bindDocumentLegacyMovements(generic);expect(off.movementOptions([],{gymMode:'generic'})).toHaveLength(98)
+  const trial=await setup({release:false,trial:true});trial.bindDocumentLegacyMovements(mapped);expect(trial.movementOptions()).toHaveLength(105)
  })
 })
 
