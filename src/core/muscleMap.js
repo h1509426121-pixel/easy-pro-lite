@@ -1,13 +1,13 @@
-// Canonical 23-muscle taxonomy and structured primary/secondary movement mappings.
+// Canonical muscle taxonomy, movement ↔ muscle ↔ joint graph, and strict/lenient load stats.
 // Covers all 109 catalog presets without altering existing preset IDs or
 // double-counting multi-muscle movements into total training sets.
-import { canonicalMovementId } from './movements.js'
-import { EQUIPMENT_BY_ID } from './movements.js'
+import { canonicalMovementId, EQUIPMENT_BY_ID } from './movements.js'
 import { normalizeSetType, normalizeRir } from './trainingMetricsMeta.js'
 import { setTimeInfo } from './trainingSessionTiming.js'
 import { isPendingTrainingSet } from './dataProgress.js'
+import { hasUncertainLoadNote } from './loadContext.js'
 
-export const MUSCLE_MAP_VERSION = 'muscle-map-v1'
+export const MUSCLE_MAP_VERSION = 'muscle-map-v2'
 
 export const MUSCLE_GROUPS = Object.freeze([
   '胸大肌',
@@ -37,39 +37,58 @@ export const MUSCLE_GROUPS = Object.freeze([
 
 const MUSCLE_SET = new Set(MUSCLE_GROUPS)
 
-// Coarse region mapping (used by optional TodayView soreness check-ins and recovery grouping).
 export const MUSCLE_REGION = Object.freeze({
   '胸大肌': '胸',
-  '背阔肌': '背',
-  '中下斜方肌': '背',
-  '上斜方肌': '背',
-  '菱形肌': '背',
-  '竖脊肌': '背',
-  '三角肌前束': '肩',
-  '三角肌中束': '肩',
-  '三角肌后束': '肩',
-  '肱二头肌': '臂',
-  '肱三头肌': '臂',
-  '肱肌': '臂',
-  '前臂': '臂',
-  '股四头肌': '腿',
-  '腘绳肌': '腿',
-  '小腿肌群': '腿',
-  '臀大肌': '臀',
-  '臀中肌': '臀',
-  '髋内收肌群': '臀',
-  '髋外展肌群': '臀',
-  '腹直肌': '腹',
-  '腹斜肌': '腹',
+  '背阔肌': '背', '中下斜方肌': '背', '上斜方肌': '背', '菱形肌': '背', '竖脊肌': '背',
+  '三角肌前束': '肩', '三角肌中束': '肩', '三角肌后束': '肩',
+  '肱二头肌': '臂', '肱三头肌': '臂', '肱肌': '臂', '前臂': '臂',
+  '股四头肌': '腿', '腘绳肌': '腿', '小腿肌群': '腿',
+  '臀大肌': '臀', '臀中肌': '臀', '髋内收肌群': '臀', '髋外展肌群': '臀',
+  '腹直肌': '腹', '腹斜肌': '腹',
   '其他': '其他',
 })
+
+// Anatomical joint ↔ muscle linkage so knee pain never flags chest/arms
+// and bench-press decline never flags quads/hamstrings!
+export const MUSCLE_JOINTS = Object.freeze({
+  '胸大肌': ['肩关节', '肘关节'],
+  '背阔肌': ['肩关节', '肘关节'],
+  '中下斜方肌': ['肩关节', '颈部'],
+  '上斜方肌': ['颈部', '肩关节'],
+  '菱形肌': ['肩关节'],
+  '三角肌前束': ['肩关节'],
+  '三角肌中束': ['肩关节'],
+  '三角肌后束': ['肩关节'],
+  '肱二头肌': ['肘关节', '肩关节'],
+  '肱三头肌': ['肘关节', '肩关节'],
+  '肱肌': ['肘关节'],
+  '前臂': ['手腕', '肘关节'],
+  '股四头肌': ['膝关节', '髋部'],
+  '腘绳肌': ['膝关节', '髋部'],
+  '臀大肌': ['髋部', '腰部'],
+  '臀中肌': ['髋部'],
+  '髋内收肌群': ['髋部'],
+  '髋外展肌群': ['髋部'],
+  '小腿肌群': ['脚踝', '膝关节'],
+  '腹直肌': ['腰部'],
+  '腹斜肌': ['腰部'],
+  '竖脊肌': ['腰部', '髋部'],
+  '其他': [],
+})
+
+export function jointsForMuscle(muscle) {
+  return MUSCLE_JOINTS[muscle] || []
+}
+
+export function musclesForJoint(joint) {
+  return Object.entries(MUSCLE_JOINTS).filter(([, js]) => js.includes(joint)).map(([muscle]) => muscle)
+}
 
 const m = (primary, secondary = []) => Object.freeze({
   primary: Object.freeze(primary.filter(x => MUSCLE_SET.has(x))),
   secondary: Object.freeze(secondary.filter(x => MUSCLE_SET.has(x) && !primary.includes(x))),
 })
 
-// Explicit structured mappings for all 109 presets (primary vs secondary kept separate).
 export const PRESET_MUSCLE_MAP = Object.freeze({
   // Chest
   'preset:bench-press': m(['胸大肌'], ['肱三头肌', '三角肌前束']),
@@ -192,7 +211,6 @@ function sanitizeList(list) {
   return [...new Set((Array.isArray(list) ? list : []).filter(x => MUSCLE_SET.has(x)))]
 }
 
-/** Resolve primary & secondary muscles for a movement ID (respecting user overrides). */
 export function musclesForMovement(movementId, { overrides = null, equipmentId = '' } = {}) {
   const canonical = canonicalMovementId(movementId)
   const override = overrides?.[canonical] || overrides?.[movementId]
@@ -205,7 +223,6 @@ export function musclesForMovement(movementId, { overrides = null, equipmentId =
   if (preset) {
     return { primary: [...preset.primary], secondary: [...preset.secondary], mapped: true, source: 'catalog' }
   }
-  // Safe fallback for unmapped custom movements touching a known station with explicit muscle text.
   const item = equipmentId ? EQUIPMENT_BY_ID[equipmentId] : null
   if (item?.primaryMuscles) {
     const hits = MUSCLE_GROUPS.filter(g => g !== '其他' && item.primaryMuscles.includes(g))
@@ -214,7 +231,16 @@ export function musclesForMovement(movementId, { overrides = null, equipmentId =
   return { primary: [], secondary: [], mapped: false, source: 'unknown' }
 }
 
-/** Return unique muscle groups targeted by a list of movement IDs. */
+/** Explicit movement → loaded joints derived from primary & secondary muscles. */
+export function jointsForMovement(movementId, opts) {
+  const info = musclesForMovement(movementId, opts)
+  const set = new Set()
+  for (const muscle of [...info.primary, ...info.secondary]) {
+    for (const joint of jointsForMuscle(muscle)) set.add(joint)
+  }
+  return [...set]
+}
+
 export function musclesForMovements(movementIds, opts) {
   const set = new Set()
   for (const id of movementIds || []) {
@@ -229,17 +255,35 @@ const weekStart = (dayIso) => {
   return dayOffset(dayIso, -(wd === 0 ? 6 : wd - 1))
 }
 
+export function resolveMuscleRange(range, today, { startDay = '', endDay = '' } = {}) {
+  const end = endDay || today
+  if (range === 'today') return { start: today, end: today }
+  if (range === '7d') return { start: dayOffset(today, -6), end: today }
+  if (range === '14d') return { start: dayOffset(today, -13), end: today }
+  if (range === '90d') return { start: dayOffset(today, -89), end: today }
+  if (range === 'thisWeek') return { start: weekStart(today), end: today }
+  if (range === 'lastWeek') {
+    const ws = weekStart(today)
+    return { start: dayOffset(ws, -7), end: dayOffset(ws, -1) }
+  }
+  if (range === 'thisMonth') return { start: `${today.slice(0, 7)}-01`, end: today }
+  if (range === 'custom' && startDay) return { start: startDay, end }
+  return { start: dayOffset(today, -27), end: today }
+}
+
 /**
- * Compute per-muscle stimulus summary keeping primary and secondary sets strictly separate.
- * Does NOT apply arbitrary 0.5x secondary multipliers or inflate total training set counts.
+ * Per-muscle stimulus summary keeping primary/secondary AND strict/unknown sets separate.
+ * NEVER applies arbitrary 0.5x weighting or double-counts total training sets.
  */
-export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, nowMs = Date.now() }) {
+export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, nowMs = Date.now(), range = '28d', startDay = '', endDay = '' }) {
+  const win = resolveMuscleRange(range, today, { startDay, endDay })
   const thisWeekStart = weekStart(today)
   const lastWeekStart = dayOffset(thisWeekStart, -7)
   const lastWeekEnd = dayOffset(thisWeekStart, -1)
   const cut7 = dayOffset(today, -6)
   const cut14 = dayOffset(today, -13)
   const cut28 = dayOffset(today, -27)
+  const cut90 = dayOffset(today, -89)
   const prev28Start = dayOffset(today, -55)
   const prev28End = dayOffset(today, -28)
 
@@ -249,23 +293,31 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
       buckets.set(muscle, {
         muscle,
         region: MUSCLE_REGION[muscle] || '其他',
+        joints: jointsForMuscle(muscle),
         todayDirectSets: 0,
         todaySecondarySets: 0,
-        direct7d: 0,
-        secondary7d: 0,
-        direct14d: 0,
-        secondary14d: 0,
-        direct28d: 0,
-        secondary28d: 0,
+        rangeDirectStrict: 0,
+        rangeDirectUnknown: 0,
+        rangeSecondaryStrict: 0,
+        rangeSecondaryUnknown: 0,
+        direct24h: 0, direct48h: 0, direct72h: 0,
+        direct7d: 0, secondary7d: 0,
+        direct14d: 0, secondary14d: 0,
+        direct28d: 0, secondary28d: 0,
+        direct90d: 0, secondary90d: 0,
         prevDirect28d: 0,
+        confirmedWork28d: 0,
+        unknownType28d: 0,
+        failureSets28d: 0,
+        nearFailureSets28d: 0,
         thisWeekDays: new Set(),
         lastWeekDays: new Set(),
         directDays: new Set(),
         lastDirectDay: '',
         lastDirectMs: null,
-        lastNearFailureDay: '',
+        lastSecondaryMs: null,
+        lastSecondaryDay: '',
         lastNearFailureMs: null,
-        nearFailureSets28d: 0,
         totalDirectSets: 0,
         totalSecondarySets: 0,
       })
@@ -275,46 +327,78 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
 
   let unmappedSetCount = 0
   let countedTotalSets = 0
+  let confirmedWorkTotal = 0
+  let unknownTypeTotal = 0
 
   for (const set of sets || []) {
     if (set?.profileId !== profileId || !set?.day || set.day > today) continue
     if (isPendingTrainingSet(set)) continue
-    if (normalizeSetType(set) === 'warmup') continue
+    if (hasUncertainLoadNote(set)) continue
+    const setType = normalizeSetType(set)
+    if (setType === 'warmup') continue
     countedTotalSets += 1
+    const isConfirmed = setType === 'work'
+    if (isConfirmed) confirmedWorkTotal += 1
+    else unknownTypeTotal += 1
+
     const info = musclesForMovement(set.movementId, { overrides, equipmentId: set.equipmentId })
     if (!info.mapped) { unmappedSetCount += 1; continue }
     const timeInfo = setTimeInfo(set)
     const hasMs = timeInfo.ms !== null
     const instantMs = timeInfo.ms
+    const ageHours = hasMs ? Math.max(0, (nowMs - instantMs) / 3600000) : null
     const rir = normalizeRir(set)
-    const nearFailure = rir.bucket === 'failure' || rir.bucket === 'near-failure'
+    const isFailure = rir.bucket === 'failure'
+    const nearFailure = isFailure || rir.bucket === 'near-failure'
+    const inRange = set.day >= win.start && set.day <= win.end
 
     for (const muscle of info.primary) {
       const b = ensure(muscle)
       b.totalDirectSets += 1
       b.directDays.add(set.day)
+      if (inRange) {
+        if (isConfirmed) b.rangeDirectStrict += 1
+        else b.rangeDirectUnknown += 1
+      }
       if (set.day === today) b.todayDirectSets += 1
+      if (ageHours !== null) {
+        if (ageHours <= 24) b.direct24h += 1
+        if (ageHours <= 48) b.direct48h += 1
+        if (ageHours <= 72) b.direct72h += 1
+      }
       if (set.day >= cut7) b.direct7d += 1
       if (set.day >= cut14) b.direct14d += 1
-      if (set.day >= cut28) b.direct28d += 1
+      if (set.day >= cut28) {
+        b.direct28d += 1
+        if (isConfirmed) b.confirmedWork28d += 1
+        else b.unknownType28d += 1
+      }
+      if (set.day >= cut90) b.direct90d += 1
       if (set.day >= prev28Start && set.day <= prev28End) b.prevDirect28d += 1
       if (set.day >= thisWeekStart) b.thisWeekDays.add(set.day)
       if (set.day >= lastWeekStart && set.day <= lastWeekEnd) b.lastWeekDays.add(set.day)
       if (!b.lastDirectDay || set.day > b.lastDirectDay) b.lastDirectDay = set.day
       if (hasMs && (b.lastDirectMs === null || instantMs > b.lastDirectMs)) b.lastDirectMs = instantMs
+      if (isFailure && set.day >= cut28) b.failureSets28d += 1
       if (nearFailure) {
         if (set.day >= cut28) b.nearFailureSets28d += 1
-        if (!b.lastNearFailureDay || set.day > b.lastNearFailureDay) b.lastNearFailureDay = set.day
         if (hasMs && (b.lastNearFailureMs === null || instantMs > b.lastNearFailureMs)) b.lastNearFailureMs = instantMs
       }
     }
     for (const muscle of info.secondary) {
       const b = ensure(muscle)
       b.totalSecondarySets += 1
+      if (inRange) {
+        if (isConfirmed) b.rangeSecondaryStrict += 1
+        else b.rangeSecondaryUnknown += 1
+      }
       if (set.day === today) b.todaySecondarySets += 1
       if (set.day >= cut7) b.secondary7d += 1
       if (set.day >= cut14) b.secondary14d += 1
       if (set.day >= cut28) b.secondary28d += 1
+      if (set.day >= cut90) b.secondary90d += 1
+      if (!b.lastSecondaryDay || set.day > b.lastSecondaryDay) b.lastSecondaryDay = set.day
+      if (hasMs && (b.lastSecondaryMs === null || instantMs > b.lastSecondaryMs)) b.lastSecondaryMs = instantMs
     }
   }
 
@@ -322,10 +406,7 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
     let streak = 0
     let cursor = today
     if (!daySet.has(cursor)) cursor = dayOffset(today, -1)
-    while (daySet.has(cursor)) {
-      streak += 1
-      cursor = dayOffset(cursor, -1)
-    }
+    while (daySet.has(cursor)) { streak += 1; cursor = dayOffset(cursor, -1) }
     return streak
   }
 
@@ -335,38 +416,47 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
       : b.lastDirectDay
         ? Math.max(0, Math.round((Date.parse(today + 'T12:00:00Z') - Date.parse(b.lastDirectDay + 'T12:00:00Z')) / 3600000))
         : null
-    const hoursSinceNearFailure = b.lastNearFailureMs !== null
-      ? Math.max(0, Math.round(((nowMs - b.lastNearFailureMs) / 3600000) * 10) / 10)
-      : null
+    const hoursSinceSecondary = b.lastSecondaryMs !== null
+      ? Math.max(0, Math.round(((nowMs - b.lastSecondaryMs) / 3600000) * 10) / 10)
+      : b.lastSecondaryDay
+        ? Math.max(0, Math.round((Date.parse(today + 'T12:00:00Z') - Date.parse(b.lastSecondaryDay + 'T12:00:00Z')) / 3600000))
+        : null
     const volumeDelta = b.direct28d - b.prevDirect28d
     const trend = b.direct28d === 0 && b.prevDirect28d === 0
       ? '无近期数据'
-      : b.prevDirect28d === 0
-        ? '新增训练'
-        : volumeDelta > 2
-          ? '增加'
-          : volumeDelta < -2
-            ? '减少'
-            : '稳定'
+      : b.prevDirect28d === 0 ? '新增训练' : volumeDelta > 2 ? '增加' : volumeDelta < -2 ? '减少' : '稳定'
     return {
       muscle: b.muscle,
       region: b.region,
+      joints: b.joints,
       todayDirectSets: b.todayDirectSets,
       todaySecondarySets: b.todaySecondarySets,
+      rangeDirectStrict: b.rangeDirectStrict,
+      rangeDirectUnknown: b.rangeDirectUnknown,
+      rangeSecondaryStrict: b.rangeSecondaryStrict,
+      rangeSecondaryUnknown: b.rangeSecondaryUnknown,
+      direct24h: b.direct24h,
+      direct48h: b.direct48h,
+      direct72h: b.direct72h,
       direct7d: b.direct7d,
       secondary7d: b.secondary7d,
       direct14d: b.direct14d,
       secondary14d: b.secondary14d,
       direct28d: b.direct28d,
       secondary28d: b.secondary28d,
+      direct90d: b.direct90d,
+      secondary90d: b.secondary90d,
       prevDirect28d: b.prevDirect28d,
+      confirmedWork28d: b.confirmedWork28d,
+      unknownType28d: b.unknownType28d,
+      failureSets28d: b.failureSets28d,
+      nearFailureSets28d: b.nearFailureSets28d,
       thisWeekSessions: b.thisWeekDays.size,
       lastWeekSessions: b.lastWeekDays.size,
       lastDirectDay: b.lastDirectDay || null,
       hoursSinceLast,
+      hoursSinceSecondary,
       hoursTimeExact: b.lastDirectMs !== null,
-      hoursSinceNearFailure,
-      nearFailureSets28d: b.nearFailureSets28d,
       consecutiveDays: consecutiveDays(b.directDays),
       totalDirectSets: b.totalDirectSets,
       totalSecondarySets: b.totalSecondarySets,
@@ -376,9 +466,12 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
 
   return {
     version: MUSCLE_MAP_VERSION,
-    countedTotalSets, // Deduplicated workout total (never sums across muscles!).
+    range: win,
+    countedTotalSets,
+    confirmedWorkTotal,
+    unknownTypeTotal,
     unmappedSetCount,
     muscles: rows,
-    note: '主要肌群与辅助肌群分开统计，未采用任意 0.5 折算系数，也不会重复累计总组数。',
+    note: '主要肌群与辅助肌群分开统计；严格正式组与历史未标组分开呈现，未采用任意 0.5 折算系数，也不会重复累计总组数。',
   }
 }

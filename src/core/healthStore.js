@@ -1,27 +1,29 @@
-// Dedicated profile-isolated IndexedDB store (easy-pro-health-v1) for:
-// - imported health time-series (sleep, HR, HRV, steps, workouts, etc.)
+// Dedicated profile-isolated IndexedDB store (easy-pro-health-v1, schema v2) for:
+// - imported health time-series (streaming batched writes for 90MB+ files!)
+// - dailyAggregates cache (avoids scanning 850k raw rows when opening DataPage!)
 // - private daily subjective recovery check-ins
 // - optional verified equipment spec overrides & custom movement muscle maps
-// - manual session corrections, import batch logs, day confirmations, and goals
+// - manual session corrections, import batch logs, day confirmations, trainingPhases, and goals
 // Never stored in localStorage easy-pro-store-v1 or synced into dual-user room tables.
 
-import { deduplicateHealthRecords } from './healthDataSchema.js'
+import { aggregateDayRecords, deduplicateHealthRecords } from './healthDataSchema.js'
 
 const DB_NAME = 'easy-pro-health-v1'
-const DB_VERSION = 1
+const DB_VERSION = 2
 
 const STORES = {
   records: { keyPath: 'id' },
+  dailyAggregates: { keyPath: 'key' }, // `${profileId}:${kind}:${metricType}:${day}`
   recovery: { keyPath: 'key' }, // `${profileId}:${day}`
   equipmentSpecs: { keyPath: 'key' }, // `${profileId}:${equipmentId}`
   movementMuscles: { keyPath: 'key' }, // `${profileId}:${movementId}`
   sessionOverrides: { keyPath: 'key' }, // `${profileId}:${setId}`
   imports: { keyPath: 'sourceId' },
   dayConfirmations: { keyPath: 'key' }, // `${profileId}:${day}`
+  trainingPhases: { keyPath: 'id' },
   goals: { keyPath: 'profileId' },
 }
 
-// In-memory fallback for Node tests or restricted WebViews where IndexedDB is unavailable.
 const memoryStores = () => Object.fromEntries(Object.keys(STORES).map(name => [name, new Map()]))
 let memoryDb = memoryStores()
 
@@ -52,6 +54,7 @@ function openHealthDb() {
             store.createIndex('by_profile', 'profileId', { unique: false })
             store.createIndex('by_profile_source', ['profileId', 'sourceId'], { unique: false })
             store.createIndex('by_profile_kind', ['profileId', 'kind'], { unique: false })
+            store.createIndex('by_profile_day', ['profileId', 'day'], { unique: false })
           } else if (name !== 'goals') {
             store.createIndex('by_profile', 'profileId', { unique: false })
           }
@@ -65,9 +68,7 @@ function openHealthDb() {
 
 async function withStore(storeName, mode, run) {
   const db = await openHealthDb().catch(() => null)
-  if (!db) {
-    return run(null, memoryDb[storeName])
-  }
+  if (!db) return run(null, memoryDb[storeName])
   return new Promise((resolve, reject) => {
     const tx = db.transaction(storeName, mode)
     const store = tx.objectStore(storeName)
@@ -91,22 +92,37 @@ const getAllByProfile = (store, mem, profileId) => new Promise((resolve, reject)
 })
 
 const putRow = (store, mem, row, keyField) => {
-  if (!store) {
-    mem.set(row[keyField], row)
-    return
-  }
+  if (!store) { mem.set(row[keyField], row); return }
   store.put(row)
 }
 
 const deleteByKey = (store, mem, key) => {
-  if (!store) {
-    mem.delete(key)
-    return
-  }
+  if (!store) { mem.delete(key); return }
   store.delete(key)
 }
 
-// ---------- Health time-series records ----------
+// ---------- Health records + streaming batch writes ----------
+
+/** Flush one streaming batch straight into IndexedDB (does NOT reload entire DB per batch!). */
+export async function putHealthBatch(profileId, batch) {
+  if (!profileId || !Array.isArray(batch) || !batch.length) return { written: 0 }
+  const mine = batch.filter(r => r && r.profileId === profileId && r.id)
+  if (!mine.length) return { written: 0 }
+  await withStore('records', 'readwrite', (store, mem) => {
+    for (const row of mine) putRow(store, mem, row, 'id')
+  })
+  return { written: mine.length }
+}
+
+/** Save import metadata and refresh cached daily aggregates for the profile. */
+export async function finalizeHealthImport(profileId, batchMeta) {
+  if (profileId && batchMeta?.sourceId) {
+    await withStore('imports', 'readwrite', (store, mem) => {
+      putRow(store, mem, { ...batchMeta, profileId }, 'sourceId')
+    })
+  }
+  return rebuildDailyAggregates(profileId)
+}
 
 export async function putHealthRecords(profileId, records, batchMeta = null) {
   if (!profileId || !Array.isArray(records)) return { inserted: 0, duplicate: 0 }
@@ -115,7 +131,8 @@ export async function putHealthRecords(profileId, records, batchMeta = null) {
   const existing = await listHealthRecords(profileId)
   const existingIds = new Set(existing.map(r => r.id))
   const merged = deduplicateHealthRecords([...existing, ...mine])
-  const toWrite = merged.records.filter(r => mine.some(m => m.id === r.id))
+  const mineIds = new Set(mine.map(m => m.id))
+  const toWrite = merged.records.filter(r => mineIds.has(r.id))
   const inserted = toWrite.filter(r => !existingIds.has(r.id)).length
   const duplicate = mine.length - inserted
 
@@ -123,9 +140,9 @@ export async function putHealthRecords(profileId, records, batchMeta = null) {
     for (const row of toWrite) putRow(store, mem, row, 'id')
   })
   if (batchMeta?.sourceId) {
-    await withStore('imports', 'readwrite', (store, mem) => {
-      putRow(store, mem, { ...batchMeta, profileId }, 'sourceId')
-    })
+    await finalizeHealthImport(profileId, batchMeta)
+  } else if (toWrite.length) {
+    await rebuildDailyAggregates(profileId)
   }
   return { inserted, duplicate }
 }
@@ -152,7 +169,38 @@ export async function deleteHealthImportSource(profileId, sourceId) {
   await withStore('imports', 'readwrite', (store, mem) => {
     deleteByKey(store, mem, sourceId)
   })
+  await rebuildDailyAggregates(profileId)
   return doomed.length
+}
+
+/** Rebuild compact per-day aggregate cache so DataPage/HealthDataSheet never rescan 850k rows. */
+export async function rebuildDailyAggregates(profileId) {
+  if (!profileId) return []
+  const records = await listHealthRecords(profileId)
+  const grouped = new Map()
+  for (const r of records) {
+    if (!r.day || !r.kind) continue
+    const metricKey = r.kind === 'hrv' ? (r.metricType || 'vendor_unspecified') : (r.kind === 'daily_activity' ? (r.metricType || '') : '')
+    const k = `${profileId}:${r.kind}:${metricKey}:${r.day}`
+    if (!grouped.has(k)) grouped.set(k, { kind: r.kind, metricType: metricKey, rows: [] })
+    grouped.get(k).rows.push(r)
+  }
+  const aggs = []
+  for (const [key, g] of grouped) {
+    const agg = aggregateDayRecords(g.kind, g.rows, { metricType: g.metricType })
+    if (agg) aggs.push({ key, profileId, kind: g.kind, ...agg })
+  }
+  const existing = await listDailyAggregates(profileId)
+  await withStore('dailyAggregates', 'readwrite', (store, mem) => {
+    for (const old of existing) deleteByKey(store, mem, old.key)
+    for (const row of aggs) putRow(store, mem, row, 'key')
+  })
+  return aggs
+}
+
+export async function listDailyAggregates(profileId) {
+  if (!profileId) return []
+  return withStore('dailyAggregates', 'readonly', (store, mem) => getAllByProfile(store, mem, profileId))
 }
 
 // ---------- Subjective daily recovery check-ins ----------
@@ -161,17 +209,8 @@ export async function saveDailyRecovery(profileId, day, patch) {
   if (!profileId || !day) return null
   const key = `${profileId}:${day}`
   const existing = (await listDailyRecovery(profileId)).find(r => r.day === day) || {}
-  const row = {
-    ...existing,
-    ...patch,
-    key,
-    profileId,
-    day,
-    updatedAt: new Date().toISOString(),
-  }
-  await withStore('recovery', 'readwrite', (store, mem) => {
-    putRow(store, mem, row, 'key')
-  })
+  const row = { ...existing, ...patch, key, profileId, day, updatedAt: new Date().toISOString() }
+  await withStore('recovery', 'readwrite', (store, mem) => putRow(store, mem, row, 'key'))
   return row
 }
 
@@ -188,16 +227,11 @@ export async function saveEquipmentSpec(profileId, equipmentId, spec) {
   const key = `${profileId}:${equipmentId}`
   const prev = (await listEquipmentSpecs(profileId))[equipmentId]
   const next = {
-    ...spec,
-    key,
-    profileId,
-    equipmentId,
+    ...spec, key, profileId, equipmentId,
     loadContextVersion: (prev?.loadContextVersion || 0) + 1,
     updatedAt: new Date().toISOString(),
   }
-  await withStore('equipmentSpecs', 'readwrite', (store, mem) => {
-    putRow(store, mem, next, 'key')
-  })
+  await withStore('equipmentSpecs', 'readwrite', (store, mem) => putRow(store, mem, next, 'key'))
   return next
 }
 
@@ -245,14 +279,37 @@ export async function listSessionOverrides(profileId) {
 export async function saveDayConfirmation(profileId, day, { status, note = '', source = 'user_confirmed' }) {
   if (!profileId || !day) return null
   const key = `${profileId}:${day}`
-  const row = { key, profileId, day, status, note, source, confirmedAt: new Date().toISOString() }
-  await withStore('dayConfirmations', 'readwrite', (store, mem) => putRow(store, mem, row, 'key'))
-  return row
+  await withStore('dayConfirmations', 'readwrite', (store, mem) => {
+    if (!status) deleteByKey(store, mem, key)
+    else putRow(store, mem, { key, profileId, day, status, note, source, confirmedAt: new Date().toISOString() }, 'key')
+  })
+  return status ? { key, profileId, day, status, note, source } : null
 }
 
 export async function listDayConfirmations(profileId) {
   if (!profileId) return []
   return withStore('dayConfirmations', 'readonly', (store, mem) => getAllByProfile(store, mem, profileId))
+}
+
+// ---------- Private training phases ----------
+
+export async function saveTrainingPhase(profileId, phase) {
+  if (!profileId || !phase?.startDay || !phase?.endDay) return null
+  const id = phase.id || `phase:${profileId}:${phase.startDay}:${Date.now()}`
+  const row = { ...phase, id, profileId, updatedAt: new Date().toISOString() }
+  await withStore('trainingPhases', 'readwrite', (store, mem) => putRow(store, mem, row, 'id'))
+  return row
+}
+
+export async function listTrainingPhases(profileId) {
+  if (!profileId) return []
+  const all = await withStore('trainingPhases', 'readonly', (store, mem) => getAllByProfile(store, mem, profileId))
+  return all.sort((a, b) => String(a.startDay).localeCompare(String(b.startDay)))
+}
+
+export async function deleteTrainingPhase(profileId, phaseId) {
+  if (!profileId || !phaseId) return
+  await withStore('trainingPhases', 'readwrite', (store, mem) => deleteByKey(store, mem, phaseId))
 }
 
 // ---------- Personal goals ----------
@@ -274,20 +331,22 @@ export async function getProfileGoals(profileId) {
   }))
 }
 
-/** Convenience snapshot loader for DataPage/HealthDataSheet/AI export. */
+/** Convenience snapshot loader strictly scoped to a single profileId. */
 export async function loadProfileHealthBundle(profileId) {
   if (!profileId) {
-    return { records: [], imports: [], recovery: [], equipmentSpecs: {}, movementMuscles: {}, sessionOverrides: {}, dayConfirmations: [], goals: null }
+    return { records: [], dailyAggregates: [], imports: [], recovery: [], equipmentSpecs: {}, movementMuscles: {}, sessionOverrides: {}, dayConfirmations: [], trainingPhases: [], goals: null }
   }
-  const [records, imports, recovery, equipmentSpecs, movementMuscles, sessionOverrides, dayConfirmations, goals] = await Promise.all([
+  const [records, dailyAggregates, imports, recovery, equipmentSpecs, movementMuscles, sessionOverrides, dayConfirmations, trainingPhases, goals] = await Promise.all([
     listHealthRecords(profileId),
+    listDailyAggregates(profileId),
     listHealthImports(profileId),
     listDailyRecovery(profileId),
     listEquipmentSpecs(profileId),
     listMovementMuscles(profileId),
     listSessionOverrides(profileId),
     listDayConfirmations(profileId),
+    listTrainingPhases(profileId),
     getProfileGoals(profileId),
   ])
-  return { records, imports, recovery, equipmentSpecs, movementMuscles, sessionOverrides, dayConfirmations, goals }
+  return { records, dailyAggregates, imports, recovery, equipmentSpecs, movementMuscles, sessionOverrides, dayConfirmations, trainingPhases, goals }
 }

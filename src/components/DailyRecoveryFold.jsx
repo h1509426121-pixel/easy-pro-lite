@@ -19,6 +19,9 @@ export default function DailyRecoveryFold({ profileId, day, plannedMovementIds =
 
   useEffect(() => {
     let alive = true
+    setEntry(null)
+    setJoint('')
+    setJointScore(null)
     listDailyRecovery(profileId)
       .then(list => {
         if (!alive) return

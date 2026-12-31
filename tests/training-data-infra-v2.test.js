@@ -177,7 +177,7 @@ describe('训练数据基础设施 v2', () => {
     ]
     const bodyStats = [makeBodyStat({ profileId: 'p1', day: '2026-12-29', weight: 72, bodyFat: 15, height: 175 })]
     const progress = analyzeStrengthProgress(sets, { profileId: 'p1', today: TODAY, bodyStats })
-    expect(progress[0].trend).toBe('力量进步')
+    expect(progress[0].trend).toBe('力量明显进步')
     const gap = targetStrengthGap(progress, { movementId: 'preset:bench-press', targetKg: 100 })
     expect(gap.gapActualKg).toBe(20)
     const load = analyzeTrainingLoad(sets, { profileId: 'p1', today: TODAY })
@@ -249,11 +249,11 @@ describe('训练数据基础设施 v2', () => {
     const hrSamples = Array.from({ length: 10 }, (_, i) => ({ ms: baseMs + i * 5 * 60000, bpm: 118 }))
     const stepSamples = Array.from({ length: 10 }, (_, i) => ({ ms: baseMs + i * 5 * 60000, steps: 20 }))
     const est = estimateHistoricalTrainingDay({ day: '2026-10-01', restingHeartRate: 60, heartRateSamples: hrSamples, stepSamples, workouts: [] })
-    expect(est.classification).toBe('有依据的训练候选')
+    expect(est.classification).toBe('有较充分依据的力量训练候选')
     expect(est.passRatioLabel).toContain('非真实训练概率')
 
-    const restDay = estimateHistoricalTrainingDay({ day: '2026-10-02', confirmedRest: true })
-    expect(restDay.classification).toBe('明确休息')
+    const restDay = estimateHistoricalTrainingDay({ day: '2026-10-02', manualConfirmation: { status: '已确认休息' } })
+    expect(restDay.classification).toBe('已确认休息')
 
     const bt = backtestEstimator([est, restDay], { '2026-10-01': 'training', '2026-10-02': 'rest' })
     expect(bt.recall).toBe(1)
@@ -261,7 +261,7 @@ describe('训练数据基础设施 v2', () => {
     expect(bt.insufficientSample).toBe(true)
   })
 
-  it('AI 专用导出：21 字段结构化 JSON、15 张分表、匿名脱敏与密钥过滤', () => {
+  it('AI 专用导出：21+ 字段结构化 JSON、15 张分表、匿名脱敏与密钥过滤', () => {
     const p = makeProfile('张三')
     const doc = emptyDocument()
     doc.profiles = [p]
@@ -281,6 +281,6 @@ describe('训练数据基础设施 v2', () => {
 
     const summary = buildAiAnalysisSummary({ document: doc, profile: p, today: TODAY, range: '30d' })
     expect(summary).toContain('平板杠铃卧推')
-    expect(summary).toContain('无虚假百分比')
+    expect(summary).toContain('无虚构恢复百分比')
   })
 })

@@ -1,21 +1,23 @@
-// Pure sports-science analytics engine: strength trends, e1RM, training load,
-// fatigue clues, explainable local muscle recovery, body trends, and data quality.
-// Never produces unvalidated recovery percentages or invented completion dates.
+// Pure sports-science analytics engine (v2):
+// - Strict 5-bucket set quality: confirmedWorkSets / confirmedWarmupSets / unknownTypeSets / incompleteSets / excludedSets
+// - Localized movement ↔ muscle ↔ joint recovery (bench decline NEVER flags legs; knee pain NEVER flags upper body!)
+// - Unified body data integration (manual + Mi scale + Health Connect + JSON) with per-device segmentation
+// - Separate Epley/Brzycki e1RM, multi-session strength trends, zero fake recovery percentages.
 import { canonicalMovementId, isDistance, isTimed } from './movements.js'
 import { comparableLoad, equipmentContextKey, hasUncertainLoadNote } from './loadContext.js'
 import { standardizeSetLoad } from './loadStandardization.js'
 import { isPendingTrainingSet } from './dataProgress.js'
 import { normalizeRir, normalizeSetType } from './trainingMetricsMeta.js'
 import { groupTrainingSessions } from './trainingSessionTiming.js'
-import { summarizeMuscleLoad } from './muscleMap.js'
+import { musclesForJoint, musclesForMovement, summarizeMuscleLoad } from './muscleMap.js'
+import { buildUnifiedBodyMeasurements } from './bodyDataLayer.js'
 
-export const ANALYTICS_ALGORITHM_VERSION = 'analytics-v1'
+export const ANALYTICS_ALGORITHM_VERSION = 'analytics-v2'
 
 const round = (v, d = 2) => {
   const f = 10 ** d
   return Math.round(v * f) / f
 }
-
 const dayOffset = (dayIso, days) => new Date(Date.parse(dayIso + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10)
 const median = (values) => {
   if (!values.length) return null
@@ -24,6 +26,17 @@ const median = (values) => {
   return s.length % 2 ? s[mid] : round((s[mid - 1] + s[mid]) / 2)
 }
 const mean = (values) => values.length ? round(values.reduce((a, b) => a + b, 0) / values.length) : null
+
+/** Classify every set into exactly one primary data-quality bucket. */
+export function classifySetQuality(set) {
+  if (!set || !set.day || !set.profileId) return 'excluded'
+  if (isPendingTrainingSet(set)) return 'incomplete'
+  const type = normalizeSetType(set)
+  if (type === 'warmup') return 'confirmed_warmup'
+  if (hasUncertainLoadNote(set)) return 'excluded'
+  if (type === 'work') return 'confirmed_work'
+  return 'unknown_type'
+}
 
 /**
  * Estimate 1RM separately with Epley and Brzycki (never blended).
@@ -43,9 +56,7 @@ export function estimate1RM(weightKg, reps, { rir = null, rirCapped = false, ver
   }
   const epley = round(weightKg * (1 + basisReps / 30), 1)
   const brzycki = basisReps < 37 ? round((weightKg * 36) / (37 - basisReps), 1) : null
-  const confidence = !canUseRir
-    ? (reps <= 8 ? 'medium' : 'low')
-    : (basisReps <= 8 ? 'high' : 'medium')
+  const confidence = !canUseRir ? (reps <= 8 ? 'medium' : 'low') : (basisReps <= 8 ? 'high' : 'medium')
   return { epley, brzycki, confidence, basisReps, usedRir: canUseRir }
 }
 
@@ -53,10 +64,11 @@ export function estimate1RM(weightKg, reps, { rir = null, rirCapped = false, ver
  * Build comparable strength progression summary for every distinct
  * (movement, equipment/loadContext, mode, perSide, unit) stream.
  */
-export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = [], sessionOverrides = null } = {}) {
+export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = [], healthRecords = [], sessionOverrides = null, movementMuscleOverrides = null } = {}) {
+  const unifiedBody = buildUnifiedBodyMeasurements({ documentBodyStats: bodyStats, healthRecords, profileId, today })
   const bwByDay = new Map()
-  for (const b of bodyStats || []) {
-    if (b?.profileId === profileId && Number.isFinite(b.weight) && b.weight > 0) bwByDay.set(b.day, b.weight)
+  for (const b of unifiedBody.dailyRepresentatives) {
+    if (Number.isFinite(b.weight) && b.weight > 0) bwByDay.set(b.day, b.weight)
   }
   const sessions = groupTrainingSessions(sets, { profileId, sessionOverrides })
   const intervalBySetId = new Map()
@@ -82,6 +94,7 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
       std.rawUnit,
     ])
     if (!streams.has(key)) {
+      const mInfo = musclesForMovement(set.movementId, { overrides: movementMuscleOverrides, equipmentId: set.equipmentId })
       streams.set(key, {
         key,
         movementId: canonicalMovementId(set.movementId),
@@ -92,6 +105,8 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
         perSide: Boolean(set.perSide),
         unit: std.rawUnit,
         isAssisted: std.isAssisted,
+        primaryMuscles: mInfo.primary,
+        secondaryMuscles: mInfo.secondary,
         rows: [],
       })
     }
@@ -101,6 +116,7 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
     streams.get(key).rows.push({
       id: set.id,
       day: set.day,
+      setType: normalizeSetType(set),
       weight: std.rawWeight,
       standardizedKg: std.standardizedKg,
       verifiedLoad: std.verified,
@@ -129,13 +145,17 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
     const pickBest = rows => {
       if (!rows.length) return null
       return [...rows].sort((a, b) => {
-        if (stream.isAssisted) {
-          return (a.weight ?? Infinity) - (b.weight ?? Infinity) || b.reps - a.reps || (b.rir ?? -1) - (a.rir ?? -1)
-        }
+        if (stream.isAssisted) return (a.weight ?? Infinity) - (b.weight ?? Infinity) || b.reps - a.reps || (b.rir ?? -1) - (a.rir ?? -1)
         return (b.e1rmEpley ?? -1) - (a.e1rmEpley ?? -1) || (b.weight ?? -1) - (a.weight ?? -1) || b.reps - a.reps || (b.rir ?? -1) - (a.rir ?? -1)
       })[0]
     }
-    const daily = orderedDays.map(day => ({ day, sets: byDay.get(day), best: pickBest(byDay.get(day)) }))
+    const daily = orderedDays.map(day => {
+      const ds = byDay.get(day)
+      const vols = ds.map(r => r.volume).filter(Number.isFinite)
+      const repsArr = ds.map(r => r.reps).filter(Number.isFinite)
+      const dropoff = ds.length >= 2 && repsArr[0] > 0 ? round((repsArr[repsArr.length - 1] - repsArr[0]) / repsArr[0], 2) : null
+      return { day, sets: ds, best: pickBest(ds), avgVolume: mean(vols), intraSessionRepDropoff: dropoff }
+    })
     const allBest = pickBest(stream.rows)
     const maxWeight = stream.isAssisted
       ? Math.min(...stream.rows.map(r => r.weight).filter(Number.isFinite))
@@ -147,12 +167,8 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
       if (!sameWeightMap.has(k) || r.reps > sameWeightMap.get(k).reps) sameWeightMap.set(k, r)
     }
     const latest = daily[daily.length - 1] || null
-    const recent3 = daily.slice(-3)
-    const recent5 = daily.slice(-5)
-    const last30 = daily.filter(d => d.day >= cut30)
-    const last90 = daily.filter(d => d.day >= cut90)
 
-    // Multi-session trend classification (never based on a single noisy dip).
+    // Multi-session trend classification (aligned with Round 2 exact labels).
     let trend = '数据不足'
     if (daily.length >= 3) {
       const prev = daily.slice(-3, -1).map(d => d.best)
@@ -167,15 +183,14 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
       } else if (allSameWeight && cur.reps > Math.max(...prev.map(p => p.reps))) {
         trend = '重复能力提高'
       } else if (curScore > Math.max(...prevScores) * 1.01) {
-        trend = '力量进步'
-      } else if (daily.length >= 3 && daily[daily.length - 1].best && daily[daily.length - 2].best && daily[daily.length - 3].best &&
-        score(daily[daily.length - 1].best) < score(daily[daily.length - 2].best) &&
+        trend = '力量明显进步'
+      } else if (score(daily[daily.length - 1].best) < score(daily[daily.length - 2].best) &&
         score(daily[daily.length - 2].best) < score(daily[daily.length - 3].best)) {
-        trend = '连续下降'
+        trend = '近期持续下降'
       } else if (curScore < prevScores[prevScores.length - 1] * 0.98) {
         trend = '单次波动'
       } else {
-        trend = '表现稳定'
+        trend = '表现基本稳定'
       }
     }
 
@@ -183,7 +198,9 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
     const bestBw = allBest?.bodyWeightKg && Number.isFinite(allBest.standardizedKg) && !stream.isAssisted
       ? round(allBest.standardizedKg / allBest.bodyWeightKg, 2)
       : null
-    const benchVolumeLast30 = round(stream.rows.filter(r => r.day >= cut30 && r.volume !== null).reduce((s, r) => s + r.volume, 0), 1)
+    const volumeLast30 = round(stream.rows.filter(r => r.day >= cut30 && r.volume !== null).reduce((s, r) => s + r.volume, 0), 1)
+    const confirmedWorkRows = stream.rows.filter(r => r.setType === 'work').length
+    const unknownTypeRows = stream.rows.filter(r => r.setType !== 'work').length
 
     return {
       key: stream.key,
@@ -195,16 +212,20 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
       perSide: stream.perSide,
       unit: stream.unit,
       isAssisted: stream.isAssisted,
+      primaryMuscles: stream.primaryMuscles,
+      secondaryMuscles: stream.secondaryMuscles,
       sessionCount: daily.length,
       setCount: stream.rows.length,
+      confirmedWorkRows,
+      unknownTypeRows,
       maxWeight: Number.isFinite(maxWeight) ? maxWeight : null,
       allTimeBest: allBest,
-      latestSession: latest ? { day: latest.day, best: latest.best, setCount: latest.sets.length } : null,
-      recent3: recent3.map(d => ({ day: d.day, best: d.best })),
-      recent5: recent5.map(d => ({ day: d.day, best: d.best })),
-      last30Sessions: last30.length,
-      last90Sessions: last90.length,
-      volumeLast30Kg: benchVolumeLast30,
+      latestSession: latest ? { day: latest.day, best: latest.best, setCount: latest.sets.length, avgVolume: latest.avgVolume, intraSessionRepDropoff: latest.intraSessionRepDropoff } : null,
+      recent3: daily.slice(-3).map(d => ({ day: d.day, best: d.best })),
+      recent5: daily.slice(-5).map(d => ({ day: d.day, best: d.best })),
+      last30Sessions: daily.filter(d => d.day >= cut30).length,
+      last90Sessions: daily.filter(d => d.day >= cut90).length,
+      volumeLast30Kg: volumeLast30,
       bestE1RM: bestWithE1rm ? {
         epley: bestWithE1rm.e1rmEpley,
         brzycki: bestWithE1rm.e1rmBrzycki,
@@ -220,41 +241,45 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
   }).sort((a, b) => (b.latestSession?.day || '').localeCompare(a.latestSession?.day || '') || b.sessionCount - a.sessionCount)
 }
 
-/** Factual gap from verified free-weight barbell bench best/e1RM to a user target (no predicted date). */
 export function targetStrengthGap(progressStreams, { movementId = 'preset:bench-press', targetKg = 100 } = {}) {
   if (!Number.isFinite(targetKg) || targetKg <= 0) return null
-  const matches = (progressStreams || []).filter(s => s.movementId === movementId && !s.isAssisted && s.loadContext !== 'machine:' && s.mode !== 'dumbbell')
+  const matches = (progressStreams || []).filter(s => s.movementId === movementId && !s.isAssisted && !s.loadContext.startsWith('machine:') && s.mode !== 'dumbbell')
   if (!matches.length) return { movementId, targetKg, status: 'insufficient_data', bestActualKg: null, bestE1RMEpleyKg: null, gapActualKg: null, gapE1RMKg: null }
   const actualCandidates = matches.map(s => s.allTimeBest?.standardizedKg).filter(Number.isFinite)
   const e1rmCandidates = matches.map(s => s.bestE1RM?.epley).filter(Number.isFinite)
   const bestActualKg = actualCandidates.length ? Math.max(...actualCandidates) : null
   const bestE1RMEpleyKg = e1rmCandidates.length ? Math.max(...e1rmCandidates) : null
   return {
-    movementId,
-    targetKg,
+    movementId, targetKg,
     status: bestActualKg !== null ? 'available' : 'insufficient_verified_load',
-    bestActualKg,
-    bestE1RMEpleyKg,
+    bestActualKg, bestE1RMEpleyKg,
     gapActualKg: bestActualKg !== null ? round(Math.max(0, targetKg - bestActualKg), 1) : null,
     gapE1RMKg: bestE1RMEpleyKg !== null ? round(Math.max(0, targetKg - bestE1RMEpleyKg), 1) : null,
     note: '仅展示已确认可比负荷下的客观差距，不预测具体达标日期。',
   }
 }
 
-/** Training load, intensity, density, and rolling deltas (no fake combined tonnage ranking). */
+/** Training load reporting STRICT (confirmed work only) vs LENIENT (includes valid unknown historical sets). */
 export function analyzeTrainingLoad(sets, { profileId, today, sessionOverrides = null } = {}) {
-  const valid = (sets || []).filter(s => s?.profileId === profileId && s?.day && s.day <= today && !isPendingTrainingSet(s))
-  const workSets = valid.filter(s => normalizeSetType(s) !== 'warmup')
-  const sessions = groupTrainingSessions(valid, { profileId, sessionOverrides })
+  const mine = (sets || []).filter(s => s?.profileId === profileId && s?.day && s.day <= today)
+  const classified = mine.map(set => ({ set, quality: classifySetQuality(set) }))
+  const confirmedWork = classified.filter(x => x.quality === 'confirmed_work').map(x => x.set)
+  const lenientWork = classified.filter(x => x.quality === 'confirmed_work' || x.quality === 'unknown_type').map(x => x.set)
+  const validForSessions = classified.filter(x => x.quality !== 'incomplete' && x.quality !== 'excluded').map(x => x.set)
+  const sessions = groupTrainingSessions(validForSessions, { profileId, sessionOverrides })
 
   const inRange = (arr, start, end) => arr.filter(r => r.day >= start && r.day <= end)
-  const r7 = inRange(workSets, dayOffset(today, -6), today)
-  const p7 = inRange(workSets, dayOffset(today, -13), dayOffset(today, -7))
-  const r28 = inRange(workSets, dayOffset(today, -27), today)
-  const p28 = inRange(workSets, dayOffset(today, -55), dayOffset(today, -28))
+  const s7 = inRange(confirmedWork, dayOffset(today, -6), today).length
+  const sPrev7 = inRange(confirmedWork, dayOffset(today, -13), dayOffset(today, -7)).length
+  const s28 = inRange(confirmedWork, dayOffset(today, -27), today).length
+  const sPrev28 = inRange(confirmedWork, dayOffset(today, -55), dayOffset(today, -28)).length
+  const l7 = inRange(lenientWork, dayOffset(today, -6), today).length
+  const lPrev7 = inRange(lenientWork, dayOffset(today, -13), dayOffset(today, -7)).length
+  const l28 = inRange(lenientWork, dayOffset(today, -27), today).length
+  const lPrev28 = inRange(lenientWork, dayOffset(today, -55), dayOffset(today, -28)).length
 
   const rirCounts = { missing: 0, failure: 0, nearFailure: 0, reserve: 0 }
-  for (const s of r28) {
+  for (const s of inRange(lenientWork, dayOffset(today, -27), today)) {
     const r = normalizeRir(s)
     if (r.bucket === 'missing') rirCounts.missing += 1
     else if (r.bucket === 'failure') rirCounts.failure += 1
@@ -267,22 +292,34 @@ export function analyzeTrainingLoad(sets, { profileId, today, sessionOverrides =
 
   return {
     algorithmVersion: ANALYTICS_ALGORITHM_VERSION,
-    setsLast7d: r7.length,
-    setsPrev7d: p7.length,
-    setsLast28d: r28.length,
-    setsPrev28d: p28.length,
-    weeklyAvgSets28d: round(r28.length / 4, 1),
+    // Backward-compatible summary fields default to lenient counts WITH explicit disclosure delta!
+    setsLast7d: l7,
+    setsPrev7d: lPrev7,
+    setsLast28d: l28,
+    setsPrev28d: lPrev28,
+    weeklyAvgSets28d: round(l28 / 4, 1),
+    strictConfirmedSetsLast7d: s7,
+    strictConfirmedSetsPrev7d: sPrev7,
+    strictConfirmedSetsLast28d: s28,
+    strictConfirmedSetsPrev28d: sPrev28,
+    strictWeeklyAvgSets28d: round(s28 / 4, 1),
+    unknownIncludedLast7d: l7 - s7,
+    unknownIncludedLast28d: l28 - s28,
     rirDistribution28d: rirCounts,
     nearFailureRatio28d: knownRirCount > 0 ? round((rirCounts.failure + rirCounts.nearFailure) / knownRirCount, 3) : null,
     avgSetsPerMin28d: mean(densities),
     medianSetsPerMin28d: median(densities),
     avgSpanMinutes28d: mean(timed28.map(s => s.spanMinutes)),
-    note: '未将自由重量、器械配重和自重混算成单一总吨位排名；训练负荷不等同于实际增肌量。',
+    note: '严格口径仅计入明确正式组；宽松口径包含满足基本字段要求但组类型未知的历史组。未将不同器械/自重混算为总吨位排名。',
   }
 }
 
 /**
- * Explainable local muscle recovery status (ZERO fake percentages like "恢复92%").
+ * Localized muscle recovery analysis (Round 2 bug fix!):
+ * - Declining movement ONLY affects its own primary/secondary muscles (never legs for bench press!).
+ * - Joint pain ONLY affects muscles anatomically linked to that joint (never upper body for knee pain!).
+ * - Global cues (illness tag, poor sleep vs prior baseline, low energy 1-2, high post-fatigue) are separated cleanly.
+ * - ZERO fabricated recovery percentages!
  */
 export function analyzeMuscleRecovery(sets, {
   profileId,
@@ -291,94 +328,159 @@ export function analyzeMuscleRecovery(sets, {
   strengthProgress = [],
   healthSummary = null,
   overrides = null,
+  nowMs = Date.now(),
 } = {}) {
-  const muscleSummary = summarizeMuscleLoad(sets, { profileId, today, overrides })
-  const latestRecovery = [...(dailyRecovery || [])].filter(r => r?.day && r.day <= today).sort((a, b) => b.day.localeCompare(a.day))[0] || null
-  const recentEnergy = latestRecovery?.day === today && Number.isInteger(latestRecovery.energy) ? latestRecovery.energy : null
-  const jointPainList = latestRecovery?.day === today && Array.isArray(latestRecovery.jointPain) ? latestRecovery.jointPain : []
-  const sorenessMap = latestRecovery?.day === today && latestRecovery.soreness ? latestRecovery.soreness : {}
+  const muscleSummary = summarizeMuscleLoad(sets, { profileId, today, overrides, nowMs })
+  const latestRecovery = [...(dailyRecovery || [])].filter(r => r?.profileId === profileId && r.day && r.day <= today).sort((a, b) => b.day.localeCompare(a.day))[0] || null
+  const isTodayRec = latestRecovery?.day === today
+  const recentEnergy = isTodayRec && Number.isInteger(latestRecovery.energy) ? latestRecovery.energy : null
+  const postFatigue = isTodayRec && Number.isInteger(latestRecovery.postFatigue) ? latestRecovery.postFatigue : null
+  const tagsToday = isTodayRec && Array.isArray(latestRecovery.tags) ? latestRecovery.tags : []
+  const jointPainList = isTodayRec && Array.isArray(latestRecovery.jointPain) ? latestRecovery.jointPain : []
+  const sorenessMap = isTodayRec && latestRecovery.soreness ? latestRecovery.soreness : {}
+
+  // Global systemic factors kept distinct from local muscle fatigue!
+  const globalCues = []
+  const isIll = tagsToday.includes('感冒/生病')
+  if (isIll) globalCues.push('今日标记感冒/生病（全身因素）')
+  const sleepLow = Number.isFinite(healthSummary?.sleepDeltaMinutes) && healthSummary.sleepDeltaMinutes <= -90
+  if (sleepLow) globalCues.push(`近7天睡眠低于基线 ${Math.abs(Math.round(healthSummary.sleepDeltaMinutes))} 分钟（全身因素）`)
+  if (Number.isFinite(healthSummary?.rhrDeltaBpm) && healthSummary.rhrDeltaBpm >= 5) {
+    globalCues.push(`近7天静息心率高于基线 ${round(healthSummary.rhrDeltaBpm, 1)} bpm（全身因素）`)
+  }
+  if (recentEnergy !== null && recentEnergy <= 2) globalCues.push(`今日主观精力偏低 ${recentEnergy}/5`)
+  if (postFatigue !== null && postFatigue >= 4) globalCues.push(`近期训后整体疲劳 ${postFatigue}/5`)
+
+  // Map joint pain strictly to affected muscles!
+  const jointAffectedMuscles = new Map()
+  for (const jp of jointPainList) {
+    if (!jp?.joint || !Number.isFinite(jp.score) || jp.score <= 0) continue
+    for (const muscle of musclesForJoint(jp.joint)) {
+      const prev = jointAffectedMuscles.get(muscle) || []
+      prev.push(jp)
+      jointAffectedMuscles.set(muscle, prev)
+    }
+  }
+
+  // Map declining movements strictly to their own primary/secondary muscles!
+  const decliningByMuscle = new Map()
+  for (const stream of strengthProgress || []) {
+    if (stream.trend !== '近期持续下降' && stream.trend !== '连续下降') continue
+    const targets = [...new Set([...(stream.primaryMuscles || []), ...(stream.secondaryMuscles || [])])]
+    for (const muscle of targets) {
+      const prev = decliningByMuscle.get(muscle) || []
+      prev.push(stream.movementName || stream.movementId)
+      decliningByMuscle.set(muscle, prev)
+    }
+  }
 
   const items = muscleSummary.muscles.map(m => {
     const evidence = []
+    const dataGaps = []
     if (m.hoursSinceLast !== null) {
-      evidence.push(`上次直接训练距今 ${Math.round(m.hoursSinceLast)} 小时${m.hoursTimeExact ? '' : '（按日期估算）'}`)
+      evidence.push(`距上次直接训练约 ${Math.round(m.hoursSinceLast)} 小时${m.hoursTimeExact ? '' : '（按日期估算）'}`)
+    } else {
+      dataGaps.push('缺少直接训练时间')
     }
-    evidence.push(`最近7天直接 ${m.direct7d} 组 / 辅助 ${m.secondary7d} 组`)
+    evidence.push(`近7天直接 ${m.direct7d} 组 / 辅助 ${m.secondary7d} 组`)
+    if (m.unknownType28d > 0) dataGaps.push(`近28天有 ${m.unknownType28d} 组未标记热身/正式`)
     if (m.nearFailureSets28d > 0) evidence.push(`近28天接近力竭 ${m.nearFailureSets28d} 组`)
 
     const sore = Number.isInteger(sorenessMap[m.region]) ? sorenessMap[m.region] : (Number.isInteger(sorenessMap[m.muscle]) ? sorenessMap[m.muscle] : null)
-    if (sore !== null) evidence.push(`今日主观酸痛 ${['不酸', '轻微', '明显', '影响动作'][sore]}`)
-    if (recentEnergy !== null) evidence.push(`今日精力 ${recentEnergy}/5`)
+    if (sore !== null) evidence.push(`今日主观酸痛：${['不酸', '轻微', '明显', '影响动作'][sore]}`)
+    else dataGaps.push('未填今日局部酸痛')
 
-    const relevantStreams = strengthProgress.filter(s => s.movementId && s.trend !== '数据不足').slice(0, 6)
-    const declining = relevantStreams.some(s => s.trend === '连续下降')
-    const severePain = jointPainList.some(j => Number.isFinite(j.score) && j.score >= 6)
-    const sleepLow = healthSummary?.sleepDeltaMinutes !== null && healthSummary?.sleepDeltaMinutes !== undefined && healthSummary.sleepDeltaMinutes <= -90
+    const localJoints = jointAffectedMuscles.get(m.muscle) || []
+    const severeJointPain = localJoints.some(j => j.score >= 6)
+    const mildJointPain = localJoints.some(j => j.score >= 3 && j.score < 6)
+    if (localJoints.length) evidence.push(`相关关节不适：${localJoints.map(j => `${j.joint} ${j.score}/10`).join('、')}`)
 
-    if (sleepLow) evidence.push(`近期睡眠低于基线 ${Math.abs(Math.round(healthSummary.sleepDeltaMinutes))} 分钟`)
-    if (declining) evidence.push('近期部分动作存在连续下降线索')
+    const localDeclines = decliningByMuscle.get(m.muscle) || []
+    if (localDeclines.length) evidence.push(`关联动作持续下降：${localDeclines.slice(0, 2).join('、')}`)
 
     let status = '数据不足'
+    let advice = '继续按原有习惯记录重量与次数即可。'
     if (m.totalDirectSets < 2 && m.hoursSinceLast === null) {
       status = '数据不足'
-    } else if (sore === 3 || severePain) {
+      advice = '样本太少，暂不作恢复判断。'
+    } else if (isIll || sore === 3 || severeJointPain) {
       status = '建议暂停相关高强度动作'
-      if (severePain) evidence.push('记录了较明显关节不适')
-    } else if ((m.hoursSinceLast !== null && m.hoursSinceLast < 24 && m.direct7d >= 8) || (sore === 2 && declining)) {
+      advice = isIll ? '存在生病/发热等全身因素，优先休息恢复。' : '存在明显影响动作的酸痛或关节疼痛，建议暂避高强度负荷，必要时咨询专业医疗人员。'
+    } else if (localDeclines.length > 0 && (sore === 2 || sleepLow)) {
       status = '建议减少训练量'
-    } else if ((m.hoursSinceLast !== null && m.hoursSinceLast < 48) || sore === 2 || sleepLow || recentEnergy === 1 || recentEnergy === 2) {
-      status = '建议热身后评估'
+      advice = '局部表现持续下降且叠加酸痛/睡眠不足线索，可先减少 1–2 组观察。'
+    } else if (m.hoursSinceLast !== null && m.hoursSinceLast < 24 && m.direct7d >= 8) {
+      status = '建议减少训练量'
+      advice = '距上次高训练量刺激不到 24 小时，如需训练建议先减量。'
+    } else if (mildJointPain || (localDeclines.length > 0 && m.nearFailureSets28d >= 3)) {
+      status = '建议降低训练强度'
+      advice = '保留更多余力（RIR 2–3），避免强行力竭。'
+    } else if ((m.hoursSinceLast !== null && m.hoursSinceLast < 48) || sore === 2 || sleepLow || (recentEnergy !== null && recentEnergy <= 2)) {
+      status = '建议先热身评估'
+      advice = '先做 1–2 组轻重量热身，按实际体感决定当日负荷。'
     } else {
       status = '可按计划尝试'
+      advice = '无明显局部疲劳或不适线索，可按计划推进。'
     }
 
     return {
       muscle: m.muscle,
       region: m.region,
+      joints: m.joints,
       status,
+      advice,
       hoursSinceLast: m.hoursSinceLast,
+      hoursSinceSecondary: m.hoursSinceSecondary,
+      direct24h: m.direct24h,
+      direct48h: m.direct48h,
+      direct72h: m.direct72h,
       direct7d: m.direct7d,
       secondary7d: m.secondary7d,
       direct28d: m.direct28d,
       sorenessToday: sore,
+      localJointPain: localJoints,
+      localDecliningMovements: localDeclines,
       trend: m.trend,
       evidence,
+      dataGaps,
     }
   })
 
   return {
     algorithmVersion: ANALYTICS_ALGORITHM_VERSION,
+    globalCues,
     items,
-    disclaimer: '基于实际记录间隔、组数、主观反馈及可用健康基线的客观线索，不输出无验证依据的恢复百分比，也不构成医疗建议。',
+    disclaimer: '训练恢复线索仅作训练辅助参考，不输出虚构恢复百分比，不替代医疗诊断。局部动作下降与关节疼痛严格按解剖关联归属，不会无差别波及无关肌群。',
   }
 }
 
-/** Body composition trends per device (never mixes different scales or confuses skeletal muscle with LBM). */
-export function analyzeBodyTrends(bodyStats, { profileId, today, goals = null } = {}) {
-  const rows = (bodyStats || [])
-    .filter(b => b?.profileId === profileId && b?.day && b.day <= today)
-    .sort((a, b) => a.day.localeCompare(b.day))
-
+/** Body composition trends powered by unified bodyDataLayer (manual + scale + HC + JSON). */
+export function analyzeBodyTrends(bodyStats, { profileId, today, healthRecords = [], goals = null } = {}) {
+  const unified = buildUnifiedBodyMeasurements({ documentBodyStats: bodyStats, healthRecords, profileId, today })
+  const rows = unified.dailyRepresentatives
   const withHeight = [...rows].reverse().find(r => Number.isFinite(r.height) && r.height > 0)
   const heightM = withHeight ? withHeight.height / 100 : null
   const cut7 = dayOffset(today, -6)
   const cut28 = dayOffset(today, -27)
-
   const weights7 = rows.filter(r => r.day >= cut7 && Number.isFinite(r.weight)).map(r => r.weight)
   const weights28 = rows.filter(r => r.day >= cut28 && Number.isFinite(r.weight)).map(r => r.weight)
-  const latest = rows[rows.length - 1] || null
   const latestWeight = [...rows].reverse().find(r => Number.isFinite(r.weight)) || null
   const latestFat = [...rows].reverse().find(r => Number.isFinite(r.bodyFat)) || null
   const latestWaist = [...rows].reverse().find(r => Number.isFinite(r.waist)) || null
   const latestMuscle = [...rows].reverse().find(r => Number.isFinite(r.skeletalMuscle)) || null
+  const latestTotalMuscle = [...rows].reverse().find(r => Number.isFinite(r.muscleMass)) || null
+  const latestBone = [...rows].reverse().find(r => Number.isFinite(r.boneMass)) || null
+  const latestWater = [...rows].reverse().find(r => Number.isFinite(r.bodyWater)) || null
+  const latestBmr = [...rows].reverse().find(r => Number.isFinite(r.bmr)) || null
+  const latestVisceral = [...rows].reverse().find(r => Number.isFinite(r.visceralFat)) || null
 
-  const bmi = latestWeight && heightM ? round(latestWeight.weight / (heightM * heightM), 1) : null
-  const fatMassKg = latestWeight && latestFat && latestWeight.day === latestFat.day
+  const bmi = latestWeight?.bmi ?? (latestWeight && heightM ? round(latestWeight.weight / (heightM * heightM), 1) : null)
+  const fatMassKg = latestWeight?.fatMass ?? (latestWeight && latestFat && latestWeight.day === latestFat.day
     ? round(latestWeight.weight * (latestFat.bodyFat / 100), 2)
-    : Number.isFinite(latest?.fatMass) ? latest.fatMass : null
-  const leanBodyMassKg = latestWeight && fatMassKg !== null
+    : null)
+  const leanBodyMassKg = latestWeight?.leanMass ?? (latestWeight && fatMassKg !== null
     ? round(latestWeight.weight - fatMassKg, 2)
-    : Number.isFinite(latest?.leanMass) ? latest.leanMass : null
+    : null)
 
   const byMonth = new Map()
   for (const r of rows) {
@@ -387,79 +489,151 @@ export function analyzeBodyTrends(bodyStats, { profileId, today, goals = null } 
     if (!byMonth.has(m)) byMonth.set(m, [])
     byMonth.get(m).push(r.weight)
   }
-  const byDevice = {}
-  for (const r of rows) {
-    const dev = r.measureDevice || 'default'
-    if (!byDevice[dev]) byDevice[dev] = []
-    byDevice[dev].push({ day: r.day, weight: r.weight ?? null, bodyFat: r.bodyFat ?? null, skeletalMuscle: r.skeletalMuscle ?? null })
-  }
 
   return {
     sampleCount: rows.length,
+    rawRecordCount: unified.allRaw.length,
+    anomalyCount: unified.anomalyCount,
+    devices: unified.devices,
+    deviceSwitched: unified.deviceSwitched,
+    selectionPolicy: unified.selectionPolicy,
     latestWeightKg: latestWeight?.weight ?? null,
     latestWeightDay: latestWeight?.day ?? null,
+    latestWeightSource: latestWeight?.dataSource ?? null,
     weightAvg7d: mean(weights7),
     weightAvg28d: mean(weights28),
     monthlyWeightMedian: [...byMonth.entries()].map(([month, arr]) => ({ month, medianKg: median(arr), samples: arr.length })),
     latestBodyFatPct: latestFat?.bodyFat ?? null,
     latestSkeletalMuscleKg: latestMuscle?.skeletalMuscle ?? null,
+    latestMuscleMassKg: latestTotalMuscle?.muscleMass ?? null,
+    latestBoneMassKg: latestBone?.boneMass ?? null,
+    latestBodyWaterPct: latestWater?.bodyWater ?? null,
+    latestBmr: latestBmr?.bmr ?? null,
+    latestVisceralFat: latestVisceral?.visceralFat ?? null,
     latestWaistCm: latestWaist?.waist ?? null,
     bmi,
     fatMassKg,
     leanBodyMassKg,
-    perDeviceSeries: byDevice,
+    perDeviceSeries: unified.perDevice,
     goalGaps: goals ? {
       weightGapKg: Number.isFinite(goals.targetWeightKg) && latestWeight ? round(latestWeight.weight - goals.targetWeightKg, 1) : null,
       bodyFatGapPct: Number.isFinite(goals.targetBodyFat) && latestFat ? round(latestFat.bodyFat - goals.targetBodyFat, 1) : null,
       leanMassGapKg: Number.isFinite(goals.targetLeanMassKg) && leanBodyMassKg !== null ? round(goals.targetLeanMassKg - leanBodyMassKg, 1) : null,
     } : null,
-    note: '骨骼肌量（体脂秤估算）与去脂体重分开记录；不同测量设备不自动混算平均。',
+    note: '骨骼肌量、全身肌肉量、去脂体重与骨量严格分开记录；跨设备数据分段展示，异常体重（如 0kg）已自动排除出趋势。',
   }
 }
 
-/** Audit dataset completeness, missingness, and time/load/RIR reliability. */
-export function buildDataQualityReport(sets, { profileId, today, healthRecordCount = 0, recoveryCount = 0 } = {}) {
+/** Comprehensive Data Quality Check Center report (no fake composite health score!). */
+export function buildDataQualityReport(sets, {
+  profileId,
+  today,
+  healthRecords = [],
+  recoveryCount = 0,
+  estimatedDays = [],
+  healthRecordCount = null,
+} = {}) {
   const mine = (sets || []).filter(s => s?.profileId === profileId && s?.day && s.day <= today)
-  let warmupSets = 0
-  let workSets = 0
+  let confirmedWorkSets = 0
+  let confirmedWarmupSets = 0
   let unknownTypeSets = 0
-  let withRir = 0
+  let incompleteSets = 0
+  let excludedSets = 0
+  let withRirSets = 0
   let nearFailureSets = 0
-  let pendingSets = 0
-  let uncertainSets = 0
   let reliableTimeSets = 0
   let verifiedLoadSets = 0
+  let comparableSets = 0
+  let withEquipmentSets = 0
+  let withSessionSets = 0
 
   for (const s of mine) {
-    const t = normalizeSetType(s)
-    if (t === 'warmup') warmupSets += 1
-    else if (t === 'work') workSets += 1
-    else unknownTypeSets += 1
+    const q = classifySetQuality(s)
+    if (q === 'confirmed_work') confirmedWorkSets += 1
+    else if (q === 'confirmed_warmup') confirmedWarmupSets += 1
+    else if (q === 'unknown_type') unknownTypeSets += 1
+    else if (q === 'incomplete') incompleteSets += 1
+    else excludedSets += 1
     const r = normalizeRir(s)
-    if (r.rir !== null) withRir += 1
+    if (r.rir !== null) withRirSets += 1
     if (r.bucket === 'failure' || r.bucket === 'near-failure') nearFailureSets += 1
-    if (isPendingTrainingSet(s)) pendingSets += 1
-    if (hasUncertainLoadNote(s)) uncertainSets += 1
     if (s.performedAt && s.timeAccuracy !== 'unknown') reliableTimeSets += 1
     if (s.loadSnapshot?.loadVerified) verifiedLoadSets += 1
+    if (comparableLoad(s)) comparableSets += 1
+    if (s.equipmentId || s.loadContext) withEquipmentSets += 1
+    if (s.sessionId) withSessionSets += 1
+  }
+
+  const ratio = (n) => mine.length ? round(n / mine.length, 3) : null
+  const myHealth = (healthRecords || []).filter(r => r?.profileId === profileId)
+  const sleepDays = new Set(myHealth.filter(r => r.kind === 'sleep' && r.day >= dayOffset(today, -27) && r.day <= today).map(r => r.day)).size
+  const rhrDays = new Set(myHealth.filter(r => r.kind === 'resting_heart_rate' && r.day >= dayOffset(today, -27) && r.day <= today).map(r => r.day)).size
+  const weightDays = new Set(myHealth.filter(r => (r.kind === 'weight' || r.kind === 'body_comp') && r.day >= dayOffset(today, -27) && r.day <= today).map(r => r.day)).size
+  const hrvDays = new Set(myHealth.filter(r => r.kind === 'hrv' && r.day >= dayOffset(today, -27) && r.day <= today).map(r => r.day)).size
+  const anomalyHealth = myHealth.filter(r => r.qualityFlags?.some(f => f.startsWith('anomaly_'))).length
+  const dupHealth = myHealth.filter(r => r.qualityFlags?.includes('cross_source_duplicate')).length
+  const decidableEst = (estimatedDays || []).filter(d => d.classification !== '数据不足' && d.classification !== '无法判断').length
+
+  const suggestions = []
+  const workLike = confirmedWorkSets + unknownTypeSets
+  if (workLike >= 10 && withRirSets / workLike < 0.3) {
+    suggestions.push(`最近 ${workLike} 组有效训练中仅 ${withRirSets} 组记录了余力(RIR)，可在每个动作最后一组顺手点一下「还能做几次」。`)
+  }
+  if (unknownTypeSets > 0) {
+    suggestions.push(`历史中有 ${unknownTypeSets} 组未标记热身/正式，系统已将严格正式组与宽松统计分开计算。`)
+  }
+  if (sleepDays > 0 && sleepDays < 24) {
+    suggestions.push(`近 28 天中有 ${28 - sleepDays} 天缺少睡眠记录，恢复线索仅供参考。`)
+  }
+  if (mine.length > 0 && verifiedLoadSets === 0) {
+    suggestions.push('尚未确认杠铃杆重/器械起始阻力，加片模式暂不自动假设 20kg 杆重。')
+  }
+  if (anomalyHealth > 0) {
+    suggestions.push(`发现 ${anomalyHealth} 条健康异常记录（如 0kg），已自动排除出趋势分析。`)
   }
 
   return {
     algorithmVersion: ANALYTICS_ALGORITHM_VERSION,
     totalSets: mine.length,
-    workSets,
-    warmupSets,
+    confirmedWorkSets,
+    confirmedWarmupSets,
     unknownTypeSets,
-    completeWorkSets: mine.filter(s => normalizeSetType(s) !== 'warmup' && !isPendingTrainingSet(s)).length,
-    withRirSets: withRir,
+    incompleteSets,
+    excludedSets,
+    // Compatibility aliases
+    workSets: confirmedWorkSets,
+    warmupSets: confirmedWarmupSets,
+    completeWorkSets: confirmedWorkSets + unknownTypeSets,
+    pendingOrMissingSets: incompleteSets,
+    uncertainNoteSets: excludedSets,
+    withRirSets,
     nearFailureSets,
-    pendingOrMissingSets: pendingSets,
-    uncertainNoteSets: uncertainSets,
     reliableTimeSets,
     verifiedLoadSets,
-    healthRecordCount,
+    comparableSets,
+    withEquipmentSets,
+    withSessionSets,
+    coverageRatios: {
+      confirmedWork: ratio(confirmedWorkSets),
+      warmup: ratio(confirmedWarmupSets),
+      unknownType: ratio(unknownTypeSets),
+      rir: ratio(withRirSets),
+      comparableLoad: ratio(comparableSets),
+      equipment: ratio(withEquipmentSets),
+      reliableTime: ratio(reliableTimeSets),
+      session: ratio(withSessionSets),
+      sleep28d: round(sleepDays / 28, 3),
+      rhr28d: round(rhrDays / 28, 3),
+      weight28d: round(weightDays / 28, 3),
+      hrv28d: round(hrvDays / 28, 3),
+      decidableHistoricalDays: estimatedDays?.length ? round(decidableEst / estimatedDays.length, 3) : null,
+    },
+    healthRecordCount: healthRecordCount !== null ? healthRecordCount : myHealth.length,
+    healthAnomalyCount: anomalyHealth,
+    healthDuplicateCount: dupHealth,
     dailyRecoveryCount: recoveryCount,
-    ratio: (n) => mine.length ? round(n / mine.length, 3) : null,
-    coverageNote: '缺失字段与未知历史组不会被自动填充为默认值；旧统计规则与新版真实组类型分开统计。',
+    suggestions,
+    ratio,
+    coverageNote: '未填写 RIR 不代表力竭，未填重量不代表 0kg，无记录不代表休息；不生成无依据的综合健康总分。',
   }
 }
