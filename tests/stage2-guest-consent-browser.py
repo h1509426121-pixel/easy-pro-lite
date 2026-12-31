@@ -30,8 +30,23 @@ def review(p,source,choice,expected_before):
     p.get_by_role('dialog',name='设置').get_by_role('button',name='关闭',exact=True).click()
 def logout(p):
     btn(p,'设置').click();p.get_by_text('账号与备份',exact=True).click()
-    expect(p.locator('[data-settings-view=backup]').get_by_text('我的账号',exact=True)).to_have_count(0)
-    btn(p,'退出登录').click();expect(btn(p,'设置')).to_be_visible(timeout=45000)
+    backup=p.locator('[data-settings-view=backup]')
+    expect(backup).to_be_visible()
+    # The preflight exercises both the previous account drawer and the current
+    # simplified drawer. Assert the correct route in each before actual logout.
+    if backup.get_attribute('data-simple-sharing')=='true':
+        expect(backup.get_by_text('我的账号',exact=True)).to_have_count(0)
+        expect(btn(backup,'退出登录')).to_be_visible()
+    else:
+        account=backup.get_by_text('我的账号',exact=True)
+        expect(account).to_be_visible()
+        expect(btn(backup,'退出登录')).to_have_count(0)
+        account.click()
+        expect(p.get_by_role('heading',name='我的账号',exact=True)).to_be_visible()
+        expect(btn(p.locator('[data-settings-view=profiles]'),'退出登录')).to_be_visible()
+    btn(p,'退出登录').click()
+    expect(btn(p,'退出登录')).to_have_count(0,timeout=45000)
+    expect(btn(p,'设置')).to_be_visible(timeout=45000)
 def restore(p,expected,source=None):
     base['entry'](p)
     login_link=p.get_by_text('已有账号？登录',exact=True)
