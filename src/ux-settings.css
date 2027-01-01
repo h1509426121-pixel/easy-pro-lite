@@ -102,3 +102,8 @@
 .backup-filename > summary::-webkit-details-marker { display:none; }
 .backup-filename[open] > summary > .icon { transform:rotate(180deg); }
 .backup-filename > p { overflow-wrap:anywhere; padding-bottom:6px; }
+
+/* The native picker remains keyboard/AT operable. Its OS label would say
+   “no file” after the input resets to allow reselecting the same backup. */
+.restore-file-choice input { width:100%; height:100%; }
+.restore-file-choice:has(input:focus-visible) { outline:2px solid var(--accent-text); outline-offset:2px; }

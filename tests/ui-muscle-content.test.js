@@ -57,3 +57,23 @@ it('多处局部不适时概览不只提示一个部位', () => {
   const html=renderToStaticMarkup(h(MuscleReadiness,{report:recovery,today}))
   expect(html).toContain(paused.slice(0,2).map(item=>item.muscle).join('、')+'等部位不适，暂避相关高强度动作')
 })
+
+it('图上暂停标志与肌群列表一致，缺少有效组并不取消局部不适提示', () => {
+  const recovery=analyzeMuscleRecovery([], {
+    profileId:'fixture',today,
+    dailyRecovery:[{profileId:'fixture',day:today,jointPain:[{joint:'肩关节',score:7}]}],
+  })
+  const chest=recovery.items.find(i=>i.muscle==='胸大肌')
+  expect(chest.state).toBe('unknown')
+  expect(chest.pause).toBe(true)
+  const html=renderToStaticMarkup(h(MuscleReadiness,{report:recovery,today}))
+  expect(html).toContain('aria-label="胸大肌，暂避高强度"')
+  expect(html).toContain('<title>胸大肌，暂避高强度</title>')
+})
+
+it('没有近期肌群时只提示一次记录不足，仍可展开全部肌群', () => {
+  const html=render([])
+  expect(html).toContain('数据不足，暂无法判断')
+  expect(html).toContain('全部肌群')
+  expect(html).not.toContain('可参考的记录还不够')
+})

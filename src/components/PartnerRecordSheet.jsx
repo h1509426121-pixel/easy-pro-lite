@@ -1,3 +1,4 @@
+import './set-sheet.css'
 import { completeMeasurementError } from '../core/dataProgress.js'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { listDate, localDate } from '../core/date.js'
@@ -428,7 +429,7 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
   const kg = todayOnly && draft.mode !== 'assisted' ? weightModeUnit(draft.mode) : draft.mode === 'plates' ? 'kg/侧' : draft.mode === 'dumbbell' ? 'kg/只' : 'kg'
   const pickerOpen = Boolean(picker && (layers?.isOpen ? layers.isOpen(PICKER_LAYER) : pickerVisible))
   return <>
-    <Sheet open={open} onClose={onClose} beforeDismiss={canDismiss} label="训练搭子代记">
+    <Sheet open={open} onClose={onClose} beforeDismiss={canDismiss} label="训练搭子代记" className="record-set-sheet partner-set-sheet">
       <header className="sheet-head set-sheet-head">
         <div className="set-title"><h2 className="set-title-main">帮 {name} 记一组</h2></div>
         <button type="button" className="icon-btn" disabled={state.busy} onClick={close} aria-label="关闭"><Icon name="close" size={18} /></button>

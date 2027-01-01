@@ -42,6 +42,8 @@ export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelec
   useEffect(() => { setHiddenAccountSyncWarning('') }, [accountWarning, accountOwnerId])
   const visibleAccountSyncWarning = accountWarning && accountWarning !== hiddenAccountSyncWarning ? accountWarning : ''
   const [hiddenRecoveryCount, setHiddenRecoveryCount] = useState(0)
+  // Dismiss a continuing outage, not every future outage with the same wording.
+  useEffect(() => { if (sync.status === 'ok' || sync.status === 'off') setHiddenSyncError('') }, [sync.status])
   const syncError = sync.status === 'error' ? syncErrorText(sync.message) : ''
   const visibleSyncError = syncError && syncError !== hiddenSyncError ? syncError : ''
   const recoveryCount = orphanRecoveryCount(document)

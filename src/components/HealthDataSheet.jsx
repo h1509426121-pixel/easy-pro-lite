@@ -127,6 +127,8 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
     setProgress(null)
     setBackupPreview(null)
     setBackupMsg('')
+    setAnonymize(true)
+    setIncludeNotes(false)
     clearSummary()
   }, [profile.id])
 
@@ -329,16 +331,13 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
         {mode === 'import' && (
           <>
             <section className="health-section">
-              <div className="health-section-head">
-                <h3 className="t-head">手机健康数据</h3>
-                <span className="health-status-tag">{hcStatus.available ? '可用' : '暂不可用'}</span>
-              </div>
+              <h3 className="t-head">手机健康数据</h3>
               <p className="t-sub">{healthConnectHint(hcStatus)}</p>
             </section>
 
             <section className="health-section">
               <h3 className="t-head">小米健康数据</h3>
-              <p className="t-sub">支持 CSV、JSON 文件，仅保存在当前训练人的本机档案，不共享。</p>
+              <p className="t-sub">支持 CSV、JSON。数据仅存本机当前档案，不共享。</p>
               {outdatedBatches.length > 0 && (
                 <p className="error" role="status">有 {outdatedBatches.length} 份旧版导入记录，建议移除后重新导入，修正体重和步数统计。</p>
               )}
@@ -387,7 +386,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
 
             <section className="health-section">
               <h3 className="t-head">健康备份与恢复</h3>
-              <p className="t-cap">仅备份当前训练人的健康数据，不会共享给搭子。</p>
+              <p className="t-cap">仅含当前档案的健康数据与相关设置，不与搭子共享。</p>
               <div className="health-actions">
                 <button type="button" className="btn btn-ghost" onClick={doExportHealthBackup}>导出健康备份</button>
                 <label className="health-file-label">
@@ -406,7 +405,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
                     {backupPreview.preview.trainingPhases > 0 && ` · ${backupPreview.preview.trainingPhases} 个训练阶段`}
                     {backupPreview.preview.equipmentSpecs > 0 && ` · ${backupPreview.preview.equipmentSpecs} 项器械设置`}
                   </p>
-                  <p className="error" role="note">将合并到当前档案，相同记录或设置可能覆盖原有内容，建议先导出备份。</p>
+                  <p className="error" role="note">将合并到此档案。同一记录或设置可能被覆盖，建议先备份。</p>
                   <div className="health-actions">
                     <button type="button" className="btn btn-primary" onClick={confirmRestoreHealthBackup}>确认恢复</button>
                     <button type="button" className="btn btn-ghost" onClick={() => setBackupPreview(null)}>取消</button>
@@ -441,11 +440,11 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
                 ))}
               </div>
               <label className="check">
-                <input type="checkbox" checked={anonymize} onChange={e => { clearSummary(); setAnonymize(e.target.checked) }} />
+                <input type="checkbox" checked={anonymize} onChange={e => { clearSummary(); setIncludeNotes(false); setAnonymize(e.target.checked) }} />
                 匿名导出
               </label>
               {anonymize && (
-                <p className="t-cap">匿名后，精确时间、动作及体重仍可能识别本人；默认不含备注与城市地点。</p>
+                <p className="t-cap">不含备注和地点；精确时间、动作及体重仍可能识别本人。</p>
               )}
               {!anonymize && (
                 <label className="check">

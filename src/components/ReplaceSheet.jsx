@@ -2,9 +2,10 @@ import { enabledArchiveIds, isArchivedMovement, physicalEquipmentChoices } from 
 import { movementGroup } from '../core/trainingTitle.js'
 import { shortDate } from '../core/date.js'
 import '../ux-today.css'
+import { trainingSetText } from './trainingRecordPresentation.js'
 import Icon from './Icon.jsx'
 import { substitutes, alternatives, equipmentLabel, compactEquipmentLabel, gymModeFor, replacementChoice } from '../core/equipment.js'
-import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, equipmentMoves, movementName } from '../core/movements.js'
+import { EQUIPMENT_BY_ID, canonicalMovementId, equipmentMoves, movementName } from '../core/movements.js'
 import { Sheet } from './Sheet.jsx'
 import { useStore } from '../state/StoreContext.jsx'
 
@@ -56,16 +57,16 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
     <>
       <div className="replace-group-heading">
         <h3 className="t-head">{name}</h3>
-        <span className="t-cap">{entries.length} {entries.every(row => row.item.category === 'machine') ? '台' : '处'}可选</span>
+        {entries.length > 1 && <span className="t-cap">{entries.length} {entries.every(row => row.item.category === 'machine') ? '台' : '处'}可选</span>}
       </div>
       <ul className="option-list replace-options">
         {entries.map(({item, id, last}) => {
           const label = compactEquipmentLabel(item, entries.map(row => row.item))
           return <li key={item.id + ':' + id}>
-            <button type="button" className="option" aria-label={[name, label, last ? `上次 ${shortDate(last.day)}：${describeSet(last)}` : ''].filter(Boolean).join('，')} onClick={() => onPick(item.id, id)}>
+            <button type="button" className="option" aria-label={[name, label, last ? `上次 ${shortDate(last.day)}：${trainingSetText(last)}` : ''].filter(Boolean).join('，')} onClick={() => onPick(item.id, id)}>
               <span className="option-main">
                 <strong>{label}</strong>
-                {last && <small>{`上次 ${shortDate(last.day)}：${describeSet(last)}`}</small>}
+                {last && <small>{`上次 ${shortDate(last.day)}：${trainingSetText(last)}`}</small>}
               </span>
               <Icon name="chevron" size={16} />
             </button>

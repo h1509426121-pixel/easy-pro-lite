@@ -82,5 +82,10 @@
 .movement-trend-search { margin-top:6px; width:100%; min-height:var(--tap); }
 .body-extra-heading { margin:10px 0 2px; }
 
-.body-form .body-form-row { grid-template-columns:minmax(0,1fr) minmax(76px,112px) minmax(26px,3em); }
+.body-form .body-form-row:not(.body-form-date) { grid-template-columns:minmax(0,1fr) minmax(76px,112px) minmax(26px,3em); }
 .history-sheet .history-run-set .record { min-height:44px; }
+
+/* Dates stay intact at enlarged text sizes, including prior years. */
+.metric-latest { flex-wrap:wrap; row-gap:0; }
+.metric-latest .t-sub { margin-left:0; white-space:nowrap; }
+output.chart-scrub-value { display:block; text-align:center; overflow-wrap:anywhere; }

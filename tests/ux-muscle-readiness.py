@@ -268,6 +268,49 @@ def run_recording(browser, origin):
         print('PASS create, edit and delete via the set editor without RIR or extra steps', flush=True)
 
 
+
+def run_detail_boundaries(browser, origin):
+    # Latest observed groups are unresolved; yesterday's valid session remains
+    # the source of the estimate. Neither count may replace the other.
+    doc = training_document()
+    for row in doc['sets']:
+        if row['day'] == NOW.date().isoformat():
+            row['note'] = '待确认'
+    for i, (slug, name) in enumerate([
+        ('machine-chest-press', '坐姿器械推胸'), ('pec-deck-fly', '蝴蝶机夹胸'),
+        ('cable-fly', '绳索夹胸'), ('smith-bench-press', '史密斯卧推'),
+    ]):
+        when = NOW - timedelta(days=1, minutes=4*i)
+        stamp = when.astimezone(timezone.utc).isoformat()
+        doc['sets'].append(dict(doc['sets'][0], id='ui-stream-'+slug, movementId='preset:'+slug,
+            movementName=name, day=when.date().isoformat(), performedAt=stamp, recordedAt=stamp,
+            updatedAt=stamp, createdAt=stamp, note=''))
+    with browser.new_context(viewport={'width':320,'height':640}, has_touch=True, is_mobile=True,
+                             timezone_id='Asia/Shanghai', service_workers='block') as ctx:
+        ctx.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin) else r.abort())
+        page=ctx.new_page()
+        page.clock.set_fixed_time(NOW)
+        seed_legacy(page,doc)
+        page.goto(origin)
+        page.get_by_role('button',name='数据',exact=True).click()
+        page.get_by_role('button',name='肌群与恢复',exact=True).click()
+        panel=page.locator('.mr-panel')
+        tap_muscle(page,panel.locator('.mr-figures'),'胸大肌')
+        detail=panel.locator('.mr-detail')
+        expect(detail.locator('.mr-session time')).to_have_attribute('datetime', '2026-12-29')
+        panel.get_by_role('button',name='全部肌群',exact=True).click()
+        row=panel.locator('.mr-row').filter(has_text='胸大肌')
+        row.click()
+        expect(detail.get_by_role('button',name='收起肌群详情')).to_be_focused()
+        detail.locator('.mr-detail-advanced>summary').click()
+        expect(detail.locator('.mr-detail-advanced')).to_contain_text('2026-12-28')
+        detail.locator('.mr-performance-advanced>summary').click()
+        expect(detail.locator('.mr-performance')).to_have_count(5)
+        detail.get_by_role('button',name='收起肌群详情').click()
+        expect(row).to_be_focused()
+        assert page.evaluate('(key) => JSON.parse(localStorage.getItem(key)).sets', STORE) == doc['sets']
+        print('PASS repeated selection, true estimate date, all five streams and unchanged records', flush=True)
+
 def main():
     path = os.environ.get('MUSCLE_SHOTS')
     shots = Path('/workspace/scratch/muscle-shots' if path == '1' else path) if path else None
@@ -280,6 +323,7 @@ def main():
             with sync_playwright() as pw:
                 chromium = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or shutil.which('chromium'),
                                              args=['--no-sandbox', '--disable-dev-shm-usage'])
+                run_detail_boundaries(chromium, origin)
                 run_recording(chromium, origin)
                 webkit = os.getenv('WEBKIT_PATH')
                 if webkit or Path(pw.webkit.executable_path).is_file():

@@ -131,3 +131,20 @@
 .picker-list .picker-inline-option { flex-direction: row; align-items: baseline; gap: 12px; }
 .picker-list .picker-inline-option > .list-title { flex: none; }
 .picker-list .picker-inline-option > .t-sub { min-width: 0; overflow-wrap: anywhere; }
+
+/* If one uninterrupted historical load will not fit alongside its caption,
+   break between the two, rather than stacking the caption one character per line. */
+.record-set-sheet .ref-bar > summary, .record-set-sheet .ref-static { flex-wrap: wrap; row-gap: 2px; }
+.record-set-sheet .ref-bar-right { min-width: 0; max-width: 100%; margin-inline-start: auto; }
+.record-set-sheet .ref-bar-right strong { white-space: normal; overflow-wrap: anywhere; }
+.record-set-sheet .ref-bar-right .icon { flex: none; }
+
+/* The buddy view replaces the horizontally paged panels. Own its vertical
+   scrolling so a long plan (or short keyboard viewport) cannot hide Edit. */
+.page > .buddy-target-workspace {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;
+}
+
+/* The plan count and its unit are one semantic token; wrap before the
+   secondary count rather than leaving a lone 组 on the next line. */
+.today-view .set-progress-plan { display: inline-block; white-space: nowrap; }

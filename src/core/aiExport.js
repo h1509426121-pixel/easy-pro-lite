@@ -23,7 +23,8 @@ const FORBIDDEN_EXPORT_KEYS = /^(access_?token|refresh_?token|anon_?key|service_
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
 const PHONE_RE = /(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)/g
 
-function scrubSecretsAndPii(value, { anonymize, rawTokens = [], includeNotes = false }) {
+function scrubSecretsAndPii(value, options) {
+  const { anonymize, rawTokens = [], includeNotes = !anonymize, mapDeviceId } = options
   if (typeof value === 'string') {
     let s = value
     if (anonymize) {
@@ -34,27 +35,30 @@ function scrubSecretsAndPii(value, { anonymize, rawTokens = [], includeNotes = f
     }
     return s
   }
-  if (Array.isArray(value)) return value.map(item => scrubSecretsAndPii(item, { anonymize, rawTokens, includeNotes }))
+  if (Array.isArray(value)) return value.map(item => scrubSecretsAndPii(item, options))
   if (!value || typeof value !== 'object') return value
   const out = {}
   for (const [k, v] of Object.entries(value)) {
     if (FORBIDDEN_EXPORT_KEYS.test(k)) continue
-    if (anonymize && !includeNotes && (k === 'note' || k === 'city' || k === 'gym' || k === 'location' || k === 'fileName')) continue
-    out[k] = scrubSecretsAndPii(v, { anonymize, rawTokens, includeNotes })
+    if (k === 'note' && (anonymize || !includeNotes)) continue
+    if (anonymize && (k === 'city' || k === 'gym' || k === 'location' || k === 'fileName')) continue
+    out[k] = anonymize && mapDeviceId && (k === 'sourceDeviceId' || k === 'deviceId') && (typeof v === 'string' || typeof v === 'number')
+      ? mapDeviceId(v) : scrubSecretsAndPii(v, options)
   }
   return out
 }
 
 /** Deterministic relational anonymizer preserving set↔session↔movement↔source links. */
-function createAnonymizer(profile, enabled, extraNames = []) {
+function createAnonymizer(profile, enabled, extraNames = [], reservedDeviceLabels = new Set()) {
   const map = new Map()
   const counters = { person: 0, session: 0, source: 0, device: 0, record: 0 }
   const assign = (prefix, raw) => {
     if (!enabled || raw === null || raw === undefined || raw === '') return raw
     const key = `${prefix}:${raw}`
     if (!map.has(key)) {
-      counters[prefix] += 1
-      map.set(key, `${prefix}-${counters[prefix]}`)
+      let label
+      do { label = `${prefix}-${++counters[prefix]}` } while (prefix === 'device' && reservedDeviceLabels.has(label))
+      map.set(key, label)
     }
     return map.get(key)
   }
@@ -108,9 +112,10 @@ function buildDataset({
   startDay = '',
   endDay = '',
   anonymize = true,
-  includeNotes = false,
+  includeNotes: requestedNotes = false,
   includeRaw = false,
 }) {
+  const includeNotes = !anonymize && requestedNotes === true
   const win = resolveExportRange({ range, today, startDay, endDay })
   const inWin = day => typeof day === 'string' && day >= win.startDay && day <= win.endDay
   const hb = healthBundle || {}
@@ -129,7 +134,6 @@ function buildDataset({
   const myImports = (hb.imports || []).filter(i => i?.profileId === pid)
 
   const otherNames = (document.profiles || []).filter(p => p?.id && p.id !== pid).flatMap(p => [p.id, p.name]).filter(Boolean)
-  const anon = createAnonymizer(profile, anonymize, otherNames)
 
   const sessions = groupTrainingSessions(sets, { profileId: pid, sessionOverrides: hb.sessionOverrides })
   const timeSummary = summarizeTrainingTime(sessions, { today })
@@ -152,11 +156,36 @@ function buildDataset({
   })
   const unifiedBody = buildUnifiedBodyMeasurements({ documentBodyStats: allMyBodyDoc, healthRecords: allMyHealth, profileId: pid, today })
   const bodyTrends = analyzeBodyTrends(allMyBodyDoc, { profileId: pid, today, healthRecords: allMyHealth, goals: hb.goals })
+  // Project device identifiers only after calculation. The body grouping key
+  // may be a public model name OR a raw hardware ID when the model is absent.
+  const rawDeviceIds = new Set()
+  if (anonymize) for (const r of allMyHealth) if (r.sourceDeviceId) rawDeviceIds.add(String(r.sourceDeviceId))
+  const anon = createAnonymizer(profile, anonymize, otherNames, new Set([...bodyTrends.devices, ...rawDeviceIds]))
+  const deviceLabel = value => rawDeviceIds.has(String(value)) ? anon.deviceId(value) : value
+  const exportBodyTrends = anonymize ? {
+    ...bodyTrends,
+    devices: bodyTrends.devices.map(deviceLabel),
+    perDeviceSeries: Object.fromEntries(Object.entries(bodyTrends.perDeviceSeries).map(([key, rows]) => [
+      deviceLabel(key), rows.map(row => ({
+        ...row, id: anon.recordId(row.id), profileId: anon.anonProfileId, measureDevice: deviceLabel(row.measureDevice),
+      })),
+    ])),
+  } : bodyTrends
+  const exportBaselines = anonymize ? {
+    ...healthBaselines,
+    weight: {
+      ...healthBaselines.weight,
+      devices: healthBaselines.weight.devices.map(anon.deviceId),
+      series: healthBaselines.weight.series.map(p => p.deviceId ? { ...p, deviceId: anon.deviceId(p.deviceId) } : p),
+    },
+  } : healthBaselines
   const historical = buildHistoricalDaySummaries({
     sets: allMySets,
     sports: allMySports,
     healthRecords: allMyHealth,
-    dayConfirmations: allMyConfirmations,
+    // Confirmation notes also become human-readable evidence; remove them
+    // before formatting, without touching the confirmation or its classification.
+    dayConfirmations: includeNotes ? allMyConfirmations : allMyConfirmations.map(({ note, ...rest }) => rest),
     trainingPhases: allMyPhases,
     profileId: pid,
     today,
@@ -185,7 +214,7 @@ function buildDataset({
     kind: r.kind,
     source: r.source,
     sourceId: anon.sourceId(r.sourceId),
-    sourceDeviceId: anon.deviceId(r.sourceDeviceId),
+    sourceDeviceId: r.sourceDeviceId,
     sourceDeviceModel: anonymize ? '' : (r.sourceDeviceModel || ''),
     day: r.day,
     startTime: r.startTime,
@@ -196,7 +225,7 @@ function buildDataset({
     metricType: r.metricType,
     qualityFlags: r.qualityFlags,
     ...(r.meta ? { meta: r.meta } : {}),
-  }, { anonymize, rawTokens: anon.rawTokens, includeNotes })
+  }, { anonymize, rawTokens: anon.rawTokens, includeNotes, mapDeviceId: anon.deviceId })
 
   const usedMovementIds = [...new Set(sets.map(s => s.movementId).filter(Boolean))]
   const movementDefinitions = usedMovementIds.map(id => {
@@ -238,7 +267,7 @@ function buildDataset({
       updatedAt: s.updatedAt || null,
       recordSource: s.recordSource || 'legacy',
       timeAccuracy: s.timeAccuracy || 'unknown',
-      ...(includeNotes || !anonymize ? { note: s.note || '' } : {}),
+      ...(includeNotes ? { note: s.note || '' } : {}),
       pendingMeasurement: isPendingTrainingSet(s),
     }, { anonymize, rawTokens: anon.rawTokens, includeNotes })
   }
@@ -267,7 +296,10 @@ function buildDataset({
     dailyMuscleLoad: muscleLoad,
     dailyRecovery: allMyRecovery.filter(r => inWin(r.day)).map(r => scrubSecretsAndPii({ ...r, key: undefined, profileId: anon.anonProfileId }, { anonymize, rawTokens: anon.rawTokens, includeNotes })),
     bodyMeasurements: unifiedBody.dailyRepresentatives.filter(b => inWin(b.day)).map(b => scrubSecretsAndPii({ ...b, id: anon.recordId(b.id), profileId: anon.anonProfileId, measureDevice: anonymize ? anon.deviceId(b.measureDevice) : b.measureDevice }, { anonymize, rawTokens: anon.rawTokens, includeNotes })),
-    bodyTrends: scrubSecretsAndPii(bodyTrends, { anonymize, rawTokens: anon.rawTokens, includeNotes }),
+    bodyTrends: {
+      ...scrubSecretsAndPii(exportBodyTrends, { anonymize, rawTokens: anon.rawTokens, includeNotes }),
+      ...(!anonymize ? { note: bodyTrends.note } : {}), // fixed methodology text, not a person's notes
+    },
     dailyActivity: [...dailyActivityMerged.values()].sort((a, b) => a.day.localeCompare(b.day)),
     sleepRecords: sleepSeries.length ? sleepSeries : allMyHealth.filter(r => r.kind === 'sleep' && inWin(r.day)).map(cleanHealthRec),
     sleepRawRecords: allMyHealth.filter(r => r.kind === 'sleep' && inWin(r.day)).map(cleanHealthRec),
@@ -279,7 +311,7 @@ function buildDataset({
     trainingLoad,
     strengthProgress,
     recoveryAnalysis,
-    healthBaselines,
+    healthBaselines: exportBaselines,
     dataQuality,
     estimatedTrainingDays: estimatedDaysInWin,
     confirmedTrainingDays: confirmedDaysInWin,
@@ -338,7 +370,7 @@ export function buildAiExportJson(opts) {
     sourceMetadata: ds.sourceMetadata,
     ...(opts.includeRaw ? { rawHeartRateSamples: ds.heartRateRaw, rawStepSamples: ds.stepRaw } : {}),
   }
-  return JSON.stringify(scrubSecretsAndPii(payload, { anonymize: ds.anon.enabled, rawTokens: ds.anon.rawTokens, includeNotes: Boolean(opts.includeNotes) }), null, 2)
+  return JSON.stringify(scrubSecretsAndPii(payload, { anonymize: ds.anon.enabled, rawTokens: ds.anon.rawTokens }), null, 2)
 }
 
 /** Lightweight readable AI prompt summary (local clipboard only). */

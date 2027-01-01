@@ -1,21 +1,19 @@
 /* Minimal, Apple-clean secondary styles for private recovery, health import, and AI export. */
 .health-sheet .sheet-body { display: flex; flex-direction: column; gap: 14px; }
 .health-section { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
-.health-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .health-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
 .health-row:first-child { border-top: 0; padding-top: 2px; }
 .health-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.health-status-tag { font-size: var(--fs-cap); padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); flex: none; }
-.health-status-tag.is-warn { color: var(--danger); }
 .health-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .health-actions .btn { flex: 1 1 130px; min-height: 44px; }
 .health-file-label {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 44px; padding: 0 14px; border-radius: var(--radius-btn);
   border: 1px dashed var(--line); background: var(--surface); color: var(--ink);
   font-size: var(--fs-sub); cursor: pointer; touch-action: manipulation;
 }
-.health-file-label input { display: none; }
+.health-file-label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.health-file-label:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .health-progress { width: 100%; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
 .health-progress > i { display: block; height: 100%; background: var(--accent); }
 .health-import-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
@@ -42,8 +40,8 @@
 .health-sheet .sheet-body { gap: 16px; }
 .health-section { padding: 8px 0 12px; border-radius:0; background:transparent; border-bottom:1px solid var(--line); }
 .health-section:last-child { border-bottom:0; }
-.health-section-head,.health-row-top { flex-wrap:wrap; align-items:baseline; min-width:0; }
-.health-section-head > span,.health-row-top > span { white-space:nowrap; flex:none; margin-left:auto; }
+.health-row-top { flex-wrap:wrap; align-items:baseline; min-width:0; }
+.health-row-top > span { white-space:nowrap; flex:none; margin-left:auto; }
 .health-row-top > strong { min-width:0; overflow-wrap:break-word; }
 .health-row-top .t-cap { color:var(--ink-2); }
 .health-import-item { flex-wrap:wrap; align-items:center; }
@@ -70,7 +68,7 @@
 .health-reference[open] > summary > .icon { transform: rotate(180deg); }
 .health-reference > p { padding: 0 0 6px; }
 .health-import-result { display: grid; gap: 4px; }
-.health-file-name { overflow-wrap: anywhere; }
+.health-file-name, .health-row > strong { overflow-wrap: anywhere; }
 .health-summary-result { display: grid; gap: 4px; border-top: 1px solid var(--line); }
 .health-summary-result .health-row-top { align-items: center; }
 .health-summary-result .text-btn { min-height: 44px; }

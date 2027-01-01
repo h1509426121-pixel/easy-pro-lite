@@ -1,7 +1,7 @@
 import { historyTitle } from '../core/trainingTitle.js'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
-import { listDate, localDate, shortDate } from '../core/date.js'
+import { listDate, localDate } from '../core/date.js'
 import { datedProfileRows } from '../core/dataDates.js'
 import { isPendingTrainingSet } from '../core/dataProgress.js'
 import { sameEntry } from '../core/entryDraft.js'
@@ -282,7 +282,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             {latest && (
               <p className="metric-latest">
                 <strong className="t-display">{displayNumber(latest[metric])}</strong><span className="unit">{unitOf(metricLabel)}</span>
-                <span className="t-sub">{shortDate(latest.day)}</span>
+                <span className="t-sub">{listDate(latest.day, today)}</span>
               </p>
             )}
             {/* 最新值已经在上方用大数字写着，图上不再重复标一遍。 */}

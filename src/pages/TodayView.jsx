@@ -1,3 +1,4 @@
+import { trainingSetText, trainingRecordName } from '../components/trainingRecordPresentation.js'
 import { displayPlanNote } from '../data/planTemplates.js'
 import { enabledArchiveIds } from '../core/movementPresentation.js'
 import { planTitle, historyTitle } from '../core/trainingTitle.js'
@@ -18,7 +19,7 @@ import PickerSheet from '../components/PickerSheet.jsx'
 import { showToast } from '../components/toast.js'
 import { DAY_NAMES, listDate, localDate } from '../core/date.js'
 import { defaultEquipmentForDay, equipmentLabel, equipmentSupports, mapViewFor, resolveEquipmentForMove } from '../core/equipment.js'
-import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, describeSet, movementName, trainingMovementOptions } from '../core/movements.js'
+import { EQUIPMENT_BY_ID, canonicalMovementId, defaultMode, movementName, trainingMovementOptions } from '../core/movements.js'
 import { dayOfWeek, isCountablePlanSet, lastSessionMovements, needsInitialPlan, planCompletion, planSlotId, rememberDayAlternative, usesExplicitPlanIntent, usesVersionedPlanIntent } from '../core/plans.js'
 import { dayDecisionProjection, updateGenericDayDecision, usesDurableDayDecisions } from '../core/dayPlanState.js'
 import { isPendingTrainingSet as pendingSet } from '../core/dataProgress.js'
@@ -58,7 +59,7 @@ function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, con
           <li key={set.id} className={review ? 'has-plan-review' : undefined}>
             <button type="button" className="record" disabled={!onEdit} onClick={onEdit ? () => onEdit(set.id) : undefined}>
               <span className="equipment-record-title">第 {ordinal} 组{otherMove && <span className="tag">{actualName}</span>}{onOther && <span className="tag">{equipmentLabel(rowItem)}</span>}</span>
-              <span className="t-sub">{describeSet(set,{missingAsDash:true})}{(() => { const m = setMetaSuffix(set); return m ? ` · ${m}` : '' })()}</span>
+              <span className="t-sub">{trainingSetText(set,{missingAsDash:true})}{(() => { const m = setMetaSuffix(set); return m ? ` · ${m}` : '' })()}</span>
             </button>
             <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => onRemove(set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="trash" size={18} />}</button>
             {review && <div className="trial-review-item record-plan-review" role="group" aria-label="确认训练动作">
@@ -480,7 +481,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             const substituted = generic ? Boolean(alternative) : subs[move.id] != null && subs[move.id] !== defaultEquipmentForDay(setsUpToDay, { profileId: profile.id, move, day, gymMode })
             const last = generic ? [...rows].reverse().find(row => canonicalMovementId(row.movementId) === canonicalMovementId(actualMovementId)) : rows.at(-1)
             const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
-            const lastText = last ? describeSet(last,{missingAsDash:true}) : alternative ? '仅替代今天计划' : plannedTargetText(move.target, target)
+            const lastText = last ? trainingSetText(last,{missingAsDash:true}) : alternative ? '仅替代今天计划' : plannedTargetText(move.target, target)
             const hasRecords = rows.length > 0
             const expanded = hasRecords && openMoves.has(move.id)
             const openOrExpand = () => hasRecords ? toggleMove(move.id) : addFromRow(last, actualMovementId, equipmentId, intentFor(move))
@@ -577,7 +578,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                 const rowFeedback = feedbackForRows(currentFeedback, rows, { profileId: profile.id, day })
                 const movementId = last.movementId
                 const knownMovement = typeof movementId === 'string' && Boolean(movementId.trim())
-                const name = knownMovement ? movementName(movementId, document.movements) : '未识别动作'
+                const name = knownMovement ? trainingRecordName(movementId, document.movements, last.movementName) : '未识别动作'
                 const explicit = usesExplicitPlanIntent(profile) || usesVersionedPlanIntent(last)
                 const freeMoveKey = `free:${knownMovement ? canonicalMovementId(movementId) : last.id}`
                 // For explicit-intent profiles, a same-name free group cannot
@@ -606,13 +607,13 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                           </button> : <h3 className="move-name">{name}</h3>}
                         </div>
                         <Detail className="move-detail" {...(locate?{type:"button","aria-expanded":openMoves.has(freeMoveKey),"aria-label":`${name}，查看已记录组`,onClick:()=>toggleMove(freeMoveKey)}:{})}>
-                          <MoveMeta text={describeSet(last,{missingAsDash:true})} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
+                          <MoveMeta text={trainingSetText(last,{missingAsDash:true})} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
                           <SetProgress done={rows.filter(isCountablePlanSet).length} target={0} feedback={rowFeedback} />
                           {substituted && <span className="tag move-sub">已替换</span>}
                         </Detail>
                       </Main>
                       <div className="move-icons">
-                        {knownMovement && <button type="button" className="add-set" aria-label={`${name}，记一组`} onClick={() => addFromRow(last, movementId, generic ? '' : equipmentId, { planSlotId: null })}>
+                        {knownMovement && <button type="button" className="add-set" aria-label={`${name}，记一组`} onClick={() => addFromRow(last, movementId, generic ? '' : equipmentId, { planSlotId: null, ...(name !== movementName(movementId, document.movements) ? { nameFromSetId: last.id } : {}) })}>
                           <Icon name="plus" size={18} />
                         </button>}
                       </div>
@@ -639,7 +640,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                 <li key={sport.id}>
                   <button type="button" className="record" onClick={() => onOpenSport({ id: sport.id })}>
                     <span>{sport.sportName}</span>
-                    {(sport.duration || sport.note) ? <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ')}</span> : null}
+                    {(sport.duration != null || sport.note) ? <span className="t-sub">{[sport.duration != null ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ')}</span> : null}
                   </button>
                   <button type="button" className={confirmation?.kind === 'sport' && confirmId === sport.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('sport', sport.id)} aria-label={`删除 ${sport.sportName}`}>{confirmation?.kind === 'sport' && confirmId === sport.id ? '确认' : <Icon name="trash" size={18} />}</button>
                 </li>

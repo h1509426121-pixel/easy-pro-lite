@@ -16,8 +16,9 @@ export const activeMove = (moves, picked) => (picked && moves.includes(picked) ?
 /** 默认详情完整露出动作、肌群、记录和指导；全量浏览、变式均为同一张卡片的子状态。
  * 短网格使用可拖选的浮片，长列表使用原生滚动，始终按所选的真实动作 ID 记组。
  */
-export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveId, pendingEdit = false, allowReplacement = true, registerBackGuard, onClose, onStartSet, onUseAsReplacement }) {
+export default function EquipmentCard({ item, choiceLabel = '', day, pendingMoveId, preferredMoveId, pendingEdit = false, allowReplacement = true, registerBackGuard, onClose, onStartSet, onUseAsReplacement }) {
   const { document, profile } = useStore()
+  const stationLabel = choiceLabel || displayName(item)
   const storage = categoryOf(item) === '收纳'
   const enabled = useMemo(() => enabledArchiveIds(document, profile.id), [document.sets, document.plans, profile.id])
   const { moves, recent } = useMemo(() => {
@@ -172,10 +173,10 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
   if (!storage && !isTrainingStation(item.id)) return null
 
   return (
-    <section ref={cardRef} className="eq-card" data-mode={mode} role="dialog" aria-label={displayName(item)}>
+    <section ref={cardRef} className="eq-card" data-mode={mode} role="dialog" aria-label={stationLabel}>
       <header className="eq-card-head">
         {mode !== 'default' && <button type="button" className="icon-btn eq-back" onClick={goBack} aria-label="返回动作列表"><Icon name="back" size={19} /></button>}
-        <h3 className="t-head">{mode === 'variants' ? movementName(activeFamily?.family || selected, document.movements) : displayName(item)}</h3>
+        <h3 className="t-head">{mode === 'variants' ? movementName(activeFamily?.family || selected, document.movements) : stationLabel}</h3>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
       {mode === 'full' && categories.length > 1 && <div className="eq-part-tools">

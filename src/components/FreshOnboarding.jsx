@@ -369,19 +369,17 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
   return <main className="page-inner stack"
     style={{ maxWidth: 480, margin: 'clamp(16px, 8vh, 64px) auto 0', paddingTop: 'var(--safe-top)', paddingBottom: 'max(24px, var(--safe-bottom))' }}>
     <div className="stack">
-      <span className="t-sub">Easy Pro</span>
       <h1 className="t-title">恢复本机备份</h1>
-      <p className="t-sub">仅恢复到本机。</p>
+      <p className="t-sub">仅恢复到本机，不会自动开启云同步。</p>
     </div>
     <section className="stack">
-      <label className="field">
-        <span>训练备份文件（JSON）</span>
-        <input className="input" type="file" accept=".json,application/json" disabled={busy} onChange={readBackup}/>
+      <label className="btn btn-ghost file-btn restore-file-choice">
+        <span>{preview?'重选备份文件':'选择备份文件'}</span>
+        <input type="file" aria-label="训练备份文件（JSON）" accept=".json,application/json" disabled={busy} onChange={readBackup}/>
       </label>
       {preview&&<div className="card stack" aria-live="polite">
         <p className="t-head">{preview.summary.profiles.length} 位训练人 · {preview.summary.sets} 组</p>
         <p className="t-sub" style={{overflowWrap:'anywhere'}}>{preview.summary.profiles.map(p=>p.name).join('、')}{preview.summary.movements>0&&` · ${preview.summary.movements} 个自定义动作`}</p>
-        <p className="t-sub">不会自动开启云同步。</p>
         <details><summary className="text-btn">查看文件名</summary><p className="t-sub" style={{overflowWrap:'anywhere'}}>{preview.name}</p></details>
         <button type="button" className="btn btn-primary btn-lg block" disabled={busy} onClick={confirmRestore}>{busy?'正在恢复…':'确认恢复备份'}</button>
       </div>}

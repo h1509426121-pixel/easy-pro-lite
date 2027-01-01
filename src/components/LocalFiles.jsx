@@ -13,6 +13,8 @@ const BACKUP_FIELDS = [
   ['其他运动', '项', data => data.sports.length],
   ['身体数据', '条', data => data.bodyStats.length],
   ['周计划', '套', data => data.plans.filter(p => p.entryType === 'planScheme' && !p.archived).length],
+  ['归档计划', '套', data => data.plans.filter(p => p.entryType === 'planScheme' && p.archived).length],
+  ['其他计划记录', '条', data => data.plans.filter(p => p.entryType !== 'planScheme').length],
   ['自定义动作', '个', data => data.movements.length],
   ['活动', '条', data => data.activities?.length || 0],
   ['恢复原件', '份', data => data.correctionBackups?.length || 0],
@@ -27,20 +29,31 @@ export function BackupDateRange({data}) {
   return <span>{last && last !== first ? `${displayDay(first)} 至 ${displayDay(last)}` : displayDay(first)}</span>
 }
 export function BackupComparison({before,after}) {
-  const groups = new Map()
-  for(const set of after.sets) groups.set(set.profileId, (groups.get(set.profileId)||0)+1)
+  // Keep separate identities even when two people share a nickname or the totals match.
+  const roster = doc => {
+    const rows = new Map(doc.profiles.map(p => [p.id, {name:p.name, groups:0}]))
+    for (const set of doc.sets) { const row = rows.get(set.profileId); if (row) row.groups++ }
+    return rows
+  }
+  const local = roster(before), incoming = roster(after)
+  const people = new Set([...local.keys(), ...incoming.keys()])
+  const groups = person => person ? `${person.groups} 组` : '无档案'
   return <>
-    <p className="t-cap backup-comparison-head">当前本机 → 恢复后</p>
+    <p className="t-cap backup-comparison-head">本机 → 文件</p>
     <dl className="backup-comparison">
       {BACKUP_FIELDS.map(([label,unit,count])=>{
         const a=count(before), b=count(after)
-        return (a || b) ? <div key={label}><dt>{label}</dt><dd>{a} {unit} → {b} {unit}</dd></div> : null
+        return (a || b) ? <div key={label}><dt>{label}</dt><dd>{a === b ? `${a} ${unit}` : `${a} ${unit} → ${b} ${unit}`}</dd></div> : null
       })}
     </dl>
-    {after.profiles.length>0&&<dl className="backup-comparison backup-profile-counts" aria-label="恢复后的训练人">
-      {after.profiles.map(profile=><div key={profile.id}><dt>{profile.name}</dt><dd>{groups.get(profile.id)||0} 组</dd></div>)}
+    {people.size>0&&<dl className="backup-comparison backup-profile-counts" aria-label="训练人组数：本机与文件">
+      {Array.from(people,id=>{
+        const a=local.get(id), b=incoming.get(id)
+        const name=a && b && a.name!==b.name ? a.name+' → '+b.name : (b||a).name
+        return <div key={id}><dt>{name}</dt><dd>{a && b && a.groups===b.groups ? groups(b) : groups(a)+' → '+groups(b)}</dd></div>
+      })}
     </dl>}
-    <p className="t-sub">备份日期：<BackupDateRange data={after}/></p>
+    <p className="t-sub">文件内记录：<BackupDateRange data={after}/></p>
   </>
 }
 export function ExportDialog({data,profile,label,plan=false,open,onClose,layers,layerId}) {

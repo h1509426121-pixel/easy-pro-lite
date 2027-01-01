@@ -6,6 +6,7 @@ import { trainingMovementOptions } from '../core/movements.js'
 import { activeScheme, schemesOf, targetSets } from '../core/plans.js'
 import { applyUnifiedImport, parseUnifiedPlan } from '../core/planExchange.js'
 import { useStore } from '../state/StoreContext.jsx'
+import { uniqueSchemeName } from '../state/session.js'
 import Icon from './Icon.jsx'
 import { Sheet } from './Sheet.jsx'
 import { showToast } from './toast.js'
@@ -135,7 +136,7 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
   const showMoveName = move => (
     <span className="plan-preview-name">
       <span><span>{move.name}</span>{move.isNew && <small className="plan-preview-new">新增</small>}</span>
-      {move.newAlternate && <span className="t-cap">备选：{move.altName}<small className="plan-preview-new">新增</small></span>}
+      {move.altName && <span className="t-cap">备选：{move.altName}{move.newAlternate && <small className="plan-preview-new">新增</small>}</span>}
     </span>
   )
   const confirmLabel = parsed?.mode === 'day' ? `替换${DAY_NAMES[parsed.weekday]}计划` : '启用计划'
@@ -169,7 +170,7 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
         {parsed && previewText === text && (
           <div className="stack unified-plan-preview">
             <div>
-              <h3 className="t-head">{parsed.mode === 'week' ? parsed.name : `${DAY_NAMES[parsed.weekday]} · ${planTitle(parsed.days[parsed.weekday])}`}</h3>
+              <h3 className="t-head">{parsed.mode === 'week' ? uniqueSchemeName(schemesOf(document, profile.id), parsed.name) : `${DAY_NAMES[parsed.weekday]} · ${planTitle(parsed.days[parsed.weekday])}`}</h3>
               <p className="t-sub">{parsed.mode === 'week' ? `${training.length} 天训练 · ${training.reduce((sum,[,d])=>sum+groups(d),0)} 组` : `${days[0][1].moves.length} 个动作 · ${groups(days[0][1])} 组`}</p>
               <p className="t-sub">{parsed.mode==='week'?'原有计划将保留':`仅替换${DAY_NAMES[parsed.weekday]}的训练安排`}</p>
             </div>

@@ -43,12 +43,12 @@ def upload(page, name, obj, index=0):
         {'name':name,'mimeType':'application/octet-stream' if isinstance(obj,bytes) else 'application/json','buffer':content}
     )
 
-def fixture():
-    d=legacy_document('合成训练人')
+def fixture(long_name=False):
+    d=legacy_document('合成训练人'+('VeryLongName'*5 if long_name else ''))
     # A few fake training rows plus one hundred days' worth of summary potential.
     p=d['profiles'][0]['id']
     for i,day in enumerate(['2026-10-01','2026-11-01','2026-12-20','2026-12-28']):
-        d['sets'].append({'id':'health-copy-'+str(i),'profileId':p,'day':day,'movementId':'preset:bench-press','mode':'total','weight':45+i*5,'reps':8})
+        d['sets'].append({'id':'health-copy-'+str(i),'profileId':p,'day':day,'movementId':'preset:bench-press','mode':'total','weight':45+i*5,'reps':8,'note':'合成私人备注标记'})
     return d
 
 with sync_playwright() as pw:
@@ -64,7 +64,7 @@ with sync_playwright() as pw:
         errors=[]
         page.on('pageerror',lambda err:errors.append(str(err)))
         page.clock.set_fixed_time('2026-12-29T13:30:00+08:00')
-        seed_legacy(page,fixture())
+        seed_legacy(page,fixture(long_name=w==320))
         page.add_init_script("""window.testCopied = ''; window.testFailCopy=false;
             Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText: async(text)=>{window.testCopied=text;if(window.testFailCopy)throw Error('blocked')}}})""")
         page.goto(url)
@@ -74,6 +74,12 @@ with sync_playwright() as pw:
         sheet=page.get_by_role('dialog',name='健康数据与导入')
         expect(sheet).to_be_visible()
         shot(page,tag+'-import-empty')
+        # Two native file inputs must be keyboard reachable even inside the modal focus trap.
+        pickers=sheet.locator('input[type=file]')
+        for i in range(pickers.count()):
+            field=pickers.nth(i)
+            check(field.evaluate('(e)=>{e.focus();return document.activeElement===e}'),tag+f' file chooser {i} keyboard focus')
+        check('暂不可用' not in sheet.inner_text(),tag+' no duplicate generic availability badge')
         check('格式与计算' not in sheet.inner_text(),tag+' internal calculation help removed')
         check('健康参考值' not in sheet.inner_text(),tag+' zero data no reference values')
         upload(page,'sample.xlsx',b'invalid')
@@ -83,7 +89,7 @@ with sync_playwright() as pw:
         records=[
             {'kind':'steps','day':'2026-12-20','normalizedValue':5000,'normalizedUnit':'steps','sourceRecordId':'s1'},
             {'kind':'steps','day':'2026-12-28','normalizedValue':6200,'normalizedUnit':'steps','sourceRecordId':'s2'},
-            {'kind':'weight','day':'2026-12-26','normalizedValue':72.5,'normalizedUnit':'kg','sourceRecordId':'w1'},
+            {'kind':'weight','day':'2026-12-26','normalizedValue':72.5,'normalizedUnit':'kg','sourceRecordId':'weight-fixture-scale-serial-1','sourceDeviceId':'fixture-scale-serial-1'},
         ]
         upload(page,'样例-有超长文件名称用于验证小屏多行自然换行不会遮盖移除按钮.json',records)
         expect(sheet.get_by_text('健康参考值',exact=True)).to_be_visible()
@@ -104,15 +110,50 @@ with sync_playwright() as pw:
         copy=sheet.inner_text()
         check('跳过 1 行' in copy and '缺失' in copy,tag+' nonzero skips and reason retained')
         check('1 条数值缺失或异常' in copy and '999 kg' not in copy,tag+' flagged anomaly omitted from averages and counted')
+        upload(page,'HRV.json',[
+            {'kind':'hrv','day':'2026-12-28','normalizedValue':v,'normalizedUnit':'ms','metricType':method,'sourceRecordId':method}
+            for method,v in [('RMSSD',49),('SDNN',77)]
+        ])
+        reference=sheet.locator('details.health-reference')
+        for method,val in [('RMSSD',49),('SDNN',77)]:
+            row=reference.filter(has_text=method)
+            expect(row.locator('summary')).to_contain_text(f'{val} ms',timeout=30000)
+            row.locator('summary').click()
+            check('1 天有记录' in row.inner_text(),tag+f' one-day {method} coverage honest')
+        shot(page,tag+'-limited-hrv')
+        for row in reference.all():
+            if row.get_attribute('open') is not None: row.locator('summary').click()
         with page.expect_download() as download_event:
             sheet.get_by_role('button',name='导出健康备份',exact=True).click()
-        backup=download_event.value.path()
-        page.locator('.health-sheet input[type=file]').nth(1).set_input_files(backup)
+        backup=download_event.value.path().read_bytes()
+        upload(page,'损坏的备份.json',b'{}',1)
+        expect(sheet.get_by_role('alert').filter(has_text='备份')).to_be_visible()
+        check(not sheet.get_by_role('button',name='确认恢复').count(),tag+' invalid backup cannot confirm')
+        shot(page,tag+'-backup-error')
+        upload(page,'健康备份-'+('VeryLongFileName'*7)+'.json',backup,1)
         expect(sheet.get_by_role('button',name='确认恢复',exact=True)).to_be_visible()
         sheet.get_by_role('button',name='确认恢复',exact=True).scroll_into_view_if_needed()
         shot(page,tag+'-health-restore-preview')
+        owner=sheet.locator('.health-row > strong')
+        check(owner.evaluate('e=>{const r=document.createRange();r.selectNodeContents(e); const box=e.getBoundingClientRect();return [...r.getClientRects()].every(b=>b.right<=box.right+1 && b.left>=box.left-1)}'),tag+' complete restore owner fits')
+
+        if w==320:
+            owner.scroll_into_view_if_needed()
+            shot(page,tag+'-restore-long-owner')
         check('覆盖' in sheet.inner_text() and '合成训练人' in sheet.inner_text(),tag+' restore owner and overwrite warning')
         sheet.get_by_role('button',name='取消',exact=True).click()
+        check(not sheet.get_by_role('button',name='确认恢复').count(),tag+' cancel clears restore preview')
+        if w in (320,390):
+            other=json.loads(backup); other['profileId']='other-synthetic-profile'
+            upload(page,'其他合成档案.json',other,1)
+            expect(sheet.get_by_role('alert').filter(has_text='另一位训练人')).to_be_visible()
+            check(not sheet.get_by_role('button',name='确认恢复').count(),tag+' other owner backup refused')
+            upload(page,'本机合成档案.json',backup,1)
+            sheet.get_by_role('button',name='确认恢复',exact=True).click()
+            expect(sheet.get_by_role('button',name='确认恢复',exact=True)).to_have_count(0)
+            with page.expect_download() as dl:
+                sheet.get_by_role('button',name='导出健康备份',exact=True).click()
+            check(json.loads(dl.value.path().read_bytes())['data']['records']==json.loads(backup)['data']['records'],tag+' same-profile restore retains exact original records')
         sheet.get_by_role('button',name='关闭',exact=True).click()
         page.get_by_role('button',name='AI 分析导出',exact=True).click()
         sheet=page.get_by_role('dialog',name='AI 分析导出')
@@ -147,6 +188,29 @@ with sync_playwright() as pw:
             check(preview.input_value()==page.evaluate('window.testCopied'),tag+' expanded content exact')
             sheet.get_by_role('button',name='7天',exact=True).click()
             check(not preview.is_visible(),tag+' option change hides stale preview')
+        anon=sheet.get_by_role('checkbox',name='匿名导出')
+        notes=sheet.get_by_role('checkbox',name='包含私人备注')
+        def export_file():
+            with page.expect_download() as dl:
+                sheet.get_by_role('button',name='导出分析文件',exact=True).click()
+            return dl.value.path().read_text()
+        anon.uncheck()
+        check(not notes.is_checked(),tag+' named export notes initially off')
+        shot(page,tag+'-ai-privacy-named')
+        named=export_file()
+        check('合成私人备注标记' not in named,tag+' unchecked notes absent from actual download')
+        check('fixture-scale-serial-1' in json.loads(named)['bodyTrends']['perDeviceSeries'],tag+' named export retains original scale ID and grouping')
+        notes.check()
+        check('合成私人备注标记' in export_file(),tag+' explicit opt-in includes notes')
+        anon.check()
+        check(not notes.is_visible(),tag+' anonymous hides private notes toggle')
+        anonymous=export_file()
+        check('合成私人备注标记' not in anonymous,tag+' anonymous after opt-in still strips notes')
+        check('fixture-scale-serial-1' not in anonymous,tag+' anonymous download removes scale ID and composite occurrences')
+        measure=json.loads(anonymous)['bodyMeasurements'][0]
+        check(measure['weight']==72.5 and measure['measureDevice'].startswith('device-'),tag+' scale alias retains real measurement')
+        anon.uncheck()
+        check(not notes.is_checked(),tag+' returning to named export requires fresh opt-in')
         check(not errors,tag+' no JS errors',str(errors))
         ctx.close()
     browser.close()

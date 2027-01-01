@@ -45,21 +45,26 @@ const primaryEvidence = item => {
   return evidence.map((text,index)=>({text,index})).sort((a,b)=>priority(a.text)-priority(b.text)||a.index-b.index).map(row=>row.text)
 }
 
+const stateText = (item, legend) => item.pause ? '暂避高强度' : legend[item.state]
+
+function revealDetail(detail) {
+  if (!detail) return
+  detail.querySelector('button').focus({preventScroll:true})
+  const viewport = detail.closest('.sheet-body')
+  detail.scrollIntoView({block:viewport && detail.offsetHeight > viewport.clientHeight ? 'start' : 'nearest'})
+}
+
 function Detail({item, onClose, isIll, hasCues, today}) {
   const ref = useRef(null)
-  useEffect(() => {
-    const detail = ref.current
-    detail.querySelector('button').focus({preventScroll:true})
-    const viewport = detail.closest('.sheet-body')
-    detail.scrollIntoView({block:viewport && detail.offsetHeight > viewport.clientHeight ? 'start' : 'nearest'})
-  }, [item.muscle])
+  useEffect(() => { revealDetail(ref.current) }, [item.muscle])
   const {lastSession, personalization} = item
   const recorded = item.observedLastSession || lastSession
   const direct = item.observedDirect7d ?? item.direct7d
   const secondary = item.observedSecondary7d ?? item.secondary7d
   const estimateDiffers = recorded && (direct !== item.direct7d || secondary !== item.secondary7d)
-  const stateLabel = item.pause ? '暂避高强度' : (hasCues ? localLabels : labels)[item.state]
-  const advice = item.pause ? item.advice
+  const stateLabel = stateText(item, hasCues ? localLabels : labels)
+  // The badge already says to pause. Keep the symptom and escalation guidance.
+  const advice = item.pause ? item.advice.replace('，暂避相关高强度动作。', '。')
     : isIll ? '今天优先休息。'
     : hasCues && item.state === 'ready' ? '先轻量热身，乏力时减量或休息。'
     : { high:'减量或改练，避免力竭。', recovering:'轻重量热身，无不适再继续。' }[item.state]
@@ -85,6 +90,8 @@ function Detail({item, onClose, isIll, hasCues, today}) {
       {(recorded || item.dataGaps.length > 0 || evidence.length > 0) && <details className="more mr-detail-advanced">
         <summary>判断依据<Icon name="chevronDown" size={14}/></summary>
         <div className="mr-evidence">
+          {item.lastTraining && recorded?.day !== item.lastTraining.day &&
+            <p className="t-cap">估算记录截至 <time dateTime={item.lastTraining.day}>{item.lastTraining.day}</time></p>}
           {evidence.slice(0,2).map(text => <p className="t-sub" key={text}>{text}。</p>)}
           <span className="t-cap mr-confidence">{confidenceText[item.confidence]}</span>
         </div>
@@ -110,7 +117,7 @@ function Detail({item, onClose, isIll, hasCues, today}) {
       </details>}
       {item.performances.length > 0 && <details className="more mr-performance-advanced">
         <summary>训练表现<Icon name="chevronDown" size={14}/></summary>
-        {item.performances.slice(0,3).map((p,i) => <div key={i} className="mr-performance t-sub">
+        {item.performances.map((p,i) => <div key={i} className="mr-performance t-sub">
           <span>{p.name} · {p.role}</span><span>{p.intensity ? p.intensity + ' · ' : ''}{p.trend}</span>
         </div>)}
       </details>}
@@ -125,10 +132,13 @@ export default function MuscleReadiness({report,today,trainingSummary}) {
   const opener = useRef(null)
   const hasCues = report.isIll || report.globalCues.length > 0
   const legend = hasCues ? localLabels : labels
-  function showDetail(name) {
-    const active = panel.current.ownerDocument.activeElement
-    opener.current = active?.matches('.mr-row, [data-muscle]') ? active : null
-    select(name)
+  function showDetail(name, trigger) {
+    // Mirrored paths share a single keyboard stop in each figure.
+    opener.current = trigger.closest('[aria-hidden="true"]')
+      ? trigger.ownerSVGElement?.querySelector('[data-muscle="' + name + '"][tabindex]')
+      : trigger
+    if (name === selected) revealDetail(panel.current.querySelector('.mr-detail'))
+    else select(name)
   }
   function closeDetail() {
     const target = opener.current?.isConnected ? opener.current :
@@ -137,7 +147,7 @@ export default function MuscleReadiness({report,today,trainingSummary}) {
     target?.focus()
   }
   const item = report.items.find(m => m.muscle === selected)
-  const states = Object.fromEntries(report.items.map(m => [m.muscle,m.state]))
+  const areas = Object.fromEntries(report.items.map(m => [m.muscle, {state:m.state, label:stateText(m, legend)}]))
   const relevant = report.items.filter(m => m.state !== 'unknown' || m.observed90d > 0 || m.localJointPain.length || m.sorenessToday > 0)
   return (
     <section className="mr-panel" ref={panel} aria-label="今日肌群状态">
@@ -149,7 +159,7 @@ export default function MuscleReadiness({report,today,trainingSummary}) {
       <div className="mr-atlas">
         <div className="mr-figures">
           {['front','back'].map(side => <figure key={side}>
-            <MuscleFigure side={side} states={states} selected={selected} onSelect={showDetail}/>
+            <MuscleFigure side={side} areas={areas} selected={selected} onSelect={showDetail}/>
             <figcaption>{side==='front'?'正面':'背面'}</figcaption>
           </figure>)}
         </div>
@@ -158,18 +168,17 @@ export default function MuscleReadiness({report,today,trainingSummary}) {
       </div>
       {item ? <Detail key={item.muscle} item={item} onClose={closeDetail} isIll={report.isIll} hasCues={hasCues} today={today}/> : null}
       <div className="mr-line mr-list-head">
-        <h3 className="t-head">{expanded ? '全部肌群' : '近期肌群'}</h3>
+        {(expanded || relevant.length > 0) && <h3 className="t-head">{expanded ? '全部肌群' : '近期肌群'}</h3>}
         <button className="text-btn" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
           {expanded?'收起':'全部肌群'}<Icon name={expanded?'minus':'chevronDown'} size={15}/>
         </button>
       </div>
       {(expanded ? report.items : relevant.slice(0,4)).map(m => (
-        <button className="mr-row" key={m.muscle} onClick={()=>showDetail(m.muscle)} aria-pressed={selected===m.muscle}>
+        <button className="mr-row" key={m.muscle} onClick={event=>showDetail(m.muscle,event.currentTarget)} aria-pressed={selected===m.muscle}>
           <i data-state={m.state}/><span>{m.muscle}</span>
-          <span className="t-sub">{m.pause ? '暂避高强度' : legend[m.state]}</span><Icon name="chevron" size={16}/>
+          <span className="t-sub">{stateText(m, legend)}</span><Icon name="chevron" size={16}/>
         </button>
       ))}
-      {!expanded && !relevant.length && <p className="t-sub">可参考的记录还不够</p>}
       {/* The two counters are disjoint in muscleFatigue. Surface each once;
           never total or combine them with the all-history quality report. */}
       {(report.unmappedSets > 0 || report.incompleteSets > 0) && <div className="mr-notices" role="status">

@@ -65,7 +65,7 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const [selected, setSelected] = useState(-1)
   const gesture = useRef(null)
   const chartRef = useRef(null)
-  const [measuredWidth, setMeasuredWidth] = useState(0)
+  const [measured, setMeasured] = useState({ yWidth: 0, datesWidth: 0, dateHeight: 0, descent: 0 })
   // SVG measurements are in viewBox coordinates; use the rendered typeface
   // including desktop/mobile font settings. SSR has a conservative fallback.
   useLayoutEffect(() => {
@@ -75,12 +75,20 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
     const measure = () => {
       if (cancelled) return
       const width = Math.max(0, ...Array.from(svg.querySelectorAll('[data-y-tick]'), node => node.getComputedTextLength()))
-      setMeasuredWidth(old => Math.abs(old - width) > .25 ? width : old)
+      const dates = Array.from(svg.querySelectorAll('[data-date-tick]'))
+      const boxes = dates.map(node => node.getBBox())
+      const next = {
+        yWidth: Math.ceil(width),
+        datesWidth: Math.ceil(boxes.reduce((sum, box) => sum + box.width, 0)),
+        dateHeight: Math.ceil(Math.max(0, ...boxes.map(box => box.height))),
+        descent: Math.ceil(Math.max(0, ...boxes.map((box, i) => box.y + box.height - Number(dates[i].getAttribute('y'))))),
+      }
+      setMeasured(old => Object.keys(next).some(key => old[key] !== next[key]) ? next : old)
     }
     measure()
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
     ro?.observe(svg)
-    svg.querySelectorAll("[data-y-tick]").forEach(node => ro?.observe(node))
+    svg.querySelectorAll("[data-y-tick], [data-date-tick]").forEach(node => ro?.observe(node))
     // Font changes may occur without a change to the SVG element's width.
     document.fonts?.ready.then(measure)
     const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(measure) : null
@@ -92,10 +100,14 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const values = points.map((point) => point.value)
   const min = values.reduce((a,b)=>Math.min(a,b), Infinity)
   const max = values.reduce((a,b)=>Math.max(a,b), -Infinity)
-  const plotLeft = Math.max(PAD.left, Math.ceil(Math.max(measuredWidth, textWidth(String(round(min))), textWidth(String(round(max)))) + 10))
+  const plotLeft = Math.max(PAD.left, Math.ceil(Math.max(measured.yWidth, textWidth(String(round(min))), textWidth(String(round(max)))) + 10))
   const span = max - min || 1
   const plotH = HEIGHT - PAD.top - PAD.bottom
   const last = points.length - 1
+  // Keep both full dates: stack the endpoint labels only when their actual
+  // glyphs collide. Extra space is below the plot, not taken from its scale.
+  const dateStep = last > 0 && measured.datesWidth + 6 > WIDTH - PAD.right - plotLeft ? measured.dateHeight + 3 : 0
+  const chartHeight = HEIGHT + dateStep + Math.max(0, measured.descent - 5)
   const xs = chartCoordinates(points, plotLeft)
   const ys = points.map((point) => (max === min ? PAD.top + plotH / 2 : PAD.top + plotH - ((point.value - min) / span) * plotH))
   const path = points.flatMap((point, index) => {
@@ -112,7 +124,7 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const active = selected >= 0 && selected < points.length ? points[selected] : null
   const preview = (event) => {
     const rect = event.currentTarget.getBoundingClientRect()
-    if (rect.width > 0) setSelected(nearestChartPoint((event.clientX - rect.left) * WIDTH / rect.width, xs, (event.clientY - rect.top) * HEIGHT / rect.height, ys))
+    if (rect.width > 0) setSelected(nearestChartPoint((event.clientX - rect.left) * WIDTH / rect.width, xs, (event.clientY - rect.top) * chartHeight / rect.height, ys))
   }
   const start = (event) => {
     if (event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) return
@@ -139,7 +151,7 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
     if (g.moving || Math.hypot(event.clientX - g.x, event.clientY - g.y) < 8) preview(event)
   }
   const key = (event) => {
-    if (event.key === 'Escape') { setSelected(-1); return }
+    if (event.key === 'Escape' && active) { event.preventDefault(); event.stopPropagation(); setSelected(-1); return }
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
     setSelected(i => event.key === 'Home' ? 0 : event.key === 'End' ? last : Math.max(0, Math.min(last, (i < 0 ? last : i) + (event.key === 'ArrowLeft' ? -1 : 1))))
@@ -147,7 +159,8 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
 
   const chartLabel = connectPoints && path.includes('L') ? '趋势折线图' : '历史记录散点图'
   return (
-    <svg ref={chartRef} className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" tabIndex={0} aria-label={active ? `${chartLabel}，${active.label}：${round(active.value)}${unit}${active.uncertain?' · 待确认':''}` : `${chartLabel}，可滑动或使用左右方向键查看数据`}
+    <>
+    <svg ref={chartRef} className="chart" viewBox={`0 0 ${WIDTH} ${chartHeight}`} role="img" tabIndex={0} aria-label={active ? `${chartLabel}，${active.label}：${round(active.value)}${unit}${active.uncertain?' · 待确认':''}` : `${chartLabel}，可滑动或使用左右方向键查看数据`}
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)} onPointerLeave={event => { if (!gesture.current?.moving) finish(event, true) }} onKeyDown={key}>
       <line className="chart-axis" x1={plotLeft} x2={WIDTH - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} />
       <line className="chart-axis" x1={plotLeft} x2={plotLeft} y1={PAD.top} y2={PAD.top + plotH} />
@@ -159,8 +172,8 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
           <circle key={`${point.label}-${index}`} className={(point.unmarked || point.uncertain) ? 'chart-dot is-unmarked' : 'chart-dot'} cx={xs[index]} cy={ys[index]} r="3" />
         ),
       )}
-      <text className="chart-label" x={plotLeft} y={HEIGHT - 6}>{points[0].label}</text>
-      {last > 0 && <text className="chart-label" x={WIDTH - PAD.right} y={HEIGHT - 6} textAnchor="end">{points[last].label}</text>}
+      <text className="chart-label" data-date-tick="" x={plotLeft} y={HEIGHT - 6}>{points[0].label}</text>
+      {last > 0 && <text className="chart-label" data-date-tick="" x={WIDTH - PAD.right} y={HEIGHT - 6 + dateStep} textAnchor="end">{points[last].label}</text>}
       {last === 0 && markLast && !active && <text className="chart-value" x={xs[0]} y={ys[0] - 8} textAnchor="middle">{lastText}</text>}
       {/* 多点时标出最新值：只看坐标轴的最大 / 最小值读不出「现在是多少」。位置避开折线，不压线。 */}
       {last > 0 && markLast && !active && (
@@ -174,8 +187,9 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       {active && <g pointerEvents="none" aria-hidden="true">
         <line className="chart-scrub-line" x1={xs[selected]} x2={xs[selected]} y1={PAD.top} y2={PAD.top + plotH} />
         <circle className="chart-scrub-point" cx={xs[selected]} cy={ys[selected]} r="5" />
-        <text className="chart-scrub-value" x={WIDTH / 2} y="15" textAnchor="middle">{active.label} · {round(active.value)}{unit}{active.uncertain?' · 待确认':''}</text>
       </g>}
     </svg>
+    {active && <output className="chart-scrub-value" aria-hidden="true">{active.label} · {round(active.value)}{unit}{active.uncertain ? ' · 待确认' : ''}</output>}
+    </>
   )
 }

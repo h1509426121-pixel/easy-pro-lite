@@ -93,13 +93,12 @@ const accents = {
   back: 'M13 64 Q7 74 4 93 M18 144 Q30 139 40 129 M18 151 Q28 148 38 139 M6 220 L2 231 M11 232 Q26 231 38 247 M20 346 L22 365 M31 346 L26 368 M26 442 L28 480 M26 483 L37 484 M27 499 L47 504 M98 246 L107 243 M96 258 L106 263',
 }
 
-const status = { ready: '局部负荷较低', recovering: '恢复中', high: '疲劳较高', unknown: '数据不足' }
 const halves = [undefined, 'scale(-1 1)']
 
-export default function MuscleFigure({ side, states, selected, onSelect }) {
+export default function MuscleFigure({ side, areas, selected, onSelect }) {
   const id = useId().replace(/:/g, '')
   const isFront = side === 'front'
-  const areas = Object.entries(isFront ? front : back)
+  const paths = Object.entries(isFront ? front : back)
   return (
     <svg className="muscle-figure" viewBox="-122 0 244 520" role="group" aria-label={isFront ? '正面肌群' : '背面肌群'}>
       <defs>
@@ -115,18 +114,19 @@ export default function MuscleFigure({ side, states, selected, onSelect }) {
       </g>
       {halves.map((transform, index) => (
         <g key={index} transform={transform} aria-hidden={index === 1 || undefined}>
-          {areas.map(([name, pieces]) => {
-            const state = states[name] || 'unknown'
-            const label = name + '，' + status[state]
+          {paths.map(([name, pieces]) => {
+            const area = areas[name]
+            const state = area?.state ?? 'unknown'
+            const label = name + '，' + (area?.label ?? '数据不足')
             // Both sides can be tapped. Only the first copy enters tab order.
             return (
               <g key={name} className="muscle-figure__area" data-state={state} data-muscle={name}
                  role="button" tabIndex={index === 0 ? 0 : undefined} aria-label={label}
-                 aria-pressed={selected === name} onClick={() => onSelect(name)}
+                 aria-pressed={selected === name} onClick={event => onSelect(name, event.currentTarget)}
                  onKeyDown={event => {
                    if (event.key === 'Enter' || event.key === ' ') {
                      event.preventDefault()
-                     if (!event.repeat) onSelect(name)
+                     if (!event.repeat) onSelect(name, event.currentTarget)
                    }
                  }}>
                 <title>{label}</title>
@@ -140,7 +140,7 @@ export default function MuscleFigure({ side, states, selected, onSelect }) {
         <path d={head} fill={`url(#${id})`} />
         {halves.map((transform, index) => (
           <g key={index} transform={transform}>
-            {areas.flatMap(([, pieces]) => pieces).map(path => <path key={path} fill={`url(#${id})`} d={path}/>)}
+            {paths.flatMap(([, pieces]) => pieces).map(path => <path key={path} fill={`url(#${id})`} d={path}/>)}
             <path className="muscle-figure__line" d={accents[side]}/>
           </g>
         ))}

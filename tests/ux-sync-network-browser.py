@@ -55,6 +55,26 @@ class NetworkLifecycle(unittest.TestCase):
         self.assertGreater(self.pulls(),n)
         expect(p.locator(".banner")).to_have_count(0)
 
+    def test_dismissed_error_reappears_after_success_and_new_outage(self):
+        self.seed()
+        p=self.page
+        p.get_by_role("button", name="知道了", exact=True).click()
+        expect(p.locator(".banner")).to_have_count(0)
+        # Automatic retries during the same outage should not spam the banner.
+        n=self.pulls()
+        p.clock.fast_forward(2500)
+        p.wait_for_function(f"window.__rpcCalls.filter(x=>x==='easy_lite_pull').length > {n}")
+        expect(p.locator(".banner")).to_have_count(0)
+        # A real recovery resets the dismissal.
+        p.evaluate("window.__syncMode='ok';window.dispatchEvent(new Event('online'))")
+        p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-cloud-v1')).lastPushAt > '2026-12-01'")
+        expect(p.locator(".banner")).to_have_count(0)
+        p.clock.fast_forward(1000)
+        n=self.pulls()
+        p.evaluate("window.__syncMode='fail';window.dispatchEvent(new Event('online'))")
+        p.wait_for_function(f"window.__rpcCalls.filter(x=>x==='easy_lite_pull').length > {n}")
+        expect(p.locator(".banner")).to_be_visible(timeout=2500)
+
     def test_transient_retry_is_bounded_and_waits_when_offline(self):
         self.seed()
         p=self.page

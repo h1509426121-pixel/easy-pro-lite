@@ -12,6 +12,8 @@ with sync_playwright() as p:
  q.get_by_role('button',name='给谁记，当前：自己').click()
  d=q.get_by_role('dialog',name='给谁记');expect(d).to_be_visible()
  expect(d.get_by_text('未授权人')).to_have_count(0)
+ expect(d.get_by_text('本人',exact=True)).to_have_count(0)
+ expect(d.get_by_text('已授权代记',exact=True)).to_be_visible()
  d.get_by_role('button',name='搭子乙',exact=False).click()
  expect(q.get_by_role('heading',name='正在给 搭子乙 记训练')).to_be_visible()
  expect(q.get_by_text('上次确认 · 40 kg 总重 × 8 次',exact=False)).to_be_visible()
@@ -20,8 +22,11 @@ with sync_playwright() as p:
  dlg=q.get_by_role('dialog',name='训练搭子代记')
  expect(dlg.get_by_role('heading',name='帮 搭子乙 记一组')).to_be_visible()
  expect(dlg.get_by_role('spinbutton').nth(0)).to_have_value('') # remote reference is not a prefill
- dlg.get_by_role('spinbutton').nth(0).fill('20')
+ q.set_viewport_size({'width':320,'height':640})
+ weight_input=dlg.get_by_role('spinbutton').nth(0)
+ weight_input.fill('112.75')
  dlg.get_by_role('spinbutton').nth(1).fill('8')
+ assert weight_input.evaluate('e=>e.scrollWidth<=e.clientWidth+1'), 'full decimal must fit the visible input'
  dlg.get_by_role('button',name='提交一组').click()
  expect(dlg.get_by_text('本组已提交。',exact=False)).to_be_visible()
  dlg.get_by_role('button',name='关闭').click()
@@ -29,13 +34,19 @@ with sync_playwright() as p:
  q.get_by_role('button',name='修改',exact=True).click()
  edit=q.get_by_label('修改我代记的训练组')
  edit.get_by_role('spinbutton').nth(0).fill('22')
- edit.get_by_role('button',name='确认修改').click()
+ q.set_viewport_size({'width':320,'height':480}) # shortened viewport, OS keyboard not emulated
+ save=edit.get_by_role('button',name='确认修改')
+ save.scroll_into_view_if_needed()
+ box=save.bounding_box();assert box and box['x']>=0 and box['x']+box['width']<=320 and box['y']>=0 and box['y']+box['height']<=480
+ assert q.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+ save.click()
  expect(q.get_by_text('22 kg 总重 × 8 次',exact=True)).to_be_visible()
  assert q.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.length")==0
  assert q.evaluate("window.events.filter(x=>x.type==='submit').length")==1
  submitted=q.evaluate("window.events.find(x=>x.type==='submit')")
  assert submitted['owner']=='00000000-0000-4000-8000-000000000002' and submitted['data']['planIntentVersion']==1 and json.loads(submitted['data']['planSlotId'])[0]=='scheme:default:'+submitted['owner']
- assert submitted['data']['loadContext']=='standard-free-weight'
+ assert submitted['data']['loadContext']=='standard-free-weight' and submitted['data']['weight']==112.75
+ q.set_viewport_size({'width':375,'height':812})
  assert q.evaluate("window.events.filter(x=>x.type==='edit').length")==1
  q.get_by_role('button',name='切回给自己记').click()
  expect(q.get_by_role('button',name='给谁记，当前：自己')).to_be_visible()

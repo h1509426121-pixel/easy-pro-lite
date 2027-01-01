@@ -3,7 +3,7 @@ import Icon from './Icon.jsx'
 import AccountRecoveryPanel from './AccountRecoveryPanel.jsx'
 
 export function privateBackupStatus(service){
- if(service?.autoSync===true&&service?.account)return service.autoSyncStatus||'等待同步'
+ if(service?.autoSync===true&&service?.account)return service.autoSyncStatus==='已同步'?'本机已同步':service.autoSyncStatus||'等待同步'
  if(service?.blocked)return '待核对'
  if(!service?.account)return '未开启'
  const status=service.backupV3Status||''
@@ -17,7 +17,7 @@ export function privateBackupStatus(service){
 
 // Match only known short summaries; do not infer a successful upload.
 function backupStatusTone(status) {
- if(status==='已同步'||status.startsWith('已备份 · '))return 'is-ok'
+ if(status==='本机已同步'||status.startsWith('已备份 · '))return 'is-ok'
  if(status==='未完成'||status==='未同步')return 'is-error'
  if(['待核对','待备份','等待同步','等待联网','同步中','正在同步'].includes(status))return 'is-syncing'
  return ''

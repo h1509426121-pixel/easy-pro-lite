@@ -12,13 +12,13 @@ import TrainingBuddies, { buddyRows } from '../components/TrainingBuddies.jsx'
 import ProtectedPairEnrollment from '../components/ProtectedPairEnrollment.jsx'
 import { SIMPLE_SHARING_UI } from '../core/sharingUiPolicy.js'
 import FreshOnboarding from '../components/FreshOnboarding.jsx'
-import PrivateBackupPanel from '../components/PrivateBackupPanel.jsx'
+import PrivateBackupPanel, { privateBackupStatus } from '../components/PrivateBackupPanel.jsx'
 import AccountBackupRestore from '../components/AccountBackupRestore.jsx'
 import ExperiencePanel from '../components/ExperiencePanel.jsx'
 import { sendFeedback } from '../core/experienceTransport.js'
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
 import { Drawer } from '../components/Sheet.jsx'
-import { syncErrorText, syncSummary } from '../components/syncText.js'
+import { syncErrorText } from '../components/syncText.js'
 import { ExportRow, BackupComparison, BackupDateRange } from '../components/LocalFiles.jsx'
 import { orphanRecoveryMessage } from '../core/orphanRecovery.js'
 import { countProfileRecords, parseBackup, withProfile, withoutProfile } from '../core/schema.js'
@@ -33,6 +33,17 @@ const THEMES = [
 ]
 const VIEWS = { profiles: '训练人管理', buddies: '训练搭子', sync: '数据与同步', backup: '账号与备份', feedback: '反馈建议', about: '关于 Easy Pro', recovery: '恢复原同步' }
 
+
+// A completed legacy round can still have isolated conflicts or unacknowledged
+// local edits. Never turn that round-trip (or its green color) into a receipt.
+export function legacySettingsPhase(sync, configured, unknown, pending) {
+  if (unknown) return 'unverified'
+  if (!configured) return 'off'
+  if (sync.status !== 'ok') return sync.status
+  if (sync.message?.startsWith('部分记录存在冲突')) return 'conflict'
+  return Object.values(pending || {}).some(value => value === true) ? 'pending' : 'ok'
+}
+const legacyLabels = {unverified:'待核对',off:'仅本机',idle:'待同步',pending:'待同步',syncing:'同步中',conflict:'同步有冲突',error:'同步失败',ok:'本机已同步'}
 
 // 不能只比较记录数量：同步可能在同一数量下更换或修改了某一组。仅比较真正会被删除的行，避免另一位训练人的普通变动干扰本次确认。
 const profileDeleteSignature = (document, id) => JSON.stringify([
@@ -69,7 +80,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
   const autoSync = Boolean(formalAccount && buddyService?.autoSync === true && buddyService?.account && !showLegacySync)
   const accountName = autoSync ? buddyService?.account?.accountName : ''
   const showPrivateBackup = Boolean((autoSync || buddyService?.backupV3Available) && !showLegacySync)
-  const privateBackupLabel = autoSync ? (buddyService.autoSyncStatus || '等待同步') : buddyService?.backupV3Enabled ? '云备份已开启' : '仅本机'
+  const privateBackupLabel = autoSync ? privateBackupStatus(buddyService) : buddyService?.backupV3Enabled ? '云备份已开启' : '仅本机'
   const [view, setView] = useState(simple&&['buddies','sync','recovery'].includes(initialSettingsView)?'backup':initialSettingsView || 'main')
   const [accountProfileFromBackup,setAccountProfileFromBackup]=useState(false)
   const [authOrigin, setAuthOrigin] = useState('backup')
@@ -165,19 +176,9 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
 
   const closeSettings=()=>{if(authBusyRef.current)return;if(view==='auth'){setNav('back');setView(authOrigin)}else onClose()}
 
-  const statusText =
-    sync.status === 'ok'
-      ? '本机已同步；对方接收未核验。'
-      : sync.status === 'error'
-        ? syncErrorText(sync.message)
-        : sync.status === 'syncing'
-          ? '正在同步…'
-          : cloud.roomKey
-            ? '自动同步已开启'
-            : '本机模式，仅保存在本机'
-  const syncModeTitle = buddyService?.protectedPair ? '双人训练同步' : legacyUnknown ? '共享同步' : legacyConfigured ? '共享同步' : '仅本机'
-  const simpleSyncLabel = legacyUnknown?'待核对':sync.status==='ok'?'本机已同步':sync.status==='error'?'同步失败':sync.status==='syncing'?'同步中':cloud.roomKey?'待同步':'仅本机'
-  const syncLabel = buddyService?.protectedPair ? (sync.status==='ok'?'本机已同步':'双人空间') : legacyUnknown ? '待核对' : syncSummary(sync.status, cloud.roomKey)
+  const syncModeTitle = buddyService?.protectedPair ? '双人训练同步' : legacyUnknown || legacyConfigured ? '共享同步' : '仅本机'
+  const legacyPhase = legacySettingsPhase(sync, legacyConfigured, legacyUnknown, document._syncPending)
+  const simpleSyncLabel = legacyLabels[legacyPhase] || '待同步'
   useEffect(() => {
     if (!open || view!=='recovery') { setRecoverCode('');setRecoverError('') }
     if (!open || view!=='sync') { setCopyStatus('');setCopyFallback('') }
@@ -212,7 +213,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
     if (disconnectCloud()) buddyService?.onLegacyScopeChanged?.()
   }
   // 状态摘要按状态着色：失败一眼可见，同步中是品牌色，已同步是成功绿。
-  const syncTone = sync.status === 'error' ? 'is-error' : sync.status === 'syncing' ? 'is-syncing' : sync.status === 'ok' ? 'is-ok' : ''
+  const syncTone = legacyPhase==='error'||legacyPhase==='conflict' ? 'is-error' : legacyPhase==='syncing' ? 'is-syncing' : legacyPhase==='ok' ? 'is-ok' : ''
 
   const add = () => {
     if(preservePairRoster)return
@@ -393,7 +394,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <ul className="list-group">
                   {buddyService?.guestArchive&&<li><p className="t-sub">这是本机旧档。登录后可查看账号记录。</p></li>}
                   {buddyService?.offlineOwner&&<li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">离线记录</span><span className="t-sub">本机照常保存，远程待核对</span></span>{buddyService.online&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li>}
-                  {!simple && showLegacySync && row('数据与同步', syncLabel, 'sync', syncTone)}
+                  {!simple && showLegacySync && row('数据与同步', simpleSyncLabel, 'sync', syncTone)}
                   {!simple && buddyService?.enabled && row('训练搭子', buddyStatus, 'buddies')}
                   {!simple && formalAccount && !autoSync && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">{showPrivateBackup && buddyService?.backupV3Enabled ? '搭子记录单独接收，云备份状态见账号与备份' : '搭子记录单独接收，本机训练数据留在此设备'}</span></span></div></li>}
                   {/* 外观整行仅排版；只有内部浮片是交互控件，按压或滑动不高亮父行。 */}
@@ -496,8 +497,8 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                   <li>
                     <div className="list-row list-row--passive">
                       <span className="list-main"><span className="list-title">{syncModeTitle}</span></span>
-                      <span className={`list-side sync-line sync-${sync.status} sync-settings-state ${syncTone}`} role="status">
-                        <span className="sync-dot" aria-hidden="true" />{legacyUnknown ? '待核对' : sync.status==='ok'?'本机已同步':sync.status==='syncing'?'同步中':sync.status==='error'?'同步失败':legacyConfigured?'待同步':'仅本机'}
+                      <span className={`list-side sync-line sync-${legacyPhase} sync-settings-state ${syncTone}`} role="status">
+                        <span className="sync-dot" aria-hidden="true" />{simpleSyncLabel}
                       </span>
                     </div>
                   </li>
@@ -520,8 +521,8 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 {canCopyLegacy&&<p className="t-sub">恢复码仅限原授权手机使用，请勿外传。</p>}
                 {copyStatus&&<p className="t-sub" role="status">{copyStatus}</p>}
                 {copyFallback&&canCopyLegacy&&<input className="input" aria-label="恢复码（仅原两台手机使用）" readOnly value={copyFallback} onFocus={e=>e.target.select()}/>}
-                {sync.status==='ok'&&!legacyUnknown&&<p className="t-cap">对方接收未核验。</p>}
-                {sync.status==='error'&&!legacyUnknown&&<p className="error" role="alert">{statusText}</p>}
+                {legacyPhase==='ok'&&<p className="t-cap">对方接收未核验。</p>}
+                {sync.status==='error'&&!legacyUnknown&&<p className="error" role="alert">{syncErrorText(sync.message)}</p>}
                 {!buddyService?.protectedPair&&<p className="t-sub">持有共享信息者可查看或修改训练及身体数据。</p>}
                 {legacyUnknown&&<p className="error" role="status">原同步待核对，训练记录保留。</p>}
               </section>
@@ -538,7 +539,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               {simple&& (legacyCollaboration||showLegacySync) && <ul className="list-group">
                 <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">{legacyCollaboration?'搭子同步':'自动同步'}</span></span><span className={`list-side sync-settings-state ${legacyUnknown?'':syncTone}`.trim()} role="status">{simpleSyncLabel}</span></div></li>
               </ul>}
-              {simple && (legacyCollaboration || showLegacySync) && sync.status === "ok" && <p className="t-cap">对方接收未核验。</p>}
+              {simple && (legacyCollaboration || showLegacySync) && legacyPhase === 'ok' && <p className="t-cap">对方接收未核验。</p>}
               {simple&&deviceRecoveryCode&&<p className="t-sub" role="status">设备确认码：<strong>{deviceRecoveryCode}</strong>（不是密码）</p>}
               {!formalAccount && !showLegacySync && !showPrivateBackup && !legacyCollaboration && <p className="t-sub">仅本机保存，换机前请备份。</p>}
               {((!simple||stage2Settings)&&formalAccount&&buddyService?.account || canLogin&&!showLegacySync&&!buddyService?.blocked || stage2Settings&&(buddyService?.guestArchive||buddyService?.offlineOwner) || showPrivateBackup&&buddyService?.account) && <ul className="list-group">

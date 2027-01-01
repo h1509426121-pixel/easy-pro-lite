@@ -10,3 +10,11 @@
 
 /* Week rows are static, not touch controls. Compact rows keep the scope and count visible on 320px devices. */
 .plan-preview-week > .list-row--passive { min-height: 38px; padding-block: 6px; }
+
+.unified-plan-preview h3 { overflow-wrap: anywhere; }
+/* Wrap the count as a unit rather than orphaning one character of a short day title. */
+.plan-preview-week .list-row > .list-main { flex: 1 0 max-content; }
+.plan-preview-week .list-row > .t-sub { margin-inline-start: auto; }
+@media (max-width: 350px) {
+  .unified-plan-preview .plan-preview-week > .list-row { padding-inline: 8px; gap: 2px 4px; }
+}

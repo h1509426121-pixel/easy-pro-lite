@@ -185,6 +185,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   const [listOpen,setListOpen] = useProfileScoped(profile.id,false)
   const [category, setCategory] = useProfileScoped(profile.id, '')
   const [selectedId, setSelectedId] = useProfileScoped(profile.id, '')
+  const chosenListLabel = useRef('')
   const [searchMove, setSearchMove] = useProfileScoped(profile.id, '')
   const [selectionNonce, setSelectionNonce] = useState(0)
   const [ready, setReady] = useState(false)
@@ -213,6 +214,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   const sized = useRef(false)
 
   const matches = useMemo(() => filterEquipment({ category, query, bodyFilter: true, trainingOnly: Boolean(query.trim()) }), [category, query])
+  const listChoices = useMemo(() => physicalEquipmentChoices(matches), [matches])
   const visibleIds = useMemo(() => new Set(matches.map((item) => item.id)), [matches])
   const fitScale = Math.min(size.width / content.width, size.height / content.height)
   const maxScale = Math.max(fitScale * 6, 2.5)
@@ -386,9 +388,10 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
     }
   }
 
-  const select = (id, zoom = false, preferred = '') => {
+  const select = (id, zoom = false, preferred = '', label = '') => {
     if (!isTrainingStation(id)) return
     planCardOrigin.current = null
+    chosenListLabel.current = label
     setSelectedId(id)
     setSearchMove(preferred)
     setSelectionNonce(n => n + 1)
@@ -427,6 +430,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   useEffect(() => {
     if (!focus?.equipmentId || !ready || handled.current === focus.nonce || !isTrainingStation(focus.equipmentId)) return
     handled.current = focus.nonce
+    chosenListLabel.current = ''
     planCardOrigin.current = Object.hasOwn(focus, 'planSlotId') ? focus.nonce : null
     setSearchMove('')
     setSelectedId(focus.equipmentId)
@@ -580,11 +584,12 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
         {(listOpen || query.trim() !== '') && (
           <ul className="map-results">
             {matches.length === 0 && <li className="t-sub">没有匹配的器械</li>}
-            {physicalEquipmentChoices(matches, query).map((item) => (
-              <li key={item.id}>
-                <button type="button" className="record" onClick={() => { select(item.id, true, exactMovementForEquipment(item.id, query)); setQuery('');setListOpen(false) }}><span>{compactEquipmentLabel(item, physicalEquipmentChoices(matches, query))}</span></button>
+            {listChoices.map(item => {
+              const label = compactEquipmentLabel(item, listChoices)
+              return <li key={item.id}>
+                <button type="button" className="record" onClick={() => { select(item.id, true, exactMovementForEquipment(item.id, query), label); setQuery('');setListOpen(false) }}><span>{label}</span></button>
               </li>
-            ))}
+            })}
           </ul>
         )}
       </div>
@@ -610,6 +615,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
           {selected && (
             <EquipmentCard key={profile.id + ':' + selected.id + ':' + selectionNonce}
               item={selected}
+              choiceLabel={chosenListLabel.current}
               day={pick?.day || focus?.day || day || localDate()}
               pendingMoveId={pick?.movementId || focus?.moveId || ''}
               preferredMoveId={pick?.editId ? '' : searchMove}

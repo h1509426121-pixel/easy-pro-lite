@@ -32,6 +32,7 @@
 .mr-hint { text-align:center; padding: 9px 0 2px; }
 .mr-list-head { margin-top:10px; }
 .mr-list-head .text-btn { display:inline-flex; gap:5px; align-items:center; min-height:44px; padding:0 4px; }
+.mr-list-head .text-btn:only-child { width:100%; justify-content:space-between; padding-inline:0; }
 .mr-row { width:100%; text-align:left; color:var(--ink); background:none; min-height:49px; padding:8px 2px; border:0; border-top:1px solid var(--line); font-size:var(--fs-body); }
 .mr-row .t-sub { margin-left:auto; text-align:right; }
 .mr-row .icon { color:var(--ink-2); flex:none; }
