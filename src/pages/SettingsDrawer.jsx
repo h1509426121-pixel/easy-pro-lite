@@ -558,9 +558,9 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 </li>
                 <li>
                   <label className="list-row file-btn" data-pointer-focus={restorePointerFocus ? "true" : undefined} onPointerDown={() => setRestorePointerFocus(true)}>
-                    <span className="list-main"><span className="list-title">从文件恢复</span><span className="t-sub">核对后替换本机数据</span></span>
+                    <span className="list-main"><span className="list-title">从文件恢复</span><span className="t-sub" id="local-backup-restore-note">核对后替换本机数据</span></span>
                     <span className="list-side"><Icon name="chevron" size={16} /></span>
-                    <input type="file" accept="application/json,.json" onChange={onFile} />
+                    <input type="file" accept="application/json,.json" aria-label="从文件恢复" aria-describedby="local-backup-restore-note" onChange={onFile} />
                   </label>
                 </li>
                 </>}
