@@ -9,8 +9,7 @@ import { datedProfileRows } from '../core/dataDates.js'
 import { effectiveTrainingSummary } from '../core/dataProgress.js'
 import '../ux-data.css'
 import { movementHistoryGroups } from '../core/growth.js'
-import { movementName } from '../core/movements.js'
-import { movementContextText, displayNumber } from '../components/recordPresentation.js'
+import { movementListLabels, displayNumber } from '../components/recordPresentation.js'
 import { useStore } from '../state/StoreContext.jsx'
 
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
@@ -51,6 +50,8 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
   const formatDate = day => day === today ? '今天' : listDate(day, today)
   const [historyExpanded, setHistoryExpanded] = useState(false)
   const movementHistory = useMemo(() => historyExpanded ? movementHistoryGroups(datedSets.valid, profile.id, today) : [], [historyExpanded, datedSets, profile.id, today])
+
+  const historyLabels = useMemo(() => movementListLabels(movementHistory, document.movements), [movementHistory, document.movements])
 
   return (
     <div className="page-inner stack data-page">
@@ -117,11 +118,10 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
         {summary.saved > 0 && <details className="more" onToggle={event => setHistoryExpanded(event.currentTarget.open)}>
           <summary><span>动作趋势</span><Icon name="chevronDown" size={16} /></summary>
           {historyExpanded && (movementHistory.length ? <ul className="record-list">
-            {movementHistory.map(set => {
-              const currentName = movementName(set.movementId, document.movements)
-              const display = ['自定义动作','未命名动作',''].includes(currentName) ? set.movementName || currentName : currentName
+            {movementHistory.map((set,index) => {
+              const { name, context } = historyLabels[index]
               return <li key={set.id}><button type="button" className="record" onClick={() => onOpenChart?.({ set })}>
-                <span className="list-main"><span className="list-title">{display}</span><span className="t-sub">{movementContextText(set,{source:true})}</span></span>
+                <span className="list-main"><span className="list-title">{name}</span>{context && <span className="t-cap data-context-label">{context}</span>}</span>
                 <Icon name="chevron" size={16} />
               </button></li>
             })}

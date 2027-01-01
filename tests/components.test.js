@@ -430,7 +430,7 @@ describe('数据页', () => {
     document = withSet(document, bench(addDays(today, -3), 40))
     document = withSet(document, bench(today, 42.5))
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
-    expect(html).toContain('<span class="t-sub growth-date">今天 ·')
+    expect(html).toContain('<span class="t-sub growth-date">今天</span>')
     expect(html).not.toContain('mascot')
   })
 
@@ -461,7 +461,7 @@ describe('数据页', () => {
     expect(html).not.toContain(`>${year}-12-10<`)
   })
 
-  it('训练历史：默认只渲染最近两天的记录，行内只展示器械名称', () => {
+  it('训练历史：默认只渲染最近两天的记录，唯一动作不重复展示器械', () => {
     let document = seeded()
     const profileId = document.profiles[0].id
     document = withSet(document, makeSet({ profileId, day: '2026-12-09', movementId: 'preset:bench-press', movementName: '平板杠铃卧推', equipmentId: 'eq-29', mode: 'total', weight: 40, reps: 12 }))
@@ -471,7 +471,9 @@ describe('数据页', () => {
     // 三天：12-10（2 组 + 1 项运动）、12-09（1 组）展开；12-08 只留标题，不渲染它的 3 组
     expect(history).toContain('12月8日')
     expect(history.match(/class="record"/g)).toHaveLength(4)
-    expect(history).toContain(`<span class="tag">${equipmentLabel(EQUIPMENT_BY_ID['eq-29'])}</span>`)
+    expect(history).not.toContain(`<span class="tag">${equipmentLabel(EQUIPMENT_BY_ID['eq-29'])}</span>`)
+    expect(history).toContain('40 kg × 12 次')
+    expect(history).toContain(`40 kg × 12 次，${equipmentLabel(EQUIPMENT_BY_ID['eq-29'])}`)
     expect(history).not.toContain('<span class="tag">F01</span>')
   })
 

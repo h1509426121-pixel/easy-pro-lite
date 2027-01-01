@@ -23,7 +23,7 @@ import LineChart from './LineChart.jsx'
 import MascotIllustration from './MascotIllustration.jsx'
 import MonthCalendar, { MonthNavigation } from './MonthCalendar.jsx'
 import { Sheet } from './Sheet.jsx'
-import { movementContextText, displayNumber } from './recordPresentation.js'
+import { movementContextText, movementListLabels, displayNumber } from './recordPresentation.js'
 
 const bodyParts = (stat) =>
   BODY_FIELDS.filter(({ key }) => Number.isFinite(stat[key])).map(({ key, label }) => [label.replace(/（.*）/, ''), stat[key]])
@@ -325,6 +325,8 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                       <Icon name="chevron" size={16} />
                     </summary>
                     {openDays.has(entry.day) && (() => {
+                      const labels = movementListLabels(entry.sets, document.movements)
+                      const labelById = new Map(entry.sets.map((set,index)=>[set.id,labels[index]]))
                       const daySessions = groupTrainingSessions(entry.sets, { profileId: profile.id }).filter(s => s.timeQuality !== 'unknown')
                       const timedSummary = daySessions.map(s => {
                         const start = formatClockTime(s.firstAt, s.timezone)
@@ -340,19 +342,17 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                         {orderedSetOrdinals(entry.sets).map(({set, ordinal}) => {
                           const item = EQUIPMENT_BY_ID[set.equipmentId]
                           const knownMovement = typeof set.movementId === 'string' && Boolean(set.movementId.trim())
-                          const currentName = knownMovement ? movementName(set.movementId, document.movements) : '未识别动作'
-                          const name = ['自定义动作','未命名动作',''].includes(currentName) ? set.movementName || currentName : currentName
+                          const {name,context} = labelById.get(set.id)
                           const station = item ? equipmentLabel(item) : loadContextLabel(set)
                           const namedStation = item || loadContextOf(set).startsWith('machine:') ? station : ''
                           const score = describeSet(set,{missingAsDash:true})
-                          const meta = setMetaSuffix(set)
+                          const meta = setMetaSuffix({...set,recordSource:undefined})
                           const editLabel = `编辑 ${set.day} 第 ${ordinal} 组，${name}，${score}${namedStation ? `，${namedStation}` : ''}`
                           return (
                             <li key={set.id}>
                               <button type="button" className="record" disabled={!knownMovement} onClick={knownMovement ? () => onOpenSet({ editId: set.id, profileId: profile.id }) : undefined} aria-label={knownMovement ? editLabel : undefined}>
-                                {/* 带上器械名称：同一个动作在两台器械上练过，行长得一模一样就分不出是哪台。 */}
-                                <span className="equipment-record-title">{name}{station && <span className="tag">{station}</span>}</span>
-                                <span className="t-sub">{score}{meta ? ` · ${meta}` : ''}</span>
+                                <span className="list-main"><span className="list-title">{name}</span>{context && <span className="t-cap data-context-label">{context}</span>}</span>
+                                <span className="t-sub history-score">{score}{meta && <span className="t-cap history-score-meta">{meta}</span>}</span>
                               </button>
                             </li>
                           )
