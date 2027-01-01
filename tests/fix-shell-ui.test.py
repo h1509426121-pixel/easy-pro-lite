@@ -34,23 +34,34 @@ class TestShell(unittest.TestCase):
         self.page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(self.url) else r.abort())
     def tearDown(self):
         self.page.close()
-    def test_bad_map_chunk_does_not_take_down_training_and_reload_recovers(self):
+    def fail_map_render(self, page):
+        # The map is now statically bundled, so blocking a former lazy chunk
+        # cannot exercise its error boundary. Inject a failure only when the
+        # real map viewport sets up its observer; other pages remain untouched.
+        page.evaluate("""() => {
+            const observe = ResizeObserver.prototype.observe;
+            ResizeObserver.prototype.observe = function(node, ...args) {
+                if (node.classList.contains('map-viewport')) throw Error('synthetic map renderer failure');
+                return observe.call(this, node, ...args);
+            };
+        }""")
+
+    def test_bad_map_render_does_not_take_down_training_and_reload_recovers(self):
         page = self.page
-        page.route("**/assets/MapPage-*.js", lambda r: r.abort())
         seed_legacy(page)
         page.goto(self.url)
+        self.fail_map_render(page)
         tab = page.get_by_role("button", name="地图", exact=True)
         tab.click(timeout=4000)
         expect(page.get_by_role("alert")).to_contain_text("地图暂时无法显示", timeout=3000)
         page.get_by_role("button", name="返回训练").click()
         expect(page.get_by_role("tab", name="今日训练")).to_be_visible()
         tab.click()
-        page.unroute("**/assets/MapPage-*.js")
         page.get_by_role("button", name="重新载入应用").click()
         page.get_by_role("button", name="地图", exact=True).click()
         expect(page.get_by_role("searchbox", name="搜索器械")).to_be_visible()
         expect(page.get_by_role("alert")).to_have_count(0)
-    def test_bad_map_chunk_cannot_reload_over_an_unsaved_set(self):
+    def test_bad_map_render_cannot_reload_over_an_unsaved_set(self):
         page = self.page
         seed_legacy(page)
         page.goto(self.url)
@@ -60,7 +71,7 @@ class TestShell(unittest.TestCase):
         page.locator(".record-set-sheet .more-options summary").click()
         page.get_by_placeholder("可不填").fill("synthetic-unsaved-note")
         page.get_by_role("button", name="更换", exact=True).click()
-        page.route("**/assets/MapPage-*.js", lambda r: r.abort())
+        self.fail_map_render(page)
         page.get_by_role("button", name="去地图自选其他器械").click()
         alert = page.get_by_role("alert")
         expect(alert).to_contain_text("地图暂时无法显示")

@@ -18,7 +18,7 @@ class DataDeferred(unittest.TestCase):
         p.get_by_role('button',name='数据',exact=True).click()
         expect(p.locator('.data-summary-card[aria-label="累计训练"] .data-summary-meta')).to_contain_text('0 组')
         p.get_by_role('button',name='训练',exact=True).click()
-        p.get_by_role('button',name='开始训练',exact=True).click()
+        p.get_by_role('button',name='添加动作',exact=True).or_(p.get_by_role('button',name='选择自由加练动作',exact=True)).click()
         p.get_by_role('searchbox',name='搜索动作，或输入新动作名称',exact=True).fill('平板杠铃卧推')
         p.get_by_role('button',name='平板杠铃卧推',exact=False).first.click()
         p.get_by_role('spinbutton',name='重量',exact=True).fill('20')

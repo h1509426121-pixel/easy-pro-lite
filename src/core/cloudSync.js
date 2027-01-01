@@ -477,7 +477,7 @@ export function applyRemote(document, rows, stamps = {}, { skipKeys = null } = {
     }
     if (tomb && !isNewer(remote, tomb.updatedAt || '') && !sameCommittedStamp(remote, tomb.updatedAt)) continue
     if (local && !isNewer(remote, localStamp)) {
-      if (!sameCommittedStamp(remote, localStamp) || JSON.stringify(local) === JSON.stringify(payload)) continue
+      if (!sameCommittedStamp(remote, localStamp) || samePayload(local, payload)) continue
     }
     if (local && CHILD_KINDS.includes(row.kind) && pendingChild(next,row.kind,row.item_id)) {
       const ownerDelete = arrivingOwnerTomb(next,local)
@@ -497,7 +497,11 @@ export function applyRemote(document, rows, stamps = {}, { skipKeys = null } = {
   const before = JSON.stringify(next.plans)
   const normalized = normalizeSchemes(next)
   const after = JSON.stringify(normalized.plans)
-  return { document: normalized, stamps: nextStamps, changed: changed || before !== after, profileConflicts }
+  const documentChanged = changed || before !== after || next._tombstones == null
+  // A quiet poll must not replace the current snapshot merely because
+  // normalizeSchemes allocates new objects. Open edit/restore guards rely on
+  // snapshot identity to detect genuine changes, not transport progress.
+  return { document: documentChanged ? normalized : document, stamps: nextStamps, changed: documentChanged, profileConflicts }
 }
 
 /** 全新设备（只有空白档案「我」和默认通用周计划）加入已有房间时，直接采用房间内容。 */

@@ -19,7 +19,7 @@ async def run():
             await ctx.add_init_script("""window.testDiskWrites=0;const save=Storage.prototype.setItem;Storage.prototype.setItem=function(...a){window.testDiskWrites++;return save.apply(this,a)}""")
             a,b=await ctx.new_page(),await ctx.new_page()
             await asyncio.gather(a.goto(base),b.goto(base))
-            app='button[aria-label="选择自由加练动作"], section[aria-label="首次训练"] button:text-is("开始训练")'
+            app='[data-screen="today"] button[aria-label="选择自由加练动作"]:visible, [data-screen="today"] button[aria-label="添加动作"]:visible, section[aria-label="首次训练"] button:text-is("开始训练"):visible'
             first="text=怎么称呼你？"
             blocked='text=已在另一个页面打开'
             for page in (a,b):

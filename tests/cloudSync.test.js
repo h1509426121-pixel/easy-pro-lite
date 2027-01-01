@@ -531,3 +531,45 @@ describe('合成旧备份的双机同步（CI 始终执行）', () => {
     }
   })
 })
+
+describe('unchanged cloud poll keeps the live document snapshot', () => {
+  it('empty incremental pull does not invalidate open edit/backup confirmations', () => {
+    const document = newDeviceDocument()
+    const result = applyRemote(document, [])
+    expect(result.changed).toBe(false)
+    expect(result.document).toBe(document)
+  })
+  it('a complete no-change poll keeps the same snapshot while updating progress', async () => {
+    const document = newDeviceDocument()
+    const result = await syncOnce({
+      ...device(document, { cursor: 1, lastPushAt: '2099-01-01T00:00:00Z' }),
+      fetchImpl: async (url, init) => reply(url.endsWith('/easy_lite_pull') ? [] : { applied: JSON.parse(init.body).p_items.length, kept: 0 })
+    })
+    expect(result.changed).toBe(false)
+    expect(result.document).toBe(document)
+    expect(result.progress.cursor).toBe(1)
+  })
+  it('real plan normalization still returns a changed document', () => {
+    const document = newDeviceDocument()
+    document.plans[0].active = false
+    const result = applyRemote(document, [])
+    expect(result.changed).toBe(true)
+    expect(result.document).not.toBe(document)
+    expect(result.document.plans[0].active).toBe(true)
+    expect(document.plans[0].active).toBe(false)
+  })
+})
+
+it('same committed row with JSON object keys reordered is not a new edit', () => {
+  const document = twoProfiles()
+  document.sets[0].updatedAt = ISO_NEW
+  const record = document.sets[0]
+  const payload = Object.fromEntries(Object.entries(record).reverse())
+  const row = { kind: 'set', item_id: record.id, deleted: false, payload, updated_at: ISO_NEW }
+  const result = applyRemote(document, [row])
+  expect(result.changed).toBe(false)
+  expect(result.document).toBe(document)
+  const edited = applyRemote(document, [{ ...row, payload: { ...payload, reps: record.reps + 1 } }])
+  expect(edited.changed).toBe(true)
+  expect(edited.document.sets[0].reps).toBe(record.reps + 1)
+})

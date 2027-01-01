@@ -5,6 +5,7 @@ from pathlib import Path
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright, expect
+from ux_first_launch import complete_first_launch
 ROOT=Path(__file__).resolve().parents[1]
 DIST=Path(os.environ.get('QA_DIST', ROOT/'dist')).resolve()
 OUT=Path(os.environ.get('QA_SEARCH_OUT','/tmp/easy-training-search'));OUT.mkdir(parents=True,exist_ok=True)
@@ -33,7 +34,9 @@ try:
    p=c.new_page();p.set_default_timeout(5000);remote=[];errors=[]
    c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(url) else(remote.append(r.request.url),r.abort()))
    p.on('pageerror',lambda e:errors.append(str(e)))
-   p.goto(url);p.get_by_role('button',name='添加动作',exact=True).click()
+   p.goto(url)
+   if p.get_by_role('heading',name='怎么称呼你？').is_visible():complete_first_launch(p)
+   p.get_by_role('button',name='添加动作',exact=True).click()
    dlg=p.get_by_role('dialog',name='选择动作',exact=True);expect(dlg).to_be_visible()
    search=dlg.get_by_role('searchbox');labels=dlg.locator('.movement-picker-body .list-title')
    for query,want in {**queries,**{n:n for n in candidates}}.items():

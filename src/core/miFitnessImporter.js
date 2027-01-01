@@ -200,7 +200,7 @@ export function parseWeightRecord(parsed, ctx) {
     sourceRecordId: `weight:${ctx.baseId}`,
     sourceDeviceId: ctx.sid,
     sourceDeviceModel: (typeof parsed === 'object' && parsed?.device_model) ? String(parsed.device_model) : '',
-    day: calendarDayOfInstant(ctx.startIso, ctx.timezone),
+    day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters),
     startTime: ctx.startIso,
     originalValue: rawKgOrUnit,
     originalUnit: unit,
@@ -257,7 +257,7 @@ export function parseBodyCompositionRecord(parsed, ctx) {
     sourceRecordId: `body_comp:${ctx.baseId}`,
     sourceDeviceId: ctx.sid,
     sourceDeviceModel: parsed.device_model ? String(parsed.device_model) : '',
-    day: calendarDayOfInstant(ctx.startIso, ctx.timezone),
+    day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters),
     startTime: ctx.startIso,
     originalValue: parsed,
     originalUnit: unit,
@@ -280,7 +280,7 @@ export function parseHeartRateRecord(parsed, ctx) {
   return makeHealthRecord({
     profileId: ctx.profileId, kind: 'heart_rate', source: ctx.source || 'mi_fitness_csv',
     sourceId: ctx.sourceId, sourceRecordId: `hr:${ctx.baseId}`, sourceDeviceId: ctx.sid,
-    day: calendarDayOfInstant(ctx.startIso, ctx.timezone), startTime: ctx.startIso,
+    day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters), startTime: ctx.startIso,
     originalValue: parsed, originalUnit: 'bpm', normalizedValue: bpm, normalizedUnit: 'bpm',
     granularity: ctx.isAggregated ? 'daily_summary' : 'point', metricType: 'heart_rate',
     timezone: ctx.timezone, qualityFlags: flags,
@@ -296,7 +296,7 @@ export function parseRestingHeartRateRecord(parsed, ctx) {
   return makeHealthRecord({
     profileId: ctx.profileId, kind: 'resting_heart_rate', source: ctx.source || 'mi_fitness_csv',
     sourceId: ctx.sourceId, sourceRecordId: `rhr:${ctx.baseId}`, sourceDeviceId: ctx.sid,
-    day: calendarDayOfInstant(ctx.startIso, ctx.timezone), startTime: ctx.startIso,
+    day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters), startTime: ctx.startIso,
     originalValue: parsed, originalUnit: 'bpm', normalizedValue: bpm, normalizedUnit: 'bpm',
     granularity: 'daily_summary', metricType: 'resting_heart_rate',
     timezone: ctx.timezone, qualityFlags: flags,
@@ -313,7 +313,7 @@ export function parseStepsRecord(parsed, ctx) {
   return makeHealthRecord({
     profileId: ctx.profileId, kind: 'steps', source: ctx.source || 'mi_fitness_csv',
     sourceId: ctx.sourceId, sourceRecordId: `steps:${ctx.baseId}`, sourceDeviceId: ctx.sid,
-    day: calendarDayOfInstant(ctx.startIso, ctx.timezone), startTime: ctx.startIso,
+    day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters), startTime: ctx.startIso,
     originalValue: parsed, originalUnit: 'steps', normalizedValue: Math.round(steps), normalizedUnit: 'steps',
     granularity: isAgg ? 'daily_summary' : 'point', metricType: 'steps',
     timezone: ctx.timezone, qualityFlags: flags,
@@ -328,7 +328,7 @@ export function parseCaloriesRecord(parsed, ctx) {
   return makeHealthRecord({
     profileId: ctx.profileId, kind: 'daily_activity', source: ctx.source || 'mi_fitness_csv',
     sourceId: ctx.sourceId, sourceRecordId: `cal:${ctx.baseId}`, sourceDeviceId: ctx.sid,
-    day: calendarDayOfInstant(ctx.startIso, ctx.timezone), startTime: ctx.startIso,
+    day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters), startTime: ctx.startIso,
     originalValue: parsed, originalUnit: 'kcal', normalizedValue: kcal, normalizedUnit: 'kcal',
     granularity: ctx.isAggregated ? 'daily_summary' : 'point', metricType: 'calories',
     timezone: ctx.timezone,
@@ -339,7 +339,7 @@ export function parseSleepRecord(parsed, ctx) {
   const obj = typeof parsed === 'object' && parsed && !Array.isArray(parsed) ? parsed : null
   const sleepStart = toIsoFromTimestamp(obj?.bedtime ?? obj?.sleep_start ?? obj?.start_time) || ctx.startIso
   const sleepEnd = toIsoFromTimestamp(obj?.wake_up_time ?? obj?.sleep_end ?? obj?.end_time)
-  const wakeDay = calendarDayOfInstant(sleepEnd || sleepStart, ctx.timezone)
+  const wakeDay = calendarDayOfInstant(sleepEnd || sleepStart, ctx.timezone, ctx.formatters)
   const durationMin = obj
     ? (pickStrictNumber(obj, ['duration', 'total_duration']) ?? (sleepEnd ? Math.round((Date.parse(sleepEnd) - Date.parse(sleepStart)) / 60000) : null))
     : strictNum(parsed)
@@ -378,7 +378,7 @@ export function parseHrvRecord(parsed, ctx) {
     return makeHealthRecord({
       profileId: ctx.profileId, kind: 'hrv', source: ctx.source || 'mi_fitness_csv',
       sourceId: ctx.sourceId, sourceRecordId: `hrv:vendor:${ctx.baseId}`, sourceDeviceId: ctx.sid,
-      day: calendarDayOfInstant(ctx.startIso, ctx.timezone), startTime: ctx.startIso,
+      day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters), startTime: ctx.startIso,
       originalValue: parsed, originalUnit: 'ms', normalizedValue: val, normalizedUnit: 'ms',
       granularity: 'point', metricType: 'vendor_unspecified', timezone: ctx.timezone,
     })
@@ -400,7 +400,7 @@ export function parseHrvRecord(parsed, ctx) {
   return makeHealthRecord({
     profileId: ctx.profileId, kind: 'hrv', source: ctx.source || 'mi_fitness_csv',
     sourceId: ctx.sourceId, sourceRecordId: `hrv:${metricType}:${ctx.baseId}`, sourceDeviceId: ctx.sid,
-    day: calendarDayOfInstant(ctx.startIso, ctx.timezone), startTime: ctx.startIso,
+    day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters), startTime: ctx.startIso,
     originalValue: parsed, originalUnit: 'ms', normalizedValue: val, normalizedUnit: 'ms',
     granularity: 'point', metricType, timezone: ctx.timezone, qualityFlags: flags,
   })
@@ -414,7 +414,7 @@ export function parseStressRecord(parsed, ctx) {
   return makeHealthRecord({
     profileId: ctx.profileId, kind: 'stress', source: ctx.source || 'mi_fitness_csv',
     sourceId: ctx.sourceId, sourceRecordId: `stress:${ctx.baseId}`, sourceDeviceId: ctx.sid,
-    day: calendarDayOfInstant(ctx.startIso, ctx.timezone), startTime: ctx.startIso,
+    day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters), startTime: ctx.startIso,
     originalValue: parsed, originalUnit: 'score', normalizedValue: val, normalizedUnit: 'score',
     granularity: 'point', metricType: 'stress', timezone: ctx.timezone,
   })
@@ -429,7 +429,7 @@ export function parseSpo2Record(parsed, ctx) {
   return makeHealthRecord({
     profileId: ctx.profileId, kind: 'spo2', source: ctx.source || 'mi_fitness_csv',
     sourceId: ctx.sourceId, sourceRecordId: `spo2:${ctx.baseId}`, sourceDeviceId: ctx.sid,
-    day: calendarDayOfInstant(ctx.startIso, ctx.timezone), startTime: ctx.startIso,
+    day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters), startTime: ctx.startIso,
     originalValue: parsed, originalUnit: '%', normalizedValue: val, normalizedUnit: '%',
     granularity: 'point', metricType: 'spo2', timezone: ctx.timezone, qualityFlags: flags,
   })
@@ -442,7 +442,7 @@ export function parseWorkoutRecord(parsed, ctx) {
   return makeHealthRecord({
     profileId: ctx.profileId, kind: 'workout', source: ctx.source || 'mi_fitness_csv',
     sourceId: ctx.sourceId, sourceRecordId: `sport:${ctx.key}:${ctx.baseId}`, sourceDeviceId: ctx.sid,
-    day: calendarDayOfInstant(ctx.startIso, ctx.timezone), startTime: ctx.startIso, endTime: endIso,
+    day: calendarDayOfInstant(ctx.startIso, ctx.timezone, ctx.formatters), startTime: ctx.startIso, endTime: endIso,
     originalValue: parsed, originalUnit: 'sec',
     normalizedValue: durationSec !== null && durationSec >= 0 ? Math.round((durationSec / 60) * 10) / 10 : null,
     normalizedUnit: 'min', granularity: 'interval', metricType: ctx.key,
@@ -463,7 +463,7 @@ const SPORT_KEYS = new Set(['indoor_running', 'outdoor_walking', 'strength_train
 const BODY_COMP_EXTRA_KEYS = ['body_fat_rate', 'body_fat', 'fat_mass', 'fat_free_body', 'skeletal_muscle', 'bone_mass', 'body_moisture_mass', 'body_water_rate', 'basal_metabolism', 'visceral_fat', 'bmi']
 
 /** Strict dispatcher: routes each raw Key to its dedicated parser (returns record or array of records). */
-export function mapMiFitnessRow(row, { profileId, sourceId, format, timezone = localTimeZone() }) {
+export function mapMiFitnessRow(row, { profileId, sourceId, format, timezone = localTimeZone(), formatters }) {
   const key = String(row.Key || row.key || row.Category || row.category || row.sport_type || row.type || '').trim().toLowerCase()
   if (!key) return null
   const sid = String(row.Sid || row.sid || '').trim()
@@ -473,7 +473,7 @@ export function mapMiFitnessRow(row, { profileId, sourceId, format, timezone = l
   if (parsed === null || parsed === '') return null
 
   const ctx = {
-    profileId, sourceId, key, sid, startIso, timezone,
+    profileId, sourceId, key, sid, startIso, timezone, formatters,
     baseId: `${sid || 'dev'}:${startIso}`,
     isAggregated: format === 'mi_fitness_aggregated',
     source: 'mi_fitness_csv',
@@ -504,7 +504,7 @@ export function mapMiFitnessRow(row, { profileId, sourceId, format, timezone = l
     return makeHealthRecord({
       profileId, kind: 'daily_activity', source: 'mi_fitness_csv', sourceId,
       sourceRecordId: `${key}:${ctx.baseId}`, sourceDeviceId: sid,
-      day: calendarDayOfInstant(startIso, timezone), startTime: startIso,
+      day: calendarDayOfInstant(startIso, timezone, formatters), startTime: startIso,
       originalValue: parsed, originalUnit: key === 'intensity' ? 'min' : key === 'vitality' ? 'score' : 'load',
       normalizedValue: val, normalizedUnit: key === 'intensity' ? 'min' : key === 'vitality' ? 'score' : 'load',
       granularity: 'daily_summary', metricType: key, timezone,
@@ -537,6 +537,7 @@ export function parseMiFitnessCsvText(text, { profileId, sourceId = '', fileName
     return { ok: false, format: detected.format, message: detected.message, records: [], rowsParsed: 0, rowsSkipped: 0, errors: [], dateRange: null }
   }
   const sid = sourceId || `mi_csv:${fileName}:${Date.now()}`
+  const formatters = new Map()
   const records = []
   const errors = []
   let rowsParsed = 0
@@ -548,7 +549,7 @@ export function parseMiFitnessCsvText(text, { profileId, sourceId = '', fileName
     try {
       const values = parseCsvLine(line)
       const rowObj = Object.fromEntries(headers.map((h, idx) => [h, values[idx] ?? '']))
-      const added = appendMapped(records, mapMiFitnessRow(rowObj, { profileId, sourceId: sid, format: detected.format, timezone }))
+      const added = appendMapped(records, mapMiFitnessRow(rowObj, { profileId, sourceId: sid, format: detected.format, timezone, formatters }))
       if (!added) rowsSkipped += 1
     } catch (error) {
       rowsSkipped += 1
@@ -607,6 +608,8 @@ export async function importHealthFileChunked(file, {
 
   const totalSize = file.size || 0
   const sourceId = `mi_csv:${fileName}:${totalSize}:${file.lastModified || 0}:${HEALTH_PARSER_VERSION}`
+  // Reuse only within this import; Intl formatters are costly to construct per row.
+  const formatters = new Map()
   const decoder = new TextDecoder('utf-8')
   const splitter = createCsvRecordSplitter()
   let offset = 0
@@ -656,7 +659,7 @@ export async function importHealthFileChunked(file, {
       try {
         const values = parseCsvLine(line)
         const rowObj = Object.fromEntries(headers.map((h, idx) => [h, values[idx] ?? '']))
-        const mapped = mapMiFitnessRow(rowObj, { profileId, sourceId, format, timezone })
+        const mapped = mapMiFitnessRow(rowObj, { profileId, sourceId, format, timezone, formatters })
         const list = mapped ? (Array.isArray(mapped) ? mapped : [mapped]) : []
         if (!list.length) rowsSkipped += 1
         for (const r of list) {
