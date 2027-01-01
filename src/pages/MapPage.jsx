@@ -182,6 +182,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
   const content = PORTRAIT_FLOOR
   // 筛选、搜索词、选中的器械跟训练人走，地图的物理视角在同一健身房共用。
   const [query, setQuery] = useProfileScoped(profile.id, '')
+  const [listOpen,setListOpen] = useProfileScoped(profile.id,false)
   const [category, setCategory] = useProfileScoped(profile.id, '')
   const [selectedId, setSelectedId] = useProfileScoped(profile.id, '')
   const [searchMove, setSearchMove] = useProfileScoped(profile.id, '')
@@ -567,20 +568,21 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
             <input className="input" type="search" value={query} placeholder="搜器械或动作" aria-label="搜索器械" onChange={(event) => setQuery(event.target.value)} />
             {query && <button type="button" className="icon-btn is-quiet search-clear" onClick={() => setQuery('')} aria-label="清空搜索"><Icon name="close" size={16} /></button>}
           </div>
-          {(zoomed || Math.abs(transform.y - settle(transform).y) > 2 || (onDisableMap && !pick)) && <div className="map-buttons">
+          <div className="map-buttons">
+            <button type="button" className="text-btn map-list-toggle" aria-label="器械列表" aria-expanded={listOpen} onClick={()=>setListOpen(value=>!value)}>列表</button>
             {(zoomed || Math.abs(transform.y - settle(transform).y) > 2) && <button type="button" className="text-btn map-reset" aria-label="恢复地图全览" onClick={() => { close('equipment'); commitAnimated(settle({ scale: fitScale, x: 0, y: 0 })) }}>全览</button>}
             {onDisableMap && !pick && <button type="button" className="text-btn" aria-label="关闭这份地图" onClick={onDisableMap}>关闭地图</button>}
-          </div>}
+          </div>
         </div>
         <ChipGroup label="器械训练部位" variant="parts" value={category} onPick={(key) => setCategory(category === key ? '' : key)}
           items={[{ value: '', label: '全部' }, ...mapBodyCategories().map(({ key, label }) => ({ value: key, label, shortLabel: key }))]} />
         {/* 结果列表只在搜索时出现：分类筛选地图自己会把不匹配的器械压暗，再挂一列名单只是把地图挤小。 */}
-        {query.trim() !== '' && (
+        {(listOpen || query.trim() !== '') && (
           <ul className="map-results">
             {matches.length === 0 && <li className="t-sub">没有匹配的器械</li>}
             {physicalEquipmentChoices(matches, query).map((item) => (
               <li key={item.id}>
-                <button type="button" className="record" onClick={() => { select(item.id, true, exactMovementForEquipment(item.id, query)); setQuery('') }}><span>{equipmentLabel(item)}</span></button>
+                <button type="button" className="record" onClick={() => { select(item.id, true, exactMovementForEquipment(item.id, query)); setQuery('');setListOpen(false) }}><span>{equipmentLabel(item)}</span></button>
               </li>
             ))}
           </ul>

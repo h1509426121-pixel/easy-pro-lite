@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react'
 import '../ux-today.css'
 
 import { exactChoice, movementFamilies, visibleMovementChoice } from '../core/movementPresentation.js'
+import { EQUIPMENT_BY_ID } from '../core/movements.js'
+import { equipmentLabel } from '../core/equipment.js'
 import { normalizeMovementSearchText } from '../core/movementAliases.js'
 import { commonMovementRank, trainingSearchRank } from './movementPicker.js'
 import { bodyCategoryShortLabel } from '../data/catalog.js'
@@ -102,11 +104,25 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   const compactActionPicker = genericPicker && showSearch && title === '选择动作'
   const partItems = [{ value: '', label: '全部' }, ...filters.map((entry) => ({ value: entry, label: entry, shortLabel: bodyCategoryShortLabel(entry) }))]
   const pickPart = entry => setFilter(filter === entry ? '' : entry)
+  // Preserve every option ID; disclose the equipment identity when otherwise
+  // indistinguishable rows happen to share the same display label.
+  const names = new Map()
+  for (const option of options) {
+    const key = normalizeMovementSearchText(option.label)
+    names.set(key, (names.get(key) || 0) + 1)
+  }
+  const displaySub = option => {
+    if (option.sub) return option.sub
+    if (names.get(normalizeMovementSearchText(option.label)) < 2) return ''
+    const itemId=option.equipmentId || (option.value?.startsWith('equipment:') ? option.value.slice(10) : '')
+    const item=EQUIPMENT_BY_ID[itemId]
+    return item ? equipmentLabel(item) : option.value?.startsWith('custom:') ? '自定义动作' : option.category || '独立动作'
+  }
   const row = option => (
     <button type="button" className="list-row" disabled={option.disabled} onClick={() => { if (!option.disabled) choose(option.value) }}>
       <span className="list-main">
         <span className={option.danger ? "list-title picker-danger" : "list-title"}>{option.label}</span>
-        {option.sub && <span className="t-sub">{option.sub}</span>}
+        {displaySub(option) && <span className="t-sub">{displaySub(option)}</span>}
       </span>
       {option.badge && option.badge !== '近期使用' && <span className="tag">{option.badge}</span>}
       {option.value === value && <Icon name="check" size={18} className="is-picked" />}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 // 原生 SVG 折线图：points 为 [{ label, value, unmarked }]，空心点表示未标器械的历史记录。
 
@@ -6,7 +6,7 @@ const WIDTH = 320
 const HEIGHT = 180
 // 顶部留 26px：终点数值标签放在点的上方时，不会顶出图外。
 const PAD = { left: 36, right: 12, top: 26, bottom: 24 }
-const round = (value) => Math.round(value * 100) / 100
+const round = (value) => Math.abs(value) > 1e14 ? value : Math.round(value * 100) / 100
 // 终点标签的文字带：基线以上 11px、以下 3px，上下再各留 2px 余量。
 const LABEL_UP = 13
 const LABEL_DOWN = 5
@@ -17,10 +17,10 @@ const textWidth = (text) => [...text].reduce((sum, ch) => sum + (ch.charCodeAt(0
  * 都不行就贴着这段折线的上沿（或下沿）放——按构造不会压线，又比挪到图顶更靠近终点。
  * xs / ys 是各数据点的坐标，text 是标签文字（用来估算宽度）。
  */
-export function labelBaseline(xs, ys, text) {
+export function labelBaseline(xs, ys, text, plotLeft = PAD.left) {
   const last = ys.length - 1
   const yLast = ys[last]
-  const left = Math.max(PAD.left, xs[last] - textWidth(text) - 4)
+  const left = Math.max(plotLeft, xs[last] - textWidth(text) - 4)
   // 按真实 x 坐标检测文字带，兼容不等距日期及同一天的多条记录。
   const lines = []
   const segments = []
@@ -41,13 +41,13 @@ export function labelBaseline(xs, ys, text) {
 }
 
 /** 真正的日历间隔（UTC 仅作为天数坐标）；无有效日期的旧调用继续按索引展示。 */
-export function chartCoordinates(points) {
+export function chartCoordinates(points, plotLeft = PAD.left) {
   const times = points.map(point => /^\d{4}-\d{2}-\d{2}$/.test(point.day || '') ? Date.parse(point.day + 'T00:00:00Z') : NaN)
   const last = points.length - 1
-  const width = WIDTH - PAD.left - PAD.right
+  const width = WIDTH - plotLeft - PAD.right
   const span = times[last] - times[0]
   const valid = times.every((time, i) => Number.isFinite(time) && (i === 0 || time >= times[i - 1]))
-  return points.map((_, i) => PAD.left + width * (valid && span > 0 ? (times[i] - times[0]) / span : last ? i / last : .5))
+  return points.map((_, i) => plotLeft + width * (valid && span > 0 ? (times[i] - times[0]) / span : last ? i / last : .5))
 }
 
 export function nearestChartPoint(x, xs, y, ys) {
@@ -63,22 +63,46 @@ export function nearestChartPoint(x, xs, y, ys) {
 export default function LineChart({ points = [], unit = '', emptyText = '暂无数据', markLast = true, connectPoints = true }) {
   const [selected, setSelected] = useState(-1)
   const gesture = useRef(null)
+  const chartRef = useRef(null)
+  const [measuredWidth, setMeasuredWidth] = useState(0)
+  // SVG measurements are in viewBox coordinates; use the rendered typeface
+  // including desktop/mobile font settings. SSR has a conservative fallback.
+  useLayoutEffect(() => {
+    const svg = chartRef.current
+    if (!svg) return
+    let cancelled = false
+    const measure = () => {
+      if (cancelled) return
+      const width = Math.max(0, ...Array.from(svg.querySelectorAll('[data-y-tick]'), node => node.getComputedTextLength()))
+      setMeasuredWidth(old => Math.abs(old - width) > .25 ? width : old)
+    }
+    measure()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    ro?.observe(svg)
+    svg.querySelectorAll("[data-y-tick]").forEach(node => ro?.observe(node))
+    // Font changes may occur without a change to the SVG element's width.
+    document.fonts?.ready.then(measure)
+    const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(measure) : null
+    mo?.observe(document.documentElement, { attributes: true, attributeFilter: ['style','class','data-theme'] })
+    return () => { cancelled = true; ro?.disconnect(); mo?.disconnect() }
+  }, [points])
   useEffect(() => { setSelected(-1); gesture.current = null }, [points, unit])
   if (!points.length) return <p className="empty chart-empty">{emptyText}</p>
   const values = points.map((point) => point.value)
-  const min = Math.min(...values)
-  const max = Math.max(...values)
+  const min = values.reduce((a,b)=>Math.min(a,b), Infinity)
+  const max = values.reduce((a,b)=>Math.max(a,b), -Infinity)
+  const plotLeft = Math.max(PAD.left, Math.ceil(Math.max(measuredWidth, textWidth(String(round(min))), textWidth(String(round(max)))) + 10))
   const span = max - min || 1
   const plotH = HEIGHT - PAD.top - PAD.bottom
   const last = points.length - 1
-  const xs = chartCoordinates(points)
+  const xs = chartCoordinates(points, plotLeft)
   const ys = points.map((point) => (max === min ? PAD.top + plotH / 2 : PAD.top + plotH - ((point.value - min) / span) * plotH))
   const path = points.flatMap((point, index) => {
     if (point.uncertain) return []
     return `${index && !points[index-1].uncertain ? 'L' : 'M'}${xs[index].toFixed(1)} ${ys[index].toFixed(1)}`
   }).join(' ')
   const lastText = `${round(points[last].value)}${unit}${points[last].uncertain?' · 待确认':''}`
-  const baseline = labelBaseline(xs, ys, lastText)
+  const baseline = labelBaseline(xs, ys, lastText, plotLeft)
   // 标签被挤到折线上沿、离终点很远时，用一条细引线把它和终点连起来，免得被读成旁边那个峰的值。
   const detached = Math.abs(baseline - ys[last]) > 24
   // 点太密（一百多组）时圆点会连成一片把趋势盖住：只留折线，外加空心点与最后一个点。
@@ -122,19 +146,19 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
 
   const chartLabel = connectPoints && path.includes('L') ? '趋势折线图' : '历史记录散点图'
   return (
-    <svg className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" tabIndex={0} aria-label={active ? `${chartLabel}，${active.label}：${round(active.value)}${unit}${active.uncertain?' · 待确认':''}` : `${chartLabel}，可滑动或使用左右方向键查看数据`}
+    <svg ref={chartRef} className="chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" tabIndex={0} aria-label={active ? `${chartLabel}，${active.label}：${round(active.value)}${unit}${active.uncertain?' · 待确认':''}` : `${chartLabel}，可滑动或使用左右方向键查看数据`}
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)} onPointerLeave={event => { if (!gesture.current?.moving) finish(event, true) }} onKeyDown={key}>
-      <line className="chart-axis" x1={PAD.left} x2={WIDTH - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} />
-      <line className="chart-axis" x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={PAD.top + plotH} />
-      <text className="chart-label" x={PAD.left - 5} y={PAD.top + 4} textAnchor="end">{round(max)}</text>
-      <text className="chart-label" x={PAD.left - 5} y={PAD.top + plotH} textAnchor="end">{round(min)}</text>
+      <line className="chart-axis" x1={plotLeft} x2={WIDTH - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} />
+      <line className="chart-axis" x1={plotLeft} x2={plotLeft} y1={PAD.top} y2={PAD.top + plotH} />
+      <text className="chart-label" data-y-tick="" x={plotLeft - 5} y={PAD.top + 4} textAnchor="end">{round(max)}</text>
+      <text className="chart-label" data-y-tick="" x={plotLeft - 5} y={PAD.top + plotH} textAnchor="end">{round(min)}</text>
       {last > 0 && connectPoints && path.includes('L') && <path className="chart-line" d={path} />}
       {points.map((point, index) =>
         !dotVisible(index) ? null : (
           <circle key={`${point.label}-${index}`} className={(point.unmarked || point.uncertain) ? 'chart-dot is-unmarked' : 'chart-dot'} cx={xs[index]} cy={ys[index]} r="3" />
         ),
       )}
-      <text className="chart-label" x={PAD.left} y={HEIGHT - 6}>{points[0].label}</text>
+      <text className="chart-label" x={plotLeft} y={HEIGHT - 6}>{points[0].label}</text>
       {last > 0 && <text className="chart-label" x={WIDTH - PAD.right} y={HEIGHT - 6} textAnchor="end">{points[last].label}</text>}
       {last === 0 && !active && <text className="chart-value" x={xs[0]} y={ys[0] - 8} textAnchor="middle">{lastText}</text>}
       {/* 多点时标出最新值：只看坐标轴的最大 / 最小值读不出「现在是多少」。位置避开折线，不压线。 */}

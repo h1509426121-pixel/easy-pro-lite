@@ -18,7 +18,7 @@
 .settings-action-confirm > .row > .btn { flex: 1; min-width: 0; white-space: normal; }
 .settings-data-info summary { cursor: pointer; list-style: none; }
 .settings-data-info summary::-webkit-details-marker { display: none; }
-.settings-data-info[open] summary > .icon { transform: rotate(90deg); }
+.settings-data-info[open] > summary > .icon { transform: rotate(180deg); }
 .settings-data-content { margin-inline: var(--pad); padding: 12px 0 16px; }
 .settings-data-info > .settings-data-content { border-top: 1px solid var(--line); }
 .export-file-sheet .sheet-body { overflow-wrap: anywhere; }

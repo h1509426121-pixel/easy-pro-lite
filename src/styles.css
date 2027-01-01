@@ -271,7 +271,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .tab.is-active .icon { color: var(--accent-text); }
 
 /* ---------- 页面与通用块 ---------- */
-.page { position: relative; --training-nav-height: 44px; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.page { position: relative; --training-nav-height: 44px; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; overflow: clip; }
 .page-inner { padding: 0 var(--pad) 16px; }
 /* 4 屏横向轨道：今日 / 周计划 / 地图 / 数据；视口本身不横向溢出，每屏各自滚动。 */
 .track { display: flex; flex: 1; min-height: 0; width: 400%; transform: translateX(calc(var(--screen, 0) * -25%)); transition: transform var(--track-ms, 340ms) var(--ease-out); will-change: transform; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
@@ -310,7 +310,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .btn:disabled, .btn-primary:disabled, .btn-ghost:disabled, .btn-danger:disabled, .text-btn:disabled, .text-btn.is-danger:disabled, .text-btn.is-confirm:disabled, .icon-btn:disabled, .step-btn:disabled { background: var(--disabled-bg); color: var(--disabled-ink); opacity: 1; cursor: default; }
 .icon-btn { display: inline-grid; place-items: center; min-width: var(--tap); min-height: var(--tap); padding: 0 8px; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--ink-2); font-size: var(--fs-sub); }
 /* 记录行尾的删除图标：常态退成中性灰，别让一整列红叉抢走数据的注意力；点进确认态才亮红底。 */
-.icon-btn.is-danger { color: var(--ink-3); }
+.icon-btn.is-danger { color: var(--danger); }
 .icon-btn.is-danger.is-confirm { background: var(--danger-soft); color: var(--danger); }
 /* 文字型操作：危险入口默认只有文字红，点进确认态才亮红底。 */
 .text-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--accent-text); font-size: var(--fs-sub); font-weight: 400; line-height: 1; }
@@ -430,16 +430,16 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 /* 个别安卓 WebView 会画出原生小三角，统一去掉，只留我们自己的箭头。 */
 .more summary::marker, .day summary::marker { content: ''; display: none; }
 .more summary .icon, .day summary .icon { color: var(--ink-3); transition: transform 160ms var(--ease); }
-.more[open] summary .icon, .day[open] summary .icon { transform: rotate(90deg); }
+.more[open] > summary > .icon, .day[open] > summary > .icon { transform: rotate(180deg); }
 /* 更多选项用向下箭头，展开时转半圈；上次参考那一条用自己的箭头规则。 */
 .more-options summary .icon { transform: none; }
-.more-options[open] summary .icon { transform: rotate(180deg); }
+.more-options[open] > summary > .icon { transform: rotate(180deg); }
 
 /* ---------- 训练页 ---------- */
 .day-head { display: flex; flex-direction: column; gap: 6px; padding-block: 12px; }
 .day-line1, .day-line2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .day-line2 { align-items: baseline; }
-.day-line2 .t-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-line2 .t-head { min-width: 0; overflow-wrap: break-word; }
 .day-date { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: var(--tap); margin: -10px 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-size: var(--fs-sub); line-height: 1; }
 .day-date .icon { color: var(--ink-3); }
 /* 调休覆盖生效时的一行极浅提示。 */
@@ -702,7 +702,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .ref-bar-right { display: inline-flex; flex: none; align-items: center; gap: 6px; }
 .ref-bar-right strong { color: var(--ink); font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ref-bar-right .icon { color: var(--ink-3); transition: transform 160ms var(--ease); }
-.ref-bar[open] > summary .icon { transform: rotate(180deg); }
+.ref-bar[open] > summary .ref-bar-right > .icon { transform: rotate(180deg); }
 .ref-panel { padding: 0 12px 10px; color: var(--ink-2); font-size: var(--fs-sub); }
 .set-body { padding: 8px var(--pad) 6px; }
 /* 组合式步进器：左侧字段 + 一整块浅暖灰输入区（减号 / 数字单位 / 加号），两行严格对齐、不再逐行加分隔线。 */
@@ -1217,3 +1217,28 @@ button.day-count:focus-visible { outline: 2px solid var(--accent); outline-offse
 .unified-plan-preview .plan-preview-detail > summary { justify-content: space-between; list-style: none; }
 .unified-plan-preview .list-row--passive .list-main { min-width: 0; overflow-wrap: anywhere; }
 .unified-plan-preview .list-row--passive { flex-wrap: wrap; gap: 6px; }
+
+/* Audit: keep numbers, context and visible controls distinct without truncation. */
+.set-progress-text { white-space: normal; min-width:0; }
+.set-progress-plan { display:inline; color:var(--ink-2); }
+.day-coverage { margin: 0; text-align: right; }
+.head-actions { min-width:0; }
+.switch-pill { max-width:min(46vw, 15rem); min-height:44px; height:auto; padding-block:8px; }
+.switch-pill .profile-pill-name { min-width:0; white-space:normal; overflow-wrap:anywhere; line-height:1.35; }
+.switch-pill .icon { flex:none; }
+.backup-preview,.account-backup-review { min-width:0; overflow-wrap:anywhere; }
+.backup-preview .row,.account-backup-review .row { flex-wrap:wrap; }
+.backup-preview .btn,.account-backup-review .btn { white-space:normal; }
+/* Startup gates use the common page and button tokens even before the store exists. */
+.boot-gate { position:fixed; inset:0; overflow-y:auto; background:var(--bg); color:var(--ink); padding:calc(var(--safe-top,0px) + 32px) var(--pad) calc(var(--safe-bottom,0px) + 24px); }
+.boot-gate-content { max-width:480px; margin:0 auto; gap:16px; }
+.boot-gate-content > .t-title { font-size:var(--fs-title); }
+.boot-gate-content .t-sub,.boot-gate-content p { overflow-wrap:break-word; }
+@media (prefers-color-scheme:dark) {
+  html:not([data-theme]) .boot-gate { --bg:#151311; --surface:#211E1B; --ink:#F5F1EB; --ink-2:#A8A096; --ink-3:#A59D93; --accent:#FFCA28; --accent-text:#FFD54F; --line:rgba(245,241,235,.09); --surface-2:#342F2A; --danger:#FF7366; color-scheme:dark; }
+}
+.map-list-toggle { min-height:var(--tap); padding-inline:8px; }
+.map-list-toggle[aria-expanded=true] { color:var(--accent-text); font-weight:600; }
+.map-results .record { min-height:var(--tap); }
+.map-results .record > span:first-child { white-space:normal; min-width:0; overflow-wrap:anywhere; flex:1; }
+.backup-risk { color:var(--ink); padding:8px 12px; border-left:3px solid var(--accent); background:var(--accent-soft); border-radius:var(--space-tight); }

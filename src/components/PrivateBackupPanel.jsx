@@ -50,7 +50,7 @@ export default function PrivateBackupPanel({service,onOpenLogin}){
      </button>:
      <div className="list-row list-row--passive"><span className="list-main"><span className="list-title">自动同步</span></span><span className={statusClass} role="status">{status}</span></div>}
    {expanded&&typeof service.onAutoSyncNow==='function'&&<div className="backup-controls stack">
-     <p className="t-sub">本机优先保存，联网后同步。</p>
+     <p className="t-sub">本机先保存；同步仅指本机与云端。</p>
      <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>run(service.autoSyncPaused?service.onResumeAutoSync:service.onAutoSyncNow)}>{service.autoSyncPaused?'恢复同步':'立即同步'}</button>
      <AccountRecoveryPanel service={service}/>
      {message&&<p className="error" role="alert">{message}</p>}

@@ -593,7 +593,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             decProps={controlProps(() => stepReps(-1))}
             incProps={controlProps(() => stepReps(1))}
           />
-          <div className="set-meta-controls" role="group" aria-label="剩余次数（选填）">
+          {!timed && !distance && <div className="set-meta-controls" role="group" aria-label="剩余次数（选填）">
             <div className="set-meta-line">
               <span className="set-meta-label">还能做几次</span>
               <div className="set-inline-pills" role="group" aria-label="剩余次数">
@@ -612,7 +612,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
                 ))}
               </div>
             </div>
-          </div>
+          </div>}
           {(!generic || draft.equipmentId) && <div className="set-equipment-row">
             <div className="set-equipment-info">
               <span className="set-equipment-name">{item ? equipmentLabel(item) : '未指定器械'}</span>

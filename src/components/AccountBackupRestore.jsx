@@ -41,16 +41,16 @@ export default function AccountBackupRestore({service,pointerFocus,onPointerDown
  ].filter(Boolean):[]
  return <li>
    <label className="list-row file-btn" data-pointer-focus={pointerFocus?'true':undefined} onPointerDown={onPointerDown}>
-     <span className="list-main"><span className="list-title">从文件恢复</span></span><Icon name="chevron" size={16}/>
+     <span className="list-main"><span className="list-title">从文件恢复</span><span className="t-sub">补入缺失记录</span></span><Icon name="chevron" size={16}/>
      <input type="file" accept="application/json,.json" aria-label="从文件恢复" onChange={read} disabled={busy}/>
    </label>
    {review&&<div className="backup-controls stack account-backup-review" role="group" aria-label="恢复前请确认">
      <p className="t-head">恢复前请确认</p>
+     <p className="t-sub backup-risk">仅补缺，不覆盖。核对后恢复同步。</p>
      <p className="t-sub">文件：{review.name}</p>
      <p>{summary.added?'可补入：'+parts.join('、'):'没有需要补入的新记录。'}</p>
      {summary.conflicts>0&&<p className="t-sub">{summary.conflicts} 项内容不同，保留当前记录。</p>}
      {summary.deleted>0&&<p className="t-sub">{summary.deleted} 项已删除，未恢复。</p>}
-     <p className="t-sub">只补入缺少的内容，不覆盖现有记录。恢复后先核对，再恢复同步。</p>
      <div className="row wrap">
        {summary.added>0&&<button className="btn btn-primary" type="button" disabled={busy} onClick={confirm}>确认补入</button>}
        <button className="btn btn-ghost" type="button" disabled={busy} onClick={clear}>{summary.added?'取消':'关闭'}</button>

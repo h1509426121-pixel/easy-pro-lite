@@ -32,6 +32,7 @@ import { generateTrainingAdvice } from '../core/trainingAdvice.js'
 import { buildAiAnalysisSummary, buildAiExportJson, buildAiExportTables } from '../core/aiExport.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
+import { displayNumber, movementContextText, strengthBestText, dayRangeText } from './recordPresentation.js'
 import MuscleReadiness from './MuscleReadiness.jsx'
 import { Sheet } from './Sheet.jsx'
 import { showToast } from './toast.js'
@@ -315,7 +316,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
           <>
             <MuscleReadiness key={profile.id} report={recovery} today={today}/>
             <details className="more mr-extra">
-              <summary>训练节奏、历史与数据质量<Icon name="chevronDown" size={14}/></summary>
+              <summary>专业数据<Icon name="chevronDown" size={14}/></summary>
             <section className="health-section">
               <div className="health-section-head">
                 <h3 className="t-head">训练节奏与数据质量</h3>
@@ -350,7 +351,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
               <section className="health-section">
                 <div className="health-section-head">
                   <h3 className="t-head">历史训练日分类</h3>
-                  <span className="t-cap">{historical.totals.rangeEstimate.strictMinDays}–{historical.totals.rangeEstimate.withAllCandidates} 天</span>
+                  <span className="t-cap">{dayRangeText(historical.totals.rangeEstimate.strictMinDays,historical.totals.rangeEstimate.withAllCandidates)}</span>
                 </div>
                 <p className="t-cap">
                   有记录力量 {historical.totals.recordedStrengthDays} 天 · 人工确认 {historical.totals.manualConfirmedStrengthDays} 天 · 纯有氧 {historical.totals.cardioOnlyDays} 天 · 候选 {historical.totals.strongCandidateDays + historical.totals.weakCandidateDays} 天 · 无法判断/不足 {historical.totals.unknownDays + historical.totals.insufficientDays} 天
@@ -395,16 +396,18 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
             {strength.length > 0 && (
               <section className="health-section">
                 <h3 className="t-head">动作力量与估算 1RM</h3>
-                {strength.slice(0, 8).map(s => (
+                {strength.map(s => (
                   <div className="health-row" key={s.key}>
                     <div className="health-row-top">
                       <strong>{s.movementName || s.movementId}</strong>
                       <span className="t-cap">{s.trend}</span>
                     </div>
-                    <p className="t-cap">
-                      最佳 {s.allTimeBest?.weight ?? '自重'}{s.unit}×{s.allTimeBest?.reps}
-                      {s.bestE1RM ? ` · Epley ${s.bestE1RM.epley}kg / Brzycki ${s.bestE1RM.brzycki ?? '—'}kg（${s.bestE1RM.confidence === 'high' ? '可信度较高' : s.bestE1RM.confidence === 'medium' ? '参考' : '低可信'}）` : ''}
-                    </p>
+                    <p className="t-sub">{movementContextText(s)}</p>
+                    <p className="t-sub">最佳 <strong>{strengthBestText(s)}</strong></p>
+                    {s.bestE1RM && <details className="more strength-formulas">
+                      <summary><span>估算 1RM：{displayNumber(s.bestE1RM.epley)} kg</span><span className="t-cap mr-confidence">{s.bestE1RM.confidence === 'high' ? '可信度较高' : s.bestE1RM.confidence === 'medium' ? '仅供参考' : '参考有限'}</span><Icon name="chevronDown" size={14}/></summary>
+                      <p className="t-cap">Epley {displayNumber(s.bestE1RM.epley)} kg · Brzycki {s.bestE1RM.brzycki == null ? '—' : displayNumber(s.bestE1RM.brzycki) + ' kg'}。估算非实测，仅同口径比较。</p>
+                    </details>}
                   </div>
                 ))}
               </section>
@@ -417,21 +420,21 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
           <>
             <section className="health-section">
               <div className="health-section-head">
-                <h3 className="t-head">Health Connect 只读</h3>
+                <h3 className="t-head">手机健康数据</h3>
                 <span className="health-status-tag">{hcStatus.available ? '可用' : '需新安装包'}</span>
               </div>
               <p className="t-sub">{hcStatus.message}</p>
             </section>
 
             <section className="health-section">
-              <h3 className="t-head">流式导入小米 CSV / JSON</h3>
-              <p className="t-cap">按 1MB 分块流式读取并分批写入本机私密 IndexedDB，不上传搭子共享空间；体重仅读 weight 字段，步数按增量求和。</p>
+              <h3 className="t-head">小米健康数据</h3>
+              <p className="t-sub">仅保存至当前训练人的本机档案，不共享。</p><details className="more"><summary>格式与计算<Icon name="chevronDown" size={14}/></summary><p className="t-cap">按 1MB 分块流式读取并分批写入本机私密 IndexedDB；体重仅读 weight 字段，步数按增量求和。</p></details>
               {outdatedBatches.length > 0 && (
                 <p className="error" role="status">检测到 {outdatedBatches.length} 个旧版解析器导入批次，建议移除后用当前版本重新导入以修正体重/步数口径。</p>
               )}
               <label className="health-file-label">
                 <Icon name="plus" size={16} />
-                <span>{importing ? '正在分块流式写入…' : '选择 CSV 或 JSON 文件'}</span>
+                <span>{importing ? '正在导入…' : '选择文件'}</span>
                 <input type="file" accept=".csv,.json,.xlsx,.xls,.zip" disabled={importing} onChange={handleFile} />
               </label>
               {importing && progress && (
@@ -453,7 +456,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
 
             {(baselines.steps.samples > 0 || baselines.sleep.samples > 0 || baselines.restingHeartRate.samples > 0 || baselines.weight.samples > 0 || Object.keys(baselines.hrvByType).length > 0) && (
               <section className="health-section">
-                <h3 className="t-head">个人健康基线（不重叠窗口）</h3>
+                <h3 className="t-head">健康参考值</h3>
                 {baselines.steps.samples > 0 && <p className="t-sub">步数（{baselines.steps.samples}天）：基线均 {Math.round(baselines.steps.avg)} 步{baselines.steps.recent7Avg !== null ? ` · 近7天 ${Math.round(baselines.steps.recent7Avg)} 步` : ''}</p>}
                 {baselines.sleep.samples > 0 && <p className="t-sub">睡眠（{baselines.sleep.samples}天）：基线均 {baselines.sleep.avg} 分钟</p>}
                 {baselines.restingHeartRate.samples > 0 && <p className="t-sub">静息心率（{baselines.restingHeartRate.samples}天）：基线均 {baselines.restingHeartRate.avg} bpm</p>}
@@ -466,7 +469,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
             )}
 
             <section className="health-section">
-              <h3 className="t-head">个人健康独立备份与恢复</h3>
+              <h3 className="t-head">健康备份与恢复</h3>
               <p className="t-cap">含完整性校验，仅备份本机当前训练人健康数据，不混入搭子共享空间。</p>
               <div className="health-actions">
                 <button type="button" className="btn btn-ghost" onClick={doExportHealthBackup}>导出健康备份</button>
@@ -515,10 +518,10 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
               </div>
               <label className="check">
                 <input type="checkbox" checked={anonymize} onChange={e => setAnonymize(e.target.checked)} />
-                匿名导出（默认开启，替换所有嵌套身份标识）
+                匿名导出
               </label>
               {anonymize && (
-                <p className="t-cap">注意：即使开启匿名化，精确训练时间、动作组合与体重轨迹仍可能具备一定可识别性；默认不包含自由文本备注与城市地点。</p>
+                <p className="t-cap">匿名后，精确时间、动作及体重仍可能识别本人；默认不含备注与城市地点。</p>
               )}
               {!anonymize && (
                 <label className="check">
@@ -531,10 +534,12 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
             <section className="health-section">
               <div className="health-actions">
                 <button type="button" className="btn btn-primary" onClick={copySummary}>复制分析摘要</button>
-                <button type="button" className="btn btn-ghost" onClick={() => exportJson(false)}>导出结构化 JSON</button>
-                <button type="button" className="btn btn-ghost" onClick={exportTables}>导出 15 张分表</button>
-                <button type="button" className="btn btn-ghost" onClick={() => exportJson(true)}>完整研究数据（含分时）</button>
+                <button type="button" className="btn btn-ghost" onClick={() => exportJson(false)}>导出分析文件</button>
               </div>
+              <details className="more"><summary>高级导出<Icon name="chevronDown" size={14}/></summary><p className="t-cap">JSON · 研究版含分时原始数据。</p>
+                <div className="health-actions"><button type="button" className="btn btn-ghost" onClick={exportTables}>导出 15 张分表</button>
+                <button type="button" className="btn btn-ghost" onClick={() => exportJson(true)}>完整研究数据（含分时）</button></div>
+              </details>
               {summaryPreview && <pre className="health-export-preview">{summaryPreview}</pre>}
             </section>
           </>

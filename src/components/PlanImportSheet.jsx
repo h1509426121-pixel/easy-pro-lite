@@ -89,6 +89,12 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
       if (selected.size > 1000000) throw Error('请选择小于 1 MB 的计划')
       const value = await selected.text()
       if (!live.current || ticket !== attempt.current) return
+      const result = parse(value)
+      if(result.error || (result.mode === 'day' && !scheme)) {
+        setParsed(null); setManual(Boolean(text.trim()) || manual)
+        setError(result.error || '请先建立一套计划，再导入单日计划')
+        return
+      }
       changeText(value)
       preview(value,true)
     } catch (e) {
@@ -140,7 +146,10 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
           <li><button type="button" className="list-row" disabled={busy} onClick={paste}>粘贴计划</button></li>
           <li><button type="button" className="list-row" disabled={busy} onClick={()=>input.current?.click()}>选择文件</button></li>
         </ul>}
-        {!parsed && manual && <textarea className="input plan-paste" rows={5} value={text} placeholder="把计划粘贴到这里" aria-label="计划内容" onChange={(event) => changeText(event.target.value)} />}
+        {!parsed && manual && <>
+          <textarea className="input plan-paste" rows={5} value={text} placeholder="把计划粘贴到这里" aria-label="计划内容" onChange={(event) => changeText(event.target.value)} />
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={()=>input.current?.click()}>选择文件</button>
+        </>}
         {error && <p className="error" role="alert">{error}</p>}
         {busy && <p role="status" className="t-sub">正在读取…</p>}
         {parsed && previewText === text && (

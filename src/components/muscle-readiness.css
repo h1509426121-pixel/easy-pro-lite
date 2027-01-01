@@ -4,7 +4,7 @@
   --mr-high: #e76b57;
   --mr-unknown: #c7c4be;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 [data-theme='dark'] .mr-panel {
   --mr-ready: #6bc199;
@@ -14,17 +14,17 @@
 }
 .mr-line, .mr-state, .mr-key, .mr-row, .mr-performance { display: flex; align-items: center; gap: 8px; }
 .mr-line, .mr-key, .mr-performance { justify-content: space-between; }
-.mr-intro { padding: 6px 2px 14px; }
+.mr-intro { padding: 4px 0 12px; }
 .mr-intro .mr-line span { display:flex; align-items:center; gap: 7px; }
 .mr-intro .mr-line span::before { content:''; width: 4px; height: 13px; background: var(--accent); border-radius: 4px; }
-.mr-intro h3 { font-size: 20px; font-weight: 650; line-height: 1.4; margin: 5px 0 0; }
+.mr-intro h3 { font-size: 1.25rem; font-weight: 650; line-height: 1.4; margin: 5px 0 0; }
 .mr-context { padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); margin-bottom: 12px; }
-.mr-atlas { background: var(--bg); border-radius: 20px; padding: 14px 12px 0; border:1px solid var(--line); }
+.mr-atlas { background: var(--bg); border-radius: var(--radius); padding: 8px 12px 0; border:1px solid var(--line); }
 .mr-figures { display:flex; justify-content:space-evenly; text-align:center; }
-.mr-figures figure { width: min(46%, 17vh, 165px); margin:0; }
+.mr-figures figure { width: min(46%, 16vh, 140px); margin:0; }
 .mr-figures figcaption { padding: 5px 0 9px; font-size: var(--fs-cap); color: var(--ink-2); }
-.mr-key { padding: 12px 0; border-top: 1px solid var(--line); font-size: var(--fs-cap); flex-wrap:wrap; gap: 6px; }
-.mr-state { gap: 5px; font-size: var(--fs-cap); }
+.mr-key { padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--fs-cap); display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 10px; }
+.mr-state { gap: 5px; font-size: var(--fs-cap); white-space:nowrap; }
 .mr-state i, .mr-row i { border-radius: 50%; width: 9px; height: 9px; flex:none; background: var(--mr-unknown); }
 .mr-panel i[data-state="ready"] { background: var(--mr-ready); }
 .mr-panel i[data-state="recovering"] { background: var(--mr-recovering); }
@@ -49,7 +49,7 @@
 .mr-interval .mr-line { flex-wrap:wrap; row-gap:2px; }
 .mr-interval strong { display:flex; align-items:center; gap:6px; }
 .mr-interval strong::before { content:''; width:3px; height:12px; border-radius:3px; background:var(--accent); }
-.mr-stats { display:grid; grid-template-columns: repeat(3,1fr); margin:12px 0; padding: 12px 0; background:var(--bg); border-radius:12px; }
+.mr-stats { display:grid; grid-template-columns: repeat(3,1fr); margin:12px 0; padding: 12px 0; background:transparent; border-block:1px solid var(--line); }
 .mr-stats span { display:grid; gap:4px; color:var(--ink-2); font-size:var(--fs-cap); text-align:center; }
 .mr-stats span+span { border-left:1px solid var(--line); }
 .mr-stats b { color:var(--ink); font-size:var(--fs-body); }
@@ -62,8 +62,22 @@
 .mr-track i { background:var(--accent); }
 .mr-detail strong { font-size:var(--fs-sub); }
 .mr-detail .t-sub, .mr-detail > .t-cap { margin-top:5px; }
-.mr-performance { align-items:baseline; }
-.mr-performance span:last-child { text-align:right; }
+.mr-performance { align-items:baseline; flex-wrap:wrap; }
+.mr-performance span:last-child { text-align:right; margin-left:auto; }
 @media (max-width: 355px) {
   .mr-key { display:grid; grid-template-columns:1fr 1fr; padding-inline:14px; }
 }
+
+.mr-confidence { flex:none; white-space:nowrap; }
+.mr-detail > .mr-line:first-child { flex-wrap:wrap; align-items:center; }
+.mr-detail > .mr-line:first-child h3 { margin-right:auto; }
+.mr-performances { display:grid; gap:4px; margin-top:12px; }
+.mr-performances h4 { font-size:var(--fs-sub); font-weight:600; margin:0; }
+.mr-detail-advanced > summary,.mr-method > summary,.mr-extra > summary { justify-content:space-between; }
+.mr-stats span { min-width:0; padding-inline:4px; }
+.mr-stats b { white-space:nowrap; }
+.mr-row { gap:8px; }
+.mr-row > span:nth-child(2) { min-width:0; overflow-wrap:break-word; }
+.mr-row .t-sub { flex:none; white-space:nowrap; }
+.mr-trends div { grid-template-columns: minmax(3.4em, auto) minmax(0,1fr) minmax(3.4em,auto) minmax(3.4em,auto); gap:4px; }
+@media(max-width:355px) { .mr-key {padding-inline:0;} }

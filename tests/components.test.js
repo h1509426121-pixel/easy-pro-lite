@@ -162,7 +162,7 @@ describe('训练页', () => {
       document = withSet(document, makeSet({ profileId, day: DAY, movementId: 'preset:leg-press', movementName: '倒蹬', equipmentId: 'eq-26', mode: 'total', weight: 60, reps: 12 }))
     }
     const html = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), document)
-    expect(html).toContain('<span class="set-progress-text">4/3 组</span><span class="set-progress-bars" aria-hidden="true"><i class="is-done"></i><i class="is-done"></i><i class="is-done"></i><i class="is-done"></i></span>')
+    expect(html).toContain('<span class="set-progress-text">已记 4 组<span class="set-progress-plan"> · 计划 3 组</span></span><span class="set-progress-bars" aria-hidden="true"><i class="is-done"></i><i class="is-done"></i><i class="is-done"></i><i class="is-done"></i></span>')
     expect(html).toContain('<span class="set-progress-text">0/3 组</span><span class="set-progress-bars" aria-hidden="true"><i class=""></i><i class=""></i><i class=""></i></span>')
     expect(html).toMatch(/class="move-title" aria-label="定位 倒蹬"/)
     expect(html).not.toContain('move-pin')
@@ -192,7 +192,8 @@ describe('训练页', () => {
 
   it('组数真实显示，保留长目标连续条和自由加练短条', () => {
     const long = renderToStaticMarkup(h(SetProgress, { done: 12, target: 10 }))
-    expect(long).toContain('12/10 组')
+    expect(long).toContain('已记 12 组')
+    expect(long).toContain('计划 10 组')
     expect(long).toContain('continuous-track')
     expect(long).toContain('width:100%')
     const free = renderToStaticMarkup(h(SetProgress, { done: 12, target: 0 }))
@@ -429,7 +430,7 @@ describe('数据页', () => {
     document = withSet(document, bench(addDays(today, -3), 40))
     document = withSet(document, bench(today, 42.5))
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)
-    expect(html).toContain('<span class="t-sub growth-date">今天</span>')
+    expect(html).toContain('<span class="t-sub growth-date">今天 ·')
     expect(html).not.toContain('mascot')
   })
 
@@ -1629,9 +1630,10 @@ describe('终局精修：选择器三段固定 + 非线性动画', () => {
     expect(rule('.map-results .record')).toContain('justify-content: flex-start')
     expect(rule('.map-results .record')).toContain('gap: 10px')
     expect(css).toContain('.option-main strong, .day summary strong { font-weight: 400; }')
-    // 当前今日训练标题允许收缩并截断，进度数字维持原宽；旧标签栏已不渲染。
+    // 今日训练标题自然换行，不截断核心名称；进度数字维持原宽。
     expect(rule('.day-line2 .t-head')).toContain('min-width: 0')
-    expect(rule('.day-line2 .t-head')).toContain('text-overflow: ellipsis')
+    expect(rule('.day-line2 .t-head')).toContain('overflow-wrap: break-word')
+    expect(rule('.day-line2 .t-head')).not.toContain('text-overflow: ellipsis')
     expect(rule('.day-count')).toContain('flex: none')
     // 主标题原地渐显；训练导航固定于轨道外，不能改变全局页头高度。
     const chrome = readFileSync(join(SRC_DIR, 'components/Chrome.jsx'), 'utf8')

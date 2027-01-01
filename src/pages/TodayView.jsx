@@ -60,7 +60,7 @@ function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, con
               <span className="equipment-record-title">第 {ordinal} 组{otherMove && <span className="tag">{actualName}</span>}{onOther && <span className="tag">{equipmentLabel(rowItem)}</span>}</span>
               <span className="t-sub">{describeSet(set,{missingAsDash:true})}{(() => { const m = setMetaSuffix(set); return m ? ` · ${m}` : '' })()}</span>
             </button>
-            <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => onRemove(set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="close" size={18} />}</button>
+            <button type="button" className={confirmId === set.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => onRemove(set.id)} aria-label={`删除第 ${ordinal} 组`}>{confirmId === set.id ? '确认' : <Icon name="trash" size={18} />}</button>
             {review && <div className="trial-review-item record-plan-review" role="group" aria-label="确认训练动作">
               {review.options.length > 0 && <span className="t-sub">计入计划</span>}
               {review.options.map(item => <button type="button" key={item.slotId} className="text-btn" onClick={()=>onReview?.(review,item.slotId)}>{item.name}</button>)}
@@ -74,10 +74,10 @@ function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, con
 }
 
 /** 数字区与短条分栏，计划组和自由加练统一单位；超额组照常显示。 */
-export function SetProgress({ done, target, feedback }) {
+export function SetProgress({ done, target, feedback, warmups = 0 }) {
   return (
     <span className="set-progress">
-      <span className="set-progress-text">{target ? `${done}/${target} 组` : `${done} 组`}</span>
+      <span className="set-progress-text">{target && done > target ? <>已记 {done} 组<span className="set-progress-plan"> · 计划 {target} 组</span></> : target ? `${done}/${target} 组` : `${done} 组`}{warmups > 0 && <span className="set-progress-plan"> · 热身 {warmups} 组</span>}</span>
       <span className="set-progress-bars" aria-hidden="true">
         {target > 8 ? (
           <span className="continuous-track"><i className={feedback ? 'is-fresh' : undefined} style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>
@@ -441,6 +441,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             </span>
           )}
         </div>
+        {!plan.day.isFreeDay && total > 0 && !full && completedToday !== done && <p className="t-cap day-coverage">有效 {completedToday} 组{warmupToday > 0 ? ` · 热身 ${warmupToday} 组` : ""}</p>}
         {recordView && (todaySets.length > 0 || sports.length > 0) && <p className="t-sub">{[freeGroups.length ? `${freeGroups.length} 个动作` : '', sports.length ? `${sports.length} 项其他运动` : ''].filter(Boolean).join(' · ')}</p>}
         {/* 计划日一个动作都没有时不画「0 / 0 组」和空进度条：没有目标，就没有进度可言。 */}
         {!plan.day.isFreeDay && total > 0 && (
@@ -503,7 +504,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                     </div>
                     <Detail className="move-detail" {...(item?{type:"button","aria-expanded":hasRecords?expanded:undefined,"aria-label":detailLabel,onClick:openOrExpand}:{})}>
                       <MoveMeta text={lastText} planned={!last} feedback={last?.id === rowFeedback?.setId ? rowFeedback : null} />
-                      <SetProgress done={moveDone} target={target} feedback={rowFeedback} />
+                      <SetProgress done={moveDone} target={target} feedback={rowFeedback} warmups={rows.filter(set => set.setType === "warmup" && !pendingSet(set)).length} />
                       {substituted && <span className="tag move-sub">{alternative ? `原计划：${move.name}` : '已替换'}</span>}
                     </Detail>
                   </Main>
@@ -606,7 +607,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                         </div>
                         <Detail className="move-detail" {...(locate?{type:"button","aria-expanded":openMoves.has(freeMoveKey),"aria-label":`${name}，查看已记录组`,onClick:()=>toggleMove(freeMoveKey)}:{})}>
                           <MoveMeta text={describeSet(last,{missingAsDash:true})} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
-                          <SetProgress done={rows.filter(isCountablePlanSet).length} target={0} feedback={rowFeedback} />
+                          <SetProgress done={rows.filter(isCountablePlanSet).length} target={0} feedback={rowFeedback} warmups={rows.filter(set => set.setType === "warmup" && !pendingSet(set)).length} />
                           {substituted && <span className="tag move-sub">已替换</span>}
                         </Detail>
                       </Main>
@@ -640,7 +641,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                     <span>{sport.sportName}</span>
                     <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span>
                   </button>
-                  <button type="button" className={confirmation?.kind === 'sport' && confirmId === sport.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('sport', sport.id)} aria-label={`删除 ${sport.sportName}`}>{confirmation?.kind === 'sport' && confirmId === sport.id ? '确认' : <Icon name="close" size={18} />}</button>
+                  <button type="button" className={confirmation?.kind === 'sport' && confirmId === sport.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('sport', sport.id)} aria-label={`删除 ${sport.sportName}`}>{confirmation?.kind === 'sport' && confirmId === sport.id ? '确认' : <Icon name="trash" size={18} />}</button>
                 </li>
               ))}
             </ul>

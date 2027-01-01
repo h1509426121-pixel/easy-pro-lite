@@ -23,22 +23,25 @@ import LineChart from './LineChart.jsx'
 import MascotIllustration from './MascotIllustration.jsx'
 import MonthCalendar, { MonthNavigation } from './MonthCalendar.jsx'
 import { Sheet } from './Sheet.jsx'
+import { movementContextText, displayNumber } from './recordPresentation.js'
 
 const bodyParts = (stat) =>
   BODY_FIELDS.filter(({ key }) => Number.isFinite(stat[key])).map(({ key, label }) => [label.replace(/（.*）/, ''), stat[key]])
 
 /** 一行身体数据：标签退成次级，只把数值加粗；六项填满时自然换行，不截断。 */
-function BodyValues({ stat }) {
-  const parts = bodyParts(stat)
+function BodyValues({ stat, compact = false }) {
+  const all = bodyParts(stat)
+  const core = all.filter(([label])=>["体重","体脂率","骨骼肌量"].includes(label))
+  const parts = compact && core.length ? core : all
   if (!parts.length) return '未填数值'
   // 分隔点跟在上一项后面、下一项前面补一个空格：行中读作「体重 72 · 体脂率 16」，换行时点不会跑到行首。
-  return parts.map(([label, value], index) => (
+  return <>{parts.map(([label, value], index) => (
     <span key={label}>
       {index ? ' ' : ''}
-      {label} <strong>{value}</strong>
+      {label} <strong>{displayNumber(value)}</strong>
       {index < parts.length - 1 ? ' ·' : ''}
     </span>
-  ))
+  ))}{compact && all.length>parts.length && <span className="body-more-indicator">另 {all.length-parts.length} 项</span>}</>
 }
 
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
@@ -249,7 +252,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
               items={BODY_FIELDS.map(({ key, label }) => ({ value: key, label: label.replace(/（.*）/, ''), shortLabel: key === 'skeletalMuscle' ? '骨骼肌' : undefined }))} />
             {latest && (
               <p className="metric-latest">
-                <strong className="t-display">{latest[metric]}</strong><span className="unit">{unitOf(metricLabel)}</span>
+                <strong className="t-display">{displayNumber(latest[metric])}</strong><span className="unit">{unitOf(metricLabel)}</span>
                 <span className="t-sub">{shortDate(latest.day)}</span>
               </p>
             )}
@@ -259,14 +262,14 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             {bodyStats.length !== currentBodyStats.length && <p className="t-cap" role="status">未来日期记录未计入当前数值和趋势，可在下面修改。</p>}
             {datedBody.invalid.length > 0 && <p className="t-cap" role="status">有 {datedBody.invalid.length} 条日期异常记录，未计入统计；保留原始内容，可导出备份核对。</p>}
             {bodyStats.length > 0 && (
-              <ul className="record-list">
+              <ul className="record-list body-history-list">
                 {bodyStats.map((stat) => (
                   <li key={stat.id}>
                     <button type="button" className="record" onClick={() => onOpenBody({ id: stat.id, day: stat.day })}>
                       <span>{listDate(stat.day)}{stat.day > today && <span className="tag">未来日期</span>}</span>
-                      <span className="t-sub record-values"><BodyValues stat={stat} /></span>
+                      <span className="t-sub record-values"><BodyValues stat={stat} compact /></span>
                     </button>
-                    <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体数据`}>{confirmId === stat.id ? '确认' : <Icon name="close" size={18} />}</button>
+                    <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体数据`}>{confirmId === stat.id ? '确认' : <Icon name="trash" size={18} />}</button>
                   </li>
                 ))}
               </ul>
@@ -399,8 +402,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <button type="button" className="icon-btn" onClick={onCloseChart} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
           <div className="sheet-body">
-            {chart.set.equipmentId && EQUIPMENT_BY_ID[chart.set.equipmentId] && <p className="t-sub">{equipmentLabel(EQUIPMENT_BY_ID[chart.set.equipmentId])}</p>}
-            {loadContextLabel(chart.set) && <p className="t-sub">{loadContextLabel(chart.set)}</p>}
+            <p className="t-sub chart-context">{movementContextText(chart.set,{source:true})}</p>
             {canChartWeight && (
               <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
                 items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: isDistance(chart.set.movementId) ? '距离' : '次数' }]} />

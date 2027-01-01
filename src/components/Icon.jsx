@@ -1,6 +1,7 @@
 // 极简线性图标：统一 24 网格、1.8 线宽、currentColor 描边；全部是纯矢量路径，不用任何 Emoji。
 
 const ICONS = {
+  trash: <><path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6"/></>,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,

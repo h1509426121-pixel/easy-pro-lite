@@ -9,9 +9,8 @@ import { datedProfileRows } from '../core/dataDates.js'
 import { effectiveTrainingSummary } from '../core/dataProgress.js'
 import '../ux-data.css'
 import { movementHistoryGroups } from '../core/growth.js'
-import { equipmentLabel } from '../core/equipment.js'
-import { EQUIPMENT_BY_ID, modeLabel, movementName } from '../core/movements.js'
-import { loadContextLabel } from '../core/loadContext.js'
+import { movementName } from '../core/movements.js'
+import { movementContextText, displayNumber } from '../components/recordPresentation.js'
 import { useStore } from '../state/StoreContext.jsx'
 
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
@@ -78,7 +77,7 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
         </div>
         {growth.length === 0 ? (
           <div className="empty-state">
-            <MascotIllustration mood="empty" size={72} />
+            <MascotIllustration mood="empty" size={44} />
             <p>还没有新纪录</p>
           </div>
         ) : (
@@ -97,7 +96,7 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
             return (
               <div className="body-cell" key={key}>
                 <span>{label.replace(/（.*）/, '')}</span>
-                <p className="body-value"><strong>{stat ? stat[key] : '—'}</strong>{stat && <span>{unitOf(label)}</span>}</p>
+                <p className="body-value"><strong>{stat ? displayNumber(stat[key]) : '—'}</strong>{stat && <span>{unitOf(label)}</span>}</p>
                 {stat && !sharedDate && <span className="body-date">{formatDate(stat.day)}</span>}
               </div>
             )
@@ -121,9 +120,8 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
             {movementHistory.map(set => {
               const currentName = movementName(set.movementId, document.movements)
               const display = ['自定义动作','未命名动作',''].includes(currentName) ? set.movementName || currentName : currentName
-              const station = EQUIPMENT_BY_ID[set.equipmentId] ? equipmentLabel(EQUIPMENT_BY_ID[set.equipmentId]) : loadContextLabel(set) || (set.mode === 'body' ? '自重' : '未区分器械')
               return <li key={set.id}><button type="button" className="record" onClick={() => onOpenChart?.({ set })}>
-                <span className="list-main"><span className="list-title">{display}</span><span className="t-sub">{station} · {modeLabel(set.mode)}</span></span>
+                <span className="list-main"><span className="list-title">{display}</span><span className="t-sub">{movementContextText(set,{source:true})}</span></span>
                 <Icon name="chevron" size={16} />
               </button></li>
             })}

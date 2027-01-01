@@ -28,10 +28,10 @@ try { locks = navigator.locks } catch { /* unsupported in this environment */ }
 // Send native readiness only after React committed it, without initializing the writable store.
 function GateMessage({ title, detail, action, label }) {
   useEffect(() => { window.EasyProShell?.markReady?.() }, [])
-  return <main className="boot" style={{maxWidth:480,margin:'12vh auto',lineHeight:1.6}}>
-    <h1 style={{fontSize:22}}>{title}</h1><p>{detail}</p>
-    <button type="button" onClick={action}>{label}</button>
-  </main>
+  return <main className="boot boot-gate"><section className="boot-gate-content stack">
+    <h1 className="t-title">{title}</h1><p className="t-body">{detail}</p>
+    <button type="button" className="btn btn-primary" onClick={action}>{label}</button>
+  </section></main>
 }
 
 // Failed checkpoint leaves the app writer and sync host unmounted. Explicit
@@ -48,7 +48,7 @@ function UpgradeRecoveryGate({ loadRescue }) {
     catch {setError('暂时无法完整读取本机记录。请保留原数据，检查设备存储后重试。')}
     finally {setBusy(false)}
   }
-  return <main className="boot stack" style={{maxWidth:480,margin:'8vh auto',lineHeight:1.6,padding:16}}>
+  return <main className="boot boot-gate"><section className="boot-gate-content stack">
     <h1 className="t-title">本机备份未完成</h1>
     <p>原训练数据仍保留，暂未启动同步或写入。请勿清除应用数据。</p>
     <button type="button" className="btn btn-primary" onClick={()=>window.location.reload()}>重新检查</button>
@@ -79,12 +79,12 @@ function UpgradeRecoveryGate({ loadRescue }) {
         </div>
       </details>}
     </>}
-  </main>
+  </section></main>
 }
 
 function PairResumeGate(){
   useEffect(()=>{window.EasyProShell?.markReady?.()},[])
-  return <main className="boot"><p>正在打开训练记录…</p></main>
+  return <main className="boot boot-gate"><section className="boot-gate-content stack" role="status"><h1 className="t-title">正在打开训练记录</h1><p className="t-sub">正在核对本机数据，请稍候。</p></section></main>
 }
 function StorageAccessGate() {
   return <GateMessage title="无法访问本机存储"

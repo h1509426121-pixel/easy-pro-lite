@@ -54,7 +54,7 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
       </ul>
       {drafts.length>0&&<button type="button" className="text-btn" onClick={()=>run(()=>navigator.clipboard.writeText(JSON.stringify(drafts)),'已复制未确认原件')}>复制待确认原件（{drafts.length}组）</button>}
       {draftError&&<p className="error" role="status">未确认记录暂无法核对，请保留原件。</p>}
-      {service.inboxPaused&&<button type="button" className="text-btn" onClick={service.onResumeInbox}>恢复接收原有记录</button>}
+      {service.inboxPaused&&<button type="button" className="text-btn" onClick={service.onResumeInbox}>恢复接收搭子记录</button>}
       {status&&<p className="t-sub" role="status">{status}</p>}{error&&<p className="error" role="alert">{error}</p>}
     </section>
   }

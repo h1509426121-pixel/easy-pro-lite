@@ -37,3 +37,21 @@
 .data-infra-card { padding-block: 4px; }
 .data-infra-card .entry-row { margin-top: 0; }
 .data-infra-card .entry-row + .entry-row { border-top: 1px solid var(--line); }
+/* Nested professional information remains reachable without a stack of cards. */
+.health-sheet .sheet-body { gap: 16px; }
+.health-section { padding: 8px 0 12px; border-radius:0; background:transparent; border-bottom:1px solid var(--line); }
+.health-section:last-child { border-bottom:0; }
+.health-section-head,.health-row-top { flex-wrap:wrap; align-items:baseline; min-width:0; }
+.health-section-head > span,.health-row-top > span { white-space:nowrap; flex:none; margin-left:auto; }
+.health-row-top > strong { min-width:0; overflow-wrap:break-word; }
+.health-row-top .t-cap { color:var(--ink-2); }
+.health-import-item { flex-wrap:wrap; align-items:center; }
+.health-import-item > div:first-child { flex:1 1 150px; min-width:0; overflow-wrap:anywhere; }
+.health-import-item > button { flex:none; min-height:44px; }
+.health-range-pill { min-height:44px; }
+.health-actions .btn { min-width:0; white-space:normal; }
+.health-sheet details > summary { justify-content:space-between; }
+.strength-formulas > summary { flex-wrap:wrap; gap:4px 8px; }
+.strength-formulas > summary > .icon { flex:none; margin-left:auto; }
+.strength-formulas > summary > span:first-child { white-space:normal; }
+.mr-extra .health-section { margin-top:0; }

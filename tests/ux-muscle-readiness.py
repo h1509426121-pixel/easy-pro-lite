@@ -9,7 +9,7 @@ from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
-from ux_first_launch import legacy_document, seed_legacy
+from ux_first_launch import legacy_document, seed_legacy, complete_first_launch
 
 
 DIST = Path(__file__).resolve().parents[1] / 'dist'
@@ -145,6 +145,7 @@ def run_case(browser, origin, width, height, platform, theme, shots, learned=Fal
         if learned:
             tap_muscle(page, figures, '胸大肌')
             detail = sheet.locator('.mr-detail')
+            detail.locator('.mr-detail-advanced > summary').tap()
             interval = detail.locator('.mr-interval')
             expect(interval).to_contain_text('个人间隔估计略长')
             expect(interval).to_contain_text('可比记录 12 次')
@@ -214,6 +215,7 @@ def run_recording(browser, origin):
         page.set_default_timeout(6000)
         page.clock.install(time=NOW)
         page.goto(origin)
+        complete_first_launch(page, '合成训练人')
 
         def button(root, name):
             return root.get_by_role('button', name=name, exact=True)

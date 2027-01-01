@@ -21,8 +21,14 @@ export const nextProfile = (profiles, currentId) => {
 export const pillText = (profiles, id) => {
   const chars = [...(profiles.find((entry) => entry.id === id)?.name || '').trim()]
   if (!chars.length) return '?'
-  const clash = profiles.some((entry) => entry.id !== id && [...entry.name.trim()][0] === chars[0])
-  return clash ? chars.slice(0, 2).join('') : chars[0]
+  const others = profiles.filter(entry => entry.id !== id).map(entry => String(entry.name || '').trim())
+  for(let length=1;length<=chars.length;length++) {
+    const prefix=chars.slice(0,length).join('')
+    if (!others.some(name=>name.startsWith(prefix))) return prefix
+  }
+  // Identical display names are not identity; a local ordinal only distinguishes
+  // these visible choices, without affecting authorization or stored IDs.
+  return chars.join('') + ' ' + (profiles.findIndex(entry=>entry.id===id)+1)
 }
 
 /** 全局壳：页面大标题 + 极简切人胶囊 + 设置入口；底部固定 3 个主 Tab；只在同步失败或存储告警时弹提示条。 */
@@ -76,7 +82,7 @@ export default function Chrome({ tab, onTab, onOpenSettings, onOpenTrainingSelec
                 <span className="profile-pill-name">{accountName}</span><Icon name="chevronDown" size={14}/>
               </button>
             ) : (next || onOpenTrainingSelector) && (
-              <button type="button" className="switch-pill" onClick={next ? (() => switchProfile(next.id)) : onOpenTrainingSelector} aria-label={`切换训练人，当前：${profile.name}`}>
+              <button type="button" className="switch-pill" onClick={next ? (() => switchProfile(next.id)) : onOpenTrainingSelector} aria-label={`切换训练人，当前：${profile.name}`} title={profile.name}>
                 <span key={profile.id} className="profile-pill-name">{pillText(document.profiles, profile.id)}</span><Icon name="chevronDown" size={14} />
               </button>
             )}

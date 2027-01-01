@@ -1,6 +1,7 @@
 import { shortDate, addDays } from '../core/date.js'
 import { growthSummary } from '../core/growth.js'
 import { isTimed, movementName } from '../core/movements.js'
+import { movementContextText } from './recordPresentation.js'
 
 const DIMENSION = { weight: '同次数重量提升', reps: '同重量次数提升', duration: '时长提升', assistance: '助力减少' }
 
@@ -21,7 +22,7 @@ export default function GrowthList({ entries, today, movements, onOpenChart }) {
           <button type="button" className="record" onClick={() => onOpenChart?.(entry)}>
             <span className="list-main">
               <span className="list-title">{movementName(entry.set.movementId, movements)}</span>
-              <span className="t-sub growth-date">{entry.set.day === today ? '今天' : shortDate(entry.set.day)}</span>
+              <span className="t-sub growth-date">{entry.set.day === today ? '今天' : shortDate(entry.set.day)} · {movementContextText(entry.set)}</span>
             </span>
             <span className="delta"><span className="delta-num">{`${entry.type === 'assistance' ? '−' : '+'}${entry.delta}`}</span><span className="delta-unit">{entry.unit.trim()}</span></span>
           </button>

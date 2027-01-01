@@ -11,7 +11,7 @@ import { movementPickerOptions, markPlannedItems, recentMovementItems } from '..
 import PickerSheet from '../components/PickerSheet.jsx'
 import { Sheet } from '../components/Sheet.jsx'
 import { showToast } from '../components/toast.js'
-import { DAY_NAMES, fullDate, listDate, localDate, weekDates, weekdayNumber } from '../core/date.js'
+import { DAY_NAMES, fullDate, listDate, localDate, weekDates, weekMonthLabel, weekdayNumber } from '../core/date.js'
 import { gymModeFor } from '../core/equipment.js'
 import { trainingMovementKey, trainingMovementOptions } from '../core/movements.js'
 import { activeScheme, addScheme, completePlanSetup, needsInitialPlan, dayOfWeek, renameScheme, saveSchemeDay, schemesOf, targetSets, uniqueDayMoves } from '../core/plans.js'
@@ -104,7 +104,7 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
                       <button type="button" className="step-btn" aria-label={`增加 ${move.name} 组数`} disabled={sets >= 99} {...stepControl(() => adjust(index, 1))}><Icon name="plus" size={18} /></button>
                     </div>
                     {/* 右：删除固定在每行最右。 */}
-                    <button type="button" className="icon-btn plan-drop" onClick={() => dropMove(index)} aria-label={`删除 ${move.name}`}><Icon name="close" size={16} /></button>
+                    <button type="button" className="icon-btn plan-drop" onClick={() => dropMove(index)} aria-label={`删除 ${move.name}`}><Icon name="trash" size={16} /></button>
                   </div>
                 </li>
               )
@@ -534,6 +534,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
             </div>}
             {weekMenuTarget === undefined && menuButton}
             {weekMenuTarget && planViewActive && createPortal(menuButton, weekMenuTarget)}
+            {week[1].slice(0,7) !== week[7].slice(0,7) && <p className="week-boundary t-cap">{weekMonthLabel(week)}</p>}
             <div className="week-strip" role="tablist" aria-label="本周">
               {WEEKDAYS.map((index) => {
                 const iso = week[index]
