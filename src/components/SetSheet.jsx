@@ -3,7 +3,6 @@ import '../ux-today.css'
 import './set-sheet.css'
 
 import { originalUnit, labelInUnit, trainingSetText, trainingRecordName } from './trainingRecordPresentation.js'
-import { growthKey } from '../core/growth.js'
 import { useStepHold } from '../hooks/useStepHold.js'
 
 import { conflictMessage, displayedInput, inputDraftValue, parseEntryNumber, sameEntry } from '../core/entryDraft.js'
@@ -253,12 +252,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     // An explicit plus during the current workout starts from the actual last
     // complete group, including user-chosen mode. Never infer an unknown
     // station's load from an older workout or from a different explicit node.
-    const continuation = active && (!generic || !ctx.equipmentId || source) && activeTrialRepeatDraft({
-      ...document,
-      // Preserve the actual row ordering. Do not fall back to an older group
-      // just because the latest imported load cannot populate a kg input.
-      sets:document.sets.map(row => originalUnit(row) !== 'kg' ? {...row,weight:null} : row),
-    }, {
+    const continuation = active && (!generic || !ctx.equipmentId || source) && activeTrialRepeatDraft(document, {
       profileId:ownerId, movementId, day:ctx.day, equipmentId,
       planSlotId:ctx.planSlotId ?? null,
       ...(Object.hasOwn(ctx,'loadContext') && ctx.loadContext !== undefined ? {loadContext:ctx.loadContext} : {}),
@@ -376,7 +370,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
   // The stored generic profile, not a map display preference, owns accounting.
   // A new group must have complete measurements. Zero weight is a real measurement.
   const measurementError = draftError(weight, reps) || completeMeasurementError({ mode: draft.mode, weight, reps })
-  const diff = originalUnit(ref.aligned) !== originalUnit(editing) ? null : compareToAligned(ref.aligned, { weight, reps, note:draft.note })
+  const diff = originalUnit(ref.aligned) !== originalUnit(editing) ? null : compareToAligned(ref.aligned, { weight, reps, note:draft.note, weightUnit: originalUnit(editing) })
   const item = EQUIPMENT_BY_ID[draft.equipmentId]
   // 只有相对上次真的变了才给差值胶囊；持平时不显示任何噪音。
   const changed = diff ? [diff.weight, diff.reps].filter((value) => value !== null && value !== 0) : []
@@ -492,11 +486,6 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       if (subs) updateDevice({ subs })
       const message = savedToast({ editing: Boolean(editing), ordinal: ref.ordinal })
       const event = record ? createTrainingFeedback({ document, next, device, set: record, reference: ref }) : null
-      // Historic growth keys predate imported units. Keep completion feedback
-      // intact; suppress a transient gain if its raw-unit series is ambiguous.
-      const feedback = event?.label && weighted && document.sets.some(row => row.profileId === ownerId && row.day <= record.day &&
-        originalUnit(row) !== originalUnit(record) && growthKey(row) === growthKey(record))
-        ? { ...event, kind:'normal', label:'' } : event
       const reviewSlots = record && !record.planSlotId && draft.day === ctx.day && Array.isArray(ctx.planReviewSlots) && ctx.planReviewSlots.length > 1 ? ctx.planReviewSlots : null
       // commit() may stamp a different sync version; compare against the
       // immutable row actually committed, not the pre-commit makeSet draft.
@@ -512,8 +501,8 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
       // Keep the established two-argument contract for legacy callers and
       // edits. Only completed new saves carry undo metadata.
       if (onTrainingSaved) {
-        if (undo || (committedRecord && reviewSlots)) onTrainingSaved(feedback, message, {record:committedRecord,...(undo ? {undo} : {}),...(reviewSlots ? {planReviewSlots:reviewSlots} : {})})
-        else onTrainingSaved(feedback, message)
+        if (undo || (committedRecord && reviewSlots)) onTrainingSaved(event, message, {record:committedRecord,...(undo ? {undo} : {}),...(reviewSlots ? {planReviewSlots:reviewSlots} : {})})
+        else onTrainingSaved(event, message)
       }
       else showToast(message)
       if (thenBuddy && quickBuddyAvailable && record) transitioned = onSaveThenBuddy({ day: fields.day, movementId, movementName: name, equipmentId: fields.equipmentId, ...(fields.planSlotId ? { planSlotId: fields.planSlotId } : {}), ...(fields.loadContext ? { loadContext: fields.loadContext } : {}) }) === true

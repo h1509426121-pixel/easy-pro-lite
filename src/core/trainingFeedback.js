@@ -1,7 +1,7 @@
 import { isDistance } from "./movements.js"
 // 只由本机新记组成功触发，不从渲染、历史修改或同步数据推断奖励。
 import { localDate } from './date.js'
-import { growthDelta, growthEligible, growthKey } from './growth.js'
+import { growthDelta, growthEligible, growthKey, growthWeightLabel } from './growth.js'
 import { isTimed, isWeightedMode } from './movements.js'
 import { dayDecisionProjection } from './dayPlanState.js'
 import { comparableLoad, hasUncertainLoadNote } from './loadContext.js'
@@ -10,7 +10,6 @@ const validReps = (set) => Number.isInteger(set?.reps) && set.reps > 0 && set.re
 const usable = (set) => validReps(set) && !hasUncertainLoadNote(set) &&
   (!isWeightedMode(set.mode) || (Number.isFinite(set.weight) && set.weight >= 0))
 const amount = (n) => Math.round(n * 100) / 100
-const weightUnit = (mode) => mode === 'plates' ? ' kg/侧' : mode === 'dumbbell' ? ' kg/只' : ' kg'
 const repsUnit = (set) => isDistance(set.movementId) ? " 米" : isTimed(set.movementId) ? ' 秒' : set.perSide ? ' 次/侧' : ' 次'
 
 /** 同一历史组且另一项不退步，才给正向比较；不把重量换次数的取舍包装成进步。 */
@@ -25,7 +24,7 @@ export function alignedGain(set, reference) {
   const weight = weighted ? amount(set.weight - old.weight) : 0
   const goodWeight = set.mode === 'assisted' ? -weight : weight
   if (goodWeight < 0 || reps < 0) return ''
-  if (goodWeight > 0) return (weight < 0 ? '−' : '+') + Math.abs(weight) + weightUnit(set.mode)
+  if (goodWeight > 0) return (weight < 0 ? '−' : '+') + Math.abs(weight) + growthWeightLabel(set)
   if (reps > 0) return '+' + reps + repsUnit(set)
   return ''
 }

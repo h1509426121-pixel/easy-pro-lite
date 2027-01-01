@@ -3,6 +3,7 @@
 
 import { canonicalMovementId, MODE_ORDER, isWeightedMode } from './movements.js'
 import { trialSessionFresh } from './trainingSessionTiming.js'
+import { normalizeWeightUnit } from './trainingMetricsMeta.js'
 import { comparableLoad, equipmentContextKey, loadContextOf, hasUncertainLoadNote } from './loadContext.js'
 
 const keyOf = (record) => JSON.stringify([record.profileId, canonicalMovementId(record.movementId), equipmentContextKey(record), record.mode, Boolean(record.perSide)])
@@ -151,6 +152,7 @@ export const preferredPerSide = (sets, ctx, fallback = false) => {
 /** 与对齐组相比的差值：重量、次数各自变化；null 表示无法比较。 */
 export function compareToAligned(aligned, draft) {
   if (!aligned || hasUncertainLoadNote(aligned) || hasUncertainLoadNote(draft)) return null
+  if (isWeightedMode(aligned.mode) && (normalizeWeightUnit(aligned.weightUnit) || 'kg') !== (normalizeWeightUnit(draft.weightUnit) || 'kg')) return null
   const weight =
     Number.isFinite(aligned.weight) && Number.isFinite(draft.weight) ? Math.round((draft.weight - aligned.weight) * 100) / 100 : null
   const reps = Number.isInteger(aligned.reps) && Number.isInteger(draft.reps) ? draft.reps - aligned.reps : null
@@ -177,7 +179,7 @@ export function quickRepeatDraft(document, ctx) {
   )).at(-1)
   if (!source || hasUncertainLoadNote(source) || !MODE_ORDER.includes(source.mode) ||
       !Number.isSafeInteger(source.reps) || source.reps <= 0 ||
-      (isWeightedMode(source.mode) && (!Number.isFinite(source.weight) || source.weight < 0))) return null
+      (isWeightedMode(source.mode) && (!Number.isFinite(source.weight) || source.weight < 0 || (normalizeWeightUnit(source.weightUnit) || 'kg') !== 'kg'))) return null
   return {profileId, day, movementId:source.movementId, movementName:source.movementName,
     equipmentId, mode:source.mode, weight:isWeightedMode(source.mode) ? source.weight : null,
     reps:source.reps, perSide:Boolean(source.perSide), note:'',planSlotId,

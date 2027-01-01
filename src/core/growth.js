@@ -1,8 +1,10 @@
-import { isDistance } from "./movements.js"
+import { isDistance, isTimed } from "./movements.js"
 // 同条件进步对比。口径沿用旧版：必须标了器械、备注不含「估计/待确认/待核/重量待补」，
 // 且重量与次数都是有效数值；对比键 = 人 + 动作（归一化）+ 器械 + 计重方式 + perSide。
 
 import { canonicalMovementId } from './movements.js'
+import { normalizeWeightUnit } from './trainingMetricsMeta.js'
+import { isDataDay } from './dataDates.js'
 import { comparableLoad, equipmentContextKey, loadContextOf, hasUncertainLoadNote } from './loadContext.js'
 
 const WEIGHTED = ['total', 'plates', 'dumbbell', 'assisted']
@@ -22,14 +24,21 @@ export function growthEligible(set, { timed = false } = {}) {
   )
 }
 
+// Legacy weight records without an explicit unit were entered in kilograms.
+export const comparableWeightUnit = set => WEIGHTED.includes(set?.mode) && !isTimed(set.movementId)
+  ? normalizeWeightUnit(set.weightUnit) || 'kg' : ''
+export const growthWeightLabel = set => {
+  const raw = comparableWeightUnit(set) || 'kg'
+  return ' ' + (raw === 'jin' ? '斤' : raw) + (set.mode === 'plates' ? '/侧' : set.mode === 'dumbbell' ? '/只' : '')
+}
 export const growthKey = (set) =>
-  JSON.stringify([set.profileId, canonicalMovementId(set.movementId), equipmentContextKey(set) || null, set.mode, Boolean(set.perSide)])
+  JSON.stringify([set.profileId, canonicalMovementId(set.movementId), equipmentContextKey(set) || null, set.mode, Boolean(set.perSide), comparableWeightUnit(set)])
 
 export function growthDimensions(set, timed = false) {
   if (timed) return [{ type: 'duration', metric: 'reps', basis: null, unit: ' 秒', lower: false }]
   if (UNWEIGHTED.includes(set.mode)) return [{ type: 'reps', metric: 'reps', basis: null, unit: set.perSide ? ' 次/侧' : ' 次', lower: false }]
   const lower = set.mode === 'assisted'
-  const unit = set.mode === 'plates' ? ' kg/侧' : set.mode === 'dumbbell' ? ' kg/只' : ' kg'
+  const unit = growthWeightLabel(set)
   return [
     { type: lower ? 'assistance' : 'weight', metric: 'weight', basis: set.reps, unit, lower },
     { type: 'reps', metric: 'reps', basis: set.weight, unit: set.perSide ? ' 次/侧' : ' 次', lower: false },
@@ -53,9 +62,9 @@ function describeGrowth(dimension, from, to) {
 
 /** 单组写入时即时判断是否刷新了同条件纪录。 */
 export function growthDelta(set, history, { timed = false } = {}) {
-  if (!growthEligible(set, { timed })) return null
+  if (!isDataDay(set?.day) || !growthEligible(set, { timed })) return null
   const key = growthKey(set)
-  const rows = history.filter((s) => s.id !== set.id && s.day <= set.day && growthEligible(s, { timed }) && growthKey(s) === key)
+  const rows = history.filter((s) => s.id !== set.id && isDataDay(s.day) && s.day <= set.day && growthEligible(s, { timed }) && growthKey(s) === key)
   for (const dimension of growthDimensions(set, timed)) {
     const same = (s) => dimension.type === 'duration' || dimension.basis === null || (dimension.metric === 'weight' ? s.reps : s.weight) === dimension.basis
     const candidates = rows.filter(same)
@@ -73,7 +82,7 @@ export function growthDelta(set, history, { timed = false } = {}) {
 export function growthSummary(rows, { start, end, isTimed = () => false } = {}) {
   const groups = new Map()
   for (const set of rows) {
-    if (!set.day || set.day > end) continue
+    if (!isDataDay(set.day) || set.day > end) continue
     const timed = isTimed(set)
     if (!growthEligible(set, { timed })) continue
     const group = growthKey(set)
@@ -125,7 +134,7 @@ export function movementSeries(sets, { profileId, movementId, mode = '', metric 
   const target = canonicalMovementId(movementId)
   const byDay = new Map()
   sets.forEach((set, index) => {
-    if (!set.day || (end && set.day > end)) return
+    if (!isDataDay(set.day) || (end && set.day > end)) return
     if (set.profileId !== profileId || canonicalMovementId(set.movementId) !== target) return
     if (mode && set.mode !== mode) return
     if (equipmentId !== undefined && (set.equipmentId || '') !== equipmentId) return
@@ -134,9 +143,10 @@ export function movementSeries(sets, { profileId, movementId, mode = '', metric 
     if (basis !== null && (metric === 'reps' ? set.weight : set.reps) !== basis) return
     if (eligibleOnly && !growthEligible(set, { timed })) return
     const value = metric === 'weight' ? set.weight : set.reps
-    const usable = metric === 'weight' ? Number.isFinite(value) : Number.isInteger(value) && value > 0
+    const usable = metric === 'weight' ? Number.isFinite(value) && value >= 0 : Number.isInteger(value) && value > 0
     if (!usable) return
-    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !comparableLoad(set), setId: set.id, ...(hasUncertainLoadNote(set) ? {uncertain:true} : {}) }
+    const complete = Number.isInteger(set.reps) && set.reps > 0 && (WEIGHTED.includes(set.mode) ? Number.isFinite(set.weight) && set.weight >= 0 : UNWEIGHTED.includes(set.mode) && (set.weight == null || set.weight === 0))
+    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !comparableLoad(set), setId: set.id, ...(!complete || hasUncertainLoadNote(set) ? {uncertain:true} : {}) }
     const current = byDay.get(set.day)
     if (!current) {
       byDay.set(set.day, point)
@@ -153,7 +163,7 @@ export function movementSeries(sets, { profileId, movementId, mode = '', metric 
 export function movementHistoryGroups(sets, profileId, today = '') {
   const byContext = new Map()
   for (const row of sets) {
-    if (row.profileId !== profileId || !row.day || (today && row.day > today) || !row.movementId || (!Number.isFinite(row.weight) && !Number.isInteger(row.reps))) continue
+    if (row.profileId !== profileId || !isDataDay(row.day) || (today && row.day > today) || !row.movementId || (!Number.isFinite(row.weight) && !Number.isInteger(row.reps))) continue
     const key = growthKey(row), prior = byContext.get(key)
     if (!prior || row.day > prior.day || row.day === prior.day && (row.createdAt || '') >= (prior.createdAt || '')) byContext.set(key, row)
   }
