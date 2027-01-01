@@ -26,7 +26,7 @@ class Simplified(unittest.TestCase):
             p.get_by_role('button',name='设置',exact=True).click()
             root=p.locator('[data-settings-view=main][data-simple-sharing=true]');expect(root).to_be_visible()
             self.assertEqual(root.locator('.list-row .list-title').all_text_contents(),['外观','账号与备份','反馈建议','关于 Easy Pro'])
-            expect(root.get_by_text('当前训练人',exact=False)).to_be_visible()
+            expect(root.get_by_role('button',name='当前训练人：',exact=False)).to_be_visible()
             root.locator('.profile-card').click()
             profiles=p.locator('[data-settings-view=profiles]');expect(profiles).to_be_visible()
             expect(profiles.get_by_text('添加训练人',exact=True)).to_have_count(0)

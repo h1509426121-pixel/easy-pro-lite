@@ -6,7 +6,7 @@ import { useStepHold } from '../hooks/useStepHold.js'
 
 import { conflictMessage, displayedInput, inputDraftValue, parseEntryNumber, sameEntry } from '../core/entryDraft.js'
 import { listDate, localDate, shortDate } from '../core/date.js'
-import { equipmentLabel, mapViewFor, resolveEquipmentForMove, equipmentSupports } from '../core/equipment.js'
+import { compactEquipmentLabel, mapViewFor, resolveEquipmentForMove, equipmentSupports } from '../core/equipment.js'
 import {
   EQUIPMENT_BY_ID,
   MODE_ORDER,
@@ -615,7 +615,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
           </div>}
           {(!generic || draft.equipmentId) && <div className="set-equipment-row">
             <div className="set-equipment-info">
-              <span className="set-equipment-name">{item ? equipmentLabel(item) : '未指定器械'}</span>
+              <span className="set-equipment-name">{item ? compactEquipmentLabel(item, Object.values(EQUIPMENT_BY_ID).filter(other => equipmentSupports(other.id, movementId))) : '未指定器械'}</span>
             </div>
             {/* 换器械只改草稿里的器械：日期、备注、展开状态都留着。弹层不能重建，否则补录历史时改好的日期会被悄悄改回今天。 */}
             {/* day / editId 交给换器械弹窗：「去地图自选」要把记组弹层整个关掉再回来，同时带走草稿及编辑基线。 */}
@@ -626,7 +626,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
           {generic && !draft.equipmentId && draft.mode !== 'body' && (!standardFreeWeight(movementId, draft.mode) || machineChoices.length > 0 || contextLabel && draft.loadContext !== FREE_WEIGHT_CONTEXT) && (
             <div className="set-context-row">
               <button type="button" className="text-btn" disabled={ownerMismatch} onClick={chooseContext} aria-label="器械标记（选填）">
-                {contextLabel ? `器械：${contextLabel} · 更换` : '标记器械（选填）'}
+                {contextLabel ? `${contextLabel} · 更换` : '标记器械（选填）'}
               </button>
             </div>
           )}
@@ -672,7 +672,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
         {(ownerMismatch || error || (ctx.editId && !editing)) && <p className="error sheet-inline-error" role="alert">{ownerMismatch ? '原训练人已切换或删除，本次草稿不会记入其他档案。' : error || conflictMessage}</p>}
         <footer className={'sheet-foot set-foot' + (quickBuddyAvailable ? ' buddy-quick-foot' : '')}>
           {editing && <button type="button" className={confirm ? 'btn btn-lg btn-danger is-confirm' : 'btn btn-lg btn-danger'} disabled={ownerMismatch} onClick={remove}>{confirm ? '确认删除' : '删除'}</button>}
-          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(measurementError) || Boolean(ctx.editId && !editing)} onClick={() => save()}>{`保存第${ref.ordinal}组`}</button>
+          <button type="button" className="btn btn-lg btn-primary set-save" disabled={ownerMismatch || Boolean(measurementError) || Boolean(ctx.editId && !editing)} onClick={() => save()} aria-label={`保存第${ref.ordinal}组`}>保存</button>
           {quickBuddyAvailable && <button type="button" className="btn btn-ghost" disabled={ownerMismatch || Boolean(measurementError)} onClick={() => save(true)}>{`保存并帮${quickBuddyName}记`}</button>}
         </footer>
       </Sheet>

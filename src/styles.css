@@ -484,7 +484,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .move-sub { margin-top: 2px; margin-left: 0; }
 /* 加号相对原来的 56px 信息区定位，明细、管理栏与长名称不会改变它的基准。 */
 .move-icons { display: flex; flex: none; align-self: flex-start; align-items: center; margin-top: 4px; }
-.today-manage-head { display: flex; align-items: center; justify-content: space-between; padding-inline: var(--pad); min-height: 44px; margin-block: -6px; }
+.today-manage-head { display: flex; align-items: center; justify-content: flex-end; padding-inline: var(--pad); min-height: 44px; margin-block: -6px; }
 .today-manage-toggle { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sub); font-weight: 400; text-align: right; touch-action: manipulation; }
 .today-manage-toggle[aria-pressed="true"] { color: var(--ink); }
 /* 今日分区标题保持 44px 热区，压缩外部留白并与卡片内容（含 1px 边框）对齐。 */

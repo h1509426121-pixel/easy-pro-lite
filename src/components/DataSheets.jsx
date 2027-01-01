@@ -265,11 +265,11 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
               <ul className="record-list body-history-list">
                 {bodyStats.map((stat) => (
                   <li key={stat.id}>
-                    <button type="button" className="record" onClick={() => onOpenBody({ id: stat.id, day: stat.day })}>
+                    <button type="button" className="record body-history-row" data-confirm={confirmId === stat.id} onClick={() => onOpenBody({ id: stat.id, day: stat.day })}>
                       <span>{listDate(stat.day)}{stat.day > today && <span className="tag">未来日期</span>}</span>
-                      <span className="t-sub record-values"><BodyValues stat={stat} compact /></span>
+                      <span className="t-sub record-values">{Number.isFinite(stat[metric]) ? <strong>{displayNumber(stat[metric])} {unitOf(metricLabel)}</strong> : "—"}</span>{confirmId === stat.id && <span className="t-cap record-values"><BodyValues stat={stat} /></span>}
                     </button>
-                    <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体数据`}>{confirmId === stat.id ? '确认' : <Icon name="trash" size={18} />}</button>
+                    <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体数据`}>{confirmId === stat.id ? '确认删除' : <Icon name="trash" size={18} />}</button>
                   </li>
                 ))}
               </ul>
@@ -331,9 +331,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                       const timedSummary = daySessions.map(s => {
                         const start = formatClockTime(s.firstAt, s.timezone)
                         const end = formatClockTime(s.lastAt, s.timezone)
-                        const span = s.spanMinutes !== null && s.spanMinutes > 0 ? `记录跨度约 ${Math.round(s.spanMinutes)} 分钟` : ''
-                        const gap = s.medianIntervalSec !== null ? `中位组间间隔 ${s.medianIntervalSec} 秒` : ''
-                        return [start && end ? `${start}–${end}` : '', span, gap].filter(Boolean).join(' · ')
+                        return start && end ? (start === end ? start : `${start}–${end}`) : ""
                       }).filter(Boolean)
                       return (
                       <>
@@ -402,7 +400,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <button type="button" className="icon-btn" onClick={onCloseChart} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
           <div className="sheet-body">
-            <p className="t-sub chart-context">{movementContextText(chart.set,{source:true})}</p>
+            <p className="t-sub chart-context">{movementContextText(chart.set,{compact:true})}</p>
             {canChartWeight && (
               <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
                 items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: isDistance(chart.set.movementId) ? '距离' : '次数' }]} />
@@ -411,7 +409,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
             {chartPoints.some((point) => point.unmarked) && <p className="t-sub">{unknownLoad ? '未区分机器的记录点只供查找历史，不连接成趋势或用于进步判断。' : '空心点是未标器械的历史记录，只作参考，不参与进步对比。'}</p>}
             {chartPoints.some(point=>point.uncertain) && <p className="t-sub">待确认记录只作参考，不用于趋势或进步对比。</p>}
-            {comparisonBasis !== null && <p className="t-sub">{chartKey === 'reps' ? `同重量 ${comparisonBasis}${weightUnit(chartMode)}` : `同次数 ${comparisonBasis}${chart.set.perSide ? ' 次/侧' : ' 次'}`} · 进步对比口径</p>}
+            {comparisonBasis !== null && <p className="t-sub">{chartKey === 'reps' ? `同重量 ${comparisonBasis}${weightUnit(chartMode)}` : `同次数 ${comparisonBasis}${chart.set.perSide ? ' 次/侧' : ' 次'}`}</p>}
             {otherModeCount > 0 && <p className="t-sub">仅显示同器械、同计重方式的记录，另有 {otherModeCount} 组未合并。</p>}
           </div>
         </Sheet>

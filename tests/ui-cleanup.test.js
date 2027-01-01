@@ -59,7 +59,8 @@ describe('精简界面：仅展示真实功能与必要信息', () => {
   it('训练日组数使用真实目标，导入旧文案冲突不会出现在界面', () => {
     const moves = Array.from({ length: 4 }, (_, i) => ({ id: 'custom:move-' + i, name: '动作' + i, targetSets: 4, target: '2 组 × 10–12 次' }))
     const html = render(h(WeekPlanView), dayDocument({ title: '下肢', isFreeDay: false, note: trainingNote, moves }))
-    expect(html).toContain('4 个动作 · 16 组')
+    expect(html).toContain('16 组')
+    expect(html).not.toContain('4 个动作 ·')
     expect(html).not.toContain('鸟狗式')
     expect(html.match(/4 组 × 10–12 次/g)).toHaveLength(4)
     expect(html).not.toContain('2 组 × 10–12 次')

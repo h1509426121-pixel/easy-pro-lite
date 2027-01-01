@@ -423,7 +423,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
                 <h3 className="t-head">手机健康数据</h3>
                 <span className="health-status-tag">{hcStatus.available ? '可用' : '需新安装包'}</span>
               </div>
-              <p className="t-sub">{hcStatus.message}</p>
+              {hcStatus.requiresApkRebuild ? <details className="more"><summary>查看原因<Icon name="chevronDown" size={14}/></summary><p className="t-sub">{hcStatus.message}</p></details> : <p className="t-sub">{hcStatus.message}</p>}
             </section>
 
             <section className="health-section">
@@ -510,7 +510,6 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
         {mode === 'export' && (
           <>
             <section className="health-section">
-              <h3 className="t-head">选择时间范围</h3>
               <div className="health-range-row" role="group" aria-label="导出时间范围">
                 {RANGES.map(r => (
                   <button key={r.key} type="button" className="health-range-pill" aria-pressed={range === r.key} onClick={() => setRange(r.key)}>{r.label}</button>
@@ -536,8 +535,8 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
                 <button type="button" className="btn btn-primary" onClick={copySummary}>复制分析摘要</button>
                 <button type="button" className="btn btn-ghost" onClick={() => exportJson(false)}>导出分析文件</button>
               </div>
-              <details className="more"><summary>高级导出<Icon name="chevronDown" size={14}/></summary><p className="t-cap">JSON · 研究版含分时原始数据。</p>
-                <div className="health-actions"><button type="button" className="btn btn-ghost" onClick={exportTables}>导出 15 张分表</button>
+              <details className="more"><summary>高级导出<Icon name="chevronDown" size={14}/></summary>
+                <div className="health-actions"><button type="button" className="btn btn-ghost" onClick={exportTables}>导出分表</button>
                 <button type="button" className="btn btn-ghost" onClick={() => exportJson(true)}>完整研究数据（含分时）</button></div>
               </details>
               {summaryPreview && <pre className="health-export-preview">{summaryPreview}</pre>}

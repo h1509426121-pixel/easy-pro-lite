@@ -44,7 +44,7 @@ class MinimalWeek(unittest.TestCase):
                         expect(week.locator("[role=tab] strong")).to_have_text(["28","29","30","31","1","2","3"])
                         expect(week.get_by_role("tab",name="2027年1月1日 周五 · 训练日")).to_be_visible()
                         expect(p.locator(".week-day-content .plan-rows li")).to_have_count(6)
-                        expect(p.get_by_text("6 个动作 · 19 组",exact=True)).to_be_visible()
+                        expect(p.get_by_text("19 组",exact=True)).to_be_visible()
                         notes=p.locator(".week-training-notes")
                         expect(notes.locator("summary")).to_have_text("训练备注")
                         expect(notes).not_to_have_attribute("open","")

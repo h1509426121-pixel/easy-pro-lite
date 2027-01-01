@@ -119,7 +119,8 @@ describe('全局壳', () => {
     expect(nextProfile(base.profiles, base.profiles[0].id)).toBeNull()
     const html = render(h(SettingsDrawer, { onClose: noop }), withTwo)
     expect(html).toContain('当前训练人')
-    expect(html).toContain('共 2 人')
+    expect(html).toContain('aria-label="当前训练人：我"')
+    expect(html).not.toContain('共 2 人')
     // 组数只在「账号与备份」行里写一次，档案卡不再重复
     expect(html).not.toContain('当前训练人 · 0 组')
     expect(html).not.toContain('训练人管理')
@@ -434,11 +435,12 @@ describe('数据页', () => {
     expect(html).not.toContain('mascot')
   })
 
-  it('身体数据记录行：标签退为次级，只把数值加粗', () => {
+  it('身体数据记录行：只显示选择指标并保留编辑入口', () => {
     const openAll = { open: noop, close: noop, isOpen: () => true }
     const html = render(h(DataSheets, { layers: openAll, chart: null, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), seeded())
-    expect(html).toContain('体重 <strong>70</strong>')
-    expect(html).toContain('体脂率 <strong>15</strong>')
+    expect(html).toContain('<strong>70 kg</strong>')
+    expect(html).not.toContain('体脂率 <strong>15</strong>')
+    expect(html).toContain('body-history-row')
   })
 
   it('数据弹层渲染在轨道之外', () => {
@@ -816,7 +818,8 @@ describe('弹层', () => {
     for (const id of ['eq-08', 'eq-42']) {
       expect(targetMusclesText(EQUIPMENT_BY_ID[id], 'preset:chest-supported-row')).toBe('背阔肌、斜方肌中部、菱形肌')
       const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID[id], onClose: noop, onStartSet: noop }), seeded())
-      expect(html).toContain('背部 · 背阔肌、斜方肌中部、菱形肌')
+      expect(html).toContain('背阔肌、斜方肌中部、菱形肌')
+      expect(html).not.toContain('背部 · 背阔肌')
       expect(html).not.toContain(EQUIPMENT_BY_ID[id].displayCode)
     }
     const shared = EQUIPMENT_BY_ID['eq-21']
@@ -845,7 +848,8 @@ describe('弹层', () => {
     expect(html).toContain('保持上臂稳定，弯肘提起再控制下降。')
     expect(html).not.toContain('调稳靠背，脚踩地')
     expect(html).toContain('上次 · 12月12日</span><strong>12 kg/只 × 10 次</strong>')
-    expect(html).toContain('手臂 · 肱二头肌')
+    expect(html).toContain('肱二头肌')
+    expect(html).not.toContain('手臂 · 肱二头肌')
     // 选中的动作不在当前器械的动作表里时（换了器械 / 换了人），回到排第一的那个
     expect(activeMove(['a', 'b'], 'b')).toBe('b')
     expect(activeMove(['a', 'b'], 'zzz')).toBe('a')

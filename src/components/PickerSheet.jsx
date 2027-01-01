@@ -160,7 +160,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
     <button type="button" className="btn btn-primary picker-create" onClick={() => setFilter('')}>查看全部匹配动作</button>
   ) : candidate ? (
     <button type="button" className={creation.kind === 'secondary' ? 'btn text-btn picker-create' : 'btn btn-primary picker-create'} onClick={create}>
-      {creation.kind === 'secondary' ? `没有合适的动作？新增“${candidate}”` : `新增并选择 “${candidate}”`}
+      {creation.kind === 'secondary' ? `新增“${candidate}”` : `新增并选择 “${candidate}”`}
     </button>
   ) : null
 
@@ -177,7 +177,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
             {showSearch && (
               <div className={compactActionPicker ? "picker-search-row" : "picker-search-wrap"}><label className="picker-search">
                 <Icon name="search" size={16} />
-                <input ref={searchRef} className="input" type="search" value={query} placeholder={compactActionPicker ? '搜索或新增动作' : searchPlaceholder} aria-label={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
+                <input ref={searchRef} className="input" type="search" value={query} placeholder={movementList && onCreate ? '搜索动作' : searchPlaceholder} aria-label={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} />
                 {/* 清空后把焦点还给输入框：软键盘不收起，可以接着打下一个词。 */}
                 {query && (
                   <button type="button" className="icon-btn is-quiet" onClick={() => { setQuery(''); searchRef.current?.focus() }} aria-label="清空搜索">

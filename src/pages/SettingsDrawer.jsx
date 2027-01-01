@@ -379,12 +379,12 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           )}
           {view === 'main' && !stage2Settings && (
             <>
-              <button type="button" className="profile-card" onClick={() => {setAccountProfileFromBackup(false);enter('profiles')}}>
+              <button type="button" className="profile-card" aria-label={`当前训练人：${profile.name}`} onClick={() => {setAccountProfileFromBackup(false);enter('profiles')}}>
                 <span className="avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
                 <span className="list-main">
                   <span className="list-title">{profile.name}</span>
                   {accountName && <span className="t-sub account-name">账号：{accountName}</span>}
-                  <span className="t-sub">{`当前训练人${document.profiles.length > 1 ? ` · 共 ${document.profiles.length} 人` : ''}`}</span>
+
                 </span>
                 <Icon name="chevron" size={16} />
               </button>
@@ -404,7 +404,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                         items={THEMES.map(([value, label]) => ({ value, label }))} />
                     </div>
                   </li>
-                  {(simple||!formalAccount || showPrivateBackup) && row('账号与备份', simple&&deviceRecoveryCode?'设备码 '+deviceRecoveryCode:simple&&showLegacySync?simpleSyncLabel:showLegacySync ? '' : privateBackupLabel, 'backup')}
+                  {(simple||!formalAccount || showPrivateBackup) && row('账号与备份', simple&&(legacyCollaboration||showLegacySync)?simpleSyncLabel:showLegacySync ? '' : privateBackupLabel, 'backup')}
                   {!simple && formalAccount && !showPrivateBackup && onAccountBackup && <li><button type="button" className="list-row" onClick={exportAccountFile}><span className="list-main"><span className="list-title">导出备份文件</span></span><Icon name="chevron" size={16}/></button></li>}
                 </ul>
               </section>

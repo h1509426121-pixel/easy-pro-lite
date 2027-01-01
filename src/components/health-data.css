@@ -20,9 +20,10 @@
 .health-progress > i { display: block; height: 100%; background: var(--accent); }
 .health-import-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
 .health-import-item:first-child { border-top: 0; }
-.health-range-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.health-range-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+@media (min-width: 375px) { .health-range-row { grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; } }
 .health-range-pill {
-  min-height: 36px; padding: 0 12px; border-radius: 999px;
+  min-height: 36px; padding: 0 2px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
   font-size: var(--fs-cap); touch-action: manipulation;
 }

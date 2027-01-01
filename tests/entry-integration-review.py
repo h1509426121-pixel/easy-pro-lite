@@ -49,7 +49,7 @@ class EntryIntegration(unittest.TestCase):
             p.locator(".free-moves .record-list .record").first.click()
         else:
             p.get_by_role('button', name='器械弯举，记一组').click()
-        expect(p.locator('.set-save')).to_have_text('保存第1组' if edit else '保存第3组')
+        expect(p.locator('.set-save')).to_have_attribute('aria-label','保存第1组' if edit else '保存第3组')
 
     def map(self):
         p=self.p
@@ -70,7 +70,7 @@ class EntryIntegration(unittest.TestCase):
         p=self.p
         expect(p.get_by_role('spinbutton',name='重量')).to_have_value('17.25')
         expect(p.get_by_role('spinbutton',name='次数')).to_have_value('9')
-        expect(p.locator('.set-save')).to_have_text('保存第3组')
+        expect(p.locator('.set-save')).to_have_attribute('aria-label','保存第3组')
         p.locator('.record-set-sheet .more-options summary').click()
         expect(p.get_by_placeholder('可不填')).to_have_value('慢速')
         expect(p.get_by_role('button',name='日期',exact=True)).to_contain_text('12月24日')
@@ -98,7 +98,7 @@ class EntryIntegration(unittest.TestCase):
         self.station('二头弯举机','坐姿二头弯举机')
         expect(self.p.locator('.eq-card')).to_contain_text('12月22日')
         self.p.get_by_role('button',name='开始记组').click()
-        expect(self.p.locator('.set-save')).to_have_text('保存第1组')
+        expect(self.p.locator('.set-save')).to_have_attribute('aria-label','保存第1组')
         expect(self.p.get_by_role('spinbutton',name='重量')).to_have_value('17.25')
         self.p.locator('.set-save').click()
         row=self.p.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets.find(s=>s.note==='慢速')")
@@ -133,7 +133,7 @@ class EntryIntegration(unittest.TestCase):
         self.seed(); self.enter(); self.pending_numbers(); self.map()
         self.station('腹部举腿机','腹部举腿机')
         self.p.get_by_role('button',name='改练此动作').click()
-        expect(self.p.locator('.set-save')).to_have_text('保存第1组')
+        expect(self.p.locator('.set-save')).to_have_attribute('aria-label','保存第1组')
         self.p.locator('.record-set-sheet .more-options summary').click()
         expect(self.p.get_by_role('button',name='日期',exact=True)).to_contain_text('12月24日')
         expect(self.p.get_by_placeholder('可不填')).to_have_value('')

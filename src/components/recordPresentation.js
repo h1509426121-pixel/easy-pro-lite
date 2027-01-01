@@ -1,5 +1,5 @@
 // Presentation-only helpers: no normalizing, merging, recalculating or writing records.
-import { equipmentLabel, displayName } from '../core/equipment.js'
+import { equipmentLabel, displayName, compactEquipmentLabel } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, modeLabel, movementName } from '../core/movements.js'
 import { loadContextLabel, equipmentContextKey } from '../core/loadContext.js'
 
@@ -7,8 +7,8 @@ export const displayNumber = value => Number.isFinite(value) ? String(Number(val
 export function dayRangeText(min,max) {
   return min === max ? `${min} 天` : `${min}–${max} 天`
 }
-export function movementContextText(set, { source = false } = {}) {
-  const station = EQUIPMENT_BY_ID[set.equipmentId] ? equipmentLabel(EQUIPMENT_BY_ID[set.equipmentId])
+export function movementContextText(set, { source = false, compact = false } = {}) {
+  const station = EQUIPMENT_BY_ID[set.equipmentId] ? (compact ? compactEquipmentLabel(EQUIPMENT_BY_ID[set.equipmentId], Object.values(EQUIPMENT_BY_ID)) : equipmentLabel(EQUIPMENT_BY_ID[set.equipmentId]))
     : loadContextLabel(set) || (set.equipmentId ? `器械 ${set.equipmentId}` : set.mode === 'body' ? '自重' : '未区分器械')
   const mode = set.mode === 'total' ? '总重' : modeLabel(set.mode)
   const provenance = source && (set.recordSource === 'backfill' ? '补录' : set.recordSource === 'live' ? '现场记录' : '')

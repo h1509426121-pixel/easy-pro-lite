@@ -52,7 +52,7 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
   const visibleFamilies = mode === 'full' ? fullFamilies : preview
   const variantEntries = activeFamily?.entries || []
   const hints = (moves.length === 1 && item.actionName ? hintsFor(item) : null) || (selected && hintsForMove(selected)) || hintsFor(item)
-  const parts = [categoryLabel(hints.category), targetMusclesText(item, selected)].filter(Boolean)
+  const parts = [targetMusclesText(item, selected) || categoryLabel(hints.category)].filter(Boolean)
   const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected || movementForEquipment(item.id), day })
   const recordMove = selected || movementForEquipment(item.id)
   const selectedIsSame = canonicalMovementId(recordMove) === canonicalMovementId(pendingMoveId)
@@ -137,7 +137,7 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
       <div className="eq-info-row" data-guide-only={!exactLast && moves.length <= 1}>
         {exactLast ? (
           <p className="last-line"><span className="t-sub">{`上次 · ${shortDate(last.day)}`}</span><strong>{describeSet(last)}</strong></p>
-        ) : moves.length > 1 ? <p className="t-sub eq-no-record">暂无该动作记录</p> : <span />}
+        ) : <span />}
         {hints.lines.length > 0 && (
           <details className="eq-guide" key={`${item.id}:${selected}`}>
             <summary><span>动作指导</span><Icon name="chevronDown" size={14} /></summary>
@@ -186,7 +186,7 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
         )}
         {mode !== 'full' && details}
       </div>
-      {mode === 'full' && <div className="eq-selected-line"><span><strong>{movementName(recordMove, document.movements)}</strong> · {categoryLabel(hints.category)}</span>
+      {mode === 'full' && <div className="eq-selected-line"><span><strong>{movementName(recordMove, document.movements)}</strong></span>
         <button type="button" className="text-btn eq-detail-link" onClick={goBack}>返回详情 <Icon name="chevron" size={14} /></button>
       </div>}
       {!storage && (

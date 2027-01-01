@@ -52,10 +52,10 @@ with sync_playwright() as pw:
   assert page.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1.corrupt')).bodyStats[0].weight")==987
   delete=dlg.get_by_role('button',name='删除 2026-12-25 的身体数据')
   delete.click()
-  expect(delete).to_have_text('确认')
+  expect(delete).to_have_text('确认删除')
   dlg.get_by_role('button',name='关闭',exact=True).click()
   page.get_by_role('button',name='全部身体数据',exact=True).click()
-  expect(delete).not_to_have_text('确认')
+  expect(delete).not_to_have_text('确认删除')
   assert page.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).bodyStats.length")==3
   dlg.get_by_role('button',name='关闭',exact=True).click()
   page.get_by_role('button',name='记录',exact=True).click()

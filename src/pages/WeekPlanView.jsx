@@ -68,7 +68,7 @@ export function PlanEditorSheet({ editing, editorOpen, week, pending, noteRef, e
       </div>
       {!editing.day.isFreeDay && hasMoves && <div className="editor-summary editor-summary-compact">
         <strong className="t-head">{planTitle(editing.day)}</strong>
-        <span className="day-meta">{editing.day.moves.length} 个动作 · {draftTotal} 组</span>
+        <span className="day-meta">{draftTotal} 组</span>
       </div>}
       <div className="sheet-body week-editor-body" ref={editorBody} inert={Boolean(pending)} key={editing.weekday}>
       {!editing.day.isFreeDay && (
@@ -555,7 +555,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
           <div className="card-head">
             <div>
               <h3 className="t-head">{isFirstPlan ? '未安排' : planTitle(day)}</h3>
-              {!day.isFreeDay && <p className="day-meta">{moves.length} 个动作 · {groupTotal} 组</p>}
+              {!day.isFreeDay && <p className="day-meta">{groupTotal} 组</p>}
             </div>
             <button type="button" className={isFirstPlan ? "btn btn-sm btn-primary week-first-add" : "icon-btn is-quiet"} disabled={!scheme} onClick={() => editDate(weekday, scheme, isFirstPlan)} aria-label={isFirstPlan ? "添加动作" : `编辑 ${DAY_NAMES[weekday]}`}>
               {isFirstPlan ? "+ 添加动作" : <Icon name="edit" size={18} />}

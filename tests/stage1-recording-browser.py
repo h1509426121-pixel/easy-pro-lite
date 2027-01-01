@@ -55,7 +55,7 @@ try:
   def save(p, weight='25', reps='8'):
    p.get_by_role('spinbutton',name='重量',exact=True).fill(weight)
    p.get_by_role('spinbutton',name='次数',exact=True).fill(reps)
-   expect(p.locator('.set-save')).to_contain_text('保存第')
+   expect(p.locator('.set-save')).to_have_text('保存')
    p.locator('.set-save').click()
    expect(p.locator('.set-save')).to_have_count(0)
   for width in (320,375,430):

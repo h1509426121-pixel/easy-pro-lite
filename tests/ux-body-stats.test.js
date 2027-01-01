@@ -156,9 +156,9 @@ describe('body record date, ownership and save flow', () => {
 describe('body history deletion and truthful latest measurements', () => {
   it('requires a fresh confirmation after closing and reopening the list', () => {
     deleteBtn(bodyDetail()).props.onClick()
-    expect(textOf(deleteBtn(bodyDetail()))).toBe('确认')
+    expect(textOf(deleteBtn(bodyDetail()))).toBe('确认删除')
     bodyDetail(false); bodyDetail(false)
-    expect(textOf(deleteBtn(bodyDetail()))).not.toBe('确认')
+    expect(textOf(deleteBtn(bodyDetail()))).not.toBe('确认删除')
     deleteBtn(bodyDetail()).props.onClick()
     expect(env.store.commit).not.toHaveBeenCalled()
   })
@@ -188,7 +188,7 @@ describe('body history deletion and truthful latest measurements', () => {
     const tree=bodyDetail()
     expect(textOf(find(tree,n=>n.props.className==='metric-latest'))).toContain('70')
     expect(find(tree,n=>Array.isArray(n.props.points)).props.points.map(p=>p.value)).toEqual([69,70])
-    expect(find(tree,n=>n.props.stat?.id===future.id).props.stat.weight).toBe(999)
+    expect(textOf(find(tree,n=>n.props.className==='record body-history-row'&&textOf(n).includes('未来日期')))).toContain('999')
     expect(textOf(tree)).toContain('未来日期')
     expect(textOf(tree)).toContain('日期异常')
     expect(textOf(tree)).not.toContain('NaN')

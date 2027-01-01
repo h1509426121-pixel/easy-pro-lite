@@ -142,8 +142,7 @@ export default function MuscleReadiness({report,today}) {
         <div className="mr-key">{Object.entries(legend).map(([state,text]) =>
           <span className="mr-state" key={state}><i data-state={state}/>{text}</span>)}</div>
       </div>
-      {item ? <Detail key={item.muscle} item={item} onClose={closeDetail} isIll={report.isIll} hasCues={hasCues}/> :
-        <p className="mr-hint t-cap">点按肌群</p>}
+      {item ? <Detail key={item.muscle} item={item} onClose={closeDetail} isIll={report.isIll} hasCues={hasCues}/> : null}
       <div className="mr-line mr-list-head">
         <h3 className="t-head">{expanded ? '全部肌群' : '近期训练'}</h3>
         <button className="text-btn" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>

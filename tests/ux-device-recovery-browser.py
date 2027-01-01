@@ -73,8 +73,10 @@ class DeviceRecovery(unittest.TestCase):
         def sets(p):return p.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets")
         try:
             a=page('a',{**d,'sets':[local]});b=page('b',{**d,'sets':[remote]},True)
-            expect(a.get_by_text('设备码 '+('a'*12),exact=True)).to_be_visible(timeout=10000)
-            expect(b.get_by_text('设备码 '+('b'*12),exact=True)).to_be_visible(timeout=10000)
+            for page_obj, code in [(a, 'a'*12),(b,'b'*12)]:
+                expect(page_obj.get_by_text('设备码 '+code,exact=True)).to_have_count(0)
+                page_obj.get_by_text('账号与备份',exact=True).click()
+                expect(page_obj.get_by_text(code,exact=True)).to_be_visible(timeout=10000)
             self.assertFalse(any('easy_lite_pull' in x for x in calls['a']))
             self.assertEqual({x['id'] for x in sets(a)},{local['id']})
             # This is the fixture operator's verified exact code approval, not

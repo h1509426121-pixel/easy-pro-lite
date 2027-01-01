@@ -45,8 +45,10 @@
 .data-history-card > .more > summary { justify-content: space-between; color: var(--ink); font-size: var(--fs-body); }
 .data-history-card > .more[open] > summary > .icon { transform: rotate(180deg); }
 /* Record rows prioritise core metrics; open the record for full measurements. */
-.body-history-list .record { flex-direction:column; align-items:flex-start; gap:4px; padding-block:8px; }
-.body-history-list .record-values { text-align:left; display:flex; flex-wrap:wrap; gap:4px; }
+.body-history-list .record { flex-direction:row; align-items:center; gap:8px; padding-block:8px; }
+.body-history-list .record[data-confirm="true"] { flex-wrap:wrap; }
+.body-history-list .record[data-confirm="true"] > .t-cap { flex-basis:100%; }
+.body-history-list .record-values { text-align:right; display:flex; justify-content:flex-end; flex-wrap:wrap; gap:4px; }
 .body-history-list .body-more-indicator { color:var(--ink-2); margin-left:4px; }
 .body-history-list .record-values > span { max-width:100%; }
 .data-growth-list .growth-date { overflow-wrap:break-word; line-height:1.45; }

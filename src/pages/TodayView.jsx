@@ -405,12 +405,12 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
           <span className="t-sub">计划预览</span>
         </div>
         <h2 className="t-head">{planTitle(scheduled.day)}</h2>
-        {scheduled.moves.length > 0 && <p className="t-sub">{scheduled.moves.length} 个动作{total > 0 && ` · ${total} 组`}</p>}
+        {scheduled.moves.length > 0 && <p className="t-sub">{total > 0 ? `${total} 组` : null}</p>}
       </header>
       {scheduled.moves.length > 0 && <section className="card moves" aria-label="计划动作">
         {scheduled.moves.map(({ move, target }) => <div className="future-move" key={move.id}><strong>{move.name}</strong><span className="t-sub">{move.target || (target ? `${target} 组` : '')}</span></div>)}
       </section>}
-      {displayPlanNote(scheduled.day.note) && <p className="t-sub">{displayPlanNote(scheduled.day.note)}</p>}
+      {displayPlanNote(scheduled.day.note) && <details className="week-training-notes"><summary>训练备注<Icon name="chevronDown" size={14}/></summary><p className="t-sub">{displayPlanNote(scheduled.day.note)}</p></details>}
       {date.current && <DateSheet {...date.current} open={date.isOpen} onClose={date.close} />}
     </div>
   )
@@ -440,7 +440,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             </span>
           )}
         </div>
-        {!plan.day.isFreeDay && total > 0 && !full && completedToday !== done && <p className="t-cap day-coverage">有效 {completedToday} 组</p>}
+        {!plan.day.isFreeDay && total > 0 && !full && completedToday !== done && <p className="t-cap day-coverage">已记 {completedToday} 组</p>}
         {recordView && (todaySets.length > 0 || sports.length > 0) && <p className="t-sub">{[freeGroups.length ? `${freeGroups.length} 个动作` : '', sports.length ? `${sports.length} 项其他运动` : ''].filter(Boolean).join(' · ')}</p>}
         {/* 计划日一个动作都没有时不画「0 / 0 组」和空进度条：没有目标，就没有进度可言。 */}
         {!plan.day.isFreeDay && total > 0 && (
@@ -463,7 +463,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
 
       {!recordView && (plan.moves.length > 0 || (!generic && freeGroups.length > 0)) && (
         <div className="today-manage-head">
-          <span className="t-sub">训练动作</span>
           <button type="button" className="today-manage-toggle" aria-pressed={managing} onClick={() => setManaging((value) => !value)}>{managing ? '完成' : '管理'}</button>
         </div>
       )}

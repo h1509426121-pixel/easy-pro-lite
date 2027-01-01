@@ -301,11 +301,11 @@ describe('complete set save affordance and feedback',()=>{
     const view=render(SetSheet,ctx)
     find(view,p=>p.label==='重量'&&p.unit).props.onChange('0')
     find(view,p=>p.label==='次数'&&p.unit).props.onChange('12')
-    expect(label(render(SetSheet,ctx))).toMatch(/^保存第/)
+    expect(label(render(SetSheet,ctx))).toBe('保存')
     env.slots=[]
     env.store.document.sets=[{...fields,equipmentId:'',id:'warm',weight:0,reps:10,setType:'warmup'}]
     const edit={editId:'warm'}
-    expect(label(render(SetSheet,edit))).toMatch(/^保存第/)
+    expect(label(render(SetSheet,edit))).toBe('保存')
     find(render(SetSheet,edit),p=>p.label==='次数'&&p.unit).props.onChange('')
     expect(button(render(SetSheet,edit)).props.disabled).toBe(true)
   })
@@ -347,7 +347,8 @@ describe('one set form for both old and new trainees',()=>{
     expect(find(view,p=>p.label==='重量'&&p.unit)?.props).toMatchObject({value:30,unit:'kg 每侧'})
     expect(find(view,p=>p.label==='次数'&&p.unit).props.value).toBe(8)
     expect(find(view,p=>p['aria-label']==='计重方式')).toBeTruthy()
-    expect(button(view).props.children).toBe('保存第2组')
+    expect(button(view).props.children).toBe('保存')
+    expect(button(view).props['aria-label']).toBe('保存第2组')
     expect(JSON.stringify(env.store.document)).toBe(frozen)
   })
   it('never chooses a named machine from an earlier session without explicit choice',()=>{

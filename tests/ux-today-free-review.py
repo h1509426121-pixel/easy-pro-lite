@@ -65,7 +65,7 @@ try:
       p.get_by_role('button',name='平板杠铃卧推，查看已记录组').first.click()
       p.locator('.record-list .record').first.click()
       p.locator('.metric-input').first.fill('40')
-      expect(p.locator('.set-save')).to_have_text('保存第1组')
+      expect(p.locator('.set-save')).to_have_text('保存')
       p.locator('.set-save').click()
       p.wait_for_function("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets[0].weight===40")
       p.reload()
