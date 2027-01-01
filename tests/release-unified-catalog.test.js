@@ -20,7 +20,7 @@ describe('release catalog scope',()=>{
    m.bindDocumentLegacyMovements(doc)
    const modern=doc===generic
    const options=m.movementOptions([],{gymMode:modern?'generic':'mapped'})
-   expect(options.length).toBe(modern?105:98)
+   expect(options.length).toBe(modern?106:99)
    for(const [eq,[slug,mode]] of Object.entries(confirmed)){
     const raw='equipment:'+eq,canonical='preset:'+slug
     expect(m.canonicalMovementId(raw)).toBe(modern?canonical:raw)
@@ -63,8 +63,8 @@ describe('release catalog scope',()=>{
   expect(setReference(rows,{profileId:'new',movementId:canonical,equipmentId:'eq-11',mode:'plates',day}).aligned).toBeNull()
  })
  it('existing builds and trial build keep their established flag behavior',async()=>{
-  const off=await setup({release:false});off.bindDocumentLegacyMovements(generic);expect(off.movementOptions([],{gymMode:'generic'})).toHaveLength(98)
-  const trial=await setup({release:false,trial:true});trial.bindDocumentLegacyMovements(mapped);expect(trial.movementOptions()).toHaveLength(105)
+  const off=await setup({release:false});off.bindDocumentLegacyMovements(generic);expect(off.movementOptions([],{gymMode:'generic'})).toHaveLength(99)
+  const trial=await setup({release:false,trial:true});trial.bindDocumentLegacyMovements(mapped);expect(trial.movementOptions()).toHaveLength(106)
  })
 })
 

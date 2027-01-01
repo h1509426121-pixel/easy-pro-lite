@@ -195,5 +195,33 @@ try{
   for(const row of legacyRows)assert.deepEqual(saved.rows.find(r=>r.id===row.id).value,row.value)
   for(const m of catalog)assert(saved.rows.some(r=>r.value?.movementId===m.id&&r.value?.movementName===m.name&&r.value?.mode===m.mode&&r.value?.perSide===m.perSide&&r.value?.day===time.today))
  })
- console.log('STAGE2 V2 SQL LOCAL 8/8 PASS')
+ await step('incline dumbbell curl: narrow catalogue extension and owner/ACL checks',async()=>{
+  await db.exec('reset role')
+  const funcs=async()=>(await db.query("select p.oid::text oid,p.oid::regprocedure::text name,pg_get_functiondef(p.oid) def,p.proacl,p.prosecdef,p.provolatile,p.proconfig,p.proowner from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('easy_stage2_private','easy_private','public') and p.prokind='f' order by p.oid::regprocedure::text")).rows
+  const before=await funcs(),migration=await read('../../scripts/sql/easy_stage2_catalog_incline_curl.sql')
+  await db.exec(migration);const after=await funcs()
+  const changed=['easy_stage2_private.public_movement_name(text)','easy_stage2_private.station_supports(text,text)','easy_stage2_private.checked_load_context(jsonb)']
+  assert.deepEqual(before.map(({def,...fields})=>fields),after.map(({def,...fields})=>fields))
+  assert.deepEqual(before.filter(r=>!changed.includes(r.name)),after.filter(r=>!changed.includes(r.name)))
+  for(const sig of changed)assert.notEqual(before.find(r=>r.name===sig).def,after.find(r=>r.name===sig).def)
+  await db.exec(migration);assert.deepEqual(await funcs(),after)
+  const id='preset:dumbbell-incline-curl',scalar=async(sql,args=[])=>(await db.query(sql,args)).rows[0].v
+  assert.equal(await scalar('select easy_stage2_private.public_movement_name($1) v',[id]),'上斜哑铃弯举')
+  for(const station of ['eq-31','eq-33c'])assert.equal(await scalar('select easy_stage2_private.station_supports($1,$2) v',[station,id]),true)
+  assert.equal(await scalar('select easy_stage2_private.station_supports($1,$2) v',['eq-20',id]),false)
+  assert.equal(await scalar('select easy_stage2_private.training_key($1) v',[id]),id)
+  assert.equal(await scalar('select easy_stage2_private.checked_load_context($1::jsonb) v',[JSON.stringify({movementId:id,mode:'dumbbell',equipmentId:'',loadContext:'standard-free-weight'})]),'standard-free-weight')
+  await as(B)
+  const pull=(await db.query("select public.easy_v4_lite_sync_pull('0',null) r")).rows[0].r
+  const scheme=pull.rows.find(r=>r.kind==='scheme'&&r.value?.active)
+  assert(scheme)
+  assert.equal((await push(B,13,[change('scheme',scheme.id,{...scheme.value,days:{[time.weekday]:{isFreeDay:false,moves:[{id,name:'上斜哑铃弯举',pointId:'eq-33c',target:'3组'}]}}},scheme.revision)])).status,'applied')
+  const payload={day:time.today,movementId:id,movementName:'上斜哑铃弯举',equipmentId:'eq-33c',weight:10,reps:10,mode:'dumbbell',perSide:false,note:'',planIntentVersion:1,planSlotId:JSON.stringify([scheme.id,time.weekday,id])}
+  await as(C);await assert.rejects(()=>rpc('submit_v2',[B,'incline-unauthorized',JSON.stringify(payload)]))
+  await as(A);await assert.rejects(()=>rpc('submit_v2',[B,'incline-wrong-station',JSON.stringify({...payload,equipmentId:'eq-20'})]),/INVALID_LITE_EQUIPMENT/)
+  assert.equal((await rpc('submit_v2',[B,'incline-curl-synthetic',JSON.stringify(payload)])).duplicate,false)
+  await as(B);const saved=(await db.query("select public.easy_v4_lite_sync_pull('0',null) r")).rows[0].r
+  assert(saved.rows.some(r=>r.value?.movementId===id&&r.value?.equipmentId==='eq-33c'&&r.value?.mode==='dumbbell'&&r.value?.weight===10))
+ })
+ console.log('STAGE2 V2 SQL LOCAL 9/9 PASS')
 }finally{await db.close()}

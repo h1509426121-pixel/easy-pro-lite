@@ -142,6 +142,7 @@ export const PRESET_MUSCLE_MAP = Object.freeze({
   // Arms
   'preset:barbell-curl': m(['肱二头肌'], ['肱肌', '前臂']),
   'preset:dumbbell-curl': m(['肱二头肌'], ['肱肌', '前臂']),
+  'preset:dumbbell-incline-curl': m(['肱二头肌'], ['肱肌', '前臂']),
   'preset:machine-curl': m(['肱二头肌'], ['肱肌', '前臂']),
   'preset:cable-curl': m(['肱二头肌'], ['肱肌', '前臂']),
   'preset:hammer-curl': m(['肱肌', '肱二头肌'], ['前臂']),

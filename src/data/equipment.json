@@ -1307,6 +1307,7 @@
       "suggestedMoves": [
         "dumbbell-shoulder-press",
         "dumbbell-curl",
+        "dumbbell-incline-curl",
         "hammer-curl",
         "dumbbell-extension",
         "dumbbell-bench-press",
@@ -1424,6 +1425,7 @@
         "dumbbell-shoulder-press",
         "dumbbell-bench-press",
         "dumbbell-incline-press",
+        "dumbbell-incline-curl",
         "prone-row",
         "db-reverse",
         "dumbbell-row"

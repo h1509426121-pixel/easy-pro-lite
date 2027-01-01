@@ -107,6 +107,7 @@ const MOVE_MUSCLES = {
   'preset:machine-reverse-fly': '三角肌后束',
   'preset:dumbbell-shoulder-press': '三角肌、肱三头肌',
   'preset:dumbbell-curl': '肱二头肌',
+  'preset:dumbbell-incline-curl': '肱二头肌',
   'preset:hammer-curl': '肱肌、肱桡肌、肱二头肌',
   'preset:dumbbell-extension': '肱三头肌',
   'preset:dumbbell-bench-press': '胸大肌、肱三头肌',
@@ -299,7 +300,7 @@ export const patterns = [
   ['hip-abduction','cable-abduction'], ['hip-adduction'], ['leg-extension'],
   ['smith-calf','equipment:eq-12'],
   ['triceps-pushdown','rope-extension','dumbbell-extension','equipment:eq-02'],
-  ['dumbbell-curl','barbell-curl','hammer-curl','machine-curl','cable-curl','rope-curl','equipment:eq-33b'],
+  ['dumbbell-curl','dumbbell-incline-curl','barbell-curl','hammer-curl','machine-curl','cable-curl','rope-curl','equipment:eq-33b'],
   ['smith-romanian-deadlift','dumbbell-romanian-deadlift','deadlift'],
   ['smith-incline','dumbbell-incline-press'],
 ].map(group => group.map(id => canonicalMovementId(id.includes(':') ? id : 'preset:' + id)))

@@ -87,6 +87,14 @@
       "mode": "dumbbell"
     },
     {
+      "id": "preset:dumbbell-incline-curl",
+      "name": "上斜哑铃弯举",
+      "mode": "dumbbell",
+      "part": "臂",
+      "muscles": "肱二头肌",
+      "aliases": ["上斜弯举", "斜板哑铃弯举", "Incline Dumbbell Curl"]
+    },
+    {
       "id": "preset:dumbbell-bench-press",
       "name": "平板哑铃卧推",
       "mode": "dumbbell"

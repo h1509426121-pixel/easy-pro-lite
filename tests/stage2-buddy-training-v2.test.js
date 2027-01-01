@@ -32,22 +32,25 @@ it('candidate SQL public movement key/name and station tables equal JS catalogue
  const choices=trainingMovementOptions([],{document})
  const sql=readFileSync(new URL('../scripts/sql/easy_stage2_buddy_training_v2.sql',import.meta.url),'utf8')
  const migration=readFileSync(new URL('../scripts/sql/easy_stage2_training_catalog_extension.sql',import.meta.url),'utf8')
- const current=readFileSync(new URL('../scripts/sql/easy_stage2_catalog_eq35_rope_crunch.sql',import.meta.url),'utf8')
+ const prior=readFileSync(new URL('../scripts/sql/easy_stage2_catalog_eq35_rope_crunch.sql',import.meta.url),'utf8')
+ const current=readFileSync(new URL('../scripts/sql/easy_stage2_catalog_incline_curl.sql',import.meta.url),'utf8')
  const literal=x=>"'"+x.replace(/'/g,"''")+"'"
  const names=sql.split('select case easy_stage2_private.training_key(mid) ')[1].split(' else null end')[0]
- expect(choices).toHaveLength(117)
+ expect(choices).toHaveLength(118)
  expect((names.match(/ when |^when /g)||[]).length).toBe(104)
  const extendedNames=migration.split('select case easy_stage2_private.training_key(mid) ')[1].split(' else null end')[0]
  expect((extendedNames.match(/ when |^when /g)||[]).length).toBe(116)
  const currentNames=current.split('select case easy_stage2_private.training_key(mid) ')[1].split(' else null end')[0]
- expect((currentNames.match(/ when |^when /g)||[]).length).toBe(117)
- expect(currentNames.replace(" when 'preset:rope-crunch' then '绳索卷腹'",'')).toEqual(extendedNames)
+ expect((currentNames.match(/ when |^when /g)||[]).length).toBe(118)
+ const priorNames=prior.split('select case easy_stage2_private.training_key(mid) ')[1].split(' else null end')[0]
+ expect(currentNames.replace(" when 'preset:dumbbell-incline-curl' then '上斜哑铃弯举'",'')).toEqual(priorNames)
+ expect(priorNames.replace(" when 'preset:rope-crunch' then '绳索卷腹'",'')).toEqual(extendedNames)
  expect(TRAINING_PRESETS).toHaveLength(12)
  const legacyIds=new Set(TRAINING_PRESETS.map(p=>p.id))
  for(const row of choices){
   const expected='when '+literal(trainingMovementKey(row.id,document))+' then '+literal(row.name)
   expect(currentNames).toContain(expected)
-  if(row.id!=='preset:rope-crunch'){
+  if(!['preset:rope-crunch','preset:dumbbell-incline-curl'].includes(row.id)){
    expect(extendedNames).toContain(expected)
    if(!legacyIds.has(row.id))expect(names).toContain(expected)
   }
@@ -64,7 +67,8 @@ it('candidate SQL public movement key/name and station tables equal JS catalogue
  expect(trainingMovementKey('preset:rope-crunch',document)).toBe('preset:rope-crunch')
  expect(trainingMovementKey('preset:cable-crunch',document)).toBe('preset:cable-crunch')
  expect(sql).toContain("when 'equipment:eq-35' then 'preset:pec-deck-fly'")
- expect(current).not.toMatch(/create or replace function easy_stage2_private\.(training_key|checked_load_context)/)
+ expect(current).not.toMatch(/create or replace function easy_stage2_private\.training_key/)
+ expect(prior).not.toMatch(/create or replace function easy_stage2_private\.(training_key|checked_load_context)/)
  expect(trainingMovementKey('equipment:eq-26',document)).toBe('preset:leg-press')
  for(const item of ['eq-11','eq-41','eq-12','eq-16','eq-37']){
   expect(sql).toContain('when '+literal('equipment:'+item)+' then '+literal(trainingMovementKey('equipment:'+item,document)))

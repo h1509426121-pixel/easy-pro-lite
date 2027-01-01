@@ -142,9 +142,9 @@ describe('训练数据基础设施 v2', () => {
     expect(assisted.effectiveBodyweightKg).toBe(45)
   })
 
-  it('动作肌群映射：全部 110 个内置动作均有主辅映射，主辅分离不重复累计总组数', () => {
+  it('动作肌群映射：全部 111 个内置动作均有主辅映射，主辅分离不重复累计总组数', () => {
     const allIds = [...presetsData.presets, ...presetsData.genericPresets, ...presetsData.trainingPresets].map(p => p.id)
-    expect(allIds.length).toBe(110)
+    expect(allIds.length).toBe(111)
     const missing = allIds.filter(id => !PRESET_MUSCLE_MAP[id])
     expect(missing).toEqual([])
 
