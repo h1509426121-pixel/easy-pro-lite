@@ -28,7 +28,7 @@ export default function AccountBackupRestore({service,pointerFocus,onPointerDown
    try{
      if(latest.current.onRestoreAccountBackup(review.parsed)!==true)throw Error('未能恢复备份，请重新核对。')
      const count=review.parsed.summary.added
-     setReview(null);setMessage('已补入 '+count+' 项。核对后可恢复同步。')
+     setReview(null);setMessage('已补入 '+count+' 项。核对后可恢复账号同步。')
    }catch(e){setReview(null);setError(e?.message||'未能恢复备份，请重新选择文件。')}
    finally{working.current=false;setBusy(false)}
  }
@@ -46,8 +46,8 @@ export default function AccountBackupRestore({service,pointerFocus,onPointerDown
    </label>
    {review&&<div className="backup-controls stack account-backup-review" role="group" aria-label="恢复前请确认">
      <p className="t-head">恢复前请确认</p>
-     <p className="t-sub backup-risk">仅补缺，不覆盖。核对后恢复同步。</p>
-     <p className="t-sub">文件：{review.name}</p>
+     <p className="t-sub backup-risk">仅补入缺失记录，不覆盖。核对后可恢复账号同步。</p>
+     <details className="backup-filename"><summary className="text-btn">查看文件名<Icon name="chevronDown" size={14}/></summary><p className="t-sub">{review.name}</p></details>
      <p>{summary.added?'可补入：'+parts.join('、'):'没有需要补入的新记录。'}</p>
      {summary.conflicts>0&&<p className="t-sub">{summary.conflicts} 项内容不同，保留当前记录。</p>}
      {summary.deleted>0&&<p className="t-sub">{summary.deleted} 项已删除，未恢复。</p>}

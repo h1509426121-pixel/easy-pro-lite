@@ -78,8 +78,8 @@ describe('AI 计划粘贴解析', () => {
   })
 
   it('没有 JSON 或没有 days / moves 时给出可读错误', () => {
-    expect(parsePlanText('今天练胸').error).toContain('没有识别到 JSON')
-    expect(parsePlanText('{"foo":1}').error).toContain('没有识别到计划内容')
+    expect(parsePlanText('今天练胸').error).toContain('没有识别到计划')
+    expect(parsePlanText('{"foo":1}').error).toContain('请粘贴完整的周计划或单日计划')
   })
 })
 

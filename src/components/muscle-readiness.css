@@ -88,3 +88,17 @@
 .mr-stats-label { margin-top:9px; }
 .mr-stats.mr-stats-compact { grid-template-columns:repeat(2,minmax(0,1fr)); margin:6px 0; padding:9px 0; }
 .mr-detail-advanced .mr-trends { margin-top:12px; }
+
+/* Keep selected-muscle status readable beside the heading, with room to wrap. */
+.mr-detail .mr-state { margin-right: auto; flex:none; }
+.mr-detail .mr-evidence { padding:2px 0 8px; }
+.mr-detail .mr-evidence p { margin-bottom:4px; }
+.mr-detail .mr-performance-advanced > summary { justify-content:space-between; min-height:44px; }
+.mr-notices { margin:8px 0; }
+.mr-notices p + p { margin-top:4px; }
+.mr-detail-advanced > summary,.mr-method > summary { min-height:44px; }
+.mr-panel .mr-method > .more { border-top:1px solid var(--line); }
+.mr-training-summary { display:grid; gap:8px; margin:0 0 10px; }
+.mr-training-summary > div { display:flex; align-items:baseline; gap:8px; justify-content:space-between; }
+.mr-training-summary dt,.mr-training-summary dd { color:var(--ink-2); font-size:var(--fs-sub); margin:0; }
+.mr-training-summary dd {color:var(--ink); font-weight:600; white-space:nowrap;}

@@ -174,7 +174,7 @@ function EmptyProfiles() {
   return (
     <main className="page-inner stack">
       <h1 className="t-title">没有可用的训练人</h1>
-      <p className="t-sub">没有可显示的训练档案。你可以新建本机训练人，已删除的档案不会恢复。</p>
+      <p className="t-sub">已删除的档案不会恢复。</p>
       <button type="button" className="btn btn-primary" onClick={createLocal}>{cloud.roomKey ? '断开同步并新建本机训练人' : '新建本机训练人'}</button>
       {orphanRecoveryMessage(current) && <p role="status">{orphanRecoveryMessage(current)}</p>}
       <ReadableBackupButton trainingDocument={current} />

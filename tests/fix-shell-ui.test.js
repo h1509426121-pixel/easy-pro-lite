@@ -14,6 +14,8 @@ it('零训练人不会白屏、不会因渲染复活旧档案，提供显式新�
   saveDocument(storage, doc)
   const html = renderToStaticMarkup(h(StoreProvider, {storage}, h(App)))
   expect(html).toContain('没有可用的训练人')
+  expect(html).not.toContain('没有可显示的训练档案')
+  expect(html).toContain('已删除的档案不会恢复')
   expect(html).toContain('新建本机训练人')
   expect(html).not.toContain('switch-pill')
 })

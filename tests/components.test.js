@@ -406,7 +406,7 @@ describe('数据页', () => {
     expect(html).not.toContain('其他运动')
   })
 
-  it('近期进步：数字与单位分两栏对齐；身体数据缺失只写「—」不带单位', () => {
+  it('近期进步：数字与单位分两栏对齐；身体数据未记录指标不占位', () => {
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), seeded())
     // 数字右对齐到固定宽度、单位从同一处起头：行与行之间两栏各自成列
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
@@ -417,7 +417,7 @@ describe('数据页', () => {
     expect(css).toContain('font-size: var(--fs-sub); font-weight: 400; text-align: left;')
     // 有数据的指标才带单位；没记录过只写「—」
     expect(html).toContain('<strong>70</strong><span>kg</span>')
-    expect(html).toContain('<strong>—</strong></p>')
+    expect(html).not.toContain('<strong>—</strong></p>')
     expect(html).not.toContain('<strong>—</strong><span>')
     // 入口行与卡片内容左右对齐，不再比标题多缩进 4px
     expect(css).toContain('min-height: var(--tap); margin-top: 8px; padding: 0; background: none;')
@@ -515,11 +515,11 @@ describe('数据页', () => {
     expect(historyDaysSpy).not.toHaveBeenCalled()
   })
 
-  it('身体数据类型全部可见，骨骼肌缩短显示但保留完整可访问名称', () => {
+  it('身体数据默认保留三项核心指标，额外指标按需查看', () => {
     const bodyLayers = { ...layers, isOpen: (key) => key === 'bodyDetail' }
     const html = render(h(DataSheets, { layers: bodyLayers }), seeded())
     expect(html).toContain('class="chips chips--metrics"')
-    expect(html.match(/class="chip(?: is-active)?"/g)).toHaveLength(6)
+    expect(html.match(/class="chip(?: is-active)?"/g)).toHaveLength(3)
     expect(html).toContain('aria-label="骨骼肌量" aria-pressed="false">骨骼肌</button>')
   })
 
@@ -560,7 +560,7 @@ describe('数据页', () => {
     const openAll = { open: noop, close: noop, isOpen: () => true }
     const chart = { set: { id: 's1', movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total', day: '2026-12-10' } }
     const html = render(h(DataSheets, { layers: openAll, chart, onCloseChart: noop, onOpenSet: noop, onOpenSport: noop, onOpenBody: noop }), document)
-    expect(html).toContain('仅显示同器械、同计重方式的记录，另有 1 组未合并')
+    expect(html).toContain('另有 1 组不同条件的记录')
   })
 
   it('近期进步默认只列最近 5 条，顶部全部进入详情，展示同一范围的完整记录', () => {
@@ -633,8 +633,8 @@ describe('弹层', () => {
   it('记组：没有同条件记录时，展示其他器械的历史，但不能一键复制', () => {
     // 卧推只在 eq-29 上练过；现在在 eq-28 上记，没有可对齐的记录
     const html = render(h(SetSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-28', day: DAY }, onClose: noop, onReplace: noop }), seeded())
-    expect(html).toContain('上次没有同条件记录')
-    expect(html).toContain('其他器械 · 仅供参考')
+    expect(html).not.toContain('上次没有同条件记录')
+    expect(html).toContain('其他器械，仅供参考')
     expect(html).toContain('45 kg 总重 × 10 次')
     expect(html).not.toContain('fill-btn')
     expect(html).not.toContain('value="45"')
@@ -2084,7 +2084,7 @@ describe('真实日期与小而美设计', () => {
     expect(html).toContain('body-shared-date')
     expect(html).not.toContain('class="body-date"')
     const empty=render(h(DataPage,{}),newDeviceDocument())
-    expect(empty).toContain('还没有身体数据')
+    expect(empty).toContain('还没有手动记录')
     expect(empty).not.toContain('body-cell')
   })
   it('预设运动不重复显示项目名称输入框，自定义旧记录仍可修改', () => {

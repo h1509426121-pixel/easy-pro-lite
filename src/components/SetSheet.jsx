@@ -363,7 +363,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
     activeIds: active?.day === draft.day ? active.ids : [],
   }), [document.sets, ownerId, movementId, draft.equipmentId, draft.loadContext, draft.mode,
     draft.perSide, draft.day, editing?.id, ref.aligned, active])
-  const historyHintLabel = historyHint && (comparableLoad(historyHint) && comparableLoad({...draft, movementId}) ? '其他器械 · 仅供参考' : '器械未确认 · 仅供参考')
+  const historyHintLabel = historyHint && (comparableLoad(historyHint) && comparableLoad({...draft, movementId}) ? '其他器械，仅供参考' : '器械未确认，仅供参考')
   const weighted = isWeightedMode(draft.mode)
   const weight = weighted ? parseEntryNumber(draft.weight) : null
   const reps = parseEntryNumber(draft.reps, true)
@@ -564,7 +564,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
             <span className="ref-bar-right"><strong>{describeSet(ref.aligned)}{hasUncertainLoadNote(ref.aligned)?' · 待确认':''}</strong></span>
           </div>)}
           {historyHint && <div className="ref-bar ref-static ref-readonly">
-            <span>{!generic && draft.equipmentId ? '上次没有同条件记录 · ' : ''}{shortDate(historyHint.day)} · {historyHintLabel}</span>
+            <span>{shortDate(historyHint.day)} · {historyHintLabel}</span>
             <span className="ref-bar-right"><strong>{describeSet(historyHint, {explicitTotal:true})}{hasUncertainLoadNote(historyHint) ? ' · 待确认' : ''}</strong></span>
           </div>}
           {weighted && (

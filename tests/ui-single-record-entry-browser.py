@@ -16,7 +16,7 @@ class SingleEntry(unittest.TestCase):
             for theme in themes:
                 for planned in [True,False]:
                     with self.subTest(width=width,theme=theme,planned=planned):
-                        p=self.browser.new_page(viewport={'width':width,'height':844},is_mobile=True,has_touch=True,color_scheme=theme)
+                        p=self.browser.new_page(viewport={'width':width,'height':844},is_mobile=True,has_touch=True,color_scheme=theme,timezone_id='Asia/Shanghai')
                         p.route('**/*',lambda r:r.continue_() if r.request.url.startswith(self.url) else r.abort())
                         p.clock.set_fixed_time('2026-12-28T09:00:00+08:00')
                         p.set_default_timeout(3000)

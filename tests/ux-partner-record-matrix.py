@@ -90,7 +90,7 @@ try:
    p.get_by_role('button',name='提交一组').click();expect(p.get_by_text('本组已提交',exact=False)).to_be_visible();assert records(p)[0][2]['weight'] is None and records(p)[0][2]['reps']==8
   case('MB07','switch from weighted to bodyweight cannot retain hidden weight',mode)
   def custom(p):
-   p.get_by_role('button',name='选择动作').click();p.get_by_label('搜索动作').fill('专项验收甲九');p.get_by_role('button',name='新增并选择 “专项验收甲九”').click();fill(p,'7.25','11');p.get_by_role('button',name='提交一组').click()
+   p.get_by_role('button',name='选择动作').click();p.get_by_label('搜索动作').fill('专项验收甲九');p.get_by_role('button',name='新建并选择').click();fill(p,'7.25','11');p.get_by_role('button',name='提交一组').click()
    expect(p.get_by_text('本组已提交',exact=False)).to_be_visible();r=records(p)[0][2];assert r['movementId'].startswith('custom:') and r['movementName']=='专项验收甲九' and r['weight']==7.25
   case('MB08','custom action preserves exact newly entered name and weight',custom)
   def busy(p):
@@ -101,7 +101,7 @@ try:
   def retry(p):
    move(p);fill(p,'14.5','6');p.get_by_role('button',name='提交一组').click();expect(p.get_by_role('button',name='重试确认本组')).to_be_visible()
    assert all(metrics(p).nth(i).is_disabled() for i in range(metrics(p).count()))
-   expect(p.get_by_role('button',name='选择动作')).to_be_disabled();p.get_by_role('button',name='重试确认本组').click();expect(p.get_by_text('本组此前已收到',exact=False)).to_be_visible()
+   expect(p.get_by_role('button',name='选择动作')).to_be_disabled();p.get_by_role('button',name='重试确认本组').click();expect(p.get_by_text('原记录已确认，未重复提交。',exact=True)).to_be_visible()
    calls=records(p);assert len(calls)==2 and calls[0]==calls[1]
   case('MB10','uncertain acknowledgement locks old values and retries identical group',retry,375,'?failure=1')
   b.close();print('RESULT',sum(ok for _,ok,_ in results),'/',len(results),'page errors',errors,flush=True)

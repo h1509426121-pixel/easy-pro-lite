@@ -1,5 +1,5 @@
 import { historyTitle } from '../core/trainingTitle.js'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
 import { listDate, localDate, shortDate } from '../core/date.js'
 import { datedProfileRows } from '../core/dataDates.js'
@@ -7,15 +7,15 @@ import { isPendingTrainingSet } from '../core/dataProgress.js'
 import { sameEntry } from '../core/entryDraft.js'
 import { equipmentLabel } from '../core/equipment.js'
 import { movementSeries } from '../core/growth.js'
-import { comparableLoad, equipmentContextKey, loadContextLabel, loadContextOf } from '../core/loadContext.js'
-import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, isDistance, isTimed, isWeightedMode, modeLabel, movementName } from '../core/movements.js'
+import { comparableLoad, equipmentContextKey, hasUncertainLoadNote, loadContextLabel, loadContextOf } from '../core/loadContext.js'
+import { EQUIPMENT_BY_ID, canonicalMovementId, isDistance, isTimed, isWeightedMode, modeLabel, movementName } from '../core/movements.js'
 import { withoutRecord } from '../core/schema.js'
 import { historyDays } from '../core/stats.js'
-import { orderedSetOrdinals } from '../core/setReference.js'
+import { listSessionOverrides } from '../core/healthStore.js'
 import { groupTrainingSessions } from '../core/trainingSessionTiming.js'
 import { formatClockTime, setMetaSuffix } from '../core/trainingMetricsMeta.js'
 import { useStore } from '../state/StoreContext.jsx'
-import { BODY_FIELDS } from './BodySheet.jsx'
+import { BODY_FIELDS, EXTRA_BODY_NUMERIC_FIELDS } from './BodySheet.jsx'
 import ChipGroup from './ChipGroup.jsx'
 import GrowthList, { recentGrowth, growthDimensionsText } from './GrowthList.jsx'
 import Icon from './Icon.jsx'
@@ -23,10 +23,11 @@ import LineChart from './LineChart.jsx'
 import MascotIllustration from './MascotIllustration.jsx'
 import MonthCalendar, { MonthNavigation } from './MonthCalendar.jsx'
 import { Sheet } from './Sheet.jsx'
-import { movementContextText, movementListLabels, displayNumber } from './recordPresentation.js'
+import { movementContextText, movementListLabels, displayNumber, historyRecordRuns, historySetText, recordWeightUnit, rawWeightUnitLabel, trendRowsForUnit } from './recordPresentation.js'
+import { BodyAnalysisPanel, HistoricalDayPanel, StrengthPerformancePanel } from './RecoveryAnalysisPanels.jsx'
 
 const bodyParts = (stat) =>
-  BODY_FIELDS.filter(({ key }) => Number.isFinite(stat[key])).map(({ key, label }) => [label.replace(/（.*）/, ''), stat[key]])
+  [...BODY_FIELDS, ...EXTRA_BODY_NUMERIC_FIELDS].filter(({ key }) => Number.isFinite(stat[key])).map(({ key, label }) => [label.replace(/（.*）/, ''), stat[key], unitOf(label)])
 
 /** 一行身体数据：标签退成次级，只把数值加粗；六项填满时自然换行，不截断。 */
 function BodyValues({ stat, compact = false }) {
@@ -35,10 +36,10 @@ function BodyValues({ stat, compact = false }) {
   const parts = compact && core.length ? core : all
   if (!parts.length) return '未填数值'
   // 分隔点跟在上一项后面、下一项前面补一个空格：行中读作「体重 72 · 体脂率 16」，换行时点不会跑到行首。
-  return <>{parts.map(([label, value], index) => (
+  return <>{parts.map(([label, value, unit], index) => (
     <span key={label}>
       {index ? ' ' : ''}
-      {label} <strong>{displayNumber(value)}</strong>
+      {label} <strong>{displayNumber(value)} {unit}</strong>
       {index < parts.length - 1 ? ' ·' : ''}
     </span>
   ))}{compact && all.length>parts.length && <span className="body-more-indicator">另 {all.length-parts.length} 项</span>}</>
@@ -47,7 +48,7 @@ function BodyValues({ stat, compact = false }) {
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
 
 /** 重量曲线的单位跟着计重方式走：挂片按每侧、哑铃按每只，和记组弹层、进步列表的写法一致。 */
-export const weightUnit = (mode) => (mode === 'plates' ? ' kg/侧' : mode === 'dumbbell' ? ' kg/只' : ' kg')
+export const weightUnit = (mode, rawUnit='kg') => ` ${rawWeightUnitLabel(rawUnit)}${mode === 'plates' ? '/侧' : mode === 'dumbbell' ? '/只' : ''}`
 
 /** 选中的指标记着是谁选的：换了训练人，旧选择作废，回到默认的体重。 */
 export const metricFor = (state, profileId) => (state.profileId === profileId ? state.value : 'weight')
@@ -101,6 +102,19 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const historyShown = shown('history')
   const chartShown = Boolean(chart) && shown('chart')
   const growthShown = shown('growth')
+  const [historyOverrides, setHistoryOverrides] = useState(null)
+  useEffect(() => {
+    if (!historyShown) return
+    let active = true
+    const owner = profile.id
+    listSessionOverrides(owner).then(overrides => {
+      if (active) setHistoryOverrides({owner, overrides})
+    }).catch(() => {
+      if (active) setHistoryOverrides(null)
+    })
+    return () => { active = false }
+  }, [historyShown,profile.id])
+  const sessionOverrides = historyOverrides?.owner === profile.id ? historyOverrides.overrides : undefined
   const today = localDate()
   // 弹层关闭时不扫描对应数据；全部进步打开才计算完整详情。
   const needsSets = chartShown || growthShown || historyShown
@@ -115,8 +129,14 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const currentBodyStats = useMemo(() => bodyStats.filter(stat => stat.day <= today), [bodyStats, today])
   // 选中项都记着是谁选的：换训练人后旧选择作废（指标回到体重、删除确认清掉、月历回到最近有记录的那个月）。
   const [metricState, setMetricState] = useState({ profileId: profile.id, value: 'weight' })
-  const metric = metricFor(metricState, profile.id)
+  const chosenMetric = metricFor(metricState, profile.id)
+  const bodyMetricFields = [...BODY_FIELDS.slice(0, 3), ...[...BODY_FIELDS.slice(3), ...EXTRA_BODY_NUMERIC_FIELDS].filter(field => bodyStats.some(stat => Number.isFinite(stat[field.key])))]
+  const metric = bodyMetricFields.some(field => field.key === chosenMetric) ? chosenMetric : 'weight'
   const setMetric = (value) => setMetricState({ profileId: profile.id, value })
+  const [extraMetricsState, setExtraMetricsState] = useState({profileId:profile.id, open:false})
+  const extraMetrics = extraMetricsState.profileId === profile.id && extraMetricsState.open
+  const setExtraMetrics = open => setExtraMetricsState({profileId:profile.id, open})
+  const expandedMetrics = extraMetrics || bodyMetricFields.slice(3).some(field => field.key === metric)
   // 从次数进步进入时默认看次数，而非残留上一个动作的重量曲线。每次打开独立记住手动切换。
   const chartSelection = `${profile.id}:${chart?.nonce ?? ''}:${chart?.set.id ?? ''}:${chart?.type ?? ''}`
   const [weightState, setWeightState] = useState({ selection: '', value: 'weight' })
@@ -192,7 +212,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
     })
   }
 
-  const metricLabel = BODY_FIELDS.find((field) => field.key === metric).label
+  const metricLabel = bodyMetricFields.find((field) => field.key === metric).label
   const latest = currentBodyStats.find((stat) => Number.isFinite(stat[metric]))
   const bodyPoints = currentBodyStats
     .filter((stat) => Number.isFinite(stat[metric]))
@@ -205,6 +225,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const chartKey = canChartWeight ? weightMetric : 'reps'
   // 只画打开这条记录的计重方式：同一动作换了计重方式就是另一条曲线（杠铃 60 kg 与哑铃 20 kg/只混画会像暴跌）。
   const chartMode = chart?.set.mode || ''
+  const chartRawUnit = recordWeightUnit(chart?.set)
   // 从进步卡进入时先显示与卡片相同的可比口径；切换指标仍可查看普通趋势。
   const comparison = chart?.type && chartKey === chartDefaultMetric(chart)
   // Comparable load is a property of the recorded context, not of the profile or map setting.
@@ -212,7 +233,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const displayChartName = chart ? (['自定义动作','未命名动作',''].includes(movementName(chart.set.movementId, document.movements)) ? chart.set.movementName || movementName(chart.set.movementId, document.movements) : movementName(chart.set.movementId, document.movements)) : ''
   const comparisonBasis = comparison ? chart.basis ?? null : null
   const chartPoints = chartShown
-    ? movementSeries(sets, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey, equipmentId: chart.set.equipmentId || '', loadContext: loadContextOf(chart.set), perSide: Boolean(chart.set.perSide), basis: comparisonBasis, eligibleOnly: Boolean(comparison), end: chart.type ? today : '', timed }).map((point) => ({
+    ? movementSeries(trendRowsForUnit(sets,chart.set), { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey, equipmentId: chart.set.equipmentId || '', loadContext: loadContextOf(chart.set), perSide: Boolean(chart.set.perSide), basis: comparisonBasis, eligibleOnly: Boolean(comparison), end: chart.type ? today : '', timed }).map((point) => ({
         day: point.day,
         label: listDate(point.day, today),
         value: point.value,
@@ -221,7 +242,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
       }))
     : []
   const otherModeCount = chartShown
-    ? sets.filter((set) => (!chart.type || set.day <= today) && canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && (set.mode !== chartMode || equipmentContextKey(set) !== equipmentContextKey(chart.set) || Boolean(set.perSide) !== Boolean(chart.set.perSide))).length
+    ? sets.filter((set) => (!chart.type || set.day <= today) && canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && (set.mode !== chartMode || equipmentContextKey(set) !== equipmentContextKey(chart.set) || Boolean(set.perSide) !== Boolean(chart.set.perSide) || recordWeightUnit(set) !== chartRawUnit)).length
     : 0
 
   const removeBody = (id) => {
@@ -249,7 +270,15 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
           </header>
           <div className="sheet-body">
             <ChipGroup scrollFirst="auto" label="身体数据类型" variant="metrics" value={metric} onPick={setMetric}
-              items={BODY_FIELDS.map(({ key, label }) => ({ value: key, label: label.replace(/（.*）/, ''), shortLabel: key === 'skeletalMuscle' ? '骨骼肌' : undefined }))} />
+              items={bodyMetricFields.slice(0,3).map(({ key, label }) => ({ value: key, label: label.replace(/（.*）/, ''), shortLabel: key === 'skeletalMuscle' ? '骨骼肌' : undefined }))} />
+            {bodyMetricFields.length > 3 && <>
+              <button type="button" className="text-btn body-extra-toggle" aria-expanded={expandedMetrics} onClick={() => {
+                if (expandedMetrics) { setExtraMetrics(false); if (bodyMetricFields.slice(3).some(field => field.key === metric)) setMetric('weight') }
+                else setExtraMetrics(true)
+              }}>更多指标<Icon name="chevronDown" size={16}/></button>
+              {expandedMetrics && <ChipGroup scrollFirst="auto" label="更多身体指标" variant="metrics" value={metric} onPick={setMetric}
+                items={bodyMetricFields.slice(3).map(({key,label})=>({value:key,label:label.replace(/（.*）/, '')}))}/>}
+            </>}
             {latest && (
               <p className="metric-latest">
                 <strong className="t-display">{displayNumber(latest[metric])}</strong><span className="unit">{unitOf(metricLabel)}</span>
@@ -257,17 +286,21 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
               </p>
             )}
             {/* 最新值已经在上方用大数字写着，图上不再重复标一遍。 */}
-            <LineChart points={bodyPoints} emptyText={`还没有${metricLabel}记录`} markLast={false} />
+            <LineChart points={bodyPoints} unit={` ${unitOf(metricLabel)}`} emptyText={`暂无手动${metricLabel.replace(/（.*）/,'')}记录`} markLast={false} />
+            <BodyAnalysisPanel/>
             {deleteError && <p className="error" role="alert">{deleteError}</p>}
-            {bodyStats.length !== currentBodyStats.length && <p className="t-cap" role="status">未来日期记录未计入当前数值和趋势，可在下面修改。</p>}
-            {datedBody.invalid.length > 0 && <p className="t-cap" role="status">有 {datedBody.invalid.length} 条日期异常记录，未计入统计；保留原始内容，可导出备份核对。</p>}
+            {bodyStats.length !== currentBodyStats.length && <p className="t-cap" role="status">未来记录不计入趋势，可在下方修改。</p>}
+            {datedBody.invalid.length > 0 && <p className="t-cap" role="status">有 {datedBody.invalid.length} 条日期异常，未计入统计。可导出备份核对。</p>}
             {bodyStats.length > 0 && (
               <ul className="record-list body-history-list">
                 {bodyStats.map((stat) => (
                   <li key={stat.id}>
                     <button type="button" className="record body-history-row" data-confirm={confirmId === stat.id} onClick={() => onOpenBody({ id: stat.id, day: stat.day })}>
                       <span>{listDate(stat.day)}{stat.day > today && <span className="tag">未来日期</span>}</span>
-                      <span className="t-sub record-values">{Number.isFinite(stat[metric]) ? <strong>{displayNumber(stat[metric])} {unitOf(metricLabel)}</strong> : "—"}</span>{confirmId === stat.id && <span className="t-cap record-values"><BodyValues stat={stat} /></span>}
+                      <span className="t-sub record-values">{Number.isFinite(stat[metric]) ? <strong>{displayNumber(stat[metric])} {unitOf(metricLabel)}</strong> : (() => {
+                        const [fallback] = bodyParts(stat)
+                        return fallback ? <span>{fallback[0]} <strong>{displayNumber(fallback[1])} {fallback[2]}</strong></span> : '未填数值'
+                      })()}</span>{confirmId === stat.id && <span className="t-cap record-values"><BodyValues stat={stat} /></span>}
                     </button>
                     <button type="button" className={confirmId === stat.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => removeBody(stat.id)} aria-label={`删除 ${stat.day} 的身体数据`}>{confirmId === stat.id ? '确认删除' : <Icon name="trash" size={18} />}</button>
                   </li>
@@ -304,12 +337,15 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             </div>
           )}
           <div className={days.length ? 'sheet-body history-sheet-body' : 'sheet-body'} ref={historyBody}>
-            {invalidTrainingCount > 0 && <p className="t-cap" role="status">有 {invalidTrainingCount} 条训练记录日期异常，未计入统计；原始记录仍可导出。</p>}
+            {invalidTrainingCount > 0 && <p className="t-cap" role="status">有 {invalidTrainingCount} 条训练记录日期异常，未计入统计，可导出核对。</p>}
             {days.length === 0 ? (
-              <div className="empty-state">
-                <MascotIllustration mood="empty" size={72} />
-                <p>还没有训练记录</p>
-              </div>
+              <>
+                <div className="empty-state">
+                  <MascotIllustration mood="empty" size={72} />
+                  <p>还没有训练记录</p>
+                </div>
+                <HistoricalDayPanel/>
+              </>
             ) : year !== null ? (
               <HistoryMonthPicker year={year} month={month} minMonth={minMonth} maxMonth={maxMonth} recordedMonths={recordedMonths} onPick={setMonth} />
             ) : (
@@ -327,7 +363,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                     {openDays.has(entry.day) && (() => {
                       const labels = movementListLabels(entry.sets, document.movements)
                       const labelById = new Map(entry.sets.map((set,index)=>[set.id,labels[index]]))
-                      const daySessions = groupTrainingSessions(entry.sets, { profileId: profile.id }).filter(s => s.timeQuality !== 'unknown')
+                      const daySessions = groupTrainingSessions(entry.sets, { profileId: profile.id, sessionOverrides }).filter(s => s.timeQuality !== 'unknown')
                       const timedSummary = daySessions.map(s => {
                         const start = formatClockTime(s.firstAt, s.timezone)
                         const end = formatClockTime(s.lastAt, s.timezone)
@@ -337,23 +373,30 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                       <>
                         {timedSummary.length > 0 && <p className="t-cap" style={{ padding: '4px 12px 2px' }}>{timedSummary.join(' / ')}</p>}
                         <ul className="record-list">
-                        {orderedSetOrdinals(entry.sets).map(({set, ordinal}) => {
+                        {historyRecordRuns(entry.sets, { sessionOverrides }).map(run => {
+                          const grouped = run.rows.length > 1
+                          const { name: runName, context: runContext } = labelById.get(run.rows[0].set.id)
+                          return <Fragment key={run.rows[0].set.id}>
+                            {grouped && <li className="history-run-title"><span className="list-main"><strong>{runName}</strong>{runContext && <span className="t-cap data-context-label">{runContext}</span>}</span><span className="t-cap">{run.rows.some(({set})=>isPendingTrainingSet(set)) ? `${run.rows.length} 条记录` : `${run.rows.length} 组`}</span></li>}
+                            {run.rows.map(({set, ordinal}) => {
                           const item = EQUIPMENT_BY_ID[set.equipmentId]
                           const knownMovement = typeof set.movementId === 'string' && Boolean(set.movementId.trim())
                           const {name,context} = labelById.get(set.id)
                           const station = item ? equipmentLabel(item) : loadContextLabel(set)
                           const namedStation = item || loadContextOf(set).startsWith('machine:') ? station : ''
-                          const score = describeSet(set,{missingAsDash:true})
-                          const meta = setMetaSuffix({...set,recordSource:undefined})
+                          const score = historySetText(set)
+                          const meta = [setMetaSuffix({...set,recordSource:undefined}), set.setType === 'warmup' ? '热身' : '', isPendingTrainingSet(set) || hasUncertainLoadNote(set) ? '待核对' : '', set.note && !hasUncertainLoadNote(set) ? '有备注' : ''].filter(Boolean).join(' · ')
                           const editLabel = `编辑 ${set.day} 第 ${ordinal} 组，${name}，${score}${namedStation ? `，${namedStation}` : ''}`
                           return (
-                            <li key={set.id}>
+                            <li key={set.id} className={grouped ? "history-run-set" : undefined}>
                               <button type="button" className="record" disabled={!knownMovement} onClick={knownMovement ? () => onOpenSet({ editId: set.id, profileId: profile.id }) : undefined} aria-label={knownMovement ? editLabel : undefined}>
-                                <span className="list-main"><span className="list-title">{name}</span>{context && <span className="t-cap data-context-label">{context}</span>}</span>
+                                <span className="list-main"><span className="list-title">{grouped ? `第${ordinal}组` : name}</span>{!grouped && context && <span className="t-cap data-context-label">{context}</span>}</span>
                                 <span className="t-sub history-score">{score}{meta && <span className="t-cap history-score-meta">{meta}</span>}</span>
                               </button>
                             </li>
                           )
+                            })}
+                          </Fragment>
                         })}
                         {entry.sports.map((sport) => (
                           <li key={sport.id}>
@@ -369,6 +412,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                     })()}
                   </details>
                 ))}
+                <HistoricalDayPanel/>
               </>
             )}
           </div>
@@ -403,14 +447,14 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <p className="t-sub chart-context">{movementContextText(chart.set,{compact:true})}</p>
             {canChartWeight && (
               <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
-                items={[{ value: 'weight', label: '重量' }, { value: 'reps', label: isDistance(chart.set.movementId) ? '距离' : '次数' }]} />
+                items={[{ value: 'weight', label: chartMode === 'assisted' ? '助力' : '重量' }, { value: 'reps', label: isDistance(chart.set.movementId) ? '距离' : '次数' }]} />
             )}
-            <LineChart points={chartPoints} connectPoints={!unknownLoad} unit={chartKey === 'weight' ? weightUnit(chartMode) : isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : chart.set.perSide ? ' 次/侧' : ' 次'} emptyText="没有可画的记录" />
+            <LineChart points={chartPoints} connectPoints={!unknownLoad} unit={chartKey === 'weight' ? weightUnit(chartMode, chartRawUnit) : isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : chart.set.perSide ? ' 次/侧' : ' 次'} emptyText="可绘制的记录不足" />
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
-            {chartPoints.some((point) => point.unmarked) && <p className="t-sub">{unknownLoad ? '未区分机器的记录点只供查找历史，不连接成趋势或用于进步判断。' : '空心点是未标器械的历史记录，只作参考，不参与进步对比。'}</p>}
-            {chartPoints.some(point=>point.uncertain) && <p className="t-sub">待确认记录只作参考，不用于趋势或进步对比。</p>}
-            {comparisonBasis !== null && <p className="t-sub">{chartKey === 'reps' ? `同重量 ${comparisonBasis}${weightUnit(chartMode)}` : `同次数 ${comparisonBasis}${chart.set.perSide ? ' 次/侧' : ' 次'}`}</p>}
-            {otherModeCount > 0 && <p className="t-sub">仅显示同器械、同计重方式的记录，另有 {otherModeCount} 组未合并。</p>}
+            {chartPoints.some(point => point.unmarked || point.uncertain) && <p className="t-sub">{unknownLoad ? '未区分机器，' : '空心点待核对，'}仅供参考，不参与进步判断。</p>}
+            {comparisonBasis !== null ? <p className="t-cap">{chartKey === 'reps' ? `同重量 ${comparisonBasis}${weightUnit(chartMode, chartRawUnit)}` : `同次数 ${comparisonBasis}${chart.set.perSide ? ' 次/侧' : ' 次'}`}</p> : chartPoints.length > 0 && <p className="t-cap">{chartKey === 'weight' ? (chartMode === 'assisted' ? '每日最少助力' : '每日最高重量') : timed ? '每日最长时长' : isDistance(chart.set.movementId) ? '每日最远距离' : canChartWeight ? '每日最多次数（重量可能不同）' : '每日最多次数'}</p>}
+            {otherModeCount > 0 && <p className="t-sub">另有 {otherModeCount} 组不同条件的记录。</p>}
+            <StrengthPerformancePanel set={chart.set}/>
           </div>
         </Sheet>
       )}

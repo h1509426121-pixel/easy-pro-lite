@@ -4,11 +4,12 @@ import { shortDate } from '../core/date.js'
 import { categoryLabel, categoryOf, displayName, equipmentSupports, hintsFor, hintsForMove, lastRecordOn, targetMusclesText } from '../core/equipment.js'
 import { canonicalMovementId, describeSet, equipmentMoves, movementForEquipment, movementName, isTrainingStation } from '../core/movements.js'
 import { compactPreviewLimit, enabledArchiveIds, movementFamilies, previewFamilies } from '../core/movementPresentation.js'
-import { bodyCategoryShortLabel } from '../data/catalog.js'
+import { bodyCategoryShortLabel, INCLINE_PLATE_PRESS_GUIDE } from '../data/catalog.js'
 import { listEquipmentSpecs, saveEquipmentSpec } from '../core/healthStore.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
 import ChipGroup from './ChipGroup.jsx'
+import '../ux-equipment-guide.css'
 
 export const activeMove = (moves, picked) => (picked && moves.includes(picked) ? picked : moves[0] || '')
 
@@ -52,6 +53,7 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
   const visibleFamilies = mode === 'full' ? fullFamilies : preview
   const variantEntries = activeFamily?.entries || []
   const hints = (moves.length === 1 && item.actionName ? hintsFor(item) : null) || (selected && hintsForMove(selected)) || hintsFor(item)
+  const briefGuide = moves.length === 1 && item.actionName === '挂片上斜推胸' ? INCLINE_PLATE_PRESS_GUIDE : null
   const parts = [targetMusclesText(item, selected) || categoryLabel(hints.category)].filter(Boolean)
   const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected || movementForEquipment(item.id), day })
   const recordMove = selected || movementForEquipment(item.id)
@@ -141,7 +143,11 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
         {hints.lines.length > 0 && (
           <details className="eq-guide" key={`${item.id}:${selected}`}>
             <summary><span>动作指导</span><Icon name="chevronDown" size={14} /></summary>
-            <ul className="hints">{hints.lines.map(line => <li key={line}>{line}</li>)}</ul>
+            <ul className="hints">{(briefGuide?.brief || hints.lines).map(line => <li key={line}>{line}</li>)}</ul>
+            {briefGuide && <details className="eq-guide-depth">
+              <summary>姿势细节<Icon name="chevronDown" size={14}/></summary>
+              <ul className="hints">{briefGuide.detail.map(line => <li key={line}>{line}</li>)}</ul>
+            </details>}
           </details>
         )}
         {!storage && (
@@ -151,7 +157,7 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
               <label className="field" style={{ marginTop: 0 }}>
                 <span className="t-cap">空杆/起始阻力（kg，选填）</span>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <input className="input" type="number" inputMode="decimal" min="0" step="0.5" value={specBar} onChange={e => { setSpecBar(e.target.value); setSpecSaved('') }} placeholder="未确认不假设20kg" />
+                  <input className="input" type="number" inputMode="decimal" min="0" step="0.5" value={specBar} onChange={e => { setSpecBar(e.target.value); setSpecSaved('') }} placeholder="不确定可留空" />
                   <button type="button" className="btn btn-sm" onClick={saveSpec}>保存</button>
                 </div>
               </label>

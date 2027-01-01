@@ -1,0 +1,12 @@
+.input.plan-manual-copy { margin-top: 0; resize: none; field-sizing: fixed; width: 100%; }
+.plan-copy-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plan-copy-actions > button { min-height: var(--tap); }
+.plan-preview-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.plan-preview-new { margin-left: 6px; color: var(--accent-text); font-size: var(--fs-cap); white-space: nowrap; }
+.plan-preview-days li > .t-sub, .plan-preview-single .list-row > .t-sub { flex-shrink: 0; max-width: 48%; text-align: right; overflow-wrap: anywhere; }
+.plan-preview-days li .plan-preview-name { flex: 1; }
+.unified-plan-preview .plan-preview-detail > summary { min-height: var(--tap); }
+.unified-plan-preview .plan-preview-detail[open] > summary .icon { transform: rotate(180deg); }
+
+/* Week rows are static, not touch controls. Compact rows keep the scope and count visible on 320px devices. */
+.plan-preview-week > .list-row--passive { min-height: 38px; padding-block: 6px; }

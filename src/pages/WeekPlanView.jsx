@@ -490,7 +490,7 @@ export default function WeekPlanView({ layers, openPicker, openPlanImport, planS
     const prompt=buildTrainingPlanPrompt({document,profileId:owner,scheme,gymMode,today})
     try{
       await navigator.clipboard.writeText(prompt)
-      if(currentProfile.current===owner)showToast('已复制，请发给 AI')
+      if(currentProfile.current===owner)showToast('已复制')
     }catch{
       if(currentProfile.current===owner)openExchange({mode:'copy',weekday,copyText:prompt})
     }

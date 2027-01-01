@@ -286,12 +286,14 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   const openOverride = () => {
     const options = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
       value: weekday,
-      label: `按${DAY_NAMES[weekday]}练（${planTitle(dayOfWeek(plan.scheme, weekday))}）`,
+      label: DAY_NAMES[weekday],
+      sub: planTitle(dayOfWeek(plan.scheme, weekday)),
+      inline: true,
       badge: weekday === plan.naturalWeekday ? '今天' : '',
     }))
     if (overrideWeekday) options.push({ value: 'reset', label: '恢复今日原计划' })
     picker.open({
-      title: '调休换天',
+      title: '今天练哪天的计划？',
       options,
       onPick: (value) => {
         if (durableDay) return saveDayDecision({ type: 'override', value: value === 'reset' ? null : value })
@@ -628,16 +630,16 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         </section>}
 
         {sports.length > 0 && <section className="today-extra" aria-label="其他运动">
-          <div className="card-head">
+          {(freeGroups.length > 0 || plan.moves.length > 0) && <div className="card-head">
             <h3 className="t-head">其他运动</h3>
-          </div>
+          </div>}
           {sports.length > 0 && (
             <ul className="record-list">
               {sports.map((sport) => (
                 <li key={sport.id}>
                   <button type="button" className="record" onClick={() => onOpenSport({ id: sport.id })}>
                     <span>{sport.sportName}</span>
-                    <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ') || '已记录'}</span>
+                    {(sport.duration || sport.note) ? <span className="t-sub">{[sport.duration ? `${sport.duration} 分钟` : '', sport.note].filter(Boolean).join(' · ')}</span> : null}
                   </button>
                   <button type="button" className={confirmation?.kind === 'sport' && confirmId === sport.id ? 'icon-btn is-danger is-confirm' : 'icon-btn is-danger'} onClick={() => remove('sport', sport.id)} aria-label={`删除 ${sport.sportName}`}>{confirmation?.kind === 'sport' && confirmId === sport.id ? '确认' : <Icon name="trash" size={18} />}</button>
                 </li>

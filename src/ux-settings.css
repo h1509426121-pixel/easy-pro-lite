@@ -90,3 +90,15 @@
 
 /* Imported local filenames can contain long unbroken strings. */
 .account-backup-review { overflow-wrap:anywhere; }
+
+/* Compact, honest before/after counts: no hidden losses, no long files in primary rows. */
+.backup-comparison { margin: 0; }
+.backup-comparison > div { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:4px 0; }
+.backup-comparison > div + div { border-top:1px solid var(--line); }
+.backup-comparison dt { min-width:0; overflow-wrap:anywhere; color:var(--ink-2); }
+.backup-comparison dd { margin:0; flex:0 1 auto; text-align:end; font-variant-numeric:tabular-nums; }
+.backup-profile-counts { border-top:1px solid var(--line); }
+.backup-filename > summary { width:fit-content; min-height:44px; display:flex; align-items:center; gap:6px; cursor:pointer; }
+.backup-filename > summary::-webkit-details-marker { display:none; }
+.backup-filename[open] > summary > .icon { transform:rotate(180deg); }
+.backup-filename > p { overflow-wrap:anywhere; padding-bottom:6px; }

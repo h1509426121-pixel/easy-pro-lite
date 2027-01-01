@@ -1,7 +1,7 @@
-import { enabledArchiveIds, isArchivedMovement, movementFamilies, physicalEquipmentChoices } from '../core/movementPresentation.js'
+import { enabledArchiveIds, isArchivedMovement, physicalEquipmentChoices } from '../core/movementPresentation.js'
 import { movementGroup } from '../core/trainingTitle.js'
-import { useState } from 'react'
 import { shortDate } from '../core/date.js'
+import '../ux-today.css'
 import Icon from './Icon.jsx'
 import { substitutes, alternatives, equipmentLabel, compactEquipmentLabel, gymModeFor, replacementChoice } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, equipmentMoves, movementName } from '../core/movements.js'
@@ -12,7 +12,6 @@ import { useStore } from '../state/StoreContext.jsx'
 export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap }) {
   const { document, profile, device } = useStore()
   const current = EQUIPMENT_BY_ID[ctx.equipmentId]
-  const [expanded, setExpanded] = useState({})
   if (gymModeFor(device, profile) === 'generic') return (
     <Sheet open={open} onClose={onClose} label="换器械">
       <header className="sheet-head">
@@ -41,14 +40,40 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
       return [{ item, reason, id, name }]
     })
   })
-  const alternateFamilies = movementFamilies(alternateRows.map(row => ({
-    ...row, value: row.item.id + ':' + row.id, movementId: row.id,
-  })), { enabled, scopedKey: row => row.item.id })
-  const alternateButton = ({ item, id, name }) => <button type="button" className="option" onClick={() => onPick(item.id, id)}>
-    <span className="option-main"><strong>{name}</strong><small>{compactEquipmentLabel(item, alternateRows.filter(row => row.name === name).map(row => row.item))}</small></span>
-  </button>
-  // 「上次」只认同一动作、同一计重方式的记录：候选器械上别的动作的成绩摆在这里会误导人。
+  // Group only identical canonical actions. Different physical stations remain
+  // independent, direct choices; no action/weight value or replacement rule changes.
+  const alternateGroups = new Map()
+  for (const row of alternateRows) {
+    const id = canonicalMovementId(row.id)
+    if (!alternateGroups.has(id)) alternateGroups.set(id, { name: row.name, entries: [] })
+    alternateGroups.get(id).entries.push(row)
+  }
   const sameMove = (set) => canonicalMovementId(set.movementId) === movement && (!ctx.mode || set.mode === ctx.mode)
+  const sameEntries = list.filter(entry => entry.rank === 0).map(({item, last}) => ({
+    item, last: last && sameMove(last) ? last : null, id: ctx.movementId,
+  }))
+  const renderGroup = (name, entries) => (
+    <>
+      <div className="replace-group-heading">
+        <h3 className="t-head">{name}</h3>
+        <span className="t-cap">{entries.length} {entries.every(row => row.item.category === 'machine') ? '台' : '处'}可选</span>
+      </div>
+      <ul className="option-list replace-options">
+        {entries.map(({item, id, last}) => {
+          const label = compactEquipmentLabel(item, entries.map(row => row.item))
+          return <li key={item.id + ':' + id}>
+            <button type="button" className="option" aria-label={[name, label, last ? `上次 ${shortDate(last.day)}：${describeSet(last)}` : ''].filter(Boolean).join('，')} onClick={() => onPick(item.id, id)}>
+              <span className="option-main">
+                <strong>{label}</strong>
+                {last && <small>{`上次 ${shortDate(last.day)}：${describeSet(last)}`}</small>}
+              </span>
+              <Icon name="chevron" size={16} />
+            </button>
+          </li>
+        })}
+      </ul>
+    </>
+  )
 
   return (
     <Sheet open={open} onClose={onClose} label="换器械">
@@ -58,36 +83,13 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
       </header>
       <div className="sheet-body movement-replace-body">
         <p className="t-sub">当前：{current ? equipmentLabel(current) : '未指定器械'}</p>
-        {list.filter(entry => entry.rank === 0).length === 0 && <p className="empty">没有找到可替代的同动作器械</p>}
-        {list.some(entry => entry.rank === 0) && <>
-          <p className="t-cap picker-group">相同动作</p>
-          <ul className="option-list">
-            {list.filter(entry => entry.rank === 0).map(({ item, last }) => (
-              <li key={item.id}>
-                <button type="button" className="option" onClick={() => onPick(item.id, ctx.movementId)}>
-                  <span className="option-main">
-                    <strong>{compactEquipmentLabel(item, list.filter(entry => entry.rank === 0).map(entry => entry.item))}</strong>
-                    {last && sameMove(last) && <small>{`上次 ${shortDate(last.day)}：${describeSet(last)}`}</small>}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>}
-        {!ctx.editId && alternateRows.length > 0 && <>
+        {sameEntries.length === 0 ? <p className="empty">没有同动作器械</p> :
+          <section className="replace-group" aria-label="同动作">{renderGroup(movementName(movement, document.movements), sameEntries)}</section>}
+        {!ctx.editId && alternateGroups.size > 0 && <>
           <p className="t-cap picker-group">替代动作 · 独立记录</p>
-          <ul className="option-list">
-            {alternateFamilies.map(family => <li key={family.key}>
-              <div className="movement-family-row">
-                {alternateButton(family.primary)}
-                {family.variants.length > 0 && <button type="button" className="text-btn movement-family-toggle" aria-expanded={Boolean(expanded[family.key])}
-                  aria-label={family.primary.name + '的动作变式'} onClick={() => setExpanded(prev => ({ ...prev, [family.key]: !prev[family.key] }))}>
-                  变式 <Icon name="chevronDown" size={14} />
-                </button>}
-              </div>
-              {expanded[family.key] && <ul className="movement-variants">{family.variants.map(row => <li key={row.value}>{alternateButton(row)}</li>)}</ul>}
-            </li>)}
-          </ul>
+          {[...alternateGroups.entries()].map(([id, {name, entries}]) => (
+            <section key={id} className="replace-group" aria-label={name}>{renderGroup(name, entries)}</section>
+          ))}
         </>}
         {/* 候选里没有合适的（或者一台都没匹配上）：去地图自己挑。 */}
         <button type="button" className="btn btn-ghost block" onClick={() => onPickFromMap?.()}>去地图自选其他器械</button>

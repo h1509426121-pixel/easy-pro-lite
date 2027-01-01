@@ -127,7 +127,7 @@ const normalizeDay = (raw, weekday, options, newMoves, counter, rejectConflictin
       (raw.moves !== undefined && !Array.isArray(raw.moves)) ||
       (raw.isFreeDay !== true && raw.moves === undefined) ||
       (raw.isFreeDay !== undefined && typeof raw.isFreeDay !== 'boolean')) {
-    return { error: `${DAY_NAMES[weekday]}计划格式不正确，请检查 moves 和 isFreeDay` }
+    return { error: `${DAY_NAMES[weekday]}计划格式不正确，请核对动作和休息日设置` }
   }
   const isFreeDay = Boolean(raw.isFreeDay)
   const title = String(raw?.title ?? '').trim() || DAY_NAMES[weekday]
@@ -143,20 +143,20 @@ const normalizeDay = (raw, weekday, options, newMoves, counter, rejectConflictin
       const textSets = leadingSets ? Number(leadingSets[1]) : null
       const explicit = entry?.targetSets
       if (rejectConflictingTargets && Number.isInteger(explicit) && explicit > 0 && explicit <= 99 && textSets > 0 && textSets <= 99 && explicit !== textSets) {
-        return { error: `${DAY_NAMES[weekday]}「${name}」的目标写了 ${textSets} 组，但 targetSets 是 ${explicit} 组，请统一后重新预览` }
+        return { error: `${DAY_NAMES[weekday]}「${name}」的组数不一致（${textSets} 组和 ${explicit} 组），请统一后再预览` }
       }
       const { target, targetSets: sets } = portable ? { target: String(rawTarget ?? '').trim(), targetSets: targetSets(entry) ?? undefined } : normalizeTarget(rawTarget, explicit)
       let matched
       if (entry?.id !== undefined) {
-        if (gymMode === 'generic' && !training && !unifiedMovementCatalogEnabled(document) && String(entry.id).startsWith('equipment:')) return { error: `${DAY_NAMES[weekday]}「${name}」通用训练不绑定固定器械；请移除器械 id 后重试` }
+        if (gymMode === 'generic' && !training && !unifiedMovementCatalogEnabled(document) && String(entry.id).startsWith('equipment:')) return { error: `${DAY_NAMES[weekday]}「${name}」不应绑定固定器械，请让 AI 移除器械标识后重试` }
         const id = optionKey(entry.id)
         matched = options.find(option => optionKey(option.id) === id)
         if (!matched || !movementCandidates(name, [matched], document).length) {
-          return { error: `${DAY_NAMES[weekday]}「${name}」的 id 与现有动作不符，请检查；若是新动作请移除 id` }
+          return { error: `${DAY_NAMES[weekday]}「${name}」的动作标识与现有动作不符，请核对；新增动作请让 AI 移除旧标识` }
         }
       } else {
         const candidates = movementCandidates(name, options, document)
-        if (candidates.length > 1) return { error: `${DAY_NAMES[weekday]}「${name}」有同名或别名冲突，请指定原动作 id` }
+        if (candidates.length > 1) return { error: `${DAY_NAMES[weekday]}「${name}」有同名或别名冲突，请让 AI 明确原动作` }
         matched = candidates[0]
       }
       const strict=portable||strictMetadata
@@ -220,7 +220,7 @@ const normalizeDay = (raw, weekday, options, newMoves, counter, rejectConflictin
 // 保持旧调用方默认按有效 targetSets 归一的合同；实际人工导入预览与确认都采用严格冲突防护。
 export function parsePlanText(text, { existingMovements = [], weekday = 1, rejectConflictingTargets = false, gymMode, document, portable = false, strictMetadata = false } = {}) {
   const json = extractJson(text)
-  if (!json || typeof json !== 'object') return { error: '没有识别到 JSON 计划，请把 AI 的回复整段粘贴进来' }
+  if (!json || typeof json !== 'object') return { error: '没有识别到计划，请粘贴 AI 的完整回复' }
   const days = {}
   const newMoves = []
   const counter = { matched: 0 }
@@ -242,7 +242,7 @@ export function parsePlanText(text, { existingMovements = [], weekday = 1, rejec
     if (days[weekday].error) return { error: days[weekday].error }
     return { mode: 'day', name: '', days, newMoves, matchedCount: counter.matched, weekday }
   }
-  return { error: '没有识别到计划内容（需要 days 或 moves）' }
+  return { error: '请粘贴完整的周计划或单日计划' }
 }
 
 /**

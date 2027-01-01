@@ -59,7 +59,11 @@ try:
    day.locator('summary').scroll_into_view_if_needed();snap(p,f'{w}-{theme}-history')
    if not BASE:
     rows=day.locator('button.record');expect(rows).to_have_count(6);expect(day.locator('.record-list')).not_to_contain_text('地图');expect(day.locator('.record-list')).not_to_contain_text('龙门架')
-    expect(rows.filter(has_text='绳索侧平举').first).to_contain_text('2.5 kg')
+    expect(rows.and_(day.get_by_role('button',name=re.compile('绳索侧平举'))).first).to_contain_text('2.5 kg')
+    expect(day.locator('.history-run-title').filter(has_text='绳索侧平举')).to_have_count(1)
+    expect(day.locator('.history-run-set')).to_have_count(2)
+    expect(day.get_by_role('button',name=re.compile('第 1 组，绳索侧平举'))).to_be_visible()
+    expect(day.get_by_role('button',name=re.compile('第 2 组，绳索侧平举'))).to_be_visible()
     expect(rows.filter(has_text='坐姿器械推胸')).to_have_count(2)
     rows.filter(has_text='挂片上斜推胸机').click();form=p.get_by_role('dialog',name='记组');expect(form).to_be_visible();expect(form.get_by_role('spinbutton',name='重量')).to_have_value('12.5');btn(form,'关闭').click()
     assert p.evaluate("JSON.parse(localStorage.getItem('easy-pro-store-v1')).sets")==initial

@@ -37,7 +37,7 @@ function StationPicker({candidates,available,open,onClose,onSave,error}){
     <header className="sheet-head"><h2 className="t-head">添加器械</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18}/></button></header>
     <div className="sheet-tools">
       <label className="picker-search"><Icon name="search" size={16}/><input type="search" className="input" aria-label="搜索器械或动作" placeholder="搜索器械或动作" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <p className="t-sub">可多选，添加后自动排列。</p>
+      {selected.some(({candidate}) => candidate.reference && !candidate.loadContext.startsWith('machine:')) && <p className="t-sub">新名称从下一组生效，旧记录不变。</p>}
     </div>
     <div className="sheet-body">
       <div className="list-group personal-gym-choices">
@@ -52,13 +52,12 @@ function StationPicker({candidates,available,open,onClose,onSave,error}){
             </button>
             {item&&editable&&<div className="personal-gym-choice-name stack">
               {c.reference&&<p className="t-sub">未标器械的记录：{c.reference.day} · {describeSet(c.reference,{explicitTotal:true})}{c.reference.uncertain?' · 待确认':''}</p>}
-              {c.reference&&<p className="t-sub">旧记录保留原样，下一组起使用此名称。</p>}
               <input aria-label="器械名称" className="input" value={item.label} maxLength={40} onChange={e=>edit(c.key,e.target.value)} placeholder="自定义器械名称"/>
             </div>}
           </div>
         })}
       </div>
-      {visible.length===0&&<p className="empty">没有找到器械，可搜索训练动作后自定义名称。</p>}
+      {visible.length===0&&<p className="empty">没有找到器械，试试搜索动作。</p>}
     </div>
     {error&&<p role="alert" className="t-sub personal-gym-error sheet-inline-error">{error}</p>}
     <footer className="sheet-foot"><button type="button" className="btn btn-primary" disabled={!complete} onClick={()=>onSave(selected.map(item=>({...item,label:item.label.trim()})))}>{selected.length>1?'添加 '+selected.length+' 台器械':'添加'}</button></footer>
@@ -90,7 +89,7 @@ export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTrainin
   const finishAdd=()=>{setError('');layers.close(ADD_LAYER)}
   const add=choices=>{
     const next=addPersonalStations(map,choices,candidates)
-    if(!next){setError('器械或名称有变化，请重新选择或改名。');return}
+    if(!next){setError('器械信息已更新，请重新选择或改名。');return}
     if(persist(next))finishAdd()
   }
   const rename=()=>{
@@ -184,7 +183,7 @@ export default function PersonalGymPage({day,pick,onCancelPick,onReturnToTrainin
         <form onSubmit={saveName} className="personal-gym-rename">
           <div className="sheet-body stack">
             <input className="input" aria-label="器械名称" value={label} maxLength={40} onChange={e=>setLabel(e.target.value)}/>
-            {active?.loadContext.startsWith('machine:')&&<p className="t-sub">旧记录不变，新记组使用新名称。</p>}
+            {active?.loadContext.startsWith('machine:')&&<p className="t-sub">新名称从下一组生效，旧记录不变。</p>}
             {error&&<p role="alert" className="t-sub personal-gym-error">{error}</p>}
           </div>
           <footer className="sheet-foot"><button type="submit" className="btn btn-primary" disabled={!label.trim()}>保存</button></footer>

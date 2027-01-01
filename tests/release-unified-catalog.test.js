@@ -85,7 +85,7 @@ describe('release import, personal map validation and partner picker scope',()=>
   expect(validatePersonalGymMap({version:1,stations:[tile,duplicate]})).toBe(false)
   m.bindDocumentLegacyMovements(generic)
   expect(validatePersonalGymMap({version:1,stations:[tile,duplicate]})).toBe(false)
-  expect(parsePlanText(input,{existingMovements:m.movementOptions([],{gymMode:'generic',document:mapped}),gymMode:'generic',document:mapped}).error).toContain('不绑定')
+  expect(parsePlanText(input,{existingMovements:m.movementOptions([],{gymMode:'generic',document:mapped}),gymMode:'generic',document:mapped}).error).toContain('不应绑定固定器械')
  })
  it('partner public catalog refreshes across scopes but does not infer private custom movements',async()=>{
   const m=await setup()

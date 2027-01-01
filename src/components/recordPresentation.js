@@ -1,7 +1,11 @@
 // Presentation-only helpers: no normalizing, merging, recalculating or writing records.
 import { equipmentLabel, displayName, compactEquipmentLabel } from '../core/equipment.js'
-import { EQUIPMENT_BY_ID, modeLabel, movementName } from '../core/movements.js'
+import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, modeLabel, movementName } from '../core/movements.js'
 import { loadContextLabel, equipmentContextKey } from '../core/loadContext.js'
+import { orderedSetOrdinals } from '../core/setReference.js'
+import { groupTrainingSessions, setTimeInfo } from '../core/trainingSessionTiming.js'
+import { normalizeWeightUnit } from '../core/trainingMetricsMeta.js'
+import { movementHistoryGroups } from '../core/growth.js'
 
 export const displayNumber = value => Number.isFinite(value) ? String(Number(value.toPrecision(12))) : '—'
 export function dayRangeText(min,max) {
@@ -18,7 +22,7 @@ export function movementContextText(set, { source = false, compact = false } = {
  * denotes multiple independent comparison contexts, add only the minimal
  * distinguishing label; the full location, provenance and load description
  * remain in the chart/edit detail. No record identities are changed. */
-export function movementListLabels(rows, movements) {
+export function movementListLabels(rows, movements, { distinguishUnit = false } = {}) {
   const entries = rows.map(set => {
     const known = typeof set.movementId === 'string' && Boolean(set.movementId.trim())
     const current = known ? movementName(set.movementId, movements) : '未识别动作'
@@ -26,7 +30,9 @@ export function movementListLabels(rows, movements) {
     const item = EQUIPMENT_BY_ID[set.equipmentId]
     const stationKey = equipmentContextKey(set)
     const station = item ? displayName(item) : loadContextLabel(set) || (set.equipmentId ? `器械 ${set.equipmentId}` : set.mode === 'body' ? '自重' : '未标器械')
-    return { name, set, item, stationKey, station, key: JSON.stringify([stationKey,set.mode,Boolean(set.perSide)]) }
+    const unit = recordWeightUnit(set)
+    const contextKey = JSON.stringify([stationKey,set.mode,Boolean(set.perSide)])
+    return { name, set, item, stationKey, station, unit, contextKey, key: distinguishUnit ? JSON.stringify([contextKey,unit]) : contextKey }
   })
   const groups = new Map()
   entries.forEach(entry => {
@@ -42,16 +48,73 @@ export function movementListLabels(rows, movements) {
     const modeDiffers = new Set(sameStation.map(x=>x.set.mode)).size > 1
     const sameMode = sameStation.filter(x=>x.set.mode === entry.set.mode)
     const sideDiffers = new Set(sameMode.map(x=>Boolean(x.set.perSide))).size > 1
-    const stationLabel = distinctStation ? [entry.station,entry.item?.displayCode || entry.set.equipmentId].filter(Boolean).join(' ') : entry.station
+    const sameSide = sameMode.filter(x=>Boolean(x.set.perSide)===Boolean(entry.set.perSide))
+    const unitDiffers = distinguishUnit && new Set(sameSide.map(x=>x.unit)).size > 1
+    const onlyUnit = unitDiffers && new Set(group.map(x=>x.contextKey)).size === 1
+    const stationLabel = onlyUnit ? '' : distinctStation ? [entry.station,entry.item?.displayCode || entry.set.equipmentId].filter(Boolean).join(' ') : entry.station
     const mode = modeDiffers ? entry.set.mode === 'total' ? '总重' : modeLabel(entry.set.mode) : ''
     const side = sideDiffers ? entry.set.perSide ? '每侧次数' : '总次数' : ''
-    return { name:entry.name, context:[...new Set([stationLabel,mode,side].filter(Boolean))].join(' · ') }
+    return { name:entry.name, context:[...new Set([stationLabel,mode,side,unitDiffers ? rawWeightUnitLabel(entry.unit) : ''].filter(Boolean))].join(' · ') }
   })
 }
 export function strengthBestText(stream) {
   const best=stream.allTimeBest
   if (!best) return '—'
   const weight = stream.mode === 'body' ? '自重' : stream.mode === 'bar' ? '空杆' :
-    Number.isFinite(best.weight) ? `${stream.isAssisted ? '助力 ' : ''}${displayNumber(best.weight)} ${stream.unit || 'kg'}${stream.mode === 'plates' ? '/侧' : stream.mode === 'dumbbell' ? '/只' : ''}` : '重量未填'
+    Number.isFinite(best.weight) ? `${stream.isAssisted ? '助力 ' : ''}${displayNumber(best.weight)} ${rawWeightUnitLabel(stream.unit)}${stream.mode === 'plates' ? '/侧' : stream.mode === 'dumbbell' ? '/只' : ''}` : '重量未填'
   return `${weight} × ${displayNumber(best.reps)} ${stream.perSide ? '次/侧' :'次'}`
 }
+
+/** Display runs only: keep the existing chronological row order and ordinals.
+ * Split on every intervening action/context and on inferred or explicit
+ * session boundaries; do not reinterpret, deduplicate or modify stored sets. */
+export function historyRecordRuns(sets, { sessionOverrides } = {}) {
+  const sessionBySet = new Map()
+  groupTrainingSessions(sets, {sessionOverrides}).forEach((session, index) => {
+    session.setIds.forEach(id => sessionBySet.set(id, index))
+  })
+  const runs = []
+  for (const row of orderedSetOrdinals(sets)) {
+    const { set } = row
+    const key = JSON.stringify([
+      set.profileId, set.day, set.movementId ? canonicalMovementId(set.movementId) : set.id,
+      equipmentContextKey(set), set.gymId || '', set.mode, Boolean(set.perSide),
+      normalizeWeightUnit(set.weightUnit) || 'kg', sessionBySet.get(set.id),
+      set.sessionId || '',
+      // No timestamp and no explicit/corrected session membership is not enough
+      // evidence to combine two independently saved historical records.
+      setTimeInfo(set).ms === null && !sessionOverrides?.[set.id] && !set.sessionId ? set.id : '',
+    ])
+    const previous = runs.at(-1)
+    if (previous?.key === key) previous.rows.push(row)
+    else runs.push({ key, rows: [row] })
+  }
+  return runs
+}
+
+/** History values display the original recorded unit; no load conversion. */
+export function historySetText(set) {
+  const unit = normalizeWeightUnit(set.weightUnit)
+  const label = unit === 'jin' ? '斤' : unit
+  const result = describeSet(set, { missingAsDash: true })
+  return label && label !== 'kg' ? result.replace(' kg', ' ' + label) : result
+}
+
+/** Legacy records without an explicit unit were entered in kg. */
+export const recordWeightUnit = set => normalizeWeightUnit(set?.weightUnit) || 'kg'
+export const rawWeightUnitLabel = unit => unit === 'jin' ? '斤' : unit || 'kg'
+
+/** Present all raw-unit streams using the existing history representative selector.
+ * This does not modify the records or recent-growth/strength algorithms. */
+export function trendHistoryGroups(rows, profileId, today) {
+  const units = new Map()
+  for (const row of rows) {
+    const unit = recordWeightUnit(row)
+    if (!units.has(unit)) units.set(unit, [])
+    units.get(unit).push(row)
+  }
+  return [...units.values()].flatMap(unitRows => movementHistoryGroups(unitRows, profileId, today))
+    .sort((a,b)=>b.day.localeCompare(a.day))
+}
+
+export const trendRowsForUnit = (rows,set) => rows.filter(row => recordWeightUnit(row) === recordWeightUnit(set))

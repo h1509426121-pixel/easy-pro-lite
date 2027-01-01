@@ -34,6 +34,11 @@ export const EXTRA_BODY_NUMERIC_FIELDS = [
 ]
 
 const ALL_NUMERIC_FIELDS = [...BODY_FIELDS, ...EXTRA_BODY_NUMERIC_FIELDS]
+const extraCircumferences = new Set(['arm','thigh','calf','neck'])
+const FORM_NUMERIC_FIELDS = [...BODY_FIELDS,
+  ...EXTRA_BODY_NUMERIC_FIELDS.filter(({key})=>extraCircumferences.has(key)),
+  ...EXTRA_BODY_NUMERIC_FIELDS.filter(({key})=>!extraCircumferences.has(key)),
+]
 
 const hasExtra = (values) =>
   ALL_NUMERIC_FIELDS.slice(3).some(({ key }) => parseEntryNumber(values[key]) !== null) ||
@@ -190,9 +195,10 @@ function BodySheetForm({ ctx, open, onClose, openDate }) {
               <Icon name="chevronDown" size={16} />
             </button>
           </div>
-          {ALL_NUMERIC_FIELDS.map(({ key, label }, index) => (
+          {FORM_NUMERIC_FIELDS.map(({ key, label }, index) => (
             <Fragment key={key}>
               {index === 3 && <button type="button" className="text-btn body-extra-toggle" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>更多身体数据<Icon name="chevronDown" size={16} /></button>}
+              {expanded && [3,10].includes(index) && <p className="t-cap body-extra-heading">{index === 3 ? '身体围度' : '身体成分与其他指标'}</p>}
               {(index < 3 || expanded) && <label className="body-form-row">
               <span>{label.replace(/（.*）/, '')}</span>
               <input
@@ -221,7 +227,7 @@ function BodySheetForm({ ctx, open, onClose, openDate }) {
             </label>
             <label className="body-form-row">
               <span>测量设备</span>
-              <input className="input" type="text" enterKeyHint="done" aria-label="测量设备" value={values.measureDevice} onChange={(event) => patch('measureDevice', event.target.value)} placeholder="选填（如小米体脂秤）" />
+              <input className="input" type="text" enterKeyHint="done" aria-label="测量设备" value={values.measureDevice} onChange={(event) => patch('measureDevice', event.target.value)} placeholder="选填" />
               <span className="body-form-unit" />
             </label>
           </>}

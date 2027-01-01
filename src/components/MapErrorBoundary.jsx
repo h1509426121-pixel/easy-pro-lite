@@ -11,8 +11,8 @@ export default class MapErrorBoundary extends Component {
       <div className="page-inner stack" role="alert">
         <h2 className="t-head">地图暂时无法显示</h2>
         <p className="t-sub">{this.props.hasDraft
-          ? '当前记组尚未保存。请先返回训练继续编辑，保存后再重试地图。'
-          : '训练和数据仍可使用。网络恢复后可重新载入应用，再打开地图。'}</p>
+          ? '本组未保存，请先返回训练保存。'
+          : '训练和数据照常使用。联网后可重试地图。'}</p>
         <button type="button" className="btn btn-primary" onClick={this.props.onReturn}>返回训练</button>
         {!this.props.hasDraft && <button type="button" className="btn btn-ghost" onClick={() => window.location.reload()}>重新载入应用</button>}
       </div>

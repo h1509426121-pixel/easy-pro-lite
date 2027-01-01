@@ -29,8 +29,8 @@ export function TrainingModeChoice({ screenRef, busy = false, error = '', onBack
  * The app does not request a code, or transmit reset credentials as feedback. */
 export function RecoveryInstructions({settingsAvailable=false}){
   return <div className="t-sub stack" aria-label="怎样找回密码">
-    <p>{settingsAvailable?'在设置的「反馈建议」或「帮助与反馈」留言写账号名并请求找回密码，或私下联系发给你 Easy Pro 的朋友。':'私下联系发给你 Easy Pro 的朋友，请他帮忙联系维护者。'}</p>
-    <p>核对本人身份后获取重置码（15 分钟有效）。不要在反馈中填写密码或重置码。</p>
+    <p>{settingsAvailable?'在「反馈建议」或「帮助与反馈」填写账号名，申请重置码。':'私下联系发给你 Easy Pro 的朋友，请他帮忙联系维护者。'}</p>
+    <p>核实身份后，重置码 15 分钟内有效。不要在反馈中填写密码或重置码。</p>
   </div>
 }
 
@@ -371,7 +371,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
     <div className="stack">
       <span className="t-sub">Easy Pro</span>
       <h1 className="t-title">恢复本机备份</h1>
-      <p className="t-sub">选择以前导出的训练备份，仅恢复到本机。</p>
+      <p className="t-sub">仅恢复到本机。</p>
     </div>
     <section className="stack">
       <label className="field">
@@ -379,10 +379,10 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
         <input className="input" type="file" accept=".json,application/json" disabled={busy} onChange={readBackup}/>
       </label>
       {preview&&<div className="card stack" aria-live="polite">
-        <p className="t-head" style={{overflowWrap:'anywhere'}}>{preview.name}</p>
-        <p className="t-sub">共 {preview.summary.profiles.length} 位训练人、{preview.summary.sets} 组记录、{preview.summary.movements} 个自定义动作。</p>
-        <p className="t-sub" style={{overflowWrap:'anywhere'}}>{preview.summary.profiles.slice(0,3).map(p=>p.name).join('、')}{preview.summary.profiles.length>3?' 等':''}</p>
+        <p className="t-head">{preview.summary.profiles.length} 位训练人 · {preview.summary.sets} 组</p>
+        <p className="t-sub" style={{overflowWrap:'anywhere'}}>{preview.summary.profiles.map(p=>p.name).join('、')}{preview.summary.movements>0&&` · ${preview.summary.movements} 个自定义动作`}</p>
         <p className="t-sub">不会自动开启云同步。</p>
+        <details><summary className="text-btn">查看文件名</summary><p className="t-sub" style={{overflowWrap:'anywhere'}}>{preview.name}</p></details>
         <button type="button" className="btn btn-primary btn-lg block" disabled={busy} onClick={confirmRestore}>{busy?'正在恢复…':'确认恢复备份'}</button>
       </div>}
       {error&&<p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}

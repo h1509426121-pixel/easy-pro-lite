@@ -5,37 +5,29 @@
 //           batch flush/cancel/rollback, daily baselines, source delete, independent health backup/restore
 // - export: AI-ready export (default anonymize=true, 7d-365d/all, summary / 28+ field JSON / 15 tables)
 // Strictly race-safe across profile switches: clears stale state & aborts active imports on profile.id change!
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { localDate } from '../core/date.js'
 import {
   deleteHealthImportSource,
   finalizeHealthImport,
   loadProfileHealthBundle,
   putHealthBatch,
-  saveDayConfirmation,
 } from '../core/healthStore.js'
 import { healthConnectBridgeStatus } from '../core/healthConnectBridge.js'
 import { importHealthFileChunked } from '../core/miFitnessImporter.js'
-import { HEALTH_PARSER_VERSION, buildHealthBaselines } from '../core/healthDataSchema.js'
+import { HEALTH_PARSER_VERSION, buildHealthBaselines, isAnomalyRecord } from '../core/healthDataSchema.js'
 import { exportHealthBackup, parseAndVerifyHealthBackup, restoreHealthBackup } from '../core/healthBackup.js'
-import { groupTrainingSessions, summarizeTrainingTime } from '../core/trainingSessionTiming.js'
 import {
-  analyzeBodyTrends,
   analyzeMuscleRecovery,
-  analyzeStrengthProgress,
   analyzeTrainingLoad,
-  buildDataQualityReport,
-  targetStrengthGap,
 } from '../core/analyticsEngine.js'
-import { buildHistoricalDaySummaries } from '../core/historicalEstimator.js'
-import { generateTrainingAdvice } from '../core/trainingAdvice.js'
 import { buildAiAnalysisSummary, buildAiExportJson, buildAiExportTables } from '../core/aiExport.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
-import { displayNumber, movementContextText, strengthBestText, dayRangeText } from './recordPresentation.js'
 import MuscleReadiness from './MuscleReadiness.jsx'
 import { Sheet } from './Sheet.jsx'
 import { showToast } from './toast.js'
+import { healthConnectHint, healthDateRange, healthImportError, healthReferenceRows } from './healthPresentation.js'
 import './health-data.css'
 
 const RANGES = [
@@ -100,7 +92,28 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
   const [range, setRange] = useState('30d')
   const [anonymize, setAnonymize] = useState(true) // Default ON for privacy safety!
   const [includeNotes, setIncludeNotes] = useState(false)
-  const [summaryPreview, setSummaryPreview] = useState('')
+  const [summaryResult, setSummaryResult] = useState(null)
+  const [summaryVisible, setSummaryVisible] = useState(false)
+  const [summaryExpanded, setSummaryExpanded] = useState(false)
+  const summaryTextarea = useRef(null)
+  const copyRequestRef = useRef(0)
+  const summaryScope = JSON.stringify([profile.id, range, anonymize, includeNotes])
+  const summaryScopeRef = useRef(summaryScope)
+  summaryScopeRef.current = summaryScope
+  const summaryPreview = summaryResult?.scope === summaryScope ? summaryResult : null
+  const clearSummary = () => {
+    copyRequestRef.current += 1
+    setSummaryResult(null)
+    setSummaryVisible(false)
+    setSummaryExpanded(false)
+  }
+
+  useLayoutEffect(() => {
+    const field = summaryTextarea.current
+    if (!field) return
+    field.style.height = ''
+    if (summaryExpanded) field.style.height = `${field.scrollHeight + 2}px`
+  }, [summaryExpanded, summaryVisible, summaryPreview])
 
   // Race-safe reset on profile switch: abort active import & drop previous profile's data immediately!
   useEffect(() => {
@@ -114,7 +127,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
     setProgress(null)
     setBackupPreview(null)
     setBackupMsg('')
-    setSummaryPreview('')
+    clearSummary()
   }, [profile.id])
 
   useEffect(() => {
@@ -134,15 +147,14 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
   const hcStatus = useMemo(() => healthConnectBridgeStatus(), [open])
   const myRecords = useMemo(() => (bundle?.records || []).filter(r => r?.profileId === profile.id), [bundle?.records, profile.id])
   const mySets = useMemo(() => (document.sets || []).filter(s => s?.profileId === profile.id && s.day <= today), [document.sets, profile.id, today])
-  const mySports = useMemo(() => (document.sports || []).filter(s => s?.profileId === profile.id && s.day <= today), [document.sports, profile.id, today])
-  const sessions = useMemo(() => groupTrainingSessions(mySets, { profileId: profile.id, sessionOverrides: bundle?.sessionOverrides }), [mySets, profile.id, bundle?.sessionOverrides])
-  const timeSummary = useMemo(() => summarizeTrainingTime(sessions, { today }), [sessions, today])
-  const strength = useMemo(() => analyzeStrengthProgress(mySets, {
-    profileId: profile.id, today, bodyStats: document.bodyStats, healthRecords: myRecords,
-    sessionOverrides: bundle?.sessionOverrides, movementMuscleOverrides: bundle?.movementMuscles,
-  }), [mySets, profile.id, today, document.bodyStats, myRecords, bundle?.sessionOverrides, bundle?.movementMuscles])
   const load = useMemo(() => analyzeTrainingLoad(mySets, { profileId: profile.id, today, sessionOverrides: bundle?.sessionOverrides }), [mySets, profile.id, today, bundle?.sessionOverrides])
   const baselines = useMemo(() => buildHealthBaselines(myRecords, { profileId: profile.id, today, days: 28 }), [myRecords, profile.id, today])
+  const referenceRows = useMemo(() => healthReferenceRows(baselines, today), [baselines, today])
+  const unavailableHealthCount = useMemo(() => myRecords.filter(row =>
+    row.day >= baselines.startDay && row.day <= baselines.endDay &&
+    (['steps','weight','sleep','resting_heart_rate','hrv'].includes(row.kind) || row.kind === 'body_comp' && row.metricType === 'weight') &&
+    (isAnomalyRecord(row) || !Number.isFinite(row.normalizedValue))
+  ).length, [myRecords, baselines.startDay, baselines.endDay])
   const recovery = useMemo(() => analyzeMuscleRecovery(mySets, {
     profileId: profile.id, today, nowMs, sessionOverrides: bundle?.sessionOverrides, dailyRecovery: bundle?.recovery || [],
     healthSummary: {
@@ -152,20 +164,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
     },
     overrides: bundle?.movementMuscles,
   }), [mySets, profile.id, today, nowMs, bundle?.sessionOverrides, bundle?.recovery, baselines, bundle?.movementMuscles])
-  const bodyTrends = useMemo(() => analyzeBodyTrends(document.bodyStats || [], { profileId: profile.id, today, healthRecords: myRecords, goals: bundle?.goals }), [document.bodyStats, profile.id, today, myRecords, bundle?.goals])
-  const historical = useMemo(() => buildHistoricalDaySummaries({
-    sets: mySets, sports: mySports, healthRecords: myRecords,
-    dayConfirmations: bundle?.dayConfirmations || [], trainingPhases: bundle?.trainingPhases || [],
-    profileId: profile.id, today, sessionOverrides: bundle?.sessionOverrides,
-  }), [mySets, mySports, myRecords, bundle?.dayConfirmations, bundle?.trainingPhases, profile.id, today, bundle?.sessionOverrides])
-  const quality = useMemo(() => buildDataQualityReport(mySets, {
-    profileId: profile.id, today, healthRecords: myRecords, recoveryCount: bundle?.recovery?.length || 0, estimatedDays: historical.days,
-  }), [mySets, profile.id, today, myRecords, bundle?.recovery?.length, historical.days])
-  const advice = useMemo(() => generateTrainingAdvice({ strengthProgress: strength, recoveryAnalysis: recovery, healthBaselines: baselines, dataQuality: quality }), [strength, recovery, baselines, quality])
-  const benchGap = useMemo(() => targetStrengthGap(strength, { movementId: 'preset:bench-press', targetKg: bundle?.goals?.benchTargetKg || 100 }), [strength, bundle?.goals?.benchTargetKg])
-
   const outdatedBatches = (bundle?.imports || []).filter(imp => imp.format?.startsWith('mi_') && imp.parserVersion !== HEALTH_PARSER_VERSION)
-  const candidateDays = historical.days.filter(d => d.candidateStrengthTraining || d.manualConfirmation).slice(-8).reverse()
 
   const handleFile = async (event) => {
     const file = event.target.files?.[0]
@@ -200,9 +199,9 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
       }
       if (!parsed.ok) {
         if (batchSourceId) await deleteHealthImportSource(targetProfile, batchSourceId).catch(() => {})
-        setImportError(parsed.message || '导入失败')
+        setImportError(healthImportError(parsed))
       } else if ((parsed.flushedCount || writtenTotal) === 0 && !parsed.records?.length) {
-        setImportError('未识别到有效健康记录，已跳过空文件或格式不匹配行。')
+        setImportError('没有可导入的健康记录，请检查文件内容。')
       } else {
         await finalizeHealthImport(targetProfile, {
           sourceId: parsed.sourceId,
@@ -215,12 +214,11 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
           importedAt: new Date().toISOString(),
         })
         setImportSummary({ ...parsed, writtenTotal: parsed.flushedCount || writtenTotal })
-        showToast(`已导入 ${parsed.flushedCount || writtenTotal} 条（跳过 ${parsed.rowsSkipped} 行）`)
         setRefreshTick(t => t + 1)
       }
     } catch (error) {
       if (batchSourceId) await deleteHealthImportSource(targetProfile, batchSourceId).catch(() => {})
-      if (activeProfileRef.current === targetProfile) setImportError(String(error?.message || '解析文件失败'))
+      if (activeProfileRef.current === targetProfile) setImportError('导入失败，请检查文件后重试。')
     } finally {
       if (importAbortRef.current === ctrl) importAbortRef.current = null
       if (activeProfileRef.current === targetProfile) setImporting(false)
@@ -237,16 +235,15 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
     setRefreshTick(t => t + 1)
   }
 
-  const confirmHistoricalDay = async (day, status) => {
-    await saveDayConfirmation(profile.id, day, { status, source: 'user_confirmed' })
-    setRefreshTick(t => t + 1)
-  }
-
   const doExportHealthBackup = async () => {
-    const content = await exportHealthBackup(profile.id)
-    const name = `easy-pro-backup-${today}.json`
-    if (downloadTextFile(name, content)) showToast('已导出个人健康备份')
-    else showToast('当前环境不支持直接下载文件')
+    try {
+      const content = await exportHealthBackup(profile.id)
+      const name = `easy-pro-backup-${today}.json`
+      if (downloadTextFile(name, content)) showToast('已导出健康备份')
+      else showToast('当前设备无法下载文件')
+    } catch {
+      showToast('备份导出失败，请重试')
+    }
   }
 
   const handleHealthBackupFile = async (event) => {
@@ -254,18 +251,24 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
     event.target.value = ''
     if (!file) return
     setBackupMsg('')
-    const text = await file.text()
-    const check = await parseAndVerifyHealthBackup(text, { expectedProfileId: profile.id })
-    if (!check.ok) {
-      setBackupPreview(null)
-      setBackupMsg(check.message)
-      return
+    setBackupPreview(null)
+    const ownerId = profile.id
+    try {
+      const text = await file.text()
+      const check = await parseAndVerifyHealthBackup(text, { expectedProfileId: ownerId })
+      if (activeProfileRef.current !== ownerId) return
+      if (!check.ok) {
+        setBackupMsg(check.message)
+        return
+      }
+      setBackupPreview({ ...check, ownerId, fileName: file.name })
+    } catch {
+      if (activeProfileRef.current === ownerId) setBackupMsg('无法读取健康备份，请重新选择。')
     }
-    setBackupPreview(check)
   }
 
   const confirmRestoreHealthBackup = async () => {
-    if (!backupPreview?.backup) return
+    if (!backupPreview?.backup || backupPreview.ownerId !== profile.id) return
     try {
       await restoreHealthBackup(profile.id, backupPreview.backup)
       showToast('已恢复个人健康备份')
@@ -273,32 +276,35 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
       setBackupMsg('')
       setRefreshTick(t => t + 1)
     } catch (error) {
-      setBackupMsg(String(error?.message || '恢复失败，已回滚本次写入'))
+      setBackupMsg('恢复未完成，请核对当前健康数据后重试。')
     }
   }
 
   const exportOpts = { document, profile, healthBundle: bundle, today, range, anonymize, includeNotes }
   const copySummary = async () => {
+    clearSummary()
+    const requestId = copyRequestRef.current
     const text = buildAiAnalysisSummary(exportOpts)
-    setSummaryPreview(text)
+    let copied = false
     try {
       await navigator.clipboard.writeText(text)
-      showToast('已复制分析摘要')
-    } catch {
-      showToast('已生成摘要，请手动全选复制')
-    }
+      copied = true
+    } catch { /* Leave the entire summary available for manual copying. */ }
+    if (requestId !== copyRequestRef.current || summaryScopeRef.current !== summaryScope) return
+    setSummaryResult({ scope: summaryScope, text, copied })
+    setSummaryVisible(!copied)
   }
   const exportJson = (includeRaw = false) => {
     const content = buildAiExportJson({ ...exportOpts, includeRaw })
     const name = `easy-pro-ai-${range}${includeRaw ? '-raw' : ''}-${today}.json`
-    if (downloadTextFile(name, content)) showToast(`已导出 ${name}`)
+    if (downloadTextFile(name, content)) showToast('已导出分析文件')
     else showToast('当前环境不支持直接下载文件')
   }
   const exportTables = () => {
     const tables = buildAiExportTables({ ...exportOpts, includeRaw: false })
     const content = JSON.stringify({ format: 'easy-pro-ai-tables-v2', exportedAt: new Date().toISOString(), files: tables }, null, 2)
     const name = `easy-pro-ai-tables-${range}-${today}.json`
-    if (downloadTextFile(name, content)) showToast('已导出 15 张分析分表合集')
+    if (downloadTextFile(name, content)) showToast('已导出分析分表')
     else showToast('当前环境不支持直接下载文件')
   }
 
@@ -313,107 +319,11 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
 
       <div className="sheet-body">
         {mode === 'recovery' && (
-          <>
-            <MuscleReadiness key={profile.id} report={recovery} today={today}/>
-            <details className="more mr-extra">
-              <summary>专业数据<Icon name="chevronDown" size={14}/></summary>
-            <section className="health-section">
-              <div className="health-section-head">
-                <h3 className="t-head">训练节奏与数据质量</h3>
-                <span className="t-cap">{sessions.length} 场</span>
-              </div>
-              <p className="t-sub">
-                近7天 {load.recordedSetsLast7d} 组 · 近28天周均 {load.weeklyAvgSets28d} 组
-              </p>
-              {timeSummary.avgSpanMinutes !== null && (
-                <p className="t-sub">平均记录跨度 {timeSummary.avgSpanMinutes} 分钟（首末组间隔估算，非精确运动时长）</p>
-              )}
-              <p className="t-cap">
-                记录 {quality.totalSets} 组 · 待核对 {quality.incompleteSets + quality.excludedSets} 组 · 余力 {quality.withRirSets} 组
-              </p>
-              {benchGap?.status === 'available' && (
-                <p className="t-sub">卧推距 {benchGap.targetKg}kg：实测最佳差 {benchGap.gapActualKg}kg{benchGap.gapE1RMKg !== null ? ` · 估算1RM差 ${benchGap.gapE1RMKg}kg` : ''}</p>
-              )}
-              {bodyTrends.latestWeightKg !== null && (
-                <p className="t-cap">
-                  最新体重 {bodyTrends.latestWeightKg}kg{bodyTrends.bmi !== null ? ` · BMI ${bodyTrends.bmi}` : ''}{bodyTrends.leanBodyMassKg !== null ? ` · 去脂 ${bodyTrends.leanBodyMassKg}kg` : ''}{bodyTrends.deviceSwitched ? ' · 跨设备已分段' : ''}
-                </p>
-              )}
-              {quality.suggestions.length > 0 && (
-                <details className="more">
-                  <summary><span>数据质量建议（{quality.suggestions.length}）</span><Icon name="chevronDown" size={14} /></summary>
-                  {quality.suggestions.map(msg => <p className="t-cap" key={msg}>· {msg}</p>)}
-                </details>
-              )}
-            </section>
-
-            {historical.days.length > 0 && (
-              <section className="health-section">
-                <div className="health-section-head">
-                  <h3 className="t-head">历史训练日分类</h3>
-                  <span className="t-cap">{dayRangeText(historical.totals.rangeEstimate.strictMinDays,historical.totals.rangeEstimate.withAllCandidates)}</span>
-                </div>
-                <p className="t-cap">
-                  有记录力量 {historical.totals.recordedStrengthDays} 天 · 人工确认 {historical.totals.manualConfirmedStrengthDays} 天 · 纯有氧 {historical.totals.cardioOnlyDays} 天 · 候选 {historical.totals.strongCandidateDays + historical.totals.weakCandidateDays} 天 · 无法判断/不足 {historical.totals.unknownDays + historical.totals.insufficientDays} 天
-                </p>
-                {candidateDays.map(d => (
-                  <div className="health-import-item" key={d.day}>
-                    <div>
-                      <div className="t-sub">{d.day} · {d.classification}</div>
-                      <div className="t-cap">{d.supportEvidence[0] || d.conflictEvidence[0] || ''}</div>
-                    </div>
-                    <div className="health-actions" style={{ flex: 'none' }}>
-                      {!d.manualConfirmation ? (
-                        <>
-                          <button type="button" className="text-btn" onClick={() => confirmHistoricalDay(d.day, '已确认力量训练')}>确认为训练</button>
-                          <button type="button" className="text-btn" onClick={() => confirmHistoricalDay(d.day, '已确认休息')}>休息</button>
-                        </>
-                      ) : (
-                        <button type="button" className="text-btn" onClick={() => confirmHistoricalDay(d.day, '')}>撤销</button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {advice.items.length > 0 && (
-              <section className="health-section">
-                <h3 className="t-head">可解释训练建议</h3>
-                {advice.items.slice(0, 6).map((item, idx) => (
-                  <div className="health-row" key={`${item.target}-${idx}`}>
-                    <div className="health-row-top">
-                      <strong>{item.target}</strong>
-                      <span className="health-status-tag">{item.type}</span>
-                    </div>
-                    <p className="t-cap">{item.reason}</p>
-                    <p className="t-cap">验证：{item.verifyNext}</p>
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {strength.length > 0 && (
-              <section className="health-section">
-                <h3 className="t-head">动作力量与估算 1RM</h3>
-                {strength.map(s => (
-                  <div className="health-row" key={s.key}>
-                    <div className="health-row-top">
-                      <strong>{s.movementName || s.movementId}</strong>
-                      <span className="t-cap">{s.trend}</span>
-                    </div>
-                    <p className="t-sub">{movementContextText(s)}</p>
-                    <p className="t-sub">最佳 <strong>{strengthBestText(s)}</strong></p>
-                    {s.bestE1RM && <details className="more strength-formulas">
-                      <summary><span>估算 1RM：{displayNumber(s.bestE1RM.epley)} kg</span><span className="t-cap mr-confidence">{s.bestE1RM.confidence === 'high' ? '可信度较高' : s.bestE1RM.confidence === 'medium' ? '仅供参考' : '参考有限'}</span><Icon name="chevronDown" size={14}/></summary>
-                      <p className="t-cap">Epley {displayNumber(s.bestE1RM.epley)} kg · Brzycki {s.bestE1RM.brzycki == null ? '—' : displayNumber(s.bestE1RM.brzycki) + ' kg'}。估算非实测，仅同口径比较。</p>
-                    </details>}
-                  </div>
-                ))}
-              </section>
-            )}
-            </details>
-          </>
+          <MuscleReadiness key={profile.id} report={recovery} today={today}
+            trainingSummary={<dl className="mr-training-summary">
+              <div><dt>近7天训练</dt><dd>{load.recordedSetsLast7d} 组</dd></div>
+              <div><dt>近28天周均</dt><dd>{load.weeklyAvgSets28d} 组</dd></div>
+            </dl>}/>
         )}
 
         {mode === 'import' && (
@@ -421,16 +331,16 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
             <section className="health-section">
               <div className="health-section-head">
                 <h3 className="t-head">手机健康数据</h3>
-                <span className="health-status-tag">{hcStatus.available ? '可用' : '需新安装包'}</span>
+                <span className="health-status-tag">{hcStatus.available ? '可用' : '暂不可用'}</span>
               </div>
-              {hcStatus.requiresApkRebuild ? <details className="more"><summary>查看原因<Icon name="chevronDown" size={14}/></summary><p className="t-sub">{hcStatus.message}</p></details> : <p className="t-sub">{hcStatus.message}</p>}
+              <p className="t-sub">{healthConnectHint(hcStatus)}</p>
             </section>
 
             <section className="health-section">
               <h3 className="t-head">小米健康数据</h3>
-              <p className="t-sub">仅保存至当前训练人的本机档案，不共享。</p><details className="more"><summary>格式与计算<Icon name="chevronDown" size={14}/></summary><p className="t-cap">按 1MB 分块流式读取并分批写入本机私密 IndexedDB；体重仅读 weight 字段，步数按增量求和。</p></details>
+              <p className="t-sub">支持 CSV、JSON 文件，仅保存在当前训练人的本机档案，不共享。</p>
               {outdatedBatches.length > 0 && (
-                <p className="error" role="status">检测到 {outdatedBatches.length} 个旧版解析器导入批次，建议移除后用当前版本重新导入以修正体重/步数口径。</p>
+                <p className="error" role="status">有 {outdatedBatches.length} 份旧版导入记录，建议移除后重新导入，修正体重和步数统计。</p>
               )}
               <label className="health-file-label">
                 <Icon name="plus" size={16} />
@@ -441,47 +351,62 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
                 <>
                   <div className="health-progress"><i style={{ width: `${Math.min(100, Math.round((progress.ratio || 0) * 100))}%` }} /></div>
                   <div className="health-row-top">
-                    <p className="t-cap">已解析 {progress.rowsParsed} 行，写入 {progress.records || 0} 条</p>
+                    <p className="t-cap">已读取 {progress.rowsParsed} 行</p>
                     <button type="button" className="text-btn" onClick={cancelImport}>取消</button>
                   </div>
                 </>
               )}
               {importError && <p className="error" role="alert">{importError}</p>}
               {importSummary && (
-                <p className="t-sub" role="status">
-                  导入完成：写入 {importSummary.writtenTotal} 条（跳过 {importSummary.rowsSkipped} 行{importSummary.dateRange ? ` · ${importSummary.dateRange.start} ~ ${importSummary.dateRange.end}` : ''}）
-                </p>
+                <div className="health-import-result" role="status">
+                  <strong>已导入 {importSummary.writtenTotal} 条记录</strong>
+                  {importSummary.dateRange && <p className="t-sub">{healthDateRange(importSummary.dateRange, today)}</p>}
+                  {importSummary.rowsSkipped > 0 && <p className="t-sub">跳过 {importSummary.rowsSkipped} 行（缺失或无法识别）</p>}
+                </div>
               )}
             </section>
 
-            {(baselines.steps.samples > 0 || baselines.sleep.samples > 0 || baselines.restingHeartRate.samples > 0 || baselines.weight.samples > 0 || Object.keys(baselines.hrvByType).length > 0) && (
+            {(referenceRows.length > 0 || unavailableHealthCount > 0) && (
               <section className="health-section">
                 <h3 className="t-head">健康参考值</h3>
-                {baselines.steps.samples > 0 && <p className="t-sub">步数（{baselines.steps.samples}天）：基线均 {Math.round(baselines.steps.avg)} 步{baselines.steps.recent7Avg !== null ? ` · 近7天 ${Math.round(baselines.steps.recent7Avg)} 步` : ''}</p>}
-                {baselines.sleep.samples > 0 && <p className="t-sub">睡眠（{baselines.sleep.samples}天）：基线均 {baselines.sleep.avg} 分钟</p>}
-                {baselines.restingHeartRate.samples > 0 && <p className="t-sub">静息心率（{baselines.restingHeartRate.samples}天）：基线均 {baselines.restingHeartRate.avg} bpm</p>}
-                {baselines.weight.samples > 0 && <p className="t-sub">体重（{baselines.weight.samples}天）：基线均 {baselines.weight.avg} kg</p>}
-                {Object.entries(baselines.hrvByType).map(([type, stat]) => stat.samples > 0 && (
-                  <p className="t-sub" key={type}>HRV [{type}]（{stat.samples}天）：基线均 {stat.avg} {stat.unit}</p>
+                {referenceRows.map(metric => (
+                  <details className="health-reference" key={metric.key}>
+                    <summary>
+                      <span>{metric.label}</span>
+                      <strong>{metric.value}</strong>
+                      <Icon name="chevronDown" size={14}/>
+                    </summary>
+                    <p className="t-cap">{metric.coverage}</p>
+                    {metric.prior && <p className="t-cap">{metric.prior}</p>}
+                    {metric.isHrv && <p className="t-cap">不同测量方法分开统计。</p>}
+                  </details>
                 ))}
-                <p className="t-cap">{baselines.caveat}</p>
+                {unavailableHealthCount > 0 && <p className="t-cap" role="status">{unavailableHealthCount} 条数值缺失或异常的近期记录未计入参考值。</p>}
               </section>
             )}
 
             <section className="health-section">
               <h3 className="t-head">健康备份与恢复</h3>
-              <p className="t-cap">含完整性校验，仅备份本机当前训练人健康数据，不混入搭子共享空间。</p>
+              <p className="t-cap">仅备份当前训练人的健康数据，不会共享给搭子。</p>
               <div className="health-actions">
                 <button type="button" className="btn btn-ghost" onClick={doExportHealthBackup}>导出健康备份</button>
-                <label className="health-file-label" style={{ flex: '1 1 130px' }}>
+                <label className="health-file-label">
                   <span>导入健康备份</span>
                   <input type="file" accept=".json" onChange={handleHealthBackupFile} />
                 </label>
               </div>
               {backupMsg && <p className="error" role="alert">{backupMsg}</p>}
-              {backupPreview && (
+              {backupPreview?.ownerId === profile.id && (
                 <div className="health-row">
-                  <p className="t-sub">待恢复：{backupPreview.preview.records} 条健康记录、{backupPreview.preview.recovery} 条状态反馈、{backupPreview.preview.dayConfirmations} 条历史确认</p>
+                  <strong>恢复到「{profile.name}」</strong>
+                  <p className="t-sub health-file-name">{backupPreview.fileName}</p>
+                  <p className="t-sub">{backupPreview.preview.records} 条健康记录
+                    {backupPreview.preview.recovery > 0 && ` · ${backupPreview.preview.recovery} 条状态反馈`}
+                    {backupPreview.preview.dayConfirmations > 0 && ` · ${backupPreview.preview.dayConfirmations} 条历史确认`}
+                    {backupPreview.preview.trainingPhases > 0 && ` · ${backupPreview.preview.trainingPhases} 个训练阶段`}
+                    {backupPreview.preview.equipmentSpecs > 0 && ` · ${backupPreview.preview.equipmentSpecs} 项器械设置`}
+                  </p>
+                  <p className="error" role="note">将合并到当前档案，相同记录或设置可能覆盖原有内容，建议先导出备份。</p>
                   <div className="health-actions">
                     <button type="button" className="btn btn-primary" onClick={confirmRestoreHealthBackup}>确认恢复</button>
                     <button type="button" className="btn btn-ghost" onClick={() => setBackupPreview(null)}>取消</button>
@@ -497,7 +422,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
                   <div className="health-import-item" key={imp.sourceId}>
                     <div>
                       <div className="t-sub">{imp.fileName}</div>
-                      <div className="t-cap">{imp.dateRange ? `${imp.dateRange.start} ~ ${imp.dateRange.end}` : '无日期范围'} · {imp.parserVersion || 'legacy'}</div>
+                      <div className="t-cap">{healthDateRange(imp.dateRange, today) || '无日期范围'}</div>
                     </div>
                     <button type="button" className="text-btn" onClick={() => removeSource(imp.sourceId)}>移除</button>
                   </div>
@@ -512,11 +437,11 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
             <section className="health-section">
               <div className="health-range-row" role="group" aria-label="导出时间范围">
                 {RANGES.map(r => (
-                  <button key={r.key} type="button" className="health-range-pill" aria-pressed={range === r.key} onClick={() => setRange(r.key)}>{r.label}</button>
+                  <button key={r.key} type="button" className="health-range-pill" aria-pressed={range === r.key} onClick={() => { if (range !== r.key) clearSummary(); setRange(r.key) }}>{r.label}</button>
                 ))}
               </div>
               <label className="check">
-                <input type="checkbox" checked={anonymize} onChange={e => setAnonymize(e.target.checked)} />
+                <input type="checkbox" checked={anonymize} onChange={e => { clearSummary(); setAnonymize(e.target.checked) }} />
                 匿名导出
               </label>
               {anonymize && (
@@ -524,7 +449,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
               )}
               {!anonymize && (
                 <label className="check">
-                  <input type="checkbox" checked={includeNotes} onChange={e => setIncludeNotes(e.target.checked)} />
+                  <input type="checkbox" checked={includeNotes} onChange={e => { clearSummary(); setIncludeNotes(e.target.checked) }} />
                   包含私人备注
                 </label>
               )}
@@ -539,7 +464,28 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
                 <div className="health-actions"><button type="button" className="btn btn-ghost" onClick={exportTables}>导出分表</button>
                 <button type="button" className="btn btn-ghost" onClick={() => exportJson(true)}>完整研究数据（含分时）</button></div>
               </details>
-              {summaryPreview && <pre className="health-export-preview">{summaryPreview}</pre>}
+              {summaryPreview && (
+                <div className="health-summary-result">
+                  <div className="health-row-top">
+                    <p className="t-sub" role="status">{summaryPreview.copied ? '已复制分析摘要' : '自动复制失败，请手动复制。'}</p>
+                    {summaryPreview.copied && (
+                      <button type="button" className="text-btn" aria-expanded={summaryVisible} onClick={() => {setSummaryVisible(v => !v);setSummaryExpanded(false)}}>
+                        {summaryVisible ? '收起内容' : '查看内容'}
+                      </button>
+                    )}
+                  </div>
+                  {summaryVisible && (
+                    <>
+                      <textarea ref={summaryTextarea} className="health-export-preview" aria-label="分析摘要" rows={4}
+                        value={summaryPreview.text} readOnly />
+                      <div className="health-summary-actions">
+                        <button type="button" className="text-btn" onClick={() => {summaryTextarea.current?.focus();summaryTextarea.current?.select()}}>全选</button>
+                        <button type="button" className="text-btn" aria-expanded={summaryExpanded} onClick={() => setSummaryExpanded(v=>!v)}>{summaryExpanded ? '收起全文' : '展开全文'}</button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </section>
           </>
         )}

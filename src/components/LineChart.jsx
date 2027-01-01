@@ -6,7 +6,8 @@ const WIDTH = 320
 const HEIGHT = 180
 // 顶部留 26px：终点数值标签放在点的上方时，不会顶出图外。
 const PAD = { left: 36, right: 12, top: 26, bottom: 24 }
-const round = (value) => Math.abs(value) > 1e14 ? value : Math.round(value * 100) / 100
+// Match the record presentation precision without rounding the underlying points.
+const round = (value) => Number(value.toPrecision(12))
 // 终点标签的文字带：基线以上 11px、以下 3px，上下再各留 2px 余量。
 const LABEL_UP = 13
 const LABEL_DOWN = 5
@@ -150,8 +151,8 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)} onPointerLeave={event => { if (!gesture.current?.moving) finish(event, true) }} onKeyDown={key}>
       <line className="chart-axis" x1={plotLeft} x2={WIDTH - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} />
       <line className="chart-axis" x1={plotLeft} x2={plotLeft} y1={PAD.top} y2={PAD.top + plotH} />
-      <text className="chart-label" data-y-tick="" x={plotLeft - 5} y={PAD.top + 4} textAnchor="end">{round(max)}</text>
-      <text className="chart-label" data-y-tick="" x={plotLeft - 5} y={PAD.top + plotH} textAnchor="end">{round(min)}</text>
+      <text className="chart-label" data-y-tick="" x={plotLeft - 5} y={max === min ? PAD.top + plotH / 2 + 4 : PAD.top + 4} textAnchor="end">{round(max)}</text>
+      {max !== min && <text className="chart-label" data-y-tick="" x={plotLeft - 5} y={PAD.top + plotH} textAnchor="end">{round(min)}</text>}
       {last > 0 && connectPoints && path.includes('L') && <path className="chart-line" d={path} />}
       {points.map((point, index) =>
         !dotVisible(index) ? null : (
@@ -160,7 +161,7 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
       )}
       <text className="chart-label" x={plotLeft} y={HEIGHT - 6}>{points[0].label}</text>
       {last > 0 && <text className="chart-label" x={WIDTH - PAD.right} y={HEIGHT - 6} textAnchor="end">{points[last].label}</text>}
-      {last === 0 && !active && <text className="chart-value" x={xs[0]} y={ys[0] - 8} textAnchor="middle">{lastText}</text>}
+      {last === 0 && markLast && !active && <text className="chart-value" x={xs[0]} y={ys[0] - 8} textAnchor="middle">{lastText}</text>}
       {/* 多点时标出最新值：只看坐标轴的最大 / 最小值读不出「现在是多少」。位置避开折线，不压线。 */}
       {last > 0 && markLast && !active && (
         <>

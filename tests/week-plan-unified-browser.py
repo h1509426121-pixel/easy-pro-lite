@@ -50,7 +50,7 @@ def fresh(b,w,t):
   dialog(p,'新建计划').get_by_role('button',name='自己安排',exact=False).click()
   expect(dialog(p,'编辑计划')).to_be_visible();p.keyboard.press('Escape');expect(dialog(p,'编辑计划')).not_to_be_visible()
   assert doc(p)==original
-  go(p,'复制给 AI');expect(p.get_by_text('已复制，请发给 AI',exact=True)).to_be_visible()
+  go(p,'复制给 AI');expect(p.get_by_text('已复制',exact=True)).to_be_visible()
   assert '可用动作清单' in p.evaluate('navigator.clipboard.readText()')
   assert doc(p)==original
   # Refused clipboard -> manual fallback; invalid input cannot write.

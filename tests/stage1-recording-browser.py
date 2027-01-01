@@ -69,7 +69,7 @@ try:
     if not summary.evaluate('e=>e.parentElement.open'): summary.click()
     p.get_by_role('button',name='器械标记（选填）').click()
     p.get_by_placeholder('搜索或输入本台器械的简称').fill('常用腿举机')
-    p.get_by_role('button',name='新增并选择 “常用腿举机”').click()
+    p.get_by_role('button',name='新建并选择').click()
     p.locator('.more-options summary').click()
     p.get_by_role('button',name='计重方式',exact=True).click()
     p.get_by_role('button',name='单侧挂片').click()

@@ -83,7 +83,7 @@ try:
   print('PASS formal Settings status and record/back layer',flush=True)
 
   a.get_by_role('button',name='帮记',exact=True).click();expect(a.get_by_role('heading',name='帮 乙 记一组')).to_be_visible();a.get_by_role('button',name='选择动作').click();a.get_by_text('农夫行走',exact=True).first.click();a.get_by_role('spinbutton',name='距离',exact=True).fill('30');a.get_by_role('button',name='提交一组').click();expect(a.get_by_role('button',name='重试确认本组')).to_be_visible();assert len(records)==1
-  a.reload();selector(a,0);a.get_by_role('button',name='帮记',exact=True).click();expect(a.get_by_role('button',name='重试确认本组')).to_be_visible();a.get_by_role('button',name='重试确认本组').click();expect(a.get_by_text('本组此前已收到',exact=False)).to_be_visible();assert len(records)==1
+  a.reload();selector(a,0);a.get_by_role('button',name='帮记',exact=True).click();expect(a.get_by_role('button',name='重试确认本组')).to_be_visible();a.get_by_role('button',name='重试确认本组').click();expect(a.get_by_text('原记录已确认，未重复提交。',exact=True)).to_be_visible();assert len(records)==1
   def own_sets(p,uid):return p.evaluate("uid=>JSON.parse(localStorage.getItem('easy-pro-lite-account-v2:'+uid+':easy-pro-store-v1')).sets",uid)
   for _ in range(24):
    if len(own_sets(b,ids[1]))==1:break

@@ -56,7 +56,7 @@ export function createPickerAction(query, options, { filter = '', movementList =
  * 通用底部选择器：全站不再用原生 <select>。
  * options: [{ value, label, sub?, badge?, category? }]；选项超过 8 条自动出搜索框；
  * filters 传入部位筛选胶囊；没有筛选胶囊但选项带 category 时按分组渲染。
- * 传入 onCreate 时支持新建：搜索框里打了没有同名项的名字，就出现一键「新增并选择 “xxx”」。
+ * 传入 onCreate 时支持新建：搜索框里打了没有同名项的名字，就出现一键「新建并选择」。
  * 先关弹层再回调，保证弹层栈不会把后开的弹层一起关掉。
  */
 export default function PickerSheet({ title, options = [], value, onPick, onClose, open, filters = [], searchPlaceholder = '搜索', search, onCreate, movementList = false, enabledArchives }) {
@@ -120,7 +120,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
   }
   const row = option => (
     <button type="button" className="list-row" disabled={option.disabled} onClick={() => { if (!option.disabled) choose(option.value) }}>
-      <span className="list-main">
+      <span className={"list-main" + (option.inline ? " picker-inline-option" : "")}>
         <span className={option.danger ? "list-title picker-danger" : "list-title"}>{option.label}</span>
         {displaySub(option) && <span className="t-sub">{displaySub(option)}</span>}
       </span>
@@ -160,7 +160,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
     <button type="button" className="btn btn-primary picker-create" onClick={() => setFilter('')}>查看全部匹配动作</button>
   ) : candidate ? (
     <button type="button" className={creation.kind === 'secondary' ? 'btn text-btn picker-create' : 'btn btn-primary picker-create'} onClick={create}>
-      {creation.kind === 'secondary' ? `新增“${candidate}”` : `新增并选择 “${candidate}”`}
+      {creation.kind === 'secondary' ? '新建动作' : '新建并选择'}
     </button>
   ) : null
 

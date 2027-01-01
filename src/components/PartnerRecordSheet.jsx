@@ -430,7 +430,7 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
   return <>
     <Sheet open={open} onClose={onClose} beforeDismiss={canDismiss} label="训练搭子代记">
       <header className="sheet-head set-sheet-head">
-        <div className="set-title"><h2 className="set-title-main">帮 {name} 记一组</h2><p className="set-title-sub">仅向已授权的训练搭子提交本组</p></div>
+        <div className="set-title"><h2 className="set-title-main">帮 {name} 记一组</h2></div>
         <button type="button" className="icon-btn" disabled={state.busy} onClick={close} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
       <div className="sheet-body set-body" onFocusCapture={event => { if (event.target.matches?.('input')) event.target.scrollIntoView?.({ block: 'center' }) }}>
@@ -455,7 +455,7 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
             <label className="field"><span>备注</span><input className="input" placeholder="可不填" disabled={locked} maxLength={1000} value={draft.note} onChange={event => patch({ note: event.target.value })} /></label>
           </details>
         </>}
-        {savedInThisForm && !state.pending && <p role="status" className="t-sub">{state.lastDuplicate ? '本组此前已收到，已确认。' : '本组已提交。'} 可继续记下一组。</p>}
+        {savedInThisForm && !state.pending && <p role="status" className="t-sub">{state.lastDuplicate ? '原记录已确认，未重复提交。' : '本组已提交。'}</p>}
         {state.pending && !state.busy && !state.blocked && <p className="t-sub">待确认的同一组不可修改；重试会沿用原编号。</p>}
       </div>
       {(message || state.error) && <p role="alert" className="error sheet-inline-error">{message || state.error}</p>}

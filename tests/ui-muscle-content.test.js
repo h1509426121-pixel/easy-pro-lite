@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import MuscleReadiness from '../src/components/MuscleReadiness.jsx'
+import { analyzeMuscleRecovery } from '../src/core/analyticsEngine.js'
+
+const today = '2027-01-01'
+const base = { profileId:'fixture', day:today, movementId:'preset:bench-press', mode:'total', weight:40, reps:8, equipmentId:'eq-08' }
+const report = sets => analyzeMuscleRecovery(sets, {profileId:'fixture', today, nowMs:Date.parse(today+'T23:00:00Z')})
+const render = sets => renderToStaticMarkup(h(MuscleReadiness,{ report:report(sets), today }))
+
+describe('肌群与恢复：精简但不掩盖真实缺口', () => {
+  it('无异常时没有零值警告，详细算法不再直接陈列在恢复与数据中', () => {
+    const html = render([])
+    expect(html).not.toContain('部分记录未参与评估')
+    expect(html).not.toContain('系统比较同动作、同器械、负荷相近时')
+    expect(html).toContain('按训练量、强度和间隔估算')
+    expect(html).toContain('不替代医疗诊断')
+    expect(html).toContain('估算方法')
+  })
+  it('未映射与信息不全分别显示实际且不重复的数量', () => {
+    const sets = [{...base,id:'incomplete',reps:null}, {...base,id:'uncertain',note:'待确认'}, {...base,id:'unmapped',movementId:'custom:fixture-move',movementName:'自定义动作',equipmentId:''}]
+    expect(report(sets).incompleteSets).toBe(2)
+    expect(report(sets).unmappedSets).toBe(1)
+    const html = render(sets)
+    expect(html).toContain('近28天2组缺项或待确认，未计入评估。')
+    expect(html).toContain('近28天1组动作未关联肌群，未计入评估。')
+    expect(html).not.toContain('部分记录未参与评估')
+  })
+})
+
+import { streamForRecordedSet } from '../src/components/RecoveryAnalysisPanels.jsx'
+import { analyzeStrengthProgress } from '../src/core/analyticsEngine.js'
+
+it('迁移后的动作最佳表现只匹配同动作、器械、计重、侧数和原始重量单位', () => {
+  const records=[
+    {...base, id:'a', weight:40, weightUnit:'kg'},
+    {...base, id:'b', weight:90, weightUnit:'lb'},
+    {...base, id:'c', weight:200, weightUnit:'kg',equipmentId:'eq-17'},
+    {...base, id:'d', weight:20, weightUnit:'kg',perSide:true},
+  ]
+  const streams=analyzeStrengthProgress(records,{profileId:'fixture',today})
+  expect(streamForRecordedSet(streams,records[0]).allTimeBest.weight).toBe(40)
+  expect(streamForRecordedSet(streams,records[1]).allTimeBest.weight).toBe(90)
+  expect(streamForRecordedSet(streams,records[2]).allTimeBest.weight).toBe(200)
+  expect(streamForRecordedSet(streams,records[3]).allTimeBest.weight).toBe(20)
+  expect(streamForRecordedSet(streams,{...records[0],equipmentId:'unmatched'})).toBeNull()
+})
+
+it('多处局部不适时概览不只提示一个部位', () => {
+  const recovery=analyzeMuscleRecovery([], {
+    profileId:'fixture',today,nowMs:Date.parse(today+'T23:00:00Z'),
+    dailyRecovery:[{profileId:'fixture',day:today,jointPain:[{joint:'肩关节',score:7},{joint:'膝关节',score:7}]}],
+  })
+  const paused=recovery.items.filter(item=>item.pause)
+  expect(paused.length).toBeGreaterThan(2)
+  const html=renderToStaticMarkup(h(MuscleReadiness,{report:recovery,today}))
+  expect(html).toContain(paused.slice(0,2).map(item=>item.muscle).join('、')+'等部位不适，暂避相关高强度动作')
+})

@@ -76,7 +76,7 @@ def stale(b,w,theme):
         assert len(records(p))==3
         move_sheet(p,name)
         expect(number(p,'重量')).to_have_value('')
-        expect(sheet(p).locator('.ref-readonly')).to_contain_text('器械未确认 · 仅供参考')
+        expect(sheet(p).locator('.ref-readonly')).to_contain_text('器械未确认，仅供参考')
         expect(sheet(p).locator('.ref-readonly')).to_contain_text('60 kg 总重 × 8 次')
         expect(sheet(p).locator('.fill-btn')).to_have_count(0)
         clean(p,f'unknown-history-{w}-{theme}')

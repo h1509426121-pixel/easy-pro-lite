@@ -56,3 +56,31 @@
 .strength-formulas > summary > .icon { flex:none; margin-left:auto; }
 .strength-formulas > summary > span:first-child { white-space:normal; }
 .mr-extra .health-section { margin-top:0; }
+
+/* Compact reference rows: each recorded metric opens only its own basis. */
+.health-reference { border-top: 1px solid var(--line); min-width: 0; }
+.health-reference > summary {
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  min-height: 44px; padding: 8px 0; list-style: none;
+}
+.health-reference > summary::-webkit-details-marker { display: none; }
+.health-reference > summary > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.health-reference > summary > strong { font-variant-numeric: tabular-nums; text-align: right; flex: 0 1 auto; }
+.health-reference > summary > .icon { flex: none; }
+.health-reference[open] > summary > .icon { transform: rotate(180deg); }
+.health-reference > p { padding: 0 0 6px; }
+.health-import-result { display: grid; gap: 4px; }
+.health-file-name { overflow-wrap: anywhere; }
+.health-summary-result { display: grid; gap: 4px; border-top: 1px solid var(--line); }
+.health-summary-result .health-row-top { align-items: center; }
+.health-summary-result .text-btn { min-height: 44px; }
+.health-summary-actions { display: flex; justify-content: space-between; gap: 8px; }
+.health-export-preview {
+  width: 100%; min-width: 0; box-sizing: border-box; max-height: none;
+  padding: 8px; line-height: 1.4; font: inherit; font-size: var(--fs-sub);
+  resize: none; overflow-y: auto; color: var(--ink); user-select: text; -webkit-user-select: text;
+}
+
+/* Preserve full action labels at large system font sizes: stack rather than
+   break off a single Chinese character when two columns no longer fit. */
+.health-actions .btn, .health-actions .health-file-label { flex: 1 1 max(130px, 8.5em); min-width: 0; }

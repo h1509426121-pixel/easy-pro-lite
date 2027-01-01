@@ -166,7 +166,7 @@ try:
   expect(bd.get_by_role('button',name='重试确认本组')).to_be_visible()
   expect(own_next(bd)).to_have_count(0);assert len(records)==1
   bd.get_by_role('button',name='重试确认本组').click()
-  expect(bd.get_by_text('本组此前已收到',exact=False)).to_be_visible()
+  expect(bd.get_by_text('原记录已确认，未重复提交。',exact=True)).to_be_visible()
   assert len(records)==1 and records[0]['owner']==ids[1] and records[0]['created_by']==ids[0]
   assert records[0]['payload']['equipmentId']=='' and 'loadContext' not in records[0]['payload'] and 'planSlotId' not in records[0]['payload']
   print('PASS 5: lost ACK retries exact payload and no next-own until acknowledgement',flush=True)

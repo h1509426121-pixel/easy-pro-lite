@@ -19,7 +19,7 @@ import { sendFeedback } from '../core/experienceTransport.js'
 import { RecoveryHistoryButton } from '../components/RecoveryExport.jsx'
 import { Drawer } from '../components/Sheet.jsx'
 import { syncErrorText, syncSummary } from '../components/syncText.js'
-import { ExportRow, RecordSummary } from '../components/LocalFiles.jsx'
+import { ExportRow, BackupComparison, BackupDateRange } from '../components/LocalFiles.jsx'
 import { orphanRecoveryMessage } from '../core/orphanRecovery.js'
 import { countProfileRecords, parseBackup, withProfile, withoutProfile } from '../core/schema.js'
 import { createBackupSelection } from '../core/backupSelection.js'
@@ -176,8 +176,8 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
             ? '自动同步已开启'
             : '本机模式，仅保存在本机'
   const syncModeTitle = buddyService?.protectedPair ? '双人训练同步' : legacyUnknown ? '共享同步' : legacyConfigured ? '共享同步' : '仅本机'
-  const simpleSyncLabel = legacyUnknown?'待核对':sync.status==='ok'?'已同步':sync.status==='error'?'同步失败':sync.status==='syncing'?'同步中':cloud.roomKey?'待同步':'仅本机'
-  const syncLabel = buddyService?.protectedPair ? (sync.status==='ok'?'已同步':'双人空间') : legacyUnknown ? '待核对' : syncSummary(sync.status, cloud.roomKey)
+  const simpleSyncLabel = legacyUnknown?'待核对':sync.status==='ok'?'本机已同步':sync.status==='error'?'同步失败':sync.status==='syncing'?'同步中':cloud.roomKey?'待同步':'仅本机'
+  const syncLabel = buddyService?.protectedPair ? (sync.status==='ok'?'本机已同步':'双人空间') : legacyUnknown ? '待核对' : syncSummary(sync.status, cloud.roomKey)
   useEffect(() => {
     if (!open || view!=='recovery') { setRecoverCode('');setRecoverError('') }
     if (!open || view!=='sync') { setCopyStatus('');setCopyFallback('') }
@@ -336,7 +336,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
     if (open === false || view !== 'backup' || !selection.isCurrent(preview) || target?.preview !== preview) return
     if (document !== target.expectedDocument || cloudScopeChanged(target.expectedCloud, cloud)) {
       selection.clear()
-      setImportError('本机记录或同步设置已更新，请重新选择备份文件并核对后再恢复。')
+      setImportError('记录或同步设置已更新，请重新选择备份文件并核对。')
       return
     }
     if (importText(preview.text, { expectedDocument: target.expectedDocument, expectedCloud: target.expectedCloud })) {
@@ -383,7 +383,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <span className="avatar" aria-hidden="true">{profile.name.slice(0, 1)}</span>
                 <span className="list-main">
                   <span className="list-title">{profile.name}</span>
-                  {accountName && <span className="t-sub account-name">账号：{accountName}</span>}
+                  {accountName && accountName!==profile.name && <span className="t-sub account-name">账号：{accountName}</span>}
 
                 </span>
                 <Icon name="chevron" size={16} />
@@ -391,8 +391,8 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               <section className="group">
                 <h3 className="t-sub group-title">通用</h3>
                 <ul className="list-group">
-                  {buddyService?.guestArchive&&<li><p className="t-sub">当前为以前的本机独立副本。账号内的新训练记录仍保存在该账号，登录后查看。</p></li>}
-                  {buddyService?.offlineOwner&&<li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">离线记录</span><span className="t-sub">本机训练照常保存；远程功能暂未核验</span></span>{buddyService.online&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li>}
+                  {buddyService?.guestArchive&&<li><p className="t-sub">这是本机旧档。登录后可查看账号记录。</p></li>}
+                  {buddyService?.offlineOwner&&<li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">离线记录</span><span className="t-sub">本机照常保存，远程待核对</span></span>{buddyService.online&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li>}
                   {!simple && showLegacySync && row('数据与同步', syncLabel, 'sync', syncTone)}
                   {!simple && buddyService?.enabled && row('训练搭子', buddyStatus, 'buddies')}
                   {!simple && formalAccount && !autoSync && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">个人训练档案</span><span className="t-sub">{showPrivateBackup && buddyService?.backupV3Enabled ? '搭子记录单独接收，云备份状态见账号与备份' : '搭子记录单独接收，本机训练数据留在此设备'}</span></span></div></li>}
@@ -436,7 +436,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                               {!autoSync&&isDefault && <span className="tag">默认进入</span>}
                             </span>
                           )}
-                          <span className="t-sub">{autoSync?`账号：${accountName}`:`${counts.sets} 组`}</span>
+                          {(!autoSync||entry.name!==accountName)&&<span className="t-sub">{autoSync?`账号：${accountName}`:`${counts.sets} 组`}</span>}
                         </div>
                         <div className="list-actions">
                           {renameId === entry.id ? (
@@ -482,7 +482,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
           )}
 
           {!simple && view==='recovery'&&canRecoverLegacy&&<section className="group stack">
-            <p className="t-sub">在仍能同步的原手机，打开设置 → 数据与同步 → 复制恢复码。只恢复相同的两人档案，保留本机记录。</p>
+            <p className="t-sub">原手机：设置 → 数据与同步 → 复制恢复码。仅恢复原两人档案，本机记录不变。</p>
             <label className="field"><span>恢复码</span><input className="input" aria-label="恢复码" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} value={recoverCode} onChange={e=>{setRecoverCode(e.target.value);setRecoverError('')}} placeholder="粘贴恢复码" /></label>
             <button type="button" className="btn btn-primary" disabled={!recoverCode.trim()||authBusy} onClick={restoreLegacy}>{authBusy?'核对中…':'确认恢复同步'}</button>
             {recoverError&&<p className="error" role="alert">{recoverError}</p>}
@@ -497,7 +497,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                     <div className="list-row list-row--passive">
                       <span className="list-main"><span className="list-title">{syncModeTitle}</span></span>
                       <span className={`list-side sync-line sync-${sync.status} sync-settings-state ${syncTone}`} role="status">
-                        <span className="sync-dot" aria-hidden="true" />{legacyUnknown ? '待核对' : sync.status==='ok'?'已同步':sync.status==='syncing'?'同步中':sync.status==='error'?'同步失败':legacyConfigured?'待同步':'仅本机'}
+                        <span className="sync-dot" aria-hidden="true" />{legacyUnknown ? '待核对' : sync.status==='ok'?'本机已同步':sync.status==='syncing'?'同步中':sync.status==='error'?'同步失败':legacyConfigured?'待同步':'仅本机'}
                       </span>
                     </div>
                   </li>
@@ -517,16 +517,17 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                     </button>
                   </li>}
                 </ul>
-                {canCopyLegacy&&<p className="t-sub">恢复码是原共享钥匙，只给原来已授权的另一台手机，不要公开或发送给第三方。</p>}
+                {canCopyLegacy&&<p className="t-sub">恢复码仅限原授权手机使用，请勿外传。</p>}
                 {copyStatus&&<p className="t-sub" role="status">{copyStatus}</p>}
                 {copyFallback&&canCopyLegacy&&<input className="input" aria-label="恢复码（仅原两台手机使用）" readOnly value={copyFallback} onFocus={e=>e.target.select()}/>}
+                {sync.status==='ok'&&!legacyUnknown&&<p className="t-cap">对方接收未核验。</p>}
                 {sync.status==='error'&&!legacyUnknown&&<p className="error" role="alert">{statusText}</p>}
-                {!buddyService?.protectedPair&&<p className="t-sub">共享空间：知道共享信息的人可查看或修改训练和身体数据。</p>}
+                {!buddyService?.protectedPair&&<p className="t-sub">持有共享信息者可查看或修改训练及身体数据。</p>}
                 {legacyUnknown&&<p className="error" role="status">原同步待核对，训练记录保留。</p>}
               </section>
               {stopSyncScope && !buddyService?.protectedPair && <div className="card stack settings-action-confirm" role="group" aria-label="确认关闭同步">
                 <h3 className="t-head">关闭共享同步？</h3>
-                <p className="t-body">{canCopyLegacy?'保留本机记录；之后如有原手机的恢复码，可核对后重新连接。':'保留本机记录，但关闭后不能从设置重新连接原共享空间。'}</p>
+                <p className="t-body">{canCopyLegacy?'本机记录保留，可用原手机的恢复码重新连接。':'本机记录保留，关闭后无法从设置重新连接。'}</p>
                 <div className="row"><button type="button" className="btn btn-ghost" onClick={()=>setStopSyncScope(null)}>取消</button><button type="button" className="btn btn-danger is-confirm" onClick={stopLegacySync}>确认关闭</button></div>
               </div>}
             </div>
@@ -543,7 +544,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
               {((!simple||stage2Settings)&&formalAccount&&buddyService?.account || canLogin&&!showLegacySync&&!buddyService?.blocked || stage2Settings&&(buddyService?.guestArchive||buddyService?.offlineOwner) || showPrivateBackup&&buddyService?.account) && <ul className="list-group">
                 {(!simple||stage2Settings)&&formalAccount&&buddyService?.account&&<li><button type="button" className="list-row" onClick={()=>{setAccountProfileFromBackup(true);enter('profiles')}}><span className="list-main"><span className="list-title">我的账号</span></span><span className="list-side">{accountName||buddyService.account.accountName||buddyService.account.displayName}</span><Icon name="chevron" size={16}/></button></li>}
                 {!formalAccount&&canLogin&&!showLegacySync&&!buddyService?.blocked&&<li>{simple&&legacyCollaboration&&buddyService?.onEnrollPair?<details className="card stack"><summary className="t-sub">个人账号（独立档案）</summary><button type="button" className="list-row" onClick={()=>openLogin('backup')}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">现有搭子记录不会自动转入</span></span><Icon name="chevron" size={16}/></button></details>:<button type="button" className="list-row" onClick={()=>openLogin('backup')}><span className="list-main"><span className="list-title">登录账号</span><span className="t-sub">{buddyService.localArchiveOnly?'本机旧记录不会自动转入':'联网自动同步'}</span></span><Icon name="chevron" size={16}/></button>}</li>}
-                {stage2Settings && buddyService?.guestArchive && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">本机记录</span><span className="t-sub">账号内的记录仍保留，登录后查看。</span></span></div></li>}
+                {stage2Settings && buddyService?.guestArchive && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">本机记录</span><span className="t-sub">登录后查看账号记录。</span></span></div></li>}
                 {stage2Settings && buddyService?.offlineOwner && <li><div className="list-row list-row--passive"><span className="list-main"><span className="list-title">离线记录</span></span>{buddyService.online&&<button type="button" className="text-btn" onClick={buddyService.onReconnect}>重新连接</button>}</div></li>}
                 {showPrivateBackup && buddyService?.account && <PrivateBackupPanel service={buddyService} />}
               </ul>}
@@ -576,13 +577,8 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
                 <div className="preview backup-preview">
                   <p className="t-head">恢复前请确认</p>
                   <p className="t-sub backup-risk">替换本机全部数据，关闭云同步，不自动上传。建议先导出备份。</p>
-                  <strong>当前本机</strong><RecordSummary data={document}/>
-                  <strong>恢复后</strong><RecordSummary data={parseBackup(preview.text)}/>
-                  <p className="t-sub">文件：{preview.name}</p>
-                  <p className="t-sub">
-                    {preview.summary.profiles.length} 位训练人（{preview.summary.profiles.map((entry) => `${entry.name} ${entry.sets} 组`).join('、') || '无'}）、
-                    共 {preview.summary.sets} 组、{preview.summary.movements} 个自定义动作。
-                  </p>
+                  <BackupComparison before={document} after={parseBackup(preview.text)}/>
+                  <details className="backup-filename"><summary className="text-btn">查看文件名<Icon name="chevronDown" size={14}/></summary><p className="t-sub">{preview.name}</p><p className="t-sub">本机记录日期：<BackupDateRange data={document}/></p></details>
                   <div className="row wrap">
                     <ExportRow layers={layers} data={document} label="先导出当前备份" standalone/>
                     <button type="button" className="btn btn-danger is-confirm" onClick={confirmImport}>确认替换本机数据</button>

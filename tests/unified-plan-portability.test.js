@@ -24,10 +24,10 @@ describe('unified portable plan',()=>{
  })
  it('strictly rejects file identity mismatch, malformed file, backup and wrong target count',()=>{
   const d=doc();const f=JSON.parse(weekFile(d,owner));f.days[1].moves[0].name='高位下拉'
-  expect(parseUnifiedPlan(JSON.stringify(f),opts(d)).error).toMatch(/id 与现有动作不符/)
+  expect(parseUnifiedPlan(JSON.stringify(f),opts(d)).error).toMatch(/动作标识与现有动作不符/)
   delete f.days[2];expect(parseUnifiedPlan(JSON.stringify(f),opts(d)).error).toBeTruthy()
   expect(parseUnifiedPlan(JSON.stringify({...f,profiles:[]}),opts(d)).error).toBeTruthy()
-  expect(parseUnifiedPlan(JSON.stringify({days:{1:{moves:[{name:'平板杠铃卧推',target:'5 组',targetSets:3}]}}}),opts(d)).error).toMatch(/目标写了/)
+  expect(parseUnifiedPlan(JSON.stringify({days:{1:{moves:[{name:'平板杠铃卧推',target:'5 组',targetSets:3}]}}}),opts(d)).error).toMatch(/组数不一致（5 组和 3 组）/)
  })
  it('file text and AI text create one new plan through same rules, retaining old sets/plans/other profile and names',()=>{
   const d=doc();d.sets=[fixture(d,today,bench)]

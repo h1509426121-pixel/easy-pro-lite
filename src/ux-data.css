@@ -37,7 +37,14 @@
 
 .data-page .data-body-card { padding-top: 12px; padding-bottom: 6px; }
 .data-page .data-body-card .body-grid { margin-top: 10px; }
-.data-page .data-body-card .body-cell strong { font-size: 1.375rem; line-height: 1.4; min-width: 0; overflow-wrap: anywhere; }
+/* Keep a measurement intact. Let columns reflow before digits or units do. */
+.data-page .data-body-card { container-type: inline-size; }
+.data-page .data-body-card .body-grid[data-count="3"] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.6rem), 1fr)); }
+.data-page .data-body-card .body-cell strong { font-size: 1.375rem; line-height: 1.4; flex-shrink: 0; overflow-wrap: normal; word-break: normal; }
+@container (max-width: 17.8rem) {
+  .data-page .data-body-card .body-grid[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .data-page .body-grid[data-count="3"] .body-cell:first-child { grid-column: 1 / -1; }
+}
 .data-page .data-body-card .body-value { column-gap: 4px; }
 
 /* The two entries in the history card share the same row typography and alignment. */
@@ -62,3 +69,18 @@
 .history-sheet .record .list-title { overflow-wrap: anywhere; }
 .history-sheet .history-score { min-width: 0; flex: 0 1 auto; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .history-sheet .history-score-meta { display:block; color:var(--ink-2); font-weight:400; }
+
+/* Contiguous history runs: one action heading, independently editable set rows. */
+.history-sheet .history-run-title { justify-content:space-between; align-items:flex-start; gap:8px; padding:12px 2px 5px; border-bottom:0; }
+.history-run-title .list-main { flex:1; min-width:0; gap:2px; overflow-wrap:anywhere; }
+.history-run-title > .t-cap { flex:none; font-variant-numeric:tabular-nums; }
+.history-sheet .history-run-set .record { padding-left:12px; }
+.history-run-set .list-title { font-size:var(--fs-sub); font-weight:400; color:var(--ink-2); }
+
+.data-page .body-grid[data-count="1"] { grid-template-columns:1fr; }
+.data-page .body-grid[data-count="2"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.movement-trend-search { margin-top:6px; width:100%; min-height:var(--tap); }
+.body-extra-heading { margin:10px 0 2px; }
+
+.body-form .body-form-row { grid-template-columns:minmax(0,1fr) minmax(76px,112px) minmax(26px,3em); }
+.history-sheet .history-run-set .record { min-height:44px; }

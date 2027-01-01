@@ -56,25 +56,25 @@ function UpgradeRecoveryGate({ loadRescue }) {
     {error&&<p role="status" className="error">{error}</p>}
     {rescue&&<>
       {rescue.hasLocalData&&<>
-        <p className="t-sub">救援原件是当前本机旧档与历史备份中可核对的本机部分，不能直接导入。</p>
+        <p className="t-sub">救援原件：仅保留可核对的本机数据，不能直接导入。</p>
         <RecoveryRawActions text={rescue.raw} label="导出救援原件" filename="easy-pro-upgrade-rescue.json"
-          mimeType="application/json" rawLabel="救援原件文本" />
+          mimeType="application/json" rawLabel="救援原件文本" copyLabel="复制救援原件" />
       </>}
-      {rescue.accountDataExcluded&&<p className="t-sub">个人账号档案未导出，原备份仍保留。应用恢复正常后，请登录本人账号，再使用账号备份与恢复。</p>}
-      {(rescue.historyUnavailable||rescue.skippedSnapshots>0||rescue.historyWithheld)&&<p className="t-sub">部分历史备份暂时无法核对，原件未删除。救援文件已保留当前可读数据。</p>}
+      {rescue.accountDataExcluded&&<p className="t-sub">个人账号备份仍保留，未导出。应用恢复后，请登录本人账号恢复。</p>}
+      {(rescue.historyUnavailable||rescue.skippedSnapshots>0||rescue.historyWithheld)&&<p className="t-sub">部分历史备份未核对，原件保留；救援文件仅含可读数据。</p>}
       {rescue.readable&&<>
-        <p className="t-sub">已核对完整的本机训练文件，可在应用恢复正常后使用「从文件恢复」手动选择。不会自动覆盖现有记录。</p>
+        <p className="t-sub">已核对的训练备份，可在应用恢复后手动导入，不会自动覆盖。</p>
         <RecoveryRawActions text={rescue.readable} label="导出可恢复训练文件" filename="easy-pro-training-backup.json"
-          mimeType="application/json" rawLabel="训练备份文本" />
+          mimeType="application/json" rawLabel="训练备份文本" copyLabel="复制训练备份" />
       </>}
       {rescue.history.length>0&&<details>
         <summary>已核对的历史训练文件</summary>
         <div className="stack">
-          <p className="t-sub">历史文件不含之后新增的记录。请核对组数后再决定是否从文件恢复。</p>
+          <p className="t-sub">历史备份不含之后新增的记录，恢复前请核对组数。</p>
           {rescue.history.map(item=><section key={item.key} className="stack">
             <p>{item.key.split('@')[0]} · {item.groups} 组 · {item.createdAt.slice(0,10)}</p>
             <RecoveryRawActions text={item.raw} label={`导出这份历史文件（${item.groups}组）`}
-              filename={`easy-pro-training-backup-${item.key}.json`} mimeType="application/json" rawLabel="历史训练备份文本" />
+              filename={`easy-pro-training-backup-${item.key}.json`} mimeType="application/json" rawLabel="历史训练备份文本" copyLabel={`复制历史备份（${item.groups}组）`} />
           </section>)}
         </div>
       </details>}
@@ -84,11 +84,11 @@ function UpgradeRecoveryGate({ loadRescue }) {
 
 function PairResumeGate(){
   useEffect(()=>{window.EasyProShell?.markReady?.()},[])
-  return <main className="boot boot-gate"><section className="boot-gate-content stack" role="status"><h1 className="t-title">正在打开训练记录</h1><p className="t-sub">正在核对本机数据，请稍候。</p></section></main>
+  return <main className="boot boot-gate"><section className="boot-gate-content stack" role="status"><h1 className="t-title">正在打开训练记录</h1><p className="t-sub">正在核对本机数据。</p></section></main>
 }
 function StorageAccessGate() {
   return <GateMessage title="无法访问本机存储"
-    detail="训练数据暂时无法读取，本页不会写入或同步。请允许应用或浏览器访问本机存储后重新检查，不要清除本站或应用数据。"
+    detail="暂时无法读取训练数据，未写入或同步。请允许访问本机存储后重试，不要清除网站或应用数据。"
     action={() => window.location.reload()} label="重新检查" />
 }
 
@@ -175,7 +175,7 @@ const gate = singleWriterPage({
     const unsupported = state === 'unsupported'
     const title = unsupported ? '此浏览器仅支持单页使用' : state === 'busy' ? '已在另一个页面打开' : '暂时无法取得写入权限'
     const detail = unsupported ? '请先关闭所有其他 Easy Pro 页面，避免同时记录时互相覆盖。' :
-      state === 'busy' ? '请回到原页面记录。要改用这一页，请先保存并关闭原页面，再重新检查。本页尚未修改或同步数据。' : '请刷新重试，或改用支持 Web Locks 的浏览器。本页尚未修改数据。'
+      state === 'busy' ? '请回到原页面记录。要改用这一页，请先保存并关闭原页面，再重新检查。本页尚未修改或同步数据。' : '请刷新重试，或更换支持单页存储保护的浏览器。本页未修改数据。'
     root.render(<GateMessage title={title} detail={detail}
       action={unsupported ? gate.continueLegacy : gate.check} label={unsupported ? '我已关闭其他页面，继续' : '重新检查'} />)
   },

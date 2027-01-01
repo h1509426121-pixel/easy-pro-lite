@@ -19,7 +19,7 @@ export function ReadableBackupButton({ trainingDocument }) {
 }
 
 /** 异常原件不是可导入备份；下载不可用的 WebView 也能手动复制。 */
-export function RecoveryRawActions({ text, label, primary = false, filename, mimeType='text/plain;charset=utf-8', rawLabel='异常原件文本' }) {
+export function RecoveryRawActions({ text, label, primary = false, filename, mimeType='text/plain;charset=utf-8', rawLabel='异常原件文本', copyLabel='无法下载？手动复制原件' }) {
   const [showRaw, setShowRaw] = useState(false)
   const [downloadError, setDownloadError] = useState(false)
   const download = () => {
@@ -32,9 +32,9 @@ export function RecoveryRawActions({ text, label, primary = false, filename, mim
   }
   return <>
     <button type="button" className={`btn btn-${primary ? 'primary' : 'ghost'}`} onClick={download}>{label}</button>
-    {downloadError && <p className="error" role="status">无法下载，请展开下方原文手动复制。</p>}
+    {downloadError && <p className="error" role="status">无法下载，请手动复制。</p>}
     <details onToggle={e => setShowRaw(e.currentTarget.open)}>
-      <summary>无法下载？手动复制原件</summary>
+      <summary>{copyLabel}</summary>
       {showRaw && <textarea aria-label={rawLabel} style={{ width: '100%' }} rows={5} readOnly spellCheck={false}
         value={text} onFocus={e => e.target.select()} />}
     </details>
@@ -46,7 +46,7 @@ export function RecoveryHistoryButton({ storage } = {}) {
   const text = recoveryExportText(storage)
   if (text === null) return null
   return <div className="stack">
-    <p className="hint">此设备曾隔离异常数据。可导出留存原文供后续恢复；它不是可直接导入的训练备份。</p>
+    <p className="hint">异常原件仅供留存，不能直接导入。</p>
     <RecoveryRawActions text={text} label="导出历次异常原文" />
   </div>
 }
@@ -57,9 +57,9 @@ export default function RecoveryExport({ raw, trainingDocument }) {
   const text = recoveryExportText(undefined, raw) ?? raw
   return <main className="page-inner stack">
     <h1 className="t-title">本机数据需要恢复</h1>
-    <p className="t-sub">异常数据未能另存，暂不开放训练编辑。请先导出异常原件，不要清除本站或应用数据。</p>
+    <p className="t-sub">异常数据未能另存，暂不能记录训练。请先导出原件，勿清除应用或网站数据。</p>
     <RecoveryRawActions text={text} label="导出异常原件" primary />
-    <p className="t-sub">可读数据和异常原件不是同一份；没有可读快照时，这份备份可能只是空白档案。</p>
+    <p className="t-sub">可读数据不是异常原件；无法读取时，导出的可能是空白档案。</p>
     <ReadableBackupButton trainingDocument={trainingDocument} />
     <button type="button" className="btn btn-ghost" onClick={() => window.location.reload()}>已释放空间，重新检查</button>
   </main>

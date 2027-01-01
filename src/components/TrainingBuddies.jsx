@@ -61,7 +61,7 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
   if(SIMPLE_SHARING_UI)return null
   if(service.protectedPair)return <section className="group stack">
     {showHeading&&<h3 className="t-sub group-title">训练搭子</h3>}
-    <p className="t-sub">{service.protectedPairStatus==='blocked'?'双人同步身份待核对，本机训练照常。':'原有双人档案保留，右上角照常直接切换。远程同步必须经过账号和成员验证。'}</p>
+    <p className="t-sub">{service.protectedPairStatus==='blocked'?'双人同步身份待核对，本机训练照常。':'原双人档案保留，远程同步需核对账号和成员。'}</p>
     <ProtectedPairEnrollment enabled={Boolean(service.onEnrollPair)} onEnroll={service.onEnrollPair} keyless={service.keylessPair}/>
   </section>
   const legacyPanel = 'legacy-optin'
@@ -116,9 +116,9 @@ export default function TrainingBuddies({service,showHeading=true,legacyCompatib
     {authenticated&&!service.bindingRequired&&partners.length>0&&<p className="t-sub">关闭后不能再互相帮记，已记录的训练不受影响。</p>}
     {panel==='invite'&&authenticated&&!service.bindingRequired&&service.stage2Buddy&&<BuddyCodeInvite key={service.account?.userId} service={service}/>}
     {panel==='invite'&&authenticated&&!service.bindingRequired&&!service.stage2Buddy&&<div className="card stack"><label className="field"><span>对方账号</span><input className="input" value={number} onChange={e=>setNumber(e.target.value)} inputMode={usernameMode?undefined:"numeric"} autoComplete="off" placeholder={usernameMode?"输入对方账号名":"11位数字账号"} aria-label="对方账号"/></label><p className="t-sub">对方同意后即可互相帮记，不会共享训练历史和身体数据。</p><button type="button" className="btn btn-primary" disabled={busy||!validInvitation(number)||!service.onInvite} onClick={()=>run(async()=>{await service.onInvite(number);setNumber('');setPanel(null)},'已发送邀请')}>发送邀请</button></div>}
-    {authenticated&&unmatchedDrafts.length>0&&<div className="card stack"><p className="t-sub">有 {unmatchedDrafts.length} 组未确认的代记原件。授权已停止，不会自动重发。</p><button type="button" className="text-btn" onClick={()=>run(async()=>{await navigator.clipboard.writeText(JSON.stringify(unmatchedDrafts));},'已复制未确认原件')}>复制待确认原件</button></div>}
+    {authenticated&&unmatchedDrafts.length>0&&<div className="card stack"><p className="t-sub">{unmatchedDrafts.length} 组待确认。授权已停止，不会自动重发。</p><button type="button" className="text-btn" onClick={()=>run(async()=>{await navigator.clipboard.writeText(JSON.stringify(unmatchedDrafts));},'已复制未确认原件')}>复制待确认原件</button></div>}
     {draftReadError&&<p className="error" role="status">未确认记录暂无法核对，请保留原件。</p>}
-    {authenticated&&service.inboxPaused&&<div className="card stack"><p className="t-sub">备份恢复后，暂未接收搭子记录。确认后才重新接收。</p><button type="button" className="text-btn" onClick={service.onResumeInbox}>恢复接收搭子记录</button></div>}
+    {authenticated&&service.inboxPaused&&<div className="card stack"><p className="t-sub">搭子接收已暂停。</p><button type="button" className="text-btn" onClick={service.onResumeInbox}>恢复接收搭子记录</button></div>}
     {authenticated&&!service.autoSync&&service.onLogout&&<button type="button" className="text-btn" disabled={busy} onClick={()=>run(()=>service.onLogout())}>退出账号</button>}
     {status&&<p className="t-sub" role="status">{status}</p>}{(error||service.warning)&&<p className="error" role="alert">{error||service.warning}</p>}
   </section>

@@ -95,7 +95,7 @@ class PlanBrowser(unittest.TestCase):
         importer.get_by_role('button',name='粘贴计划').click()
         importer.get_by_role('textbox',name='计划内容').fill(json.dumps({'moves':[{'name':'平板杠铃卧推','target':'4 组 × 8 次','targetSets':3}]},ensure_ascii=False))
         importer.get_by_role('button',name='预览').click()
-        expect(importer.get_by_text('目标写了 4 组',exact=False)).to_be_visible()
+        expect(importer.get_by_text('组数不一致（4 组和 3 组）',exact=False)).to_be_visible()
         expect(importer.get_by_role('button',name='替换周日计划')).to_have_count(0)
         self.assertEqual(self.document(),before)
         importer.get_by_role('textbox',name='计划内容').fill(json.dumps({'moves':[{'name':'平板杠铃卧推','target':'4 组 × 8 次'}]},ensure_ascii=False))

@@ -69,14 +69,14 @@ with sync_playwright() as pw:
  if simple:
   expect(p.get_by_role('button',name='数据与同步',exact=False)).to_have_count(0)
   p.get_by_role('button',name='账号与备份',exact=False).click()
-  expect(p.locator('.sync-settings-state')).to_have_text('已同步',timeout=6000)
+  expect(p.locator('.sync-settings-state')).to_have_text('本机已同步',timeout=6000)
   expect(btn(p,'立即同步')).to_have_count(0);snap(p,'07-账号与备份-自动同步正常')
   p.evaluate("window.fixtureMode='fail'");p.clock.run_for(12000)
   expect(p.locator('.sync-settings-state')).to_have_text('同步失败',timeout=6000)
   expect(p.get_by_role('button',name='导出备份文件',exact=True)).to_be_visible();snap(p,'08-账号与备份-异常保留导出')
  else:
   p.get_by_role('button',name='数据与同步',exact=False).click()
-  expect(p.locator('.sync-settings-state')).to_have_text('已同步',timeout=6000);expect(btn(p,'导出备份')).to_have_count(0);snap(p,'07-数据与同步-正常')
+  expect(p.locator('.sync-settings-state')).to_have_text('本机已同步',timeout=6000);expect(btn(p,'导出备份')).to_have_count(0);snap(p,'07-数据与同步-正常')
   p.evaluate("window.fixtureMode='fail'");btn(p,'立即同步').click();expect(p.locator('.sync-settings-state')).to_have_text('同步失败',timeout=6000)
   expect(p.get_by_role('button',name='导出备份',exact=False)).to_be_visible();snap(p,'08-数据与同步-异常保留导出')
   btn(p,'返回').click();p.get_by_role('button',name='账号与备份',exact=False).click()

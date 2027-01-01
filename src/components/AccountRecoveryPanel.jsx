@@ -1,10 +1,19 @@
 import {useRef,useState} from 'react'
+import { describeSet } from '../core/movements.js'
+import { normalizeWeightUnit } from '../core/trainingMetricsMeta.js'
 const labels={profile:'训练档案',movement:'自定义动作',set:'训练记录',activity:'活动',sport:'其他运动',body:'身体数据',scheme:'周计划',correction:'恢复原件'}
 const text=value=>typeof value==='string'?value:''
 export function recoveryLabel(kind,row){
  if(!row||row.deleted===true)return (labels[kind]||'记录')+' · 已删除'
  const v=row.value||row, parts=[text(v.day),text(v.movementName||v.sportName||v.name)]
- if(kind==='set'){if(Number.isFinite(v.weight))parts.push(v.weight+' kg');if(Number.isInteger(v.reps))parts.push(v.reps+' 次')}
+ if(kind==='set'){
+   const storedUnit=normalizeWeightUnit(v.weightUnit)
+   const unit=storedUnit==='jin'?'斤':storedUnit||'kg'
+   // Raw conflict versions retain their own original units; compare neither
+   // numerically nor by converting the stored measurement in this preview.
+   if(v.mode)parts.push(describeSet(v,{missingAsDash:true,explicitTotal:true}).replace(' kg',' '+unit))
+   else {if(Number.isFinite(v.weight))parts.push(v.weight+' '+unit);if(Number.isInteger(v.reps))parts.push(v.reps+' 次')}
+ }
  if(kind==='sport'&&Number.isFinite(v.duration))parts.push(v.duration+' 分钟')
  if(kind==='body'&&Number.isFinite(v.weight))parts.push(v.weight+' kg')
  return parts.filter(Boolean).join(' · ')||labels[kind]||'训练记录'
@@ -19,11 +28,11 @@ export default function AccountRecoveryPanel({service}){
  const accept=(entry,choice)=>run(async()=>{
    const state=await service.onResolveConflict(entry,choice)
    setReview(null);setRecords(await service.onListConflicts())
-   setResult(state.status==='synced'?'已同步':'已保留选择的记录，正在同步。')
+   setResult(state.status==='synced'?'已同步':'已保留所选记录，正在同步。')
  })
  const restore=entry=>run(async()=>{
    const state=await service.onRestoreDeleted(entry);setRecords(await service.onListRecoverable());setReview(null)
-   setResult(state.status==='synced'?'已恢复':'已在本机恢复，等待同步。')
+   setResult(state.status==='synced'?'已恢复':'本机已恢复，等待同步。')
  })
  return <div className="stack">
    {typeof service.onListRecoverable==='function'&&<button type="button" className="text-btn" disabled={busy} onClick={()=>mode==='deleted'?(setMode(''),setReview(null)):deleted()}>恢复删除的记录</button>}

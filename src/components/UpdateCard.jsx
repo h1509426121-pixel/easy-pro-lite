@@ -63,7 +63,7 @@ export default function UpdateCard({ shell = typeof window !== 'undefined' ? win
     }
     setStatus(readUpdateStatus(shell))
   }
-  const label = ready ? '立即更新' : status.state === 'checking' ? '检查中' : status.state === 'downloading' ? '下载中' : status.state === 'applying' ? '更新中' : status.state === 'error' ? '重新检查' : '检查更新'
+  const label = ready ? '立即更新' : status.state === 'error' ? '重新检查' : '检查更新'
   return (
     <section className="card update-card" aria-label="软件更新">
       <div className="update-row">
@@ -71,7 +71,7 @@ export default function UpdateCard({ shell = typeof window !== 'undefined' ? win
           <span>软件更新</span>
           <span className={status.state === 'current' ? 't-sub update-status is-current' : 't-sub update-status'} role="status">{ready && status.version ? `v${status.version} 已准备好` : STATUS_TEXT[status.state]}</span>
         </div>
-        <button type="button" className={ready ? 'btn btn-sm btn-primary update-action' : 'btn btn-sm btn-ghost update-action'} disabled={busy} onClick={apply}>{label}</button>
+        {!busy && <button type="button" className={ready ? 'btn btn-sm btn-primary update-action' : 'btn btn-sm btn-ghost update-action'} onClick={apply}>{label}</button>}
       </div>
       {busy && <div className="update-progress" role="progressbar" aria-label={STATUS_TEXT[status.state]}><i /></div>}
       {message && <p className="t-sub" role="alert">{message}</p>}

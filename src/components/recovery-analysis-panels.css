@@ -1,0 +1,14 @@
+.analysis-panel { border-top:1px solid var(--line); margin:12px 0; padding:8px 0 0; min-width:0; font-variant-numeric:tabular-nums; }
+.analysis-panel .analysis-stats { display:grid; margin:0; gap:8px; padding:8px 0; }
+.analysis-stat { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
+.analysis-stat dt,.analysis-stat dd { margin:0; min-width:0; }
+.analysis-stat dt { color:var(--ink-2); }
+.analysis-stat dd { font-weight:600; text-align:right; margin-left:auto; overflow-wrap:break-word; }
+.analysis-panel .more { margin:0; }
+.analysis-panel summary { min-height:44px; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.analysis-panel summary > .icon { margin-left:auto; flex:none; }
+.analysis-panel .more p { margin:4px 0 8px; }
+.analysis-candidate { border-top:1px solid var(--line); padding:8px 0; }
+.analysis-candidate .analysis-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:12px; }
+.analysis-actions .text-btn { min-height:44px; }
+.analysis-panel .analysis-more-days { min-height:44px; }

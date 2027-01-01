@@ -27,7 +27,7 @@ describe('generic plans and independent partner recording do not guess a gym',()
     const mapped=parsePlanText(body,{existingMovements:movementOptions([])})
     expect(mapped.days[1].moves[0].pointId).toBe('eq-29')
     const bad=JSON.stringify({moves:[{name:'器械臀桥',id:'equipment:eq-16'}]})
-    expect(parsePlanText(bad,{existingMovements:options,gymMode:'generic'}).error).toContain('不绑定')
+    expect(parsePlanText(bad,{existingMovements:options,gymMode:'generic'}).error).toContain('不应绑定固定器械')
   })
   it('remote fresh movement uses a generic catalog and neutral station, never the helper gym',()=>{
     expect(partner.standalonePartnerMovement?.('preset:bench-press')).toMatchObject({

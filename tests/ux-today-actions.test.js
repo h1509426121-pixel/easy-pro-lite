@@ -39,7 +39,10 @@ describe('today action safety',()=>{
   expect(env.store.updateDevice).not.toHaveBeenCalled()
   shift.props.onClick()
   const shiftPicker=env.picker.mock.calls.at(-1)[0]
-  expect(shiftPicker).toMatchObject({title:'调休换天'})
+  expect(shiftPicker).toMatchObject({title:'今天练哪天的计划？'})
+  expect(shiftPicker.options.map(option=>option.label)).toEqual(['周一','周二','周三','周四','周五','周六','周日'])
+  expect(shiftPicker.options.every(option=>typeof option.sub==='string' && option.sub && option.inline)).toBe(true)
+  expect(shiftPicker.options.find(option=>option.value===weekdayNumber(day)).badge).toBe('今天')
   expect(shiftPicker.options.map(option=>option.value)).toEqual([1,2,3,4,5,6,7])
   shiftPicker.onPick(weekdayNumber(day)===1?2:1)
   expect(env.store.updateDevice).toHaveBeenCalledOnce()

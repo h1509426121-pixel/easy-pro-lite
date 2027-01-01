@@ -9,6 +9,7 @@ import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
 import { Sheet } from './Sheet.jsx'
 import { showToast } from './toast.js'
+import '../ux-plan-import.css'
 
 /** One sheet for paste and file input. A preview is read-only until confirmed;
  * copy fallback is local only and never sends anything to a third party. */
@@ -21,6 +22,8 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
   const [manual, setManual] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [copyExpanded, setCopyExpanded] = useState(false)
+  const manualCopy = useRef(null)
   const previewContext = useRef(null)
   const input = useRef(null)
   const attempt = useRef(0)
@@ -98,7 +101,7 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
       changeText(value)
       preview(value,true)
     } catch (e) {
-      if (live.current && ticket === attempt.current) { setError(e.message || '无法读取文件'); setParsed(null) }
+      if (live.current && ticket === attempt.current) { setError(selected.size > 1000000 ? '请选择小于 1 MB 的计划' : '无法读取文件，请重新选择'); setParsed(null) }
     } finally {
       if (live.current && ticket === attempt.current) setBusy(false)
     }
@@ -110,7 +113,7 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
     if (previewContext.current?.profileId !== profile.id || (parsed.mode === 'day' && (previewContext.current.schemeId !== scheme?.id || activeScheme(document,profile.id)?.id !== scheme?.id)) || JSON.stringify(current) !== JSON.stringify(parsed)) {
       setParsed(null)
       setManual(true)
-      setError('档案、方案或动作库已变化，请重新预览')
+      setError('档案或计划已更新，请重新预览')
       return
     }
     const result = applyUnifiedImport({ document, profileId: profile.id, parsed, schemeId: scheme?.id, expectedDay: previewContext.current.day })
@@ -128,6 +131,13 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
   const days = parsed ? Object.entries(parsed.days).sort(([a],[b])=>Number(a)-Number(b)) : []
   const training = days.filter(([,day])=>!day.isFreeDay&&day.moves.length)
   const groups = day => day.moves.reduce((sum, move) => sum + (targetSets(move) || 0), 0)
+  const newMoveCount = parsed?.newMoves.length || 0
+  const showMoveName = move => (
+    <span className="plan-preview-name">
+      <span><span>{move.name}</span>{move.isNew && <small className="plan-preview-new">新增</small>}</span>
+      {move.newAlternate && <span className="t-cap">备选：{move.altName}<small className="plan-preview-new">新增</small></span>}
+    </span>
+  )
   const confirmLabel = parsed?.mode === 'day' ? `替换${DAY_NAMES[parsed.weekday]}计划` : '启用计划'
 
   return (
@@ -137,8 +147,12 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
         <button type="button" className="icon-btn" onClick={close} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
       {ownerMismatch?<div className="sheet-body"><p className="t-sub">训练人已切换，请重新打开。</p></div>:mode === 'copy' ? <div className="sheet-body stack">
-        <p className="t-sub">自动复制不可用，请全选复制。</p>
-        <textarea className="input plan-paste" rows={8} aria-label="训练资料" readOnly value={copyText} onFocus={e=>e.target.select()} />
+        <p className="t-sub">自动复制失败，请手动复制。</p>
+        <textarea ref={manualCopy} className="input plan-paste plan-manual-copy" rows={copyExpanded ? 12 : 4} aria-label="训练资料" readOnly value={copyText} />
+        <div className="plan-copy-actions">
+          <button type="button" className="btn btn-sm" onClick={() => { manualCopy.current?.focus(); manualCopy.current?.select() }}>全选</button>
+          <button type="button" className="text-btn" aria-expanded={copyExpanded} onClick={() => setCopyExpanded(value => !value)}>{copyExpanded ? '收起全文' : '展开全文'}</button>
+        </div>
       </div> : <>
       <input ref={input} hidden type="file" accept=".json,.txt,application/json,text/plain" onChange={file} />
       <div className="sheet-body stack">
@@ -157,26 +171,25 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
             <div>
               <h3 className="t-head">{parsed.mode === 'week' ? parsed.name : `${DAY_NAMES[parsed.weekday]} · ${planTitle(parsed.days[parsed.weekday])}`}</h3>
               <p className="t-sub">{parsed.mode === 'week' ? `${training.length} 天训练 · ${training.reduce((sum,[,d])=>sum+groups(d),0)} 组` : `${days[0][1].moves.length} 个动作 · ${groups(days[0][1])} 组`}</p>
+              <p className="t-sub">{parsed.mode==='week'?'原有计划将保留':`仅替换${DAY_NAMES[parsed.weekday]}的训练安排`}</p>
             </div>
-            {parsed.mode==='week' ? <ul className="list-group">
+            {parsed.mode==='week' ? <ul className="list-group plan-preview-week">
               {days.map(([key, day]) => <li key={key} className="list-row list-row--passive">
                 <span>{DAY_NAMES[key]}</span><span className="list-main" style={{textAlign:'right'}}>{day.isFreeDay ? '自由日' : planTitle(day)}</span>
                 {!day.isFreeDay && <span className="t-sub">{day.moves.length} 个动作 · {groups(day)} 组</span>}
               </li>)}
-            </ul> : <ul className="list-group">
-              {days[0][1].moves.map(move=><li key={move.id||move.name} className="list-row list-row--passive"><span className="list-main">{move.name}</span><span className="t-sub">{move.target}</span></li>)}
+            </ul> : <ul className="list-group plan-preview-single">
+              {days[0][1].moves.map(move=><li key={move.id||move.name} className="list-row list-row--passive"><span className="list-main">{showMoveName(move)}</span><span className="t-sub">{move.target}</span></li>)}
               {!days[0][1].moves.length&&<li className="list-row list-row--passive">自由日</li>}
             </ul>}
             {parsed.mode==='week'&&days.some(([,day])=>day.moves.length>0)&&<details className="list-group plan-preview-detail">
-              <summary className="list-row">查看动作<Icon name="chevronDown" size={16}/></summary>
+              <summary className="list-row">{newMoveCount > 0 ? `将新增 ${newMoveCount} 个动作` : '查看动作'}<Icon name="chevronDown" size={16}/></summary>
               {days.filter(([,day])=>day.moves.length).map(([key,day])=><section key={key} style={{padding:'8px var(--pad)'}}>
                 <p className="t-sub">{DAY_NAMES[key]}{day.isFreeDay?' · 自由日':''}</p>
-                <ul className="plan-preview-days">{day.moves.map(move=><li key={move.id||move.name}><span>{move.name}</span><span className="t-sub">{move.target}</span></li>)}</ul>
+                <ul className="plan-preview-days">{day.moves.map(move=><li key={move.id||move.name}>{showMoveName(move)}<span className="t-sub">{move.target}</span></li>)}</ul>
               </section>)}
             </details>}
-            {!!parsed.missingDays?.length && <p className="t-sub">未安排的星期为自由日</p>}
-            {parsed.newMoves.length > 0 && <p className="t-sub">将新增动作：{parsed.newMoves.map(move=>move.name).join('、')}</p>}
-            <p className="t-sub">{parsed.mode==='week'?'旧计划保留':`只替换每${DAY_NAMES[parsed.weekday]}的计划`}</p>
+            {parsed.mode==='day' && newMoveCount > 0 && <p className="t-sub">将新增 {newMoveCount} 个动作</p>}
           </div>
         )}
       </div>

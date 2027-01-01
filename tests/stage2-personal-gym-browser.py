@@ -174,7 +174,7 @@ try:
   p.get_by_role('button',name='添加器械',exact=True).click()
   p.get_by_role('button',name='添加 倒蹬 倒蹬').click()
   expect(p.get_by_text('未标器械的记录：2026-12-14 · 31 kg 总重 × 10 次 · 待确认')).to_be_visible()
-  expect(p.get_by_text('旧记录保留原样，下一组起使用此名称。')).to_be_visible()
+  expect(p.get_by_text('新名称从下一组生效，旧记录不变。')).to_be_visible()
   p.get_by_role('textbox',name='器械名称').fill('新腿举器械')
   p.get_by_role('button',name='添加',exact=True).click()
   expect(p.get_by_role('button',name='新腿举器械',exact=True)).to_be_visible()

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
-import { BODY_FIELDS } from '../components/BodySheet.jsx'
+import { BODY_FIELDS, EXTRA_BODY_NUMERIC_FIELDS } from '../components/BodySheet.jsx'
 import GrowthList, { GROWTH_PREVIEW, recentGrowth } from '../components/GrowthList.jsx'
 import Icon from '../components/Icon.jsx'
 import MascotIllustration from '../components/MascotIllustration.jsx'
@@ -8,8 +8,7 @@ import { listDate, localDate } from '../core/date.js'
 import { datedProfileRows } from '../core/dataDates.js'
 import { effectiveTrainingSummary } from '../core/dataProgress.js'
 import '../ux-data.css'
-import { movementHistoryGroups } from '../core/growth.js'
-import { movementListLabels, displayNumber } from '../components/recordPresentation.js'
+import { movementListLabels, displayNumber, trendHistoryGroups } from '../components/recordPresentation.js'
 import { useStore } from '../state/StoreContext.jsx'
 
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
@@ -43,15 +42,19 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
   const futureBodyCount = datedBody.valid.length - bodyStats.length
   const invalidTrainingCount = datedSets.invalid.length + datedSports.invalid.length
 
-  const allCells = BODY_FIELDS.map(field => ({ ...field, stat: bodyStats.find(entry => Number.isFinite(entry[field.key])) }))
-  const bodyCells = allCells.slice(0, 3).some(cell => cell.stat) ? allCells.slice(0, 3) : allCells.filter(cell => cell.stat).slice(0, 3)
+  const allCells = [...BODY_FIELDS, ...EXTRA_BODY_NUMERIC_FIELDS].map(field => ({ ...field, stat: bodyStats.find(entry => Number.isFinite(entry[field.key])) }))
+  const primary = allCells.slice(0, 3).filter(cell => cell.stat)
+  const bodyCells = primary.length ? primary : allCells.filter(cell => cell.stat).slice(0, 3)
   const dates = new Set(bodyCells.map(cell => cell.stat?.day).filter(Boolean))
   const sharedDate = dates.size === 1 && bodyCells.filter(cell => cell.stat).length > 1 ? [...dates][0] : ''
   const formatDate = day => day === today ? '今天' : listDate(day, today)
   const [historyExpanded, setHistoryExpanded] = useState(false)
-  const movementHistory = useMemo(() => historyExpanded ? movementHistoryGroups(datedSets.valid, profile.id, today) : [], [historyExpanded, datedSets, profile.id, today])
+  const [searchState, setSearchState] = useState({ owner: profile.id, query: '' })
+  const query = searchState.owner === profile.id ? searchState.query : ''
+  const movementHistory = useMemo(() => historyExpanded ? trendHistoryGroups(datedSets.valid, profile.id, today) : [], [historyExpanded, datedSets, profile.id, today])
 
-  const historyLabels = useMemo(() => movementListLabels(movementHistory, document.movements), [movementHistory, document.movements])
+  const historyLabels = useMemo(() => movementListLabels(movementHistory, document.movements, {distinguishUnit:true}), [movementHistory, document.movements])
+  const visibleHistory = movementHistory.map((set,index) => ({set,...historyLabels[index]})).filter(entry => movementHistory.length < 9 || !query.trim() || `${entry.name} ${entry.context} ${entry.set.movementName || ''}`.toLowerCase().includes(query.trim().toLowerCase()))
 
   return (
     <div className="page-inner stack data-page">
@@ -69,7 +72,7 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
         </section>
       </div>
 
-      {invalidTrainingCount > 0 && <p className="t-cap" role="status">有 {invalidTrainingCount} 条训练记录日期异常，未计入统计，原始记录仍可导出。</p>}
+      {invalidTrainingCount > 0 && <p className="t-cap" role="status">{invalidTrainingCount} 条日期异常记录未计入统计，可导出核对。</p>}
 
       <section className="card data-growth-card">
         <div className="card-head">
@@ -92,7 +95,7 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
           <button type="button" className="btn btn-sm data-body-record" onClick={() => onOpenBody({ day: today })}><Icon name="plus" size={14} /> 记录</button>
         </div>
         {sharedDate && <p className="t-cap body-shared-date">{formatDate(sharedDate)}</p>}
-        {dates.size ? <div className="body-grid">
+        {dates.size ? <div className="body-grid" data-count={bodyCells.length}>
           {bodyCells.map(({ key, label, stat }) => {
             return (
               <div className="body-cell" key={key}>
@@ -102,12 +105,12 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
               </div>
             )
           })}
-        </div> : <p className="t-sub body-empty">还没有身体数据</p>}
-        {(futureBodyCount > 0 || datedBody.invalid.length > 0) && <p className="t-cap" role="status">有 {futureBodyCount + datedBody.invalid.length} 条未来或日期异常记录，未计入统计，可在全部身体数据中核对。</p>}
-        {(datedBody.valid.length > 0 || datedBody.invalid.length > 0) && <button type="button" className="entry-row" onClick={onOpenBodyDetail}>
+        </div> : <p className="t-sub body-empty">还没有手动记录</p>}
+        {(futureBodyCount > 0 || datedBody.invalid.length > 0) && <p className="t-cap" role="status">{futureBodyCount + datedBody.invalid.length} 条未来或异常日期记录未计入统计。</p>}
+        <button type="button" className="entry-row" onClick={onOpenBodyDetail}>
           <span>全部身体数据</span>
           <Icon name="chevron" size={16} />
-        </button>}
+        </button>
       </section>
 
       <section className="card data-history-card">
@@ -117,15 +120,17 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
         </button>
         {summary.saved > 0 && <details className="more" onToggle={event => setHistoryExpanded(event.currentTarget.open)}>
           <summary><span>动作趋势</span><Icon name="chevronDown" size={16} /></summary>
-          {historyExpanded && (movementHistory.length ? <ul className="record-list">
-            {movementHistory.map((set,index) => {
-              const { name, context } = historyLabels[index]
+          {historyExpanded && (movementHistory.length ? <>
+            {movementHistory.length >= 9 && <input type="search" className="input movement-trend-search" aria-label="搜索动作趋势" placeholder="搜索动作" value={query} onChange={event => setSearchState({owner:profile.id,query:event.target.value})}/>}
+            {visibleHistory.length ? <ul className="record-list">
+            {visibleHistory.map(({set,name,context}) => {
               return <li key={set.id}><button type="button" className="record" onClick={() => onOpenChart?.({ set })}>
                 <span className="list-main"><span className="list-title">{name}</span>{context && <span className="t-cap data-context-label">{context}</span>}</span>
                 <Icon name="chevron" size={16} />
               </button></li>
             })}
-          </ul> : <p className="t-sub">还没有动作记录</p>)}
+          </ul> : <p className="t-sub">没有匹配动作</p>}
+          </> : <p className="t-sub">还没有动作记录</p>)}
         </details>}
       </section>
 

@@ -43,14 +43,14 @@ try:
    p.screenshot(path=str(ART/'02-backup-review.png'),animations='disabled')
    btn(p,'取消').click();assert raw(p,scope)==before and f['cloud_sets']()==expected
    choose(p,recover);btn(p,'确认补入').click()
-   expect(p.get_by_text('已补入 1 项。核对后可恢复同步。',exact=True)).to_be_visible()
+   expect(p.get_by_text('已补入 1 项。核对后可恢复账号同步。',exact=True)).to_be_visible()
    want={**expected,regular['id']:regular}
    assert f['local_sets'](p)==want and raw(p)==source
    device_key=f'easy-pro-lite-account-v2:{f["A"]}:easy-pro-device-v1'
    assert json.loads(raw(p,device_key))['accountSyncPaused'] is True
    assert f['count_rpc']('easy_v4_lite_sync_push')==push_before and f['cloud_sets']()==expected
    p.screenshot(path=str(ART/'03-restored-paused.png'),animations='disabled')
-   btn(p,'自动同步').click();btn(p,'恢复同步').click()
+   btn(p,'自动同步').click();btn(p,'恢复账号同步').click()
    f['wait_until'](p,lambda:f['cloud_sets']()==want,'explicit resumption uploaded only restored row')
    choose(p,recover);expect(p.get_by_text('没有需要补入的新记录。',exact=True)).to_be_visible()
    assert not btn(p,'确认补入').count();assert f['local_sets'](p)==want
