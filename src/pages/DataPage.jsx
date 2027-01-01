@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 
 import { BODY_FIELDS, EXTRA_BODY_NUMERIC_FIELDS } from '../components/BodySheet.jsx'
 import GrowthList, { GROWTH_PREVIEW, recentGrowth } from '../components/GrowthList.jsx'
@@ -8,7 +8,7 @@ import { listDate, localDate } from '../core/date.js'
 import { datedProfileRows } from '../core/dataDates.js'
 import { effectiveTrainingSummary } from '../core/dataProgress.js'
 import '../ux-data.css'
-import { movementListLabels, displayNumber, trendHistoryGroups } from '../components/recordPresentation.js'
+import { displayNumber } from '../components/recordPresentation.js'
 import { useStore } from '../state/StoreContext.jsx'
 
 const unitOf = (label) => label.match(/（(.+)）/)?.[1] || ''
@@ -48,13 +48,6 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
   const dates = new Set(bodyCells.map(cell => cell.stat?.day).filter(Boolean))
   const sharedDate = dates.size === 1 && bodyCells.filter(cell => cell.stat).length > 1 ? [...dates][0] : ''
   const formatDate = day => day === today ? '今天' : listDate(day, today)
-  const [historyExpanded, setHistoryExpanded] = useState(false)
-  const [searchState, setSearchState] = useState({ owner: profile.id, query: '' })
-  const query = searchState.owner === profile.id ? searchState.query : ''
-  const movementHistory = useMemo(() => historyExpanded ? trendHistoryGroups(datedSets.valid, profile.id, today) : [], [historyExpanded, datedSets, profile.id, today])
-
-  const historyLabels = useMemo(() => movementListLabels(movementHistory, document.movements, {distinguishUnit:true}), [movementHistory, document.movements])
-  const visibleHistory = movementHistory.map((set,index) => ({set,...historyLabels[index]})).filter(entry => movementHistory.length < 9 || !query.trim() || `${entry.name} ${entry.context} ${entry.set.movementName || ''}`.toLowerCase().includes(query.trim().toLowerCase()))
 
   return (
     <div className="page-inner stack data-page">
@@ -118,20 +111,7 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
           <span>训练历史</span>
           <Icon name="chevron" size={16} />
         </button>
-        {summary.saved > 0 && <details className="more" onToggle={event => setHistoryExpanded(event.currentTarget.open)}>
-          <summary><span>动作趋势</span><Icon name="chevronDown" size={16} /></summary>
-          {historyExpanded && (movementHistory.length ? <>
-            {movementHistory.length >= 9 && <input type="search" className="input movement-trend-search" aria-label="搜索动作趋势" placeholder="搜索动作" value={query} onChange={event => setSearchState({owner:profile.id,query:event.target.value})}/>}
-            {visibleHistory.length ? <ul className="record-list">
-            {visibleHistory.map(({set,name,context}) => {
-              return <li key={set.id}><button type="button" className="record" onClick={() => onOpenChart?.({ set })}>
-                <span className="list-main"><span className="list-title">{name}</span>{context && <span className="t-cap data-context-label">{context}</span>}</span>
-                <Icon name="chevron" size={16} />
-              </button></li>
-            })}
-          </ul> : <p className="t-sub">没有匹配动作</p>}
-          </> : <p className="t-sub">还没有动作记录</p>)}
-        </details>}
+
       </section>
 
       {onOpenHealth && <section className="card data-infra-card" aria-label="进阶数据与导出">

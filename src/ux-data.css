@@ -47,10 +47,6 @@
 }
 .data-page .data-body-card .body-value { column-gap: 4px; }
 
-/* The two entries in the history card share the same row typography and alignment. */
-.data-history-card > .more { margin-top: 0; }
-.data-history-card > .more > summary { justify-content: space-between; color: var(--ink); font-size: var(--fs-body); }
-.data-history-card > .more[open] > summary > .icon { transform: rotate(180deg); }
 /* Record rows prioritise core metrics; open the record for full measurements. */
 .body-history-list .record { flex-direction:row; align-items:center; gap:8px; padding-block:8px; }
 .body-history-list .record[data-confirm="true"] { flex-wrap:wrap; }
@@ -79,7 +75,6 @@
 
 .data-page .body-grid[data-count="1"] { grid-template-columns:1fr; }
 .data-page .body-grid[data-count="2"] { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.movement-trend-search { margin-top:6px; width:100%; min-height:var(--tap); }
 .body-extra-heading { margin:10px 0 2px; }
 
 .body-form .body-form-row:not(.body-form-date) { grid-template-columns:minmax(0,1fr) minmax(76px,112px) minmax(26px,3em); }

@@ -399,6 +399,14 @@ describe('数据页', () => {
     expect(html).not.toContain('sheet-backdrop')
   })
 
+  it('有训练记录时，数据首页只保留训练历史入口，不再展开全部动作趋势', () => {
+    const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), seeded())
+    expect(html).toContain('训练历史')
+    expect(html).toContain('近期进步')
+    expect(html).not.toContain('动作趋势')
+    expect(html).not.toContain('搜索动作')
+  })
+
   it('累计训练：没有其他运动时省略该项，也没有多余分隔符', () => {
     const document = { ...seeded(), sports: [] }
     const html = render(h(DataPage, { onOpenBody: noop, onOpenBodyDetail: noop, onOpenHistory: noop, onOpenChart: noop }), document)

@@ -44,15 +44,14 @@ try:
    if not BASE:
     expect(growth).not_to_contain_text('龙门架');expect(growth).not_to_contain_text('地图');expect(growth).to_contain_text('12月31日')
    snap(p,f'{w}-{theme}-growth')
-   p.locator('.data-history-card summary').click()
-   trend=p.locator('.data-history-card .record-list');expect(trend).to_be_visible()
-   if not BASE:
-    expect(trend).not_to_contain_text('地图');expect(trend).not_to_contain_text('现场记录')
-    expect(trend.get_by_role('button').filter(has_text='绳索侧平举')).to_have_text('绳索侧平举')
-    expect(trend).to_contain_text('挂片上斜推胸机');expect(trend).to_contain_text('坐姿推胸机')
-   trend.scroll_into_view_if_needed();snap(p,f'{w}-{theme}-trend')
-   if not BASE:
-    trend.get_by_role('button').filter(has_text='绳索侧平举').click();ch=p.get_by_role('dialog',name='绳索侧平举 趋势');expect(ch).to_be_visible();expect(ch.locator('.chart-context')).to_have_text('龙门架 · 总重');btn(ch,'关闭').click()
+   if BASE:
+    p.locator('.data-history-card summary').click()
+    trend=p.locator('.data-history-card .record-list');expect(trend).to_be_visible()
+    trend.scroll_into_view_if_needed();snap(p,f'{w}-{theme}-trend')
+   else:
+    expect(p.get_by_text('动作趋势',exact=True)).to_have_count(0)
+    expect(p.locator('.data-history-card details')).to_have_count(0)
+    growth.get_by_role('button').filter(has_text='绳索侧平举').click();ch=p.get_by_role('dialog',name='绳索侧平举 趋势');expect(ch).to_be_visible();expect(ch.locator('.chart-context')).to_have_text('龙门架 · 总重');btn(ch,'关闭').click()
    btn(p,'训练历史').click();hist=p.get_by_role('dialog',name='训练历史');expect(hist).to_be_visible()
    day=hist.locator('details.day[data-day="2026-12-31"]');expect(day).to_be_visible()
    if not day.evaluate('el=>el.open'):day.locator('summary').click()

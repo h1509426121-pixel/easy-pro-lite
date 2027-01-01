@@ -45,15 +45,16 @@ try:
         before=p.locator('.data-page').inner_text()
         if reference is not None: assert before==reference,(kind,before,reference)
         else: reference=before
-        p.get_by_text('动作趋势',exact=True).click()
-        expect(p.locator('.data-history-card')).to_contain_text('靠窗')
-        expect(p.locator('.data-history-card')).to_contain_text('靠门')
+        expect(p.get_by_text('动作趋势',exact=True)).to_have_count(0)
+        expect(p.locator('.data-history-card details')).to_have_count(0)
         p.get_by_role('button',name='训练历史',exact=True).click()
         h=p.get_by_role('dialog',name='训练历史')
         expect(h.locator('button.record')).to_have_count(3)
         expect(h.locator('button.record').filter(has_text='靠门')).to_contain_text('— × 12 次')
         expect(h.locator('button.record').filter(has_text='靠窗')).to_contain_text('30 kg')
-        expect(h.locator('button.record').filter(has_text='热身')).to_have_count(0)
+        # Existing imported historical warmup metadata is preserved in history.
+        expect(h.locator('button.record').filter(has_text='热身')).to_have_count(1)
+        expect(h.locator('button.record').filter(has_text='热身')).to_contain_text('30 kg')
         assert not errors,errors
         if width==390 and kind=='friend':
            p.screenshot(animations='disabled',path=str(out/'390-dark-history.png'))

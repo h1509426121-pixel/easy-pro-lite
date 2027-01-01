@@ -36,6 +36,9 @@ for i,(slug,name) in enumerate([
             recordSource='live',schemaVersion=2,movementId='preset:'+slug,movementName=name,equipmentId='',
             loadContext='machine:'+name,setType='work',setIndex=j+1,mode='total',perSide=False,weight=30+i,reps=10,rir=2,note=''))
 assert len(doc['sets'])==95
+if not baseline:
+    # Give the recent progress entry a genuine comparable improvement.
+    next(row for row in doc['sets'] if row['id']=='fixture-bench-press-2-1')['reps']=11
 # Deliberately exclude five known records without changing the raw set count.
 for row in doc['sets'][-5:]: row['note']='待确认'
 results=[]
@@ -107,8 +110,8 @@ with sync_playwright() as pw:
             expect(body.locator('[aria-label="综合身体指标"]')).to_contain_text('BMI')
             shot(p,tag+'-body')
             body.get_by_role('button',name='关闭',exact=True).click()
-            p.get_by_text('动作趋势',exact=True).click()
-            p.locator('.data-history-card .record-list button').filter(has_text='平板杠铃卧推').first.click()
+            expect(p.get_by_text('动作趋势',exact=True)).to_have_count(0)
+            p.locator('.data-growth-list button').filter(has_text='平板杠铃卧推').first.click()
             trend=p.get_by_role('dialog',name='平板杠铃卧推 趋势')
             expect(trend.locator('[aria-label="训练表现"]')).to_be_visible()
             expect(trend.locator('[aria-label="训练表现"]')).to_contain_text('最佳表现')
