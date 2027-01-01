@@ -7,9 +7,10 @@ import { canonicalMovementId, isDistance, isTimed } from './movements.js'
 import { comparableLoad, equipmentContextKey, hasUncertainLoadNote } from './loadContext.js'
 import { standardizeSetLoad } from './loadStandardization.js'
 import { isPendingTrainingSet } from './dataProgress.js'
-import { normalizeRir, normalizeSetType } from './trainingMetricsMeta.js'
+import { mentionsDeload, normalizeRir, normalizeSetType } from './trainingMetricsMeta.js'
 import { groupTrainingSessions } from './trainingSessionTiming.js'
-import { musclesForJoint, musclesForMovement, summarizeMuscleLoad } from './muscleMap.js'
+import { MUSCLE_REGION, jointsForMuscle, musclesForJoint, musclesForMovement } from './muscleMap.js'
+import { muscleFatigue } from './muscleFatigue.js'
 import { buildUnifiedBodyMeasurements } from './bodyDataLayer.js'
 
 export const ANALYTICS_ALGORITHM_VERSION = 'analytics-v2'
@@ -79,7 +80,7 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
   const streams = new Map()
   for (const set of sets || []) {
     if (set?.profileId !== profileId || !set?.day || set.day > today) continue
-    if (isPendingTrainingSet(set)) continue
+    if (isPendingTrainingSet(set) || typeof set.movementId !== 'string' || !set.movementId.trim()) continue
     if (normalizeSetType(set) === 'warmup') continue
     if (hasUncertainLoadNote(set)) continue
     if (isTimed(set.movementId) || isDistance(set.movementId)) continue
@@ -120,6 +121,7 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
       weight: std.rawWeight,
       standardizedKg: std.standardizedKg,
       verifiedLoad: std.verified,
+      ...(mentionsDeload(set) ? {deload:true} : {}),
       reps: set.reps,
       rir: rir.rir,
       rirCapped: rir.rirCapped,
@@ -325,13 +327,30 @@ export function analyzeMuscleRecovery(sets, {
   profileId,
   today,
   dailyRecovery = [],
-  strengthProgress = [],
   healthSummary = null,
+  sessionOverrides = null,
   overrides = null,
   nowMs = Date.now(),
 } = {}) {
-  const muscleSummary = summarizeMuscleLoad(sets, { profileId, today, overrides, nowMs })
-  const latestRecovery = [...(dailyRecovery || [])].filter(r => r?.profileId === profileId && r.day && r.day <= today).sort((a, b) => b.day.localeCompare(a.day))[0] || null
+  const feedback = (dailyRecovery || []).filter(r => r?.profileId === profileId && r.day && r.day <= today)
+  const excludedDays = new Set(), excludedLocalDays = new Map()
+  for (const r of feedback) {
+    if (r.tags?.includes?.('感冒/生病')) excludedDays.add(r.day)
+    const affected = new Set()
+    for (const pain of Array.isArray(r.jointPain) ? r.jointPain : []) {
+      if (pain?.score >= 6) for (const muscle of musclesForJoint(pain.joint)) affected.add(muscle)
+    }
+    for (const [muscle,region] of Object.entries(MUSCLE_REGION)) {
+      if ((r.soreness?.[muscle] ?? r.soreness?.[region]) === 3) affected.add(muscle)
+    }
+    for (const muscle of affected) {
+      if (!excludedLocalDays.has(muscle)) excludedLocalDays.set(muscle,new Set())
+      excludedLocalDays.get(muscle).add(r.day)
+    }
+  }
+  const summary = muscleFatigue(sets, { profileId, today, overrides, nowMs, sessionOverrides, excludedDays, excludedLocalDays },
+    { classifySetQuality, estimate1RM })
+  const latestRecovery = feedback.sort((a, b) => b.day.localeCompare(a.day))[0] || null
   const isTodayRec = latestRecovery?.day === today
   const recentEnergy = isTodayRec && Number.isInteger(latestRecovery.energy) ? latestRecovery.energy : null
   const postFatigue = isTodayRec && Number.isInteger(latestRecovery.postFatigue) ? latestRecovery.postFatigue : null
@@ -351,106 +370,63 @@ export function analyzeMuscleRecovery(sets, {
   if (recentEnergy !== null && recentEnergy <= 2) globalCues.push(`今日主观精力偏低 ${recentEnergy}/5`)
   if (postFatigue !== null && postFatigue >= 4) globalCues.push(`近期训后整体疲劳 ${postFatigue}/5`)
 
-  // Map joint pain strictly to affected muscles!
-  const jointAffectedMuscles = new Map()
-  for (const jp of jointPainList) {
-    if (!jp?.joint || !Number.isFinite(jp.score) || jp.score <= 0) continue
-    for (const muscle of musclesForJoint(jp.joint)) {
-      const prev = jointAffectedMuscles.get(muscle) || []
-      prev.push(jp)
-      jointAffectedMuscles.set(muscle, prev)
+  // Only compare like HRV metrics on one source/device, with coverage in both windows.
+  for (const [metric, series] of Object.entries(healthSummary?.hrvByType || {})) {
+    if (!['RMSSD','SDNN','avg_hrv','hrv_median'].includes(metric) || !series?.baselineWindow ||
+        !(series.samples >= 7) || series.sourceConflictDays || !(series.avg > 0)) continue
+    const samples = series.series || []
+    const sources = new Set(samples.map(p => p.source))
+    const recent = samples.filter(p => p.day >= series.recentWindow?.start)
+    if (series.consistentDevice && sources.size === 1 && recent.length >= 3 && series.delta7VsBaseline < -0.15 * series.avg) {
+      globalCues.push(`近7天心率变异性（${metric}）低于个人基线，仅作全身参考`)
     }
   }
 
-  // Map declining movements strictly to their own primary/secondary muscles!
-  const decliningByMuscle = new Map()
-  for (const stream of strengthProgress || []) {
-    if (stream.trend !== '近期持续下降' && stream.trend !== '连续下降') continue
-    const targets = [...new Set([...(stream.primaryMuscles || []), ...(stream.secondaryMuscles || [])])]
-    for (const muscle of targets) {
-      const prev = decliningByMuscle.get(muscle) || []
-      prev.push(stream.movementName || stream.movementId)
-      decliningByMuscle.set(muscle, prev)
-    }
-  }
-
-  const items = muscleSummary.muscles.map(m => {
+  const items = summary.items.map(m => {
+    const region = MUSCLE_REGION[m.muscle]
+    const joints = jointsForMuscle(m.muscle)
+    const localJointPain = jointPainList.filter(j => joints.includes(j?.joint) && j.score > 0)
+    const sorenessToday = sorenessMap[m.muscle] ?? sorenessMap[region] ?? null
+    const localDecliningMovements = m.performances.filter(p => p.trend === '近期持续下降').map(p => p.name)
+    const pause = sorenessToday === 3 || localJointPain.some(j => j.score >= 6)
+    const cautious = sorenessToday === 2 || localJointPain.some(j => j.score >= 3)
+    const state = m.state === 'unknown' ? 'unknown' : pause ? 'high'
+      : cautious && m.state === 'ready' ? 'recovering' : m.state
+    const status = pause ? '建议暂停相关高强度动作' : {
+      high:'建议减少训练量', recovering:'建议先热身评估', ready:'可按计划尝试', unknown:'数据不足',
+    }[state]
+    const advice = pause ? '局部不适明显，暂避相关高强度动作。疼痛持续或加重请咨询专业人员。'
+      : {
+          high:'今天建议减量，或改练其他部位，避免接近力竭。',
+          recovering:'先做一两组轻重量热身，动作顺畅、没有不适再继续。',
+          ready:'可按计划尝试。热身时若发力异常或疼痛，请及时减量或停止。',
+          unknown:'继续照常记录，暂时无法判断恢复情况。',
+        }[state]
     const evidence = []
-    const dataGaps = []
-    if (m.hoursSinceLast !== null) {
-      evidence.push(`距上次直接训练约 ${Math.round(m.hoursSinceLast)} 小时${m.hoursTimeExact ? '' : '（按日期估算）'}`)
-    } else {
-      dataGaps.push('缺少直接训练时间')
+    if (m.lastTraining) {
+      const when = m.lastTraining.accuracy === 'unknown' ? m.lastTraining.day + '（仅日期）'
+        : m.lastTraining.hours < 1 ? '不到1小时' : '约' + Math.round(m.lastTraining.hours) + '小时'
+      evidence.push(`上次${m.lastTraining.role}训练${m.lastTraining.accuracy === 'unknown' ? '在' : '距今'}${when}`)
+      if (m.nearFailure7d) evidence.push(`近7天有${m.nearFailure7d}组记录为力竭或仅余1次`)
+      if (m.state !== 'unknown') {
+        const remaining = {ready:'已较低', recovering:'仍有累积', high:'仍较高'}[m.state]
+        evidence.push(`综合训练量与间隔，估计局部负荷${remaining}`)
+      }
     }
-    evidence.push(`近7天直接 ${m.direct7d} 组 / 辅助 ${m.secondary7d} 组`)
-    if (m.unknownType28d > 0) dataGaps.push(`近28天有 ${m.unknownType28d} 组未标记热身/正式`)
-    if (m.nearFailureSets28d > 0) evidence.push(`近28天接近力竭 ${m.nearFailureSets28d} 组`)
-
-    const sore = Number.isInteger(sorenessMap[m.region]) ? sorenessMap[m.region] : (Number.isInteger(sorenessMap[m.muscle]) ? sorenessMap[m.muscle] : null)
-    if (sore !== null) evidence.push(`今日主观酸痛：${['不酸', '轻微', '明显', '影响动作'][sore]}`)
-    else dataGaps.push('未填今日局部酸痛')
-
-    const localJoints = jointAffectedMuscles.get(m.muscle) || []
-    const severeJointPain = localJoints.some(j => j.score >= 6)
-    const mildJointPain = localJoints.some(j => j.score >= 3 && j.score < 6)
-    if (localJoints.length) evidence.push(`相关关节不适：${localJoints.map(j => `${j.joint} ${j.score}/10`).join('、')}`)
-
-    const localDeclines = decliningByMuscle.get(m.muscle) || []
-    if (localDeclines.length) evidence.push(`关联动作持续下降：${localDeclines.slice(0, 2).join('、')}`)
-
-    let status = '数据不足'
-    let advice = '继续按原有习惯记录重量与次数即可。'
-    if (m.totalDirectSets < 2 && m.hoursSinceLast === null) {
-      status = '数据不足'
-      advice = '样本太少，暂不作恢复判断。'
-    } else if (isIll || sore === 3 || severeJointPain) {
-      status = '建议暂停相关高强度动作'
-      advice = isIll ? '存在生病/发热等全身因素，优先休息恢复。' : '存在明显影响动作的酸痛或关节疼痛，建议暂避高强度负荷，必要时咨询专业医疗人员。'
-    } else if (localDeclines.length > 0 && (sore === 2 || sleepLow)) {
-      status = '建议减少训练量'
-      advice = '局部表现持续下降且叠加酸痛/睡眠不足线索，可先减少 1–2 组观察。'
-    } else if (m.hoursSinceLast !== null && m.hoursSinceLast < 24 && m.direct7d >= 8) {
-      status = '建议减少训练量'
-      advice = '距上次高训练量刺激不到 24 小时，如需训练建议先减量。'
-    } else if (mildJointPain || (localDeclines.length > 0 && m.nearFailureSets28d >= 3)) {
-      status = '建议降低训练强度'
-      advice = '保留更多余力（RIR 2–3），避免强行力竭。'
-    } else if ((m.hoursSinceLast !== null && m.hoursSinceLast < 48) || sore === 2 || sleepLow || (recentEnergy !== null && recentEnergy <= 2)) {
-      status = '建议先热身评估'
-      advice = '先做 1–2 组轻重量热身，按实际体感决定当日负荷。'
-    } else {
-      status = '可按计划尝试'
-      advice = '无明显局部疲劳或不适线索，可按计划推进。'
-    }
-
+    if (sorenessToday !== null) evidence.push('今日酸痛' + ['不明显','轻微','明显','影响动作'][sorenessToday])
+    if (localJointPain.length) evidence.push(localJointPain.map(j => j.joint + '不适 ' + j.score + '/10').join('、'))
+    if (localDecliningMovements.length) evidence.push(localDecliningMovements.slice(0,2).join('、') + '近期持续下降')
     return {
-      muscle: m.muscle,
-      region: m.region,
-      joints: m.joints,
-      status,
-      advice,
-      hoursSinceLast: m.hoursSinceLast,
-      hoursSinceSecondary: m.hoursSinceSecondary,
-      direct24h: m.direct24h,
-      direct48h: m.direct48h,
-      direct72h: m.direct72h,
-      direct7d: m.direct7d,
-      secondary7d: m.secondary7d,
-      direct28d: m.direct28d,
-      sorenessToday: sore,
-      localJointPain: localJoints,
-      localDecliningMovements: localDeclines,
-      trend: m.trend,
-      evidence,
-      dataGaps,
+      direct7d:0, secondary7d:0, direct28d:0, secondary28d:0, direct90d:0, secondary90d:0,
+      direct24h:0, direct48h:0, direct72h:0, hoursSinceLast:null, hoursSinceSecondary:null,
+      ...m, region, joints, state, status, advice, evidence, sorenessToday, localJointPain,
+      localDecliningMovements, pause, cautious,
     }
-  })
+  }).sort((a,b) => Number(b.pause) - Number(a.pause) || b.fatigue - a.fatigue || b.stimulus90d - a.stimulus90d)
 
   return {
-    algorithmVersion: ANALYTICS_ALGORITHM_VERSION,
-    globalCues,
-    items,
-    disclaimer: '训练恢复线索仅作训练辅助参考，不输出虚构恢复百分比，不替代医疗诊断。局部动作下降与关节疼痛严格按解剖关联归属，不会无差别波及无关肌群。',
+    ...summary, algorithmVersion: ANALYTICS_ALGORITHM_VERSION, globalCues, isIll, items,
+    disclaimer: '依据正式组、强度、时间与个人可比表现估算。颜色是训练参考，不能测量肌肉修复程度或替代医疗诊断。',
   }
 }
 

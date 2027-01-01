@@ -8,6 +8,12 @@ export const SET_TYPES = Object.freeze(['warmup', 'work', 'unknown'])
 export const RECORD_SOURCES = Object.freeze(['live', 'backfill', 'buddy'])
 export const TIME_ACCURACIES = Object.freeze(['exact', 'estimated', 'unknown'])
 
+// Optional text is a reason for caution only. Never infer poor performance
+// from a lighter session or require a note to use the recovery model.
+export function mentionsDeload(set) {
+  return /减量|降重|恢复周|轻松练|deload/i.test(set?.note || '')
+}
+
 export const RIR_OPTIONS = Object.freeze([
   Object.freeze({ value: 0, capped: false, label: '力竭', shortLabel: '力竭' }),
   Object.freeze({ value: 1, capped: false, label: '1次', shortLabel: '余1' }),
@@ -103,17 +109,22 @@ export function formatClockTime(iso, timezone) {
 }
 
 /** Return the local YYYY-MM-DD calendar date of an ISO instant. */
-export function calendarDayOfInstant(iso, timezone) {
+export function calendarDayOfInstant(iso, timezone, formatters) {
   if (!validIsoInstant(iso)) return ''
   try {
     const date = new Date(iso)
     if (timezone) {
-      const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: timezone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).formatToParts(date)
+      let formatter = formatters?.get(timezone)
+      if (!formatter) {
+        formatter = new Intl.DateTimeFormat('en-CA', {
+          timeZone: timezone,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        })
+        formatters?.set(timezone, formatter)
+      }
+      const parts = formatter.formatToParts(date)
       const map = Object.fromEntries(parts.map(p => [p.type, p.value]))
       if (map.year && map.month && map.day) return `${map.year}-${map.month}-${map.day}`
     }

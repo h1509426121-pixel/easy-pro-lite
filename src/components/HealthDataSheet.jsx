@@ -32,6 +32,7 @@ import { generateTrainingAdvice } from '../core/trainingAdvice.js'
 import { buildAiAnalysisSummary, buildAiExportJson, buildAiExportTables } from '../core/aiExport.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
+import MuscleReadiness from './MuscleReadiness.jsx'
 import { Sheet } from './Sheet.jsx'
 import { showToast } from './toast.js'
 import './health-data.css'
@@ -65,12 +66,29 @@ function downloadTextFile(filename, content, mime = 'application/json;charset=ut
 
 export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
   const { document, profile } = useStore()
-  const today = localDate()
+  const [nowMs,setNowMs] = useState(Date.now)
+  const today = localDate(new Date(nowMs))
+  useEffect(() => {
+    if (!open) return
+    const update = () => setNowMs(Date.now())
+    update()
+    const timer = setInterval(update, 60000)
+    window.addEventListener('focus', update)
+    globalThis.document.addEventListener('visibilitychange', update)
+    globalThis.document.addEventListener('resume', update)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', update)
+      globalThis.document.removeEventListener('visibilitychange', update)
+      globalThis.document.removeEventListener('resume', update)
+    }
+  }, [open, document.sets, profile.id])
   const activeProfileRef = useRef(profile.id)
   activeProfileRef.current = profile.id
   const importAbortRef = useRef(null)
 
-  const [bundle, setBundle] = useState(null)
+  const [loadedBundle, setBundle] = useState(null)
+  const bundle = loadedBundle?.profileId === profile.id ? loadedBundle : null
   const [refreshTick, setRefreshTick] = useState(0)
   const [importing, setImporting] = useState(false)
   const [progress, setProgress] = useState(null)
@@ -104,7 +122,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
     const requestedProfile = profile.id
     loadProfileHealthBundle(requestedProfile)
       .then(data => {
-        if (alive && activeProfileRef.current === requestedProfile) setBundle(data)
+        if (alive && activeProfileRef.current === requestedProfile) setBundle({ ...data, profileId:requestedProfile })
       })
       .catch(() => {
         if (alive && activeProfileRef.current === requestedProfile) setBundle(null)
@@ -125,13 +143,14 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
   const load = useMemo(() => analyzeTrainingLoad(mySets, { profileId: profile.id, today, sessionOverrides: bundle?.sessionOverrides }), [mySets, profile.id, today, bundle?.sessionOverrides])
   const baselines = useMemo(() => buildHealthBaselines(myRecords, { profileId: profile.id, today, days: 28 }), [myRecords, profile.id, today])
   const recovery = useMemo(() => analyzeMuscleRecovery(mySets, {
-    profileId: profile.id, today, dailyRecovery: bundle?.recovery || [], strengthProgress: strength,
+    profileId: profile.id, today, nowMs, sessionOverrides: bundle?.sessionOverrides, dailyRecovery: bundle?.recovery || [],
     healthSummary: {
+      hrvByType: baselines.hrvByType,
       sleepDeltaMinutes: baselines.sleepDeltaMinutes,
       rhrDeltaBpm: baselines.restingHeartRate?.delta7VsBaseline ?? null,
     },
     overrides: bundle?.movementMuscles,
-  }), [mySets, profile.id, today, bundle?.recovery, strength, baselines.sleepDeltaMinutes, baselines.restingHeartRate?.delta7VsBaseline, bundle?.movementMuscles])
+  }), [mySets, profile.id, today, nowMs, bundle?.sessionOverrides, bundle?.recovery, baselines, bundle?.movementMuscles])
   const bodyTrends = useMemo(() => analyzeBodyTrends(document.bodyStats || [], { profileId: profile.id, today, healthRecords: myRecords, goals: bundle?.goals }), [document.bodyStats, profile.id, today, myRecords, bundle?.goals])
   const historical = useMemo(() => buildHistoricalDaySummaries({
     sets: mySets, sports: mySports, healthRecords: myRecords,
@@ -294,6 +313,9 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
       <div className="sheet-body">
         {mode === 'recovery' && (
           <>
+            <MuscleReadiness key={profile.id} report={recovery} today={today}/>
+            <details className="more mr-extra">
+              <summary>训练节奏、历史与数据质量<Icon name="chevronDown" size={14}/></summary>
             <section className="health-section">
               <div className="health-section-head">
                 <h3 className="t-head">训练节奏与数据质量</h3>
@@ -322,33 +344,6 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
                   {quality.suggestions.map(msg => <p className="t-cap" key={msg}>· {msg}</p>)}
                 </details>
               )}
-            </section>
-
-            <section className="health-section">
-              <div className="health-section-head">
-                <h3 className="t-head">局部肌群线索</h3>
-                <span className="t-cap">无虚构百分比</span>
-              </div>
-              {recovery.globalCues?.length > 0 && (
-                <p className="t-cap">全身因素：{recovery.globalCues.join('；')}</p>
-              )}
-              {recovery.items.length === 0 ? (
-                <p className="t-sub">记录更多训练后会自动生成肌群训练量与恢复线索。</p>
-              ) : (
-                recovery.items.map(item => (
-                  <div className="health-row" key={item.muscle}>
-                    <div className="health-row-top">
-                      <strong>{item.muscle}</strong>
-                      <span className={'health-status-tag' + (item.status.includes('暂停') || item.status.includes('减少') || item.status.includes('降低') ? ' is-warn' : '')}>{item.status}</span>
-                    </div>
-                    <p className="t-cap">{item.evidence.join(' · ')}</p>
-                  </div>
-                ))
-              )}
-              <details className="more">
-                <summary><span>口径说明</span><Icon name="chevronDown" size={14} /></summary>
-                <p className="t-cap">{recovery.disclaimer}</p>
-              </details>
             </section>
 
             {historical.days.length > 0 && (
@@ -414,6 +409,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
                 ))}
               </section>
             )}
+            </details>
           </>
         )}
 

@@ -1,0 +1,45 @@
+.muscle-figure {
+  --figure-base: #dedbd4;
+  --figure-edge: #afa99f;
+  --figure-line: rgba(68,57,46,.18);
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: manipulation;
+  user-select: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+[data-theme='dark'] .muscle-figure {
+  --figure-base: #57534f;
+  --figure-edge: #807b76;
+  --figure-line: rgba(24,18,12,.29);
+}
+.muscle-figure__body {
+  fill: var(--figure-base);
+  stroke: var(--figure-edge);
+  stroke-width: 1.25;
+}
+.muscle-figure__area {
+  fill: var(--mr-unknown, #b5b1ad);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.muscle-figure__area[data-state='ready'] { fill: var(--mr-ready, #58b688); }
+.muscle-figure__area[data-state='recovering'] { fill: var(--mr-recovering, var(--accent)); }
+.muscle-figure__area[data-state='high'] { fill: var(--mr-high, #e86751); }
+.muscle-figure__area[aria-pressed='true'],
+.muscle-figure__area:focus-visible,
+.muscle-figure__area:active {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.muscle-figure__texture { pointer-events: none; }
+.muscle-figure__line {
+  fill: none;
+  stroke: var(--figure-line);
+  stroke-width: 1.6;
+}

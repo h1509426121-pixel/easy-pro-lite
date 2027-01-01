@@ -142,8 +142,9 @@ function buildDataset({
     profileId: pid,
     today,
     dailyRecovery: allMyRecovery,
-    strengthProgress,
+    sessionOverrides: hb.sessionOverrides,
     healthSummary: {
+      hrvByType: healthBaselines.hrvByType,
       sleepDeltaMinutes: healthBaselines.sleepDeltaMinutes,
       rhrDeltaBpm: healthBaselines.restingHeartRate?.delta7VsBaseline ?? null,
     },

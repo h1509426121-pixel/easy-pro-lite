@@ -475,8 +475,15 @@ export function buildHealthBaselines(records, { profileId, today, days = 28, sta
     const r7Mean = mean(r7Vals)
     const sources = [...new Set(pool.map(p => p.source))]
     const devices = [...new Set(pool.map(p => p.deviceId).filter(Boolean))]
+    // HRV aggregates do not expose device IDs. Check source consistency here
+    // against raw samples and export only the result, never a new identifier.
+    const hrvDevices = kind === 'hrv' ? new Set((records || [])
+      .filter(r => r?.profileId === profileId && r.kind === kind && r.metricType === opts.metricType &&
+        r.day >= refStart && r.day <= end)
+      .map(r => r.sourceDeviceId || '')) : null
     return {
       kind,
+      ...(hrvDevices ? { consistentDevice: hrvDevices.size === 1 && !hrvDevices.has('') } : {}),
       metricType: opts.metricType || '',
       baselineWindow: inRef.length ? { start: refStart, end: refEnd } : null,
       recentWindow: { start: recentStart, end },
