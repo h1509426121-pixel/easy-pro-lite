@@ -59,12 +59,12 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
         <section className="card data-summary-card" aria-label="本周训练">
           <p className="t-sub">本周训练</p>
           <p className="data-summary-value"><strong className="t-display">{week.days}</strong><span className="unit">天</span></p>
-          <p className="t-sub data-summary-meta">{summary.week.sets} 组{summary.completeWarmupsWeek > 0 && ` · ${summary.completeWarmupsWeek} 组热身`}</p>
+          <p className="t-sub data-summary-meta">{summary.week.sets} 组</p>
         </section>
         <section className="card data-summary-card" aria-label="累计训练">
           <p className="t-sub">累计训练</p>
           <p className="data-summary-value"><strong className="t-display">{total.days}</strong><span className="unit">天</span></p>
-          <p className="t-sub data-summary-meta">{summary.total.sets} 组{summary.completeWarmups > 0 && ` · ${summary.completeWarmups} 组热身`}{total.weeks > 0 && ` · ${total.weeks} 周`}</p>
+          <p className="t-sub data-summary-meta">{summary.total.sets} 组{total.weeks > 0 && ` · ${total.weeks} 周`}</p>
           {total.sports > 0 && <p className="t-cap data-summary-sports">其他运动 {total.sports} 项</p>}
         </section>
       </div>

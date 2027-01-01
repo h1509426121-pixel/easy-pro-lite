@@ -321,7 +321,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                   <details className="day" key={entry.day} data-day={entry.day} open={openDays.has(entry.day)} onToggle={(event) => toggleDay(entry.day, event.currentTarget.open)}>
                     <summary>
                       <div><strong>{Number(entry.day.slice(8))}日</strong><div className="t-cap">{historyTitle(entry)}</div></div>
-                      <span className="t-sub">{entry.sets.filter(set=>!isPendingTrainingSet(set)&&set.setType!=='warmup').length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其他运动` : ''}</span>
+                      <span className="t-sub">{entry.sets.filter(set=>!isPendingTrainingSet(set)).length} 组{entry.sports.length ? ` · ${entry.sports.length} 项其他运动` : ''}</span>
                       <Icon name="chevron" size={16} />
                     </summary>
                     {openDays.has(entry.day) && (() => {

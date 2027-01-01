@@ -74,10 +74,10 @@ function SetRows({ rows, sets, equipmentId, planMovementId, customMovements, con
 }
 
 /** 数字区与短条分栏，计划组和自由加练统一单位；超额组照常显示。 */
-export function SetProgress({ done, target, feedback, warmups = 0 }) {
+export function SetProgress({ done, target, feedback }) {
   return (
     <span className="set-progress">
-      <span className="set-progress-text">{target && done > target ? <>已记 {done} 组<span className="set-progress-plan"> · 计划 {target} 组</span></> : target ? `${done}/${target} 组` : `${done} 组`}{warmups > 0 && <span className="set-progress-plan"> · 热身 {warmups} 组</span>}</span>
+      <span className="set-progress-text">{target && done > target ? <>已记 {done} 组<span className="set-progress-plan"> · 计划 {target} 组</span></> : target ? `${done}/${target} 组` : `${done} 组`}</span>
       <span className="set-progress-bars" aria-hidden="true">
         {target > 8 ? (
           <span className="continuous-track"><i className={feedback ? 'is-fresh' : undefined} style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} /></span>
@@ -180,7 +180,6 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
   // equally direct on that day; keep plan-day swapping available if configured.
   const freeTraining = unconfigured || (isToday && !scheduled.day.isFreeDay && !scheduled.moves.length)
   const completedToday = useMemo(() => todaySets.filter(isCountablePlanSet).length, [todaySets])
-  const warmupToday = useMemo(() => todaySets.filter(set=>set.setType==='warmup' && !pendingSet(set)).length, [todaySets])
   const plan = useMemo(() => recordView ? { ...scheduled, day: { isFreeDay: false, moves: [] }, moves: [] } : scheduled, [recordView, scheduled])
   // 不改周计划模板，通用档案按具体方案和当天槽位保存。
   const skippedForDay = decisions.skippedForDay
@@ -431,7 +430,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
         <div className="day-summary-group">
         <div className="day-line2">
           <h2 className="t-head">{recordView ? todaySets.length || sports.length ? historyTitle({ sets: todaySets, sports }) : '无训练记录' : freeTraining ? '自由训练' : planTitle(plan.day)}</h2>
-          {(recordView || freeTraining) && todaySets.length > 0 && <span className="day-count" data-breakdown={warmupToday ? true : undefined}><strong>{completedToday}</strong><span className="day-count-unit">{warmupToday ? ` 组 · ${warmupToday} 组热身` : ' 组'}</span></span>}
+          {(recordView || freeTraining) && todaySets.length > 0 && <span className="day-count"><strong>{completedToday}</strong><span className="day-count-unit"> 组</span></span>}
           {/* 进行中显示实际计入计划的组数；达标后显示当天全部有效工作组与完成图标。 */}
           {!plan.day.isFreeDay && total > 0 && (
             <span className={full ? 'day-count is-full' : 'day-count'}>
@@ -441,7 +440,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
             </span>
           )}
         </div>
-        {!plan.day.isFreeDay && total > 0 && !full && completedToday !== done && <p className="t-cap day-coverage">有效 {completedToday} 组{warmupToday > 0 ? ` · 热身 ${warmupToday} 组` : ""}</p>}
+        {!plan.day.isFreeDay && total > 0 && !full && completedToday !== done && <p className="t-cap day-coverage">有效 {completedToday} 组</p>}
         {recordView && (todaySets.length > 0 || sports.length > 0) && <p className="t-sub">{[freeGroups.length ? `${freeGroups.length} 个动作` : '', sports.length ? `${sports.length} 项其他运动` : ''].filter(Boolean).join(' · ')}</p>}
         {/* 计划日一个动作都没有时不画「0 / 0 组」和空进度条：没有目标，就没有进度可言。 */}
         {!plan.day.isFreeDay && total > 0 && (
@@ -504,7 +503,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                     </div>
                     <Detail className="move-detail" {...(item?{type:"button","aria-expanded":hasRecords?expanded:undefined,"aria-label":detailLabel,onClick:openOrExpand}:{})}>
                       <MoveMeta text={lastText} planned={!last} feedback={last?.id === rowFeedback?.setId ? rowFeedback : null} />
-                      <SetProgress done={moveDone} target={target} feedback={rowFeedback} warmups={rows.filter(set => set.setType === "warmup" && !pendingSet(set)).length} />
+                      <SetProgress done={moveDone} target={target} feedback={rowFeedback} />
                       {substituted && <span className="tag move-sub">{alternative ? `原计划：${move.name}` : '已替换'}</span>}
                     </Detail>
                   </Main>
@@ -607,7 +606,7 @@ export default function TodayView({ feedback, day, onDay, onLocate, onOpenSet, o
                         </div>
                         <Detail className="move-detail" {...(locate?{type:"button","aria-expanded":openMoves.has(freeMoveKey),"aria-label":`${name}，查看已记录组`,onClick:()=>toggleMove(freeMoveKey)}:{})}>
                           <MoveMeta text={describeSet(last,{missingAsDash:true})} feedback={last.id === rowFeedback?.setId ? rowFeedback : null} />
-                          <SetProgress done={rows.filter(isCountablePlanSet).length} target={0} feedback={rowFeedback} warmups={rows.filter(set => set.setType === "warmup" && !pendingSet(set)).length} />
+                          <SetProgress done={rows.filter(isCountablePlanSet).length} target={0} feedback={rowFeedback} />
                           {substituted && <span className="tag move-sub">已替换</span>}
                         </Detail>
                       </Main>

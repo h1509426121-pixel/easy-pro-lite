@@ -7,7 +7,7 @@ import { mapPlanReplacementAllowed } from '../core/dayPlanState.js'
 import EquipmentCard from '../components/EquipmentCard.jsx'
 import ChipGroup from '../components/ChipGroup.jsx'
 import Icon from '../components/Icon.jsx'
-import { categoryOf, equipmentLabel, mapViewFor, mapVisibilityPatchFor, mapBodyCategories, filterEquipment } from '../core/equipment.js'
+import { categoryOf, equipmentLabel, compactEquipmentLabel, mapViewFor, mapVisibilityPatchFor, mapBodyCategories, filterEquipment } from '../core/equipment.js'
 import { suppressGestureClick } from '../core/gestureClick.js'
 import { exactMovementForEquipment, physicalEquipmentChoices } from '../core/movementPresentation.js'
 import { EQUIPMENT, EQUIPMENT_BY_ID, isTrainingStation } from '../core/movements.js'
@@ -582,7 +582,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
             {matches.length === 0 && <li className="t-sub">没有匹配的器械</li>}
             {physicalEquipmentChoices(matches, query).map((item) => (
               <li key={item.id}>
-                <button type="button" className="record" onClick={() => { select(item.id, true, exactMovementForEquipment(item.id, query)); setQuery('');setListOpen(false) }}><span>{equipmentLabel(item)}</span></button>
+                <button type="button" className="record" onClick={() => { select(item.id, true, exactMovementForEquipment(item.id, query)); setQuery('');setListOpen(false) }}><span>{compactEquipmentLabel(item, physicalEquipmentChoices(matches, query))}</span></button>
               </li>
             ))}
           </ul>

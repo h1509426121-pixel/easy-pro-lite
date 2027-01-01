@@ -1,7 +1,7 @@
 // Product heuristics, not measured physiology. Each event uses only prior days.
 // Rest or deleting the latest set cannot increase the remaining contributions.
 import { MUSCLE_GROUPS, musclesForMovement, summarizeMuscleLoad } from './muscleMap.js'
-import { comparableLoad, equipmentContextKey } from './loadContext.js'
+import { comparableLoad, equipmentContextKey, hasUncertainLoadNote } from './loadContext.js'
 import { standardizeSetLoad } from './loadStandardization.js'
 import { canonicalMovementId, isDistance, isTimed, movementName } from './movements.js'
 import { calendarDayOfInstant, mentionsDeload, normalizeRir, normalizeWeightUnit } from './trainingMetricsMeta.js'
@@ -12,7 +12,7 @@ import { LEARNING, localTimeline } from './recoveryLearning.js'
 import { addDays } from './date.js'
 
 export const FATIGUE_MODEL = Object.freeze({
-  version: 'local-fatigue-v2',
+  version: 'local-fatigue-v3',
   primary: 1, secondary: 0.5, minWork: 2, caution: 1.65, high: 5.5,
   rirFactors: Object.freeze([1.35, 1.16, 1, 0.86, 0.72]),
   minReferenceDays: 3, minReserveDays: 4, historyDays: 90, maxSamples: 8,
@@ -147,7 +147,7 @@ function uniqueSets(sets, profileId, today, start) {
 
 function emptyMuscle(muscle) {
   return { muscle, fatigue:0, stimulus7d:0, stimulus28d:0, stimulus90d:0,
-    unknownType28d:0, unresolved7d:0, estimatedTimeSets:0, dateOnlySets:0, inferredRirSets:0, missingRirSets:0,
+    unknownType28d:0, unresolved7d:0, observed90d:0, observedDirect7d:0, observedSecondary7d:0, observedLastSession:null, estimatedTimeSets:0, dateOnlySets:0, inferredRirSets:0, missingRirSets:0,
     nearFailure7d:0, uncertainMapping:false, events:[], invalidDays:new Set(), performances:new Map(),
     previous:{7:0,28:0,90:0}, lastDirect:null, lastSecondary:null }
 }
@@ -171,7 +171,6 @@ export function muscleFatigue(sets, {
     const set = original.performedAt && calendarDayOfInstant(original.performedAt, original.timezone, formatters) !== original.day
       ? {...original, performedAt:null, recordSource:'backfill'} : original
     const quality = classifySetQuality(set)
-    if (quality === 'confirmed_warmup') continue
     const time = setTimeInfo(set)
     if (time.ms !== null && time.ms > nowMs) continue
     if (typeof set.movementId !== 'string' || !set.movementId.trim()) {
@@ -179,24 +178,40 @@ export function muscleFatigue(sets, {
       uncertainDays.add(set.day)
       continue
     }
-    const info = musclesForMovement(set.movementId,{overrides,equipmentId:set.equipmentId})
+    const info = musclesForMovement(set.movementId,{overrides,equipmentId:set.equipmentId,recordedName:set.movementName})
     if (!info.mapped) {
       uncertainDays.add(set.day)
       if (set.day >= cut28) unmappedSets++
       continue
     }
     const targets = new Set([...info.primary,...info.secondary])
-    if (quality !== 'confirmed_work' || (['total','dumbbell'].includes(set.mode) && set.weight === 0)) {
+    // Display the actual valid recorded groups independently of whether the
+    // weight/time can support a reliable recovery estimate. Archived group type
+    // is never a condition for participation or used to invent effort.
+    if (quality !== 'incomplete' && set.day >= cut90) {
+      for (const name of targets) {
+        const m=muscles.get(name), primary=info.primary.includes(name)
+        m.observed90d++
+        if (set.day >= cut7) m[primary?'observedDirect7d':'observedSecondary7d']++
+        if (!m.observedLastSession || m.observedLastSession.day < set.day)
+          m.observedLastSession={day:set.day,direct:0,secondary:0}
+        if (m.observedLastSession.day === set.day) m.observedLastSession[primary?'direct':'secondary']++
+      }
+    }
+    const valid = quality !== 'incomplete' && quality !== 'excluded' && !hasUncertainLoadNote(set)
+    if (!valid || (['total','dumbbell'].includes(set.mode) && set.weight === 0)) {
       for (const name of targets) muscles.get(name).invalidDays.add(set.day)
       if (set.day >= cut28) {
-        if (quality === 'unknown_type') unknownSets++
-        else incompleteSets++
+        incompleteSets++
         for (const name of targets) {
-          if (quality === 'unknown_type') muscles.get(name).unknownType28d++
           if (set.day >= cut7) muscles.get(name).unresolved7d++
         }
       }
       continue
+    }
+    if (quality === 'unknown_type' && set.day >= cut28) {
+      unknownSets++
+      for (const name of targets) muscles.get(name).unknownType28d++
     }
     const signal = assess(set, history, estimate1RM)
     if (set.day < contextStart) continue
@@ -213,7 +228,7 @@ export function muscleFatigue(sets, {
       const stimulus = signal.stimulus * (primary ? model.primary : model.secondary) * (compound ? model.compoundFactor : 1)
       if (time.ms === null) m.invalidDays.add(set.day)
       m.events.push({id:set.id,day:set.day,at:instant,timed:time.ms!==null && set.recordSource!=='backfill',
-        accuracy:time.accuracy,primary,stimulus,signal,reps:set.reps,hint:info.source==='equipment_hint'})
+        accuracy:time.accuracy,primary,stimulus,signal,reps:set.reps,hint:info.source==='equipment_hint'||info.source==='recorded_name'})
       if (set.day < cut90) {
         if (set.day >= prev90) m.previous[90] += stimulus
         continue
@@ -227,7 +242,7 @@ export function muscleFatigue(sets, {
         if (signal.missing) m.missingRirSets++
         if (time.ms === null) m.dateOnlySets++
         else if (time.accuracy !== 'exact') m.estimatedTimeSets++
-        if (info.source === 'equipment_hint') m.uncertainMapping = true
+        if ((info.source === 'equipment_hint' || info.source === 'recorded_name')) m.uncertainMapping = true
       }
       if (set.day >= cut7) {
         m.stimulus7d += stimulus
@@ -262,16 +277,15 @@ export function muscleFatigue(sets, {
     const n = (load?.direct90d || 0) + (load?.secondary90d || 0)
     const performances = [...m.performances.values()].sort((a,b)=>b.day.localeCompare(a.day))
     const gaps = []
-    if (n < model.minWork) gaps.push('近90天正式组不足2组')
-    if (m.unknownType28d) gaps.push(`近28天有${m.unknownType28d}组未标组别，未计入刺激`)
+    if (n < model.minWork) gaps.push('近90天有效训练不足2组')
     if (m.unresolved7d) gaps.push('近7天存在无法判断刺激的记录，训练量可能偏低')
     if (m.dateOnlySets || lastTraining?.accuracy === 'unknown') gaps.push('仅有日期的记录按当天中午估算，可能相差约12小时')
     if (m.estimatedTimeSets || lastTraining?.accuracy === 'estimated') gaps.push('部分训练时间由记录时间推算')
-    if (m.uncertainMapping) gaps.push('部分肌群按器械提示估计')
+    if (m.uncertainMapping) gaps.push('部分肌群按动作名称或器械提示估计')
     if (m.missingRirSets) gaps.push(`近28天有${m.missingRirSets}组未填余力，` + (m.inferredRirSets
       ? `其中${m.inferredRirSets}组参考同重量历史，均未假设力竭` : '按一般强度估算，未假设力竭'))
     if (n && !performances.some(p => p.intensity)) gaps.push('同条件负荷样本不足，未推断相对重量')
-    const confidence = n < 3 || m.dateOnlySets || m.unknownType28d || m.unresolved7d || m.uncertainMapping || lastTraining?.accuracy === 'unknown'
+    const confidence = n < 3 || m.dateOnlySets || m.unresolved7d || m.uncertainMapping || lastTraining?.accuracy === 'unknown'
       ? 'low' : gaps.length || n < 8 ? 'medium' : 'high'
     const readiness = value => n < model.minWork ? 'unknown' : value >= model.high ? 'high'
       : value >= model.caution ? 'recovering' : m.unresolved7d ? 'unknown' : 'ready'

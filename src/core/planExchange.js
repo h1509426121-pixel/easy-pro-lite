@@ -394,5 +394,5 @@ export function buildTrainingPlanPrompt({document,profileId,scheme,gymMode,today
   const knownCustom=new Set(own.map(s=>s.movementId))
   for(const day of Object.values(ownScheme?.days||{}))for(const move of day.moves||[]){knownCustom.add(move.id);if(move.altId)knownCustom.add(move.altId)}
   const prompt=buildPlanPrompt({document:{...document,profiles:(document.profiles||[]).filter(p=>p.id===profileId),plans:ownScheme?[ownScheme]:[],sets:own,movements:(document.movements||[]).filter(m=>knownCustom.has(m.id))},scheme:ownScheme,gymMode,training:true})
-  return [prompt,'最近四周有效正式组（不同器械、计重方式独立参考，不跨条件比较）：',`${new Set(own.map(s=>s.day)).size} 个训练日，${own.length} 组`,...lines,'请根据我的额外需求调整；不要修改历史数据。'].join('\n')
+  return [prompt,'最近四周有效训练组（不同器械、计重方式独立参考，不跨条件比较）：',`${new Set(own.map(s=>s.day)).size} 个训练日，${own.length} 组`,...lines,'请根据我的额外需求调整；不要修改历史数据。'].join('\n')
 }

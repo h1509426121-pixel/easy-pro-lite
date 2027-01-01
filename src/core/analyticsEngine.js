@@ -33,8 +33,8 @@ export function classifySetQuality(set) {
   if (!set || !set.day || !set.profileId) return 'excluded'
   if (isPendingTrainingSet(set)) return 'incomplete'
   const type = normalizeSetType(set)
-  if (type === 'warmup') return 'confirmed_warmup'
   if (hasUncertainLoadNote(set)) return 'excluded'
+  if (type === 'warmup') return 'confirmed_warmup'
   if (type === 'work') return 'confirmed_work'
   return 'unknown_type'
 }
@@ -81,7 +81,6 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
   for (const set of sets || []) {
     if (set?.profileId !== profileId || !set?.day || set.day > today) continue
     if (isPendingTrainingSet(set) || typeof set.movementId !== 'string' || !set.movementId.trim()) continue
-    if (normalizeSetType(set) === 'warmup') continue
     if (hasUncertainLoadNote(set)) continue
     if (isTimed(set.movementId) || isDistance(set.movementId)) continue
     if (!comparableLoad(set)) continue
@@ -95,7 +94,7 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
       std.rawUnit,
     ])
     if (!streams.has(key)) {
-      const mInfo = musclesForMovement(set.movementId, { overrides: movementMuscleOverrides, equipmentId: set.equipmentId })
+      const mInfo = musclesForMovement(set.movementId, { overrides: movementMuscleOverrides, equipmentId: set.equipmentId, recordedName:set.movementName })
       streams.set(key, {
         key,
         movementId: canonicalMovementId(set.movementId),
@@ -266,7 +265,7 @@ export function analyzeTrainingLoad(sets, { profileId, today, sessionOverrides =
   const mine = (sets || []).filter(s => s?.profileId === profileId && s?.day && s.day <= today)
   const classified = mine.map(set => ({ set, quality: classifySetQuality(set) }))
   const confirmedWork = classified.filter(x => x.quality === 'confirmed_work').map(x => x.set)
-  const lenientWork = classified.filter(x => x.quality === 'confirmed_work' || x.quality === 'unknown_type').map(x => x.set)
+  const lenientWork = classified.filter(x => ['confirmed_work', 'confirmed_warmup', 'unknown_type'].includes(x.quality)).map(x => x.set)
   const validForSessions = classified.filter(x => x.quality !== 'incomplete' && x.quality !== 'excluded').map(x => x.set)
   const sessions = groupTrainingSessions(validForSessions, { profileId, sessionOverrides })
 
@@ -294,7 +293,10 @@ export function analyzeTrainingLoad(sets, { profileId, today, sessionOverrides =
 
   return {
     algorithmVersion: ANALYTICS_ALGORITHM_VERSION,
-    // Backward-compatible summary fields default to lenient counts WITH explicit disclosure delta!
+    // Canonical analysis counts include every measured, non-uncertain group.
+    // Dashboard counts all complete measurements; uncertain measurements
+    // are visible as recorded activity but not used for fatigue/intensity.
+    recordedSetsLast7d: inRange(mine.filter(s=>!isPendingTrainingSet(s)),dayOffset(today,-6),today).length,
     setsLast7d: l7,
     setsPrev7d: lPrev7,
     setsLast28d: l28,
@@ -305,14 +307,14 @@ export function analyzeTrainingLoad(sets, { profileId, today, sessionOverrides =
     strictConfirmedSetsLast28d: s28,
     strictConfirmedSetsPrev28d: sPrev28,
     strictWeeklyAvgSets28d: round(s28 / 4, 1),
-    unknownIncludedLast7d: l7 - s7,
-    unknownIncludedLast28d: l28 - s28,
+    unknownIncludedLast7d: inRange(classified.filter(x => x.quality === 'unknown_type').map(x=>x.set),dayOffset(today,-6),today).length,
+    unknownIncludedLast28d: inRange(classified.filter(x => x.quality === 'unknown_type').map(x=>x.set),dayOffset(today,-27),today).length,
     rirDistribution28d: rirCounts,
     nearFailureRatio28d: knownRirCount > 0 ? round((rirCounts.failure + rirCounts.nearFailure) / knownRirCount, 3) : null,
     avgSetsPerMin28d: mean(densities),
     medianSetsPerMin28d: median(densities),
     avgSpanMinutes28d: mean(timed28.map(s => s.spanMinutes)),
-    note: '严格口径仅计入明确正式组；宽松口径包含满足基本字段要求但组类型未知的历史组。未将不同器械/自重混算为总吨位排名。',
+    note: '所有有效训练组统一统计，不混算不同器械或自重负荷。',
   }
 }
 
@@ -426,7 +428,7 @@ export function analyzeMuscleRecovery(sets, {
 
   return {
     ...summary, algorithmVersion: ANALYTICS_ALGORITHM_VERSION, globalCues, isIll, items,
-    disclaimer: '依据正式组、强度、时间与个人可比表现估算。颜色是训练参考，不能测量肌肉修复程度或替代医疗诊断。',
+    disclaimer: '依据有效训练记录、强度、时间与个人可比表现估算。颜色是训练参考，不能测量肌肉修复程度或替代医疗诊断。',
   }
 }
 
@@ -551,12 +553,9 @@ export function buildDataQualityReport(sets, {
   const decidableEst = (estimatedDays || []).filter(d => d.classification !== '数据不足' && d.classification !== '无法判断').length
 
   const suggestions = []
-  const workLike = confirmedWorkSets + unknownTypeSets
+  const workLike = confirmedWorkSets + confirmedWarmupSets + unknownTypeSets
   if (workLike >= 10 && withRirSets / workLike < 0.3) {
     suggestions.push(`最近 ${workLike} 组有效训练中仅 ${withRirSets} 组记录了余力(RIR)，可在每个动作最后一组顺手点一下「还能做几次」。`)
-  }
-  if (unknownTypeSets > 0) {
-    suggestions.push(`历史中有 ${unknownTypeSets} 组未标记热身/正式，系统已将严格正式组与宽松统计分开计算。`)
   }
   if (sleepDays > 0 && sleepDays < 24) {
     suggestions.push(`近 28 天中有 ${28 - sleepDays} 天缺少睡眠记录，恢复线索仅供参考。`)
@@ -579,7 +578,8 @@ export function buildDataQualityReport(sets, {
     // Compatibility aliases
     workSets: confirmedWorkSets,
     warmupSets: confirmedWarmupSets,
-    completeWorkSets: confirmedWorkSets + unknownTypeSets,
+    completeWorkSets: workLike,
+    validSets: workLike,
     pendingOrMissingSets: incompleteSets,
     uncertainNoteSets: excludedSets,
     withRirSets,

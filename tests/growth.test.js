@@ -13,7 +13,7 @@ describe('同条件进步判定', () => {
     expect(growthEligible(set('d', '2026-12-01', 40, 12, { note: '估计约 5 kg' }))).toBe(false)
     expect(growthEligible(set('e', '2026-12-01', null, 12))).toBe(false)
     expect(growthEligible(set('f', '2026-12-01', 40, null))).toBe(false)
-    expect(growthEligible(set('g', '2026-12-01', 40, 12, { setType: 'warmup' }))).toBe(false)
+    expect(growthEligible(set('g', '2026-12-01', 40, 12, { setType: 'warmup' }))).toBe(true)
     expect(growthEligible(set('h', '2026-12-01', 40, 12, { mode: 'bar' }))).toBe(false)
     expect(growthEligible(set('empty-bar', '2026-12-01', null, 12, { mode: 'bar' }))).toBe(true)
     expect(growthEligible(set('bodyweight', '2026-12-01', null, 12, { mode: 'body' }))).toBe(true)

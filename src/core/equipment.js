@@ -87,6 +87,13 @@ export function equipmentLabel(item) {
   return [displayName(item), locationText(item)].filter(Boolean).join(' · ')
 }
 
+/** Preview: show location only when distinct stations share a display name. */
+export function compactEquipmentLabel(item, choices) {
+  const name = displayName(item)
+  const ambiguous = choices.some(other => other.id !== item.id && displayName(other) === name)
+  return ambiguous ? equipmentLabel(item) : name
+}
+
 // 多动作器械按正在选择的动作展示目标肌群；不改变器械归类、替代候选或记录数据。
 const ROW_MUSCLES = '背阔肌、斜方肌中部、菱形肌'
 const MOVE_MUSCLES = {

@@ -175,7 +175,7 @@ export function quickRepeatDraft(document, ctx) {
     (!ctx.mode || set.mode === ctx.mode) &&
     (!Object.hasOwn(ctx,'perSide') || Boolean(set.perSide) === Boolean(ctx.perSide))
   )).at(-1)
-  if (!source || hasUncertainLoadNote(source) || source.setType === 'warmup' || !MODE_ORDER.includes(source.mode) ||
+  if (!source || hasUncertainLoadNote(source) || !MODE_ORDER.includes(source.mode) ||
       !Number.isSafeInteger(source.reps) || source.reps <= 0 ||
       (isWeightedMode(source.mode) && (!Number.isFinite(source.weight) || source.weight < 0))) return null
   return {profileId, day, movementId:source.movementId, movementName:source.movementName,

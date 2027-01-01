@@ -135,7 +135,7 @@ export function localTimeline(rows, invalidDays, {halfLife,caution,nowMs,cut90})
   }
   const samples=[]
   let previous=null, recent=[], fatigue=0, baselineFatigue=0, lastSession=null, lastTraining=null
-  let personalization=baseEstimate('暂无近期正式组。')
+  let personalization=baseEstimate('暂无近期训练记录。')
   for (const group of groups) {
     const first=group[0], last=group.at(-1)
     const direct=group.filter(row=>row.primary).length

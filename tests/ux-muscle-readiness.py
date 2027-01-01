@@ -152,7 +152,7 @@ def run_case(browser, origin, width, height, platform, theme, shots, learned=Fal
             expect(interval).to_contain_text('其中复核 6 次')
             expect(interval).to_contain_text(re.compile('44和96小时'))
             expect(detail).not_to_contain_text('半衰期')
-            detail.scroll_into_view_if_needed()
+            interval.scroll_into_view_if_needed()
             expect(interval).to_be_in_viewport(ratio=0.99)
             check_layout(panel)
             if shots:
@@ -238,9 +238,12 @@ def run_recording(browser, origin):
             panel = page.locator('.mr-panel')
             expect(panel.locator('[data-muscle="胸大肌"]').first).to_have_attribute('data-state', state)
             tap_muscle(page, panel.locator('.mr-figures'), '胸大肌')
-            stats = panel.locator('.mr-stats b')
+            stats = panel.locator('.mr-stats-compact b')
             expect(stats.first).to_have_text(f'{n} 组')
-            points = stats.last.inner_text()
+            detail = panel.locator('.mr-detail')
+            expect(detail.locator('.mr-detail-advanced')).not_to_have_attribute('open', '')
+            detail.locator('.mr-detail-advanced > summary').tap()
+            points = detail.locator('.mr-detail-advanced .mr-stats b').last.inner_text()
             button(page.get_by_role('dialog', name='肌群与恢复'), '关闭').tap()
             expect(panel).not_to_be_visible()
             return points

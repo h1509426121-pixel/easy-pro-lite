@@ -213,7 +213,7 @@ function sanitizeList(list) {
   return [...new Set((Array.isArray(list) ? list : []).filter(x => MUSCLE_SET.has(x)))]
 }
 
-export function musclesForMovement(movementId, { overrides = null, equipmentId = '' } = {}) {
+export function musclesForMovement(movementId, { overrides = null, equipmentId = '', recordedName = '' } = {}) {
   const canonical = canonicalMovementId(movementId)
   const override = overrides?.[canonical] || overrides?.[movementId]
   if (override && typeof override === 'object') {
@@ -225,6 +225,14 @@ export function musclesForMovement(movementId, { overrides = null, equipmentId =
   if (preset) {
     return { primary: [...preset.primary], secondary: [...preset.secondary], mapped: true, source: 'catalog' }
   }
+  // These two exact historical action names describe an unambiguous muscle
+  // pattern. The fallback is local to muscle analysis; never merge identities,
+  // compare weights across implements, or infer a direction for mixed names.
+  const named = movementId?.startsWith?.('custom:') ? ({
+    '悬垂举腿': PRESET_MUSCLE_MAP['preset:hanging-leg-raise'],
+    '单臂器械划船': m(['背阔肌','菱形肌'],['肱二头肌','三角肌后束']),
+  })[String(recordedName).trim()] : null
+  if (named) return {primary:[...named.primary],secondary:[...named.secondary],mapped:true,source:'recorded_name'}
   const item = equipmentId ? EQUIPMENT_BY_ID[equipmentId] : null
   if (item?.primaryMuscles) {
     const hits = MUSCLE_GROUPS.filter(g => g !== '其他' && item.primaryMuscles.includes(g))
@@ -337,13 +345,13 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
     if (isPendingTrainingSet(set)) continue
     if (hasUncertainLoadNote(set)) continue
     const setType = normalizeSetType(set)
-    if (setType === 'warmup') continue
     countedTotalSets += 1
     const isConfirmed = setType === 'work'
+    const isUnknown = setType === 'unknown'
     if (isConfirmed) confirmedWorkTotal += 1
-    else unknownTypeTotal += 1
+    else if (isUnknown) unknownTypeTotal += 1
 
-    const info = musclesForMovement(set.movementId, { overrides, equipmentId: set.equipmentId })
+    const info = musclesForMovement(set.movementId, { overrides, equipmentId: set.equipmentId, recordedName:set.movementName })
     if (!info.mapped) { unmappedSetCount += 1; continue }
     const timeInfo = setTimeInfo(set)
     const hasMs = timeInfo.ms !== null
@@ -360,7 +368,7 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
       b.directDays.add(set.day)
       if (inRange) {
         if (isConfirmed) b.rangeDirectStrict += 1
-        else b.rangeDirectUnknown += 1
+        else if (isUnknown) b.rangeDirectUnknown += 1
       }
       if (set.day === today) b.todayDirectSets += 1
       if (ageHours !== null) {
@@ -373,7 +381,7 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
       if (set.day >= cut28) {
         b.direct28d += 1
         if (isConfirmed) b.confirmedWork28d += 1
-        else b.unknownType28d += 1
+        else if (isUnknown) b.unknownType28d += 1
       }
       if (set.day >= cut90) b.direct90d += 1
       if (set.day >= prev28Start && set.day <= prev28End) b.prevDirect28d += 1
@@ -392,7 +400,7 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
       b.totalSecondarySets += 1
       if (inRange) {
         if (isConfirmed) b.rangeSecondaryStrict += 1
-        else b.rangeSecondaryUnknown += 1
+        else if (isUnknown) b.rangeSecondaryUnknown += 1
       }
       if (set.day === today) b.todaySecondarySets += 1
       if (set.day >= cut7) b.secondary7d += 1
@@ -474,6 +482,6 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
     unknownTypeTotal,
     unmappedSetCount,
     muscles: rows,
-    note: '主要肌群与辅助肌群分开统计；严格正式组与历史未标组分开呈现，未采用任意 0.5 折算系数，也不会重复累计总组数。',
+    note: '主要肌群与辅助肌群分开统计；有效记录统一计组，不会重复累计总组数。',
   }
 }

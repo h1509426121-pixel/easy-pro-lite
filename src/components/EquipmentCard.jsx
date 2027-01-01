@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { shortDate } from '../core/date.js'
-import { categoryLabel, categoryOf, displayName, equipmentSupports, hintsFor, hintsForMove, lastRecordOn, locationText, targetMusclesText } from '../core/equipment.js'
+import { categoryLabel, categoryOf, displayName, equipmentSupports, hintsFor, hintsForMove, lastRecordOn, targetMusclesText } from '../core/equipment.js'
 import { canonicalMovementId, describeSet, equipmentMoves, movementForEquipment, movementName, isTrainingStation } from '../core/movements.js'
 import { compactPreviewLimit, enabledArchiveIds, movementFamilies, previewFamilies } from '../core/movementPresentation.js'
 import { bodyCategoryShortLabel } from '../data/catalog.js'
@@ -52,7 +52,7 @@ export default function EquipmentCard({ item, day, pendingMoveId, preferredMoveI
   const visibleFamilies = mode === 'full' ? fullFamilies : preview
   const variantEntries = activeFamily?.entries || []
   const hints = (moves.length === 1 && item.actionName ? hintsFor(item) : null) || (selected && hintsForMove(selected)) || hintsFor(item)
-  const parts = [categoryLabel(hints.category), targetMusclesText(item, selected), locationText(item)].filter(Boolean)
+  const parts = [categoryLabel(hints.category), targetMusclesText(item, selected)].filter(Boolean)
   const last = lastRecordOn(document.sets, { profileId: profile.id, equipmentId: item.id, movementId: selected || movementForEquipment(item.id), day })
   const recordMove = selected || movementForEquipment(item.id)
   const selectedIsSame = canonicalMovementId(recordMove) === canonicalMovementId(pendingMoveId)

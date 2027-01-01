@@ -81,3 +81,10 @@
 .mr-row .t-sub { flex:none; white-space:nowrap; }
 .mr-trends div { grid-template-columns: minmax(3.4em, auto) minmax(0,1fr) minmax(3.4em,auto) minmax(3.4em,auto); gap:4px; }
 @media(max-width:355px) { .mr-key {padding-inline:0;} }
+
+/* Keep the status marker beside the muscle name. */
+.mr-detail > .mr-line:first-child h3 { margin-right: 0; }
+
+.mr-stats-label { margin-top:9px; }
+.mr-stats.mr-stats-compact { grid-template-columns:repeat(2,minmax(0,1fr)); margin:6px 0; padding:9px 0; }
+.mr-detail-advanced .mr-trends { margin-top:12px; }

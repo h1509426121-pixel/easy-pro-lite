@@ -3,7 +3,7 @@ import { movementGroup } from '../core/trainingTitle.js'
 import { useState } from 'react'
 import { shortDate } from '../core/date.js'
 import Icon from './Icon.jsx'
-import { substitutes, alternatives, equipmentLabel, gymModeFor, locationText, replacementChoice } from '../core/equipment.js'
+import { substitutes, alternatives, equipmentLabel, compactEquipmentLabel, gymModeFor, replacementChoice } from '../core/equipment.js'
 import { EQUIPMENT_BY_ID, canonicalMovementId, describeSet, equipmentMoves, movementName } from '../core/movements.js'
 import { Sheet } from './Sheet.jsx'
 import { useStore } from '../state/StoreContext.jsx'
@@ -44,8 +44,8 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
   const alternateFamilies = movementFamilies(alternateRows.map(row => ({
     ...row, value: row.item.id + ':' + row.id, movementId: row.id,
   })), { enabled, scopedKey: row => row.item.id })
-  const alternateButton = ({ item, reason, id, name }) => <button type="button" className="option" onClick={() => onPick(item.id, id)}>
-    <span className="option-main"><strong>{name}</strong><small>{[equipmentLabel(item), reason].filter(Boolean).join(' · ')}</small></span>
+  const alternateButton = ({ item, id, name }) => <button type="button" className="option" onClick={() => onPick(item.id, id)}>
+    <span className="option-main"><strong>{name}</strong><small>{compactEquipmentLabel(item, alternateRows.filter(row => row.name === name).map(row => row.item))}</small></span>
   </button>
   // 「上次」只认同一动作、同一计重方式的记录：候选器械上别的动作的成绩摆在这里会误导人。
   const sameMove = (set) => canonicalMovementId(set.movementId) === movement && (!ctx.mode || set.mode === ctx.mode)
@@ -62,12 +62,11 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
         {list.some(entry => entry.rank === 0) && <>
           <p className="t-cap picker-group">相同动作</p>
           <ul className="option-list">
-            {list.filter(entry => entry.rank === 0).map(({ item, reason, last }) => (
+            {list.filter(entry => entry.rank === 0).map(({ item, last }) => (
               <li key={item.id}>
                 <button type="button" className="option" onClick={() => onPick(item.id, ctx.movementId)}>
                   <span className="option-main">
-                    <strong>{equipmentLabel(item)}</strong>
-                    <small>{[reason].filter(Boolean).join(' · ')}</small>
+                    <strong>{compactEquipmentLabel(item, list.filter(entry => entry.rank === 0).map(entry => entry.item))}</strong>
                     {last && sameMove(last) && <small>{`上次 ${shortDate(last.day)}：${describeSet(last)}`}</small>}
                   </span>
                 </button>

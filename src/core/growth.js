@@ -13,7 +13,6 @@ export function growthEligible(set, { timed = false } = {}) {
     set?.profileId && !isDistance(set.movementId) &&
       set.movementId &&
       comparableLoad(set) &&
-      set.setType !== 'warmup' &&
       !hasUncertainLoadNote(set) &&
       Number.isInteger(set.reps) &&
       set.reps > 0 &&

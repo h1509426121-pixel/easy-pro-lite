@@ -42,7 +42,7 @@ describe('训练数据基础设施 v2', () => {
     expect(liveReserve4.rir).toBe(4)
     expect(liveReserve4.rirCapped).toBe(true)
     expect(liveReserve4.performedAt).toBeNull()
-    expect(setMetaSuffix(liveReserve4)).toBe('热身 · 余4+ · 补录')
+    expect(setMetaSuffix(liveReserve4)).toBe('余4+ · 补录')
 
     // 编辑历史不覆盖原始完成时间与录入时间
     let doc = emptyDocument()
@@ -156,9 +156,9 @@ describe('训练数据基础设施 v2', () => {
       { id: '1', profileId: 'p1', day: TODAY, movementId: 'preset:bench-press', mode: 'total', weight: 60, reps: 10, setType: 'work' },
       { id: '2', profileId: 'p1', day: TODAY, movementId: 'preset:bench-press', mode: 'total', weight: 40, reps: 10, setType: 'warmup' },
     ], { profileId: 'p1', today: TODAY })
-    expect(sum.countedTotalSets).toBe(1) // 热身不计入，也不因多肌群重复累加
-    expect(sum.muscles.find(m => m.muscle === '胸大肌').todayDirectSets).toBe(1)
-    expect(sum.muscles.find(m => m.muscle === '肱三头肌').todaySecondarySets).toBe(1)
+    expect(sum.countedTotalSets).toBe(2) // 所有有效组计入，不因多肌群重复累加
+    expect(sum.muscles.find(m => m.muscle === '胸大肌').todayDirectSets).toBe(2)
+    expect(sum.muscles.find(m => m.muscle === '肱三头肌').todaySecondarySets).toBe(2)
   })
 
   it('力量分析、e1RM、恢复线索与数据质量：不输出虚假恢复百分比、不混算公式', () => {

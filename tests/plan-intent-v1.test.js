@@ -20,17 +20,17 @@ const setup=generic=>{
   return {profile,doc,slot,fields,write}
 }
 describe('versioned new plan record intent with unchanged historical accounting',()=>{
-  it.each([false,true])('new records must not satisfy a plan when weight is missing, warmup, explicit free, or owner differs',generic=>{
+  it.each([false,true])('new records must not satisfy a plan when weight is missing, explicit free or owner differs; all valid types count',generic=>{
     const {doc,write,slot,fields}=setup(generic)
     const good=write(), pending=write({weight:null}), free=write({},null)
     const warmup={...write(),setType:'warmup'}
     expect(good).toMatchObject({planIntentVersion:1,planSlotId:slot})
     expect(free).toMatchObject({planIntentVersion:1,planSlotId:null})
     doc.sets=[good,pending,free,warmup,makeSet(fields({profileId:'someone'}))]
-    expect(dayPlan(doc,'p',day).moves[0].done).toBe(1)
+    expect(dayPlan(doc,'p',day).moves[0].done).toBe(2)
     expect(dayPlan(doc,'p',day).moves[0].rows.map(row=>row.id)).toEqual([good.id,pending.id,warmup.id])
     const filled=patchSet(doc,pending.id,{weight:0})
-    expect(dayPlan(filled,'p',day).moves[0].done).toBe(2)
+    expect(dayPlan(filled,'p',day).moves[0].done).toBe(3)
     expect(doc.sets[1].weight).toBeNull()
   })
   it.each([false,true])('keeps old attribution and exact rows but counts only complete work across restore',generic=>{

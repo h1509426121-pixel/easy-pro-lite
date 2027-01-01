@@ -73,7 +73,6 @@ export function normalizeRir(set) {
 /** Optional compact display suffix for set rows (only renders when explicitly recorded). */
 export function setMetaSuffix(set) {
   const parts = []
-  if (set?.setType === 'warmup') parts.push('热身')
   const rir = normalizeRir(set)
   if (rir.rir !== null) parts.push(rir.shortLabel)
   if (set?.recordSource === 'backfill') parts.push('补录')

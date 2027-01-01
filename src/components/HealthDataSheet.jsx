@@ -323,13 +323,13 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
                 <span className="t-cap">{sessions.length} 场</span>
               </div>
               <p className="t-sub">
-                近7天：明确正式 {load.strictConfirmedSetsLast7d} 组 / 含历史未知 {load.setsLast7d} 组 · 近28天周均 {load.weeklyAvgSets28d} 组
+                近7天 {load.recordedSetsLast7d} 组 · 近28天周均 {load.weeklyAvgSets28d} 组
               </p>
               {timeSummary.avgSpanMinutes !== null && (
                 <p className="t-sub">平均记录跨度 {timeSummary.avgSpanMinutes} 分钟（首末组间隔估算，非精确运动时长）</p>
               )}
               <p className="t-cap">
-                组分类：正式 {quality.confirmedWorkSets} / 热身 {quality.confirmedWarmupSets} / 未知 {quality.unknownTypeSets} / 不完整 {quality.incompleteSets} / 排除 {quality.excludedSets} · 已填余力 {quality.withRirSets} 组
+                记录 {quality.totalSets} 组 · 待核对 {quality.incompleteSets + quality.excludedSets} 组 · 余力 {quality.withRirSets} 组
               </p>
               {benchGap?.status === 'available' && (
                 <p className="t-sub">卧推距 {benchGap.targetKg}kg：实测最佳差 {benchGap.gapActualKg}kg{benchGap.gapE1RMKg !== null ? ` · 估算1RM差 ${benchGap.gapE1RMKg}kg` : ''}</p>

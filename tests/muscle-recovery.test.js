@@ -34,17 +34,17 @@ describe('muscle readiness', () => {
     expect(get(report,'股四头肌')).toMatchObject({state:'unknown', fatigue:0})
     expect(analyze([]).items.every(m=>m.state==='unknown')).toBe(true)
   })
-  it('never treats archived unknown types, uncertain loads, warmups, incomplete or repeated rows as new work', () => {
+  it('includes all valid archived types but excludes uncertain, incomplete, duplicate and unrelated rows', () => {
     const valid = work('one')
     const values = [valid, {...valid}, work(2,0,{setType:'warmup'}),work(3,0,{weight:null}),
       work(4,0,{setType:undefined}),work(5,0,{profileId:'b'}),work(6,0,{note:'估计'}),
       work(7,-2),work(8,0,{movementId:'custom:missing'})]
     const result = analyze(values)
-    expect(get(result)).toMatchObject({direct7d:1,state:'unknown',confidence:'low'})
-    expect(get(result).fatigue).toBe(chest([valid]).fatigue)
+    expect(get(result)).toMatchObject({direct7d:3,state:'recovering',confidence:'low'})
+    expect(get(result).fatigue).toBe(chest([valid,work(2),work(4)]).fatigue)
     expect(result.unmappedSets).toBe(1)
-    expect(get(result).dataGaps.join()).toContain('未标')
-    expect(chest(batch(6,{setType:undefined}))).toMatchObject({state:'unknown',fatigue:0})
+    expect(get(result).dataGaps.join()).toContain('无法判断刺激')
+    expect(chest(batch(6,{setType:undefined})).fatigue).toBe(chest(batch(6)).fatigue)
   })
   it('uses reported effort, handles missing effort conservatively and marks imprecise dates', () => {
     const heavy = chest(batch(5,{rir:0}))
@@ -195,7 +195,7 @@ describe('replay, time and privacy', () => {
     const report = analyze(custom,0,{overrides:{'custom:own':{primary:['胸大肌'],secondary:['胸大肌','肱三头肌']}}})
     expect(get(report)).toMatchObject({direct7d:3,secondary7d:0})
     expect(analyze(custom).unmappedSets).toBe(3)
-    expect(chest([...batch(2),work('a',0,{setType:null})])).toMatchObject({unknownType28d:1,confidence:'low'})
+    expect(chest([...batch(2),work('a',0,{setType:null})])).toMatchObject({unknownType28d:1,direct7d:3,confidence:'medium'})
     expect(chest([...batch(5,{},168),work('partial',0,{weight:null})]).state).toBe('unknown')
   })
   it('does not mix HRV metrics or devices and does not let global cues color local muscles', () => {

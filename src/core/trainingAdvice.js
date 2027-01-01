@@ -105,8 +105,6 @@ export function generateTrainingAdvice({
   return {
     version: ADVICE_VERSION,
     items,
-    summaryNote: dataQuality?.unknownTypeSets > 0
-      ? `历史中有 ${dataQuality.unknownTypeSets} 组未标记热身/正式，建议仅作参考；不会自动修改训练计划。`
-      : '以上建议均为可解释规则线索，不会自动修改训练计划或覆盖历史数据。',
+    summaryNote: '以上建议均为可解释规则线索，不会自动修改训练计划或覆盖历史数据。',
   }
 }

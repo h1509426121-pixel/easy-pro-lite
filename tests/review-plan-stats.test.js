@@ -55,8 +55,8 @@ describe('进步卡与展开后的趋势同一个截止日',()=>{
     const end='2026-12-25'
     const entry=growthSummary(rows,{start:end,end}).find(x=>x.type==='reps')
     const opt={profileId:'p',movementId:bench,mode:'total',metric:'reps',equipmentId:'eq-29',perSide:false,basis:entry.basis,eligibleOnly:true}
-    expect(entry.to).toBe(10)
-    expect(movementSeries(rows,{...opt,end}).map(x=>x.value)).toEqual([8,10])
+    expect(entry.to).toBe(50)
+    expect(movementSeries(rows,{...opt,end}).map(x=>x.value)).toEqual([8,50])
     expect(movementSeries(rows,opt).at(-1).value).toBe(30)
   })
 })

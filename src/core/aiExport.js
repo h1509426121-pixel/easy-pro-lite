@@ -200,7 +200,9 @@ function buildDataset({
 
   const usedMovementIds = [...new Set(sets.map(s => s.movementId).filter(Boolean))]
   const movementDefinitions = usedMovementIds.map(id => {
-    const map = musclesForMovement(id, { overrides: hb.movementMuscles })
+    const matching = sets.filter(s=>s.movementId===id)
+    const names = [...new Set(matching.map(s=>s.movementName).filter(Boolean))]
+    const map = musclesForMovement(id, { overrides: hb.movementMuscles, recordedName:names.length===1?names[0]:movementName(id,document.movements) })
     return { movementId: id, name: movementName(id, document.movements), primaryMuscles: map.primary, secondaryMuscles: map.secondary, muscleSource: map.source }
   })
   const usedEqIds = [...new Set(sets.map(s => s.equipmentId).filter(Boolean))]
@@ -348,8 +350,8 @@ export function buildAiAnalysisSummary(opts) {
     '',
     '## 一、训练概览与数据质量（严格 vs 宽松分离）',
     `- 场次数：${ds.trainingSessions.length} 场（覆盖 ${ds.timeSummary.distinctDays} 个自然日）`,
-    `- 组数明细：总计 ${ds.dataQuality.totalSets} 组（明确正式 ${ds.dataQuality.confirmedWorkSets} / 明确热身 ${ds.dataQuality.confirmedWarmupSets} / 历史未知 ${ds.dataQuality.unknownTypeSets} / 不完整 ${ds.dataQuality.incompleteSets} / 排除 ${ds.dataQuality.excludedSets}）`,
-    `- 近7天训练量：严格正式 ${ds.trainingLoad.strictConfirmedSetsLast7d} 组 / 含历史未知 ${ds.trainingLoad.setsLast7d} 组`,
+    `- 记录总计 ${ds.dataQuality.totalSets} 组（有效 ${ds.dataQuality.validSets} / 不完整 ${ds.dataQuality.incompleteSets} / 待核对 ${ds.dataQuality.excludedSets}）`,
+    `- 近7天记录：${ds.trainingLoad.recordedSetsLast7d} 组（可用于分析 ${ds.trainingLoad.setsLast7d} 组）`,
     `- 已填余力(RIR)：${ds.dataQuality.withRirSets} 组 | 可靠时间：${ds.dataQuality.reliableTimeSets} 组`,
     '',
     '## 二、肌群负荷与局部恢复线索（无虚构恢复百分比）',
@@ -359,7 +361,7 @@ export function buildAiAnalysisSummary(opts) {
   }
   if (ds.recoveryAnalysis.items.length) {
     for (const item of ds.recoveryAnalysis.items.slice(0, 10)) {
-      lines.push(`- ${item.muscle}：7天直接 ${item.direct7d} 组 / 辅助 ${item.secondary7d} 组 | 状态：${item.status} | ${item.evidence.join('；')}`)
+      lines.push(`- ${item.muscle}：7天主练 ${item.observedDirect7d ?? item.direct7d} 组 / 辅助 ${item.observedSecondary7d ?? item.secondary7d} 组 | 状态：${item.status} | ${item.evidence.join('；')}`)
     }
   } else {
     lines.push('- 暂无足够肌群数据')
@@ -423,7 +425,7 @@ export function buildAiExportTables(opts) {
     '- `08_body_measurements.csv` 融合手动记录与体脂秤记录，异常体重（如 0kg）已排除出代表值与趋势。',
     '- 骨骼肌量（`skeletalMuscle`）、全身肌肉量（`muscleMass`）与去脂体重（`leanMass`）严格分开。',
     '- HRV 严格按 `metricType`（`RMSSD`/`SDNN`/`avg_hrv`/`hrv_median`/`vendor_unspecified`）分开。',
-    '- 组类型区分 `work`（明确正式）、`warmup`（明确热身）与 `unknown`（历史未标记）；`rirCapped=true` 表示 4+。',
+    '- 历史组别字段仅为原始记录兼容，所有有效组统一统计；`rirCapped=true` 表示 4+。',
     '- `estimatedTrainingDays` 与真实日志严格分离；敏感性通过比例不是真实概率。',
     `- ${ds.sourceMetadata.reidentificationWarning}`,
   ].join('\n')

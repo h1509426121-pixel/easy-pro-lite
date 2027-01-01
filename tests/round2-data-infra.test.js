@@ -180,7 +180,7 @@ describe('第二轮专项：P0 修复与基础设施全面验收', () => {
     expect(trends.anomalyCount).toBe(1)
   })
 
-  it('P0 训练组 5 桶质量与严格/宽松统计：unknown 不冒充 confirmedWork', () => {
+  it('P0 原始组别元数据不变，统一有效组统计', () => {
     const sets = [
       { id: '1', profileId: 'p1', day: TODAY, movementId: 'preset:bench-press', mode: 'total', weight: 60, reps: 8, setType: 'work' },
       { id: '2', profileId: 'p1', day: TODAY, movementId: 'preset:bench-press', mode: 'total', weight: 40, reps: 10, setType: 'warmup' },
@@ -197,7 +197,7 @@ describe('第二轮专项：P0 修复与基础设施全面验收', () => {
 
     const load = analyzeTrainingLoad(sets, { profileId: 'p1', today: TODAY })
     expect(load.strictConfirmedSetsLast7d).toBe(1)
-    expect(load.setsLast7d).toBe(2) // 宽松含 unknown
+    expect(load.setsLast7d).toBe(3) // 三种原始组别同口径
     expect(load.unknownIncludedLast7d).toBe(1)
 
     const mLoad = summarizeMuscleLoad(sets, { profileId: 'p1', today: TODAY, range: 'today' })

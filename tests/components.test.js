@@ -250,13 +250,13 @@ describe('训练页', () => {
     expect(header).not.toContain('多练')
     expect(header).not.toContain('mascot-completed')
     expect(header).not.toContain('>今日计划已完成<')
-    // Actual work includes free training, but not warmup or an old incomplete row.
+    // Actual groups include free training and all valid historical classifications, not incomplete rows.
     const free = makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', mode: 'total', weight: 35, reps: 10, planSlotId: null })
     const warm = { ...makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', mode: 'total', weight: 5, reps: 10 }), setType: 'warmup' }
     const partial = { ...makeSet({ profileId, day: DAY, movementId: 'preset:bench-press', movementName: '平板杠铃卧推', mode: 'total', weight: 20, reps: 10 }), weight: null }
     const updated = [free, warm, partial].reduce(withSet, document)
     const next = render(h(TrainingPage, { day: DAY, onDay: noop, onLocate: noop, onOpenSet: noop, onOpenReplace: noop, onOpenSport: noop }), updated)
-    expect(next).toContain('<strong>14</strong><span class="day-count-unit"> 组</span>')
+    expect(next).toContain('<strong>15</strong><span class="day-count-unit"> 组</span>')
     expect(next).toContain('aria-valuenow="12"')
   })
 
@@ -722,10 +722,12 @@ describe('弹层', () => {
     expect(html).toContain(equipmentLabel(EQUIPMENT_BY_ID['eq-29']))
   })
 
-  it('换器械：保留已有地图方位，不新增分区标签', () => {
+  it('换器械：只在同名器械时保留方位，删除重复分类', () => {
     const html = render(h(ReplaceSheet, { ctx: { movementId: 'preset:bench-press', equipmentId: 'eq-29', mode: 'total' }, onClose: noop, onPick: noop }), seeded())
     // 编码首字母已经是分区（A09 = A 区），只有同名的三台坐姿推胸机才补一句方位
-    expect(html).toContain('地图左侧 · 同部位')
+    expect(html).toContain('地图左侧')
+    expect(html).not.toContain('同部位')
+    expect(html).not.toContain('同肌群')
     expect(html).not.toContain('A 区')
     expect(html).not.toContain('F 区')
   })
@@ -803,10 +805,10 @@ describe('弹层', () => {
     expect(html).not.toContain('设为当前替换器械')
   })
 
-  it('器械详情卡：保留地图方位而不显示编号或分区', () => {
+  it('器械详情卡：地图已有定位，不重复方位或编号', () => {
     const html = render(h(EquipmentCard, { item: EQUIPMENT_BY_ID['eq-43'], pendingMoveId: '', onClose: noop, onStartSet: noop, onUseAsReplacement: noop }), seeded())
     expect(html).not.toContain('A09')
-    expect(html).toContain('地图左侧')
+    expect(html).not.toContain('地图左侧')
     expect(html).not.toContain('A 区')
   })
 

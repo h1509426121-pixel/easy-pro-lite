@@ -5,11 +5,8 @@ import { isCountablePlanSet } from './plans.js'
 import { orderedSetOrdinals } from './setReference.js'
 import { totalStats, weekStats } from './stats.js'
 
-// Warm-up exclusions are intentional, not missing measurements. Test the
-// underlying measurements without changing the record or its set classification.
-export const isPendingTrainingSet = set => !isCountablePlanSet(
-  set?.setType === 'warmup' ? { ...set, setType: 'work' } : set
-)
+// Group validity is based only on real measurements; archived type is metadata.
+export const isPendingTrainingSet = set => !isCountablePlanSet(set)
 
 // New manual entries must have real measurements; old imported or synced
 // partial rows remain valid archival data, not completed work.

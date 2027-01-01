@@ -20,7 +20,7 @@ describe('generic saved versus effective training data', () => {
   })
   it('zero weight, empty bar, bodyweight and timed are valid, zero reps are not; warmup remains saved', () => {
     const rows=[row('zero',{weight:0}),row('bar',{mode:'bar'}),row('body',{mode:'body'}),row('timed',{movementId:'preset:plank',mode:'body',reps:45}),row('bad',{weight:10,reps:0}),row('warm',{setType:'warmup',weight:10}),row('warm-incomplete',{setType:'warmup'})]
-    expect(effectiveTrainingSummary({sets:rows,sports:[]},own,day)).toMatchObject({total:{sets:4,days:1},saved:7,pending:2,warmups:2})
+    expect(effectiveTrainingSummary({sets:rows,sports:[]},own,day)).toMatchObject({total:{sets:5,days:1},saved:7,pending:2,warmups:2})
     expect(pendingTrainingRows(rows,own,day).map(x=>x.id)).toEqual(['bad','warm-incomplete'])
     expect(pendingTrainingRecords(rows,own,day).map(x=>x.ordinal)).toEqual([2,4])
   })
@@ -85,10 +85,10 @@ describe('same dashboard without or with a map', () => {
       const summary = effectiveTrainingSummary(d,own,day)
       expect(summary.recorded.total).toEqual({days:4,sets:3,sports:1,weeks:2})
       expect(summary.recorded.week).toEqual({days:3,sets:2,sports:1})
-      expect(summary.total).toEqual({days:2,sets:1,sports:1,weeks:2})
+      expect(summary.total).toEqual({days:3,sets:2,sports:1,weeks:2})
       expect(summary.activity.total).toEqual({days:3,sets:2,sports:1,weeks:2})
       expect(summary.activity.week).toEqual({days:2,sets:1,sports:1})
-      expect(summary.week).toEqual({days:1,sets:0,sports:1})
+      expect(summary.week).toEqual({days:2,sets:1,sports:1})
       expect(summary).toMatchObject({pending:1,warmups:1,saved:3})
     }
     expect(JSON.stringify(sets)).toBe(original)

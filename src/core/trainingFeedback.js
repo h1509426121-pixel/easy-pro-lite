@@ -7,7 +7,7 @@ import { dayDecisionProjection } from './dayPlanState.js'
 import { comparableLoad, hasUncertainLoadNote } from './loadContext.js'
 
 const validReps = (set) => Number.isInteger(set?.reps) && set.reps > 0 && set.reps <= 999
-const usable = (set) => validReps(set) && set.setType !== 'warmup' && !hasUncertainLoadNote(set) &&
+const usable = (set) => validReps(set) && !hasUncertainLoadNote(set) &&
   (!isWeightedMode(set.mode) || (Number.isFinite(set.weight) && set.weight >= 0))
 const amount = (n) => Math.round(n * 100) / 100
 const weightUnit = (mode) => mode === 'plates' ? ' kg/侧' : mode === 'dumbbell' ? ' kg/只' : ' kg'

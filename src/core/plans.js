@@ -140,8 +140,8 @@ export function planSetIntentFields({ document, profile, ctx = {}, day, editing 
   return assigned(unifiedMovementCatalogEnabled(document) ? raw : planSlotId(scheme, slot[1], candidates[0]))
 }
 
-/** 所有档案的计划完成度只统计有效正式组，旧缺项记录仍保留在明细中。 */
-export const isCountablePlanSet = (set) => Number.isInteger(set?.reps) && set.reps > 0 && MODE_ORDER.includes(set.mode) && set.setType !== 'warmup'
+/** 所有档案的计划完成度统计所有有效训练组，旧缺项记录仍保留在明细中。 */
+export const isCountablePlanSet = (set) => Number.isInteger(set?.reps) && set.reps > 0 && MODE_ORDER.includes(set.mode)
   && (!isWeightedMode(set.mode) || (Number.isFinite(set.weight) && set.weight >= 0))
 
 /** 仅复用最近一次训练的动作 ID，不复制组数、成绩或历史记录。 */

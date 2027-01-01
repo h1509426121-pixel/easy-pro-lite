@@ -57,14 +57,14 @@ describe('通用训练计划与真实记录分离',()=>{
     expect(plan.moves.map(m=>m.done)).toEqual([1,1])
     expect(plan.moves[0].rows[0].movementId).toBe(row.id)
   })
-  it('空重量、零次、热身保留原记录，但所有档案均不计入正式组',()=>{
+  it('空重量、零次保留但不计数，历史组别不影响有效组计数',()=>{
     for(const generic of [true,false]) {
       const doc=fixture(generic)
       doc.sets=[set('good',bench.id),set('missing',bench.id,{weight:null}),
         set('zero',bench.id,{reps:0}),set('warmup',bench.id,{setType:'warmup'})]
       const item=plans.dayPlan(doc,'p',day).moves[0]
       expect(item.rows.length).toBe(4)
-      expect(item.done).toBe(1)
+      expect(item.done).toBe(2)
     }
   })
   it('上一次训练只复用真实动作顺序，去重、无下一次实际记录、同人同日期',()=>{
