@@ -68,7 +68,7 @@ try:
     p.set_viewport_size({'width':w,'height':790})
     btn(p,'忘记密码？').click();title(p,'重置密码');expect(p.get_by_label('重置码')).to_be_visible()
     expect(p.get_by_label('怎样找回密码')).to_contain_text('反馈建议')
-    expect(p.get_by_label('怎样找回密码')).to_contain_text('15 分钟有效')
+    expect(p.get_by_label('怎样找回密码')).to_contain_text('15 分钟内有效')
     expect(p.get_by_label('怎样找回密码')).to_contain_text('不要在反馈中填写密码或重置码')
     btn(p,'返回登录').click();form(p);expect(p.get_by_label('密码',exact=True)).to_have_value('')
     btn(p,'没有账号？注册').click();title(p,'注册账号');capture(p,f'{w}-{t}-register')

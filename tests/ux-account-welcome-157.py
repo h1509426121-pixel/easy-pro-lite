@@ -56,7 +56,7 @@ try:
   page.get_by_role('button',name='忘记密码？').click()
   expect(page.get_by_label('账号名',exact=True)).to_have_value('hanyu')
   expect(page.get_by_label('怎样找回密码')).to_contain_text('私下联系')
-  expect(page.get_by_label('怎样找回密码')).to_contain_text('15 分钟有效')
+  expect(page.get_by_label('怎样找回密码')).to_contain_text('15 分钟内有效')
   page.get_by_label('重置码',exact=True).fill('r4.'+'a'*64)
   page.get_by_label('新密码',exact=True).fill('synthetic-password')
   page.get_by_role('button',name='重置密码',exact=True).click()
