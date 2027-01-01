@@ -58,15 +58,15 @@ def legacy(browser,w,t):
   seed_legacy(p,d);p.goto(url);expect(btn(p,'设置')).to_be_visible()
   original=doc(p);assert original['sets']==d['sets']
   check_no_debt(p)
-  expect(p.locator('.day-count-unit')).to_contain_text('/ 12 组');expect(p.locator('.day-count strong')).to_have_text('1')
+  expect(p.locator('.day-count-unit')).to_contain_text('/ 12 组');expect(p.locator('.day-count strong')).to_have_text('2')
   btn(p,'管理').click();p.get_by_role('button',name='倒蹬，今日跳过').click()
   expect(btn(p,'恢复 倒蹬')).to_be_visible();btn(p,'完成').click();expect(btn(p,'恢复 倒蹬')).to_have_count(0)
   btn(p,'管理').click();btn(p,'恢复 倒蹬').click();btn(p,'完成').click();assert doc(p)['sets']==original['sets']
   btn(p,'数据').click()
   total=p.locator('.data-summary-card[aria-label="累计训练"]')
   expect(total.locator('.data-summary-value')).to_have_text('1天')
-  expect(total.locator('.data-summary-meta')).to_contain_text('1 组')
-  expect(total.locator('.data-summary-meta')).to_contain_text('1 组热身');check_no_debt(p)
+  expect(total.locator('.data-summary-meta')).to_contain_text('2 组')
+  expect(total.locator('.data-summary-meta')).not_to_contain_text('组热身');check_no_debt(p)
   if w==390 and t=='light':snap(p,'data-clean')
   btn(p,'训练历史').click();history=p.get_by_role('dialog',name='训练历史')
   # Archived partial-only day remains reachable but does not get a completed-day dot.

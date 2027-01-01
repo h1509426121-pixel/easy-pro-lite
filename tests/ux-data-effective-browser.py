@@ -50,7 +50,7 @@ with sync_playwright() as pw:
         expect(page.locator('.data-summary-card[aria-label="累计训练"] .data-summary-meta')).to_contain_text('0 组')
         expect(page.locator('.data-pending-card')).to_have_count(0)
         expect(page.locator('.data-growth-card .empty-state')).to_have_text('还没有新纪录')
-        expect(page.locator('.data-growth-card .mascot')).to_have_attribute('style','--mascot-size: 72px;')
+        expect(page.locator('.data-growth-card .mascot')).to_have_attribute('style','--mascot-size: 44px;')
         expect(page.locator('.data-growth-hint')).to_have_count(0)
         page.wait_for_timeout(400); page.screenshot(animations="disabled",path=str(evidence/f'{width}-{theme}-pending.png'))
         page.get_by_role('button',name='训练历史',exact=True).click()
@@ -90,7 +90,7 @@ with sync_playwright() as pw:
         page.wait_for_timeout(400); page.screenshot(animations="disabled",path=str(evidence/f'{width}-{theme}-history.png'))
         assert not errors, errors
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
-        print(f'PASS original 72px mascot and copy, {width}px {theme} real Chromium: three mixed movement pending, edit exact series ordinal, one effective after reload, IDs/owner/date/movement/reps retained, calendar endpoints disabled',flush=True)
+        print(f'PASS current 44px mascot and copy, {width}px {theme} real Chromium: three mixed movement pending, edit exact series ordinal, one effective after reload, IDs/owner/date/movement/reps retained, calendar endpoints disabled',flush=True)
         page.close()
     browser.close()
 server.shutdown()

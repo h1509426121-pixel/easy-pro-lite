@@ -68,8 +68,8 @@ try:
     with sync_playwright() as pw:
         b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),args=['--no-sandbox','--disable-dev-shm-usage'])
         for width,theme,generic in [(320,'dark',True),(375,'light',False),(390,'light',False),(430,'dark',True)]:
-            check(b,width,theme,'in-progress',[5,3,3,2,0,0],12,13,generic)
-            check(b,width,theme,'extra-not-complete',[12,3,3,2,0,0],12,20,generic)
-            check(b,width,theme,'complete',[5,3,3,3,3,3],19,20,generic)
+            check(b,width,theme,'in-progress',[5,3,3,2,0,0],12,14,generic)
+            check(b,width,theme,'extra-not-complete',[12,3,3,2,0,0],12,21,generic)
+            check(b,width,theme,'complete',[5,3,3,3,3,3],19,21,generic)
         b.close()
 finally: server.shutdown()

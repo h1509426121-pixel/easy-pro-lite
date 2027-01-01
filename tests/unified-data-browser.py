@@ -38,7 +38,7 @@ try:
         p.get_by_role('button',name='数据',exact=True).click()
         total=p.locator('.data-summary-card[aria-label="累计训练"]')
         expect(total.locator('.data-summary-value')).to_have_text('1天')
-        expect(total.locator('.data-summary-meta')).to_have_text('1 组 · 1 组热身 · 1 周')
+        expect(total.locator('.data-summary-meta')).to_have_text('2 组 · 1 周')
         expect(total).to_contain_text('1 周')
         expect(p.locator('.data-pending-card')).to_have_count(0)
         expect(p.locator('.data-page')).not_to_contain_text('99 kg')
@@ -53,7 +53,7 @@ try:
         expect(h.locator('button.record')).to_have_count(3)
         expect(h.locator('button.record').filter(has_text='靠门')).to_contain_text('— × 12 次')
         expect(h.locator('button.record').filter(has_text='靠窗')).to_contain_text('30 kg')
-        expect(h.locator('button.record').filter(has_text='热身')).to_have_count(1)
+        expect(h.locator('button.record').filter(has_text='热身')).to_have_count(0)
         assert not errors,errors
         if width==390 and kind=='friend':
            p.screenshot(animations='disabled',path=str(out/'390-dark-history.png'))
