@@ -7,6 +7,7 @@
 // Never stored in localStorage easy-pro-store-v1 or synced into dual-user room tables.
 
 import { aggregateDayRecords, deduplicateHealthRecords } from './healthDataSchema.js'
+import { addDays } from './date.js'
 
 const DB_NAME = 'easy-pro-health-v1'
 const DB_VERSION = 2
@@ -394,6 +395,36 @@ export async function getProfileGoals(profileId) {
     req.onsuccess = () => resolve(req.result || null)
     req.onerror = () => reject(req.error)
   }))
+}
+
+/**
+ * Recovery uses only the non-overlapping 28-day baseline + last 7 days of
+ * sleep/RHR/HRV. Read the relevant indexed kinds, not the complete private
+ * archive (which may contain hundreds of thousands of heart-rate/step points).
+ * Raw values remain authoritative, including HRV device/source checking.
+ */
+export async function loadProfileRecoveryBundle(profileId, today) {
+  if (!profileId) return {records:[], recovery:[], movementMuscles:{}, sessionOverrides:{}}
+  const start = addDays(today,-34)
+  const kinds = ['sleep','resting_heart_rate','hrv']
+  const relevant = row => row?.profileId === profileId && kinds.includes(row.kind) &&
+    row.day >= start && row.day <= today
+  const recordsPromise = withStore('records','readonly',(store,mem)=>{
+    if (!store) return [...mem.values()].filter(relevant)
+    // Backward compatibility with any older store missing the compound index.
+    if (!store.indexNames.contains('by_profile_kind'))
+      return getAllByProfile(store,mem,profileId).then(rows=>rows.filter(relevant))
+    const index = store.index('by_profile_kind')
+    return Promise.all(kinds.map(kind=>new Promise((resolve,reject)=>{
+      const request = index.getAll([profileId,kind])
+      request.onsuccess=()=>resolve((request.result||[]).filter(relevant))
+      request.onerror=()=>reject(request.error)
+    }))).then(groups=>groups.flat())
+  })
+  const [records,recovery,movementMuscles,sessionOverrides] = await Promise.all([
+    recordsPromise,listDailyRecovery(profileId),listMovementMuscles(profileId),listSessionOverrides(profileId),
+  ])
+  return {records,recovery,movementMuscles,sessionOverrides}
 }
 
 /** Convenience snapshot loader strictly scoped to a single profileId. */

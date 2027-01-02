@@ -2,7 +2,7 @@ import FilePickerLabel from './FilePickerLabel.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {Sheet} from './Sheet.jsx'
 import Icon from './Icon.jsx'
-import {Checkmark,InlineSelect} from './InlineControl.jsx'
+import {Checkmark,ChoiceField} from './InlineControl.jsx'
 import {useStore} from '../state/StoreContext.jsx'
 import {addDays,shortDate} from '../core/date.js'
 import {resolveDayType,getLogicalDate} from '../core/nutritionDate.js'
@@ -25,10 +25,13 @@ function Toggle({label,description,checked,disabled,onClick}){
   <Checkmark checked={checked} className="nutrition-check"/>
  </button>
 }
-function Meal({label,kind,value,edit,disabled}){
- return <label className="nutrition-row nutrition-meal-row"><span>{label}</span><InlineSelect aria-label={label} disabled={disabled} value={value??''} onChange={e=>edit({['meals.'+kind]:e.target.value||null})}>
-  <option value="">未记录</option>{choices[kind].map(([value,label])=><option value={value} key={value}>{label}</option>)}
- </InlineSelect></label>
+function Meal({label,kind,value,edit,disabled,openPicker}){
+ const options=[{value:'',label:'未记录'},...choices[kind].map(([value,label])=>({value,label}))]
+ const display=options.find(option=>option.value===(value??''))?.label??'未记录'
+ return <div className="nutrition-row nutrition-meal-row"><span>{label}</span>
+  <ChoiceField label={label} value={value} display={display} disabled={disabled} onClick={()=>openPicker?.({
+   title:label, options, value:value??'', onPick:next=>edit({['meals.'+kind]:next||null}),
+  })}/></div>
 }
 const estimateInputs=[['foodProteinG','食物蛋白（不含乳清，g）',1000],['wheyProteinG','每勺乳清蛋白（g）',100],['calciumMg','已摄入钙（mg）',20000],['sodiumMg','已摄入钠（mg）',50000]]
 function EstimateEditor({log,edit,busy}){
@@ -50,14 +53,14 @@ function EstimateEditor({log,edit,busy}){
  <button className="btn btn-ghost" disabled={busy} type="submit">保存估算</button>{err&&<p role="alert" className="t-cap">{err}</p>}</form>
  </details>
 }
-export default function NutritionSheet({open,onClose,account,openDate}){
+export default function NutritionSheet({open,onClose,account,openDate,openPicker}){
  const {document,device,profile}=useStore()
  if(account && (!account.ownerId||account.profileId!==profile.id))return <Sheet open={open} onClose={onClose} label="今日营养"><header className="sheet-head"><h2 className="t-head">今日营养</h2><button className="icon-btn" aria-label="关闭" onClick={onClose}><Icon name="close" size={18}/></button></header><div className="sheet-body"><p role="alert">当前营养档案未核验，原记录保留。</p></div></Sheet>
  const verified=account?.profileId===profile.id&&account?.ownerId
  const scope={profileId:profile.id,...(verified?{ownerId:account.ownerId}:{})}
- return <NutritionContent key={scopeKey(scope)} {...{open,onClose,scope,profile,document,device,openDate}} access={verified?account:null}/>
+ return <NutritionContent key={scopeKey(scope)} {...{open,onClose,scope,profile,document,device,openDate,openPicker}} access={verified?account:null}/>
 }
-function NutritionContent({open,onClose,scope,profile,document,device,access,openDate}){
+function NutritionContent({open,onClose,scope,profile,document,device,access,openDate,openPicker}){
  const {today,date,setDate,loaded,error,busy,edit,refresh,enableSync}=useNutrition(scope,open,access)
  const [preview,setPreview]=useState(null),[backupMsg,setBackupMsg]=useState(''),[backupBusy,setBackupBusy]=useState(false),[copyText,setCopyText]=useState('')
  const [note,setNote]=useState(null),alive=useRef(true)
@@ -104,11 +107,11 @@ function NutritionContent({open,onClose,scope,profile,document,device,access,ope
     {log.dayTypeManualOverride&&<button className="nutrition-auto text-btn" type="button" disabled={busy} onClick={()=>edit({dayTypeManualOverride:false})}>恢复自动判断</button>}
     <div className="nutrition-status" aria-label="营养状态">{[['蛋白',advice.protein],['钙',advice.calcium],['控钠',advice.sodium]].map(([label,status])=><span key={label} data-status={status.status}><i aria-hidden="true"/><span>{label} {status.label}</span></span>)}</div>
     <section className="nutrition-section"><h3 className="t-head">饮食</h3>
-     <Meal label="早餐" kind="breakfast" value={log.meals.breakfast} {...{edit,disabled:busy}}/>
-     <Meal label="午餐" kind="lunch" value={log.meals.lunch} {...{edit,disabled:busy}}/>
+     <Meal label="早餐" kind="breakfast" value={log.meals.breakfast} {...{edit,disabled:busy,openPicker}}/>
+     <Meal label="午餐" kind="lunch" value={log.meals.lunch} {...{edit,disabled:busy,openPicker}}/>
      {check('加餐','无糖酸奶150 g · 原味坚果15–20 g','meals.snackDone',log.meals.snackDone)}
      {log.dayType==='training'&&check('练前香蕉',null,'meals.preWorkoutBanana',log.meals.preWorkoutBanana)}
-     <Meal label="晚餐" kind="dinner" value={log.meals.dinner} {...{edit,disabled:busy}}/>
+     <Meal label="晚餐" kind="dinner" value={log.meals.dinner} {...{edit,disabled:busy,openPicker}}/>
      {advice.dinner&&<p className="t-cap nutrition-hint">{advice.dinner}</p>}
      {check('额外蔬果',null,'meals.extraGreens',log.meals.extraGreens)}
      {check('加碘盐','本周 '+loaded.salt+'/3 天（个人记录目标）','meals.usedIodizedSalt',log.meals.usedIodizedSalt)}
@@ -131,7 +134,7 @@ function NutritionContent({open,onClose,scope,profile,document,device,access,ope
      {note!==null&&note!==log.note&&<button type="button" className="btn btn-ghost" disabled={busy} onClick={async()=>{if(await edit({note}))setNote(null)}}>保存备注</button>}
      <div className="nutrition-backup-actions"><button type="button" className="btn btn-ghost" disabled={backupBusy} onClick={exportFile}>导出备份</button><FilePickerLabel className="btn btn-ghost nutrition-file">恢复备份<input aria-label="恢复营养备份" type="file" accept=".json,application/json" disabled={backupBusy} onChange={importFile}/></FilePickerLabel></div>
      {preview&&<div><p className="t-sub">{preview.count} 天营养记录，仅补充缺失日期。</p><button className="btn btn-primary" type="button" disabled={backupBusy} onClick={restore}>确认补充</button><button className="btn btn-ghost" disabled={backupBusy} onClick={()=>setPreview(null)}>取消</button></div>}
-     {backupMsg&&<p className="t-cap" role="status">{backupMsg}</p>}{copyText&&<label className="nutrition-note"><span>手动复制备份</span><textarea className="input" aria-label="备份内容" readOnly rows={4} value={copyText} onFocus={e=>e.target.select()}/></label>}
+     {backupMsg&&<p className="t-cap" role="status">{backupMsg}</p>}{copyText&&<label className="nutrition-note"><span>手动复制备份</span><textarea className="input readonly-preview" aria-label="备份内容" readOnly rows={4} value={copyText} onFocus={e=>e.target.select()}/></label>}
      {access?.available?<><p className="t-cap">开启后同步当前本人档案的营养记录，不共享给搭子。</p><Toggle label="私人营养同步" checked={loaded.meta.enabled} onClick={()=>enableSync(!loaded.meta.enabled)}/>{loaded.meta.enabled&&<p className="t-cap" role="status">{access.status||'等待同步'}</p>}</>:<p className="t-cap">营养仅保存在本机当前档案，不共享。</p>}
     </details></section>
    </>}

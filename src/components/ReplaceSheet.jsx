@@ -17,7 +17,7 @@ export default function ReplaceSheet({ ctx, open, onClose, onPick, onPickFromMap
     <Sheet open={open} onClose={onClose} label="换器械">
       <header className="sheet-head">
         <h2 className="t-head">换器械</h2>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={16} /></button>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭"><Icon name="close" size={18} /></button>
       </header>
       <div className="sheet-body"><p className="t-sub">当前使用通用训练，无需选择固定器械。</p></div>
     </Sheet>

@@ -274,7 +274,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .training-nav[data-hidden="true"] { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms var(--ease-out), visibility 0ms 180ms; }
 /* 训练页二级导航：无胶囊底，当前项墨色 600 + 3px 品牌指示线，两个标签间隔 24px。 */
 .text-tabs { display: inline-flex; align-items: center; gap: 24px; }
-.text-tabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink-3); font-size: 15px; font-weight: 400; line-height: 1; white-space: nowrap; }
+.text-tabs button { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink-3); font-size: var(--fs-body); font-weight: 400; line-height: 1; white-space: nowrap; }
 .text-tabs button:first-child { min-width: 4em; }
 .text-tabs button:last-child { min-width: 3em; }
 .text-tabs button::before { content: ''; position: absolute; left: 50%; bottom: -2px; width: 24px; height: 3px; border-radius: 999px; background: var(--accent); opacity: 0; transform: translateX(-50%); transition: opacity 160ms var(--ease-out); }
@@ -345,6 +345,9 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
    field-sizing 只有新内核认，iOS Safari 靠 WeekPlanView 里按 scrollHeight 同步的行内高度。 */
 .input::placeholder { color: var(--ink-3); opacity: 1; }
 textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height: 1.5; resize: none; field-sizing: content; }
+textarea.input.readonly-preview { width:100%; min-width:0; resize:none; field-sizing:fixed;
+  max-height:min(45vh, 24rem); overflow-y:auto; user-select:text; -webkit-user-select:text;
+  font-size:var(--fs-sub); white-space:pre-wrap; overflow-wrap:anywhere; }
 .field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; color: var(--ink-2); font-size: var(--fs-sub); }
 .check { display: flex; align-items: center; gap: 8px; min-height: var(--tap); margin-top: 6px; color: var(--ink); }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
@@ -357,19 +360,8 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
   border: 0; border-bottom: 1px solid var(--line);
 }
 :where(.health-section, .nutrition-section):last-child { border-bottom: 0; }
-.inline-select {
-  display: block; position: relative; min-width: 0; max-width: 100%;
-  flex: 0 1 12em; width: 12em;
-}
-.inline-select > select.input {
-  appearance: none; -webkit-appearance: none; width: 100%; padding-inline: 12px 30px;
-  cursor: pointer; font-family: inherit; text-align: left;
-}
-.inline-select > .icon {
-  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-  pointer-events: none; color: var(--ink-3);
-}
-.inline-select > select:disabled { background: var(--disabled-bg); color: var(--disabled-ink); cursor: default; }
+.inline-choice.picker-btn { flex: 0 1 12em; width: 12em; min-width: 0; max-width: 100%; }
+.inline-choice.picker-btn:disabled { background: var(--disabled-bg); color: var(--disabled-ink); cursor: default; }
 .secondary-checkmark {
   display: grid; flex: none; place-items: center; width: 24px; height: 24px;
   border: 1px solid var(--ink-3); border-radius: 8px; color: var(--accent-ink); background: transparent;
@@ -461,6 +453,17 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .list-side.is-syncing { color: var(--accent-text); }
 .list-side.is-ok { color: var(--ok); }
 .list-row > .icon { flex: none; color: var(--ink-3); }
+/* A chosen option is an interaction state, not a success event. */
+.list-row > .icon.is-picked { color: var(--accent-text); }
+/* White modal content already provides the surface. Align list contents with
+   the sheet title and forms; keep grouped cards on main pages/drawers. */
+.sheet-flat-list {
+  background: transparent; border: 0; border-radius: 0; overflow: visible; margin-top: 0;
+}
+.sheet-flat-list > li + li, .sheet-flat-list > div + div { border-top: 1px solid var(--line); }
+.sheet-flat-list .list-row { min-height: var(--tap); padding-inline: 0; }
+.sheet-flat-list .list-row:focus-visible { outline-offset: -2px; border-radius: var(--radius-btn); }
+
 .list-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px; }
 .line { height: 1px; background: var(--line); }
 
@@ -508,8 +511,8 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .override-hint { margin-top: 2px; color: var(--ink-3); }
 /* 完成组数是主角：大号等宽数字 + 次级目标小字。 */
 .day-count { display: inline-flex; flex: none; align-items: baseline; font-variant-numeric: tabular-nums; }
-.day-count strong { font-size: 26px; font-weight: 700; line-height: 1; }
-.day-count-unit { margin-left: 3px; color: var(--ink-2); font-size: 14px; }
+.day-count strong { font-size: var(--fs-title); font-weight: 700; line-height: 1; }
+.day-count-unit { margin-left: 3px; color: var(--ink-2); font-size: var(--fs-sub); }
 /* 完成全部计划后仍是黄色反馈：数字保持黑色，金色对勾与进度条表达完成。 */
 .day-count.is-full strong { color: var(--ink); }
 .day-count.is-full .day-count-unit { color: var(--ink-2); }
@@ -556,7 +559,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 /* 32px 视觉栏，44px 实际热区，背景与字色随原主题；不与相邻动作共享热区。 */
 .move-actions { position: relative; display: flex; align-items: stretch; min-height: 44px; margin-top: 2px; isolation: isolate; }
 .move-actions::before { content: ''; position: absolute; inset: 6px 0; z-index: -1; border-radius: 8px; background: var(--surface-3); background: color-mix(in srgb, var(--surface-2) 50%, var(--surface) 50%); pointer-events: none; }
-.move-actions > button { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; touch-action: manipulation; }
+.move-actions > button { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-cap); font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; touch-action: manipulation; }
 .move-actions > button + button::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 12px; background: var(--line); transform: translateY(-50%); pointer-events: none; }
 .move-actions > button, .today-manage-toggle, .ref-bar > summary { transition: opacity 140ms var(--ease-out); }
 /* 36px 黄色视觉块置于真实 48px 热区内；不靠重叠热区扩大点击范围。 */
@@ -644,7 +647,7 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0 2px; }
 .cal-weekday { padding: 2px 0 4px; color: var(--ink-3); font-size: var(--fs-cap); text-align: center; }
 /* 单元格永远 44px、数字独立成层：有没有圆点、是不是选中，数字中心坐标都一模一样（不上下跳动）。 */
-.cal-cell { position: relative; display: flex; align-items: center; justify-content: center; height: var(--tap); padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-3); font-size: 15px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.cal-cell { position: relative; display: flex; align-items: center; justify-content: center; height: var(--tap); padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink-3); font-size: var(--fs-body); font-weight: 400; font-variant-numeric: tabular-nums; }
 button.cal-cell { color: var(--ink); }
 .cal-num { position: relative; z-index: 1; line-height: 1; }
 /* 选中背景单独一层 36×36 圆角矩形，不参与布局；未选中时完全透明，不用实心大圆也不用描边圆。 */
@@ -767,15 +770,15 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .set-body { padding: 8px var(--pad) 6px; }
 /* 组合式步进器：左侧字段 + 一整块浅暖灰输入区（减号 / 数字单位 / 加号），两行严格对齐、不再逐行加分隔线。 */
 .metric-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-.metric-label { flex: 0 0 56px; color: var(--ink-2); font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+.metric-label { flex: 0 0 56px; color: var(--ink-2); font-size: var(--fs-sub); line-height: 1.25; overflow-wrap: anywhere; }
 .metric-stepper { display: grid; flex: 1; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 2px; min-width: 0; padding: 4px; border-radius: 12px; background: var(--surface-3); }
 .step-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .metric-stepper .step-btn { width: 48px; height: 48px; background: transparent; }
 .metric-stepper .step-btn:disabled { background: transparent; color: var(--disabled-ink); }
 .metric-value { display: inline-flex; align-items: baseline; justify-content: center; min-width: 0; max-width: 100%; }
-.metric-input { width: 3ch; min-width: 0; max-width: 100%; flex: 0 1 auto; height: 48px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 28px; font-weight: 600; line-height: 48px; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.metric-input { width: 3ch; min-width: 0; max-width: 100%; flex: 0 1 auto; height: 48px; padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-title); font-weight: 600; line-height: 48px; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
 .metric-input::-webkit-outer-spin-button, .metric-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.metric-unit { flex: 0 0 auto; min-width: 3ch; margin-left: 4px; color: var(--ink-2); font-size: 13px; line-height: 1; white-space: nowrap; }
+.metric-unit { flex: 0 0 auto; min-width: 3ch; margin-left: 4px; color: var(--ink-2); font-size: var(--fs-sub); line-height: 1; white-space: nowrap; }
 .set-equipment-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; padding: 10px 0 6px; border-top: 1px solid var(--line); }
 .set-equipment-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .set-equipment-name { min-width: 0; overflow: hidden; color: var(--ink); font-size: var(--fs-body); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -785,9 +788,9 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .set-save { min-height: 50px; border-radius: 12px; font-size: var(--fs-body); font-weight: 600; }
 
 /* ---------- 通用选择器：触发器 + 弹层 ---------- */
-.picker-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface-3); color: var(--ink); font-size: var(--fs-body); text-align: left; }
+.picker-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--tap); padding: var(--space-inline) 12px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface-3); color: var(--ink); font-size: var(--fs-body); text-align: left; }
 .picker-btn .icon { color: var(--ink-3); }
-.picker-label { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-label { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: normal; overflow-wrap: break-word; line-height: var(--lh-body); }
 .picker-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--surface-3); color: var(--ink-3); }
 .picker-search .input { min-height: 42px; padding: 0; border: 0; background: none; }
 .picker-search .input:focus-visible { outline: none; }
@@ -892,22 +895,20 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .eq-detail-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .eq-detail-top .t-sub { flex: 1; margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .eq-detail-link { display: inline-flex; flex: none; align-items: center; gap: 2px; min-height: var(--tap); white-space: nowrap; font-size: var(--fs-sub); font-weight: 600; color: var(--accent-text); }
-.eq-info-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 8px; min-height: 36px; }
-.eq-card[data-mode="default"] .eq-card-body:has(> .eq-info-row[data-guide-only="true"]) {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center;
-}
-.eq-info-row[data-guide-only="true"] { min-height: 0; display: contents; }
-.eq-info-row[data-guide-only="true"] > span { display: none; }
-.eq-card-body:has(.eq-info-row[data-guide-only="true"] .eq-guide[open]) .eq-detail-top { grid-column: 1/-1; }
-.eq-info-row .last-line { justify-content: flex-start; gap: 3px 6px; }
-.eq-info-row .last-line strong { margin-left: 0; }
+.eq-info-row { display: flex; flex-direction: column; align-items: stretch; min-width:0; gap: 0; }
+.eq-card[data-mode="default"] .eq-card-body:has(> .eq-info-row[data-guide-only="true"]) { display:flex; }
+.eq-info-row > span:empty { display:none; }
+.eq-info-row .last-line { justify-content: space-between; gap: var(--space-tight) var(--space-inline); padding:var(--space-tight) 0; }
+.eq-info-row .last-line strong { margin-left: auto; }
 .eq-no-record { margin: 0; }
-.eq-guide { min-width: 0; flex: none; }
-.eq-guide > summary { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: var(--tap); color: var(--ink-2); font-size: var(--fs-sub); cursor: pointer; list-style: none; white-space: nowrap; touch-action: manipulation; }
-.eq-guide > summary::-webkit-details-marker, .eq-guide > summary::marker { display: none; content: ''; }
-.eq-guide > summary .icon { color: var(--ink-3); transition: transform 180ms var(--ease-out); }
-.eq-guide[open] { grid-column: 1/-1; }
-.eq-guide[open] > summary .icon { transform: rotate(180deg); }
+.eq-guide { min-width: 0; flex: none; border-top: 1px solid var(--line); }
+.eq-guide > summary { display:flex; align-items:center; justify-content:space-between; gap:var(--space-inline); min-height:var(--tap); color:var(--ink-2); font-size:var(--fs-sub); cursor:pointer; list-style:none; touch-action:manipulation; }
+.eq-guide > summary::-webkit-details-marker, .eq-guide > summary::marker { display:none; content:''; }
+.eq-guide > summary > .icon { flex:none; color:var(--ink-3); transition:transform 180ms var(--ease-out); }
+.eq-guide[open] > summary > .icon { transform:rotate(180deg); }
+.eq-parameter-form { padding:var(--space-tight) 0 var(--space-inline); gap:var(--space-inline); }
+.eq-parameter-form .field { margin-top:0; }
+.eq-parameter-actions { align-items:center; gap:var(--space-inline); }
 .eq-selected-line { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: var(--fs-cap); }
 .eq-selected-line > span { min-width: 0; overflow-wrap: anywhere; }
 .eq-selected-line strong { color: var(--ink); font-size: var(--fs-sub); font-weight: 600; }
@@ -950,7 +951,7 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 @media (prefers-reduced-motion: reduce) {
   .chips--tiles .chip, .chips--tiles .choice-thumb, .eq-guide > summary .icon { transition: none; }
 }
-.hints { margin: 4px 0; padding-left: 18px; list-style: disc; color: var(--ink-2); font-size: var(--fs-sub); }
+.hints { margin: var(--space-tight) 0 var(--space-inline); padding-left: 1.25em; list-style: disc; color: var(--ink-2); font-size: var(--fs-sub); line-height: 1.55; }
 .last-line { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: var(--fs-sub); }
 .last-line > strong { font-weight: 600; color: var(--ink); margin-left: auto; }
 

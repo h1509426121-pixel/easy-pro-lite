@@ -149,7 +149,7 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
       </header>
       {ownerMismatch?<div className="sheet-body"><p className="t-sub">训练人已切换，请重新打开。</p></div>:mode === 'copy' ? <div className="sheet-body stack">
         <p className="t-sub">自动复制失败，请手动复制。</p>
-        <textarea ref={manualCopy} className="input plan-paste plan-manual-copy" rows={copyExpanded ? 12 : 4} aria-label="训练资料" readOnly value={copyText} />
+        <textarea ref={manualCopy} className="input readonly-preview plan-paste plan-manual-copy" rows={copyExpanded ? 12 : 4} aria-label="训练资料" readOnly value={copyText} />
         <div className="plan-copy-actions">
           <button type="button" className="btn btn-sm" onClick={() => { manualCopy.current?.focus(); manualCopy.current?.select() }}>全选</button>
           <button type="button" className="text-btn" aria-expanded={copyExpanded} onClick={() => setCopyExpanded(value => !value)}>{copyExpanded ? '收起全文' : '展开全文'}</button>
@@ -157,7 +157,7 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
       </div> : <>
       <input ref={input} hidden type="file" accept=".json,.txt,application/json,text/plain" onChange={file} />
       <div className="sheet-body stack">
-        {!parsed && !manual && <ul className="list-group picker-list">
+        {!parsed && !manual && <ul className="list-group picker-list sheet-flat-list">
           <li><button type="button" className="list-row" disabled={busy} onClick={paste}>粘贴计划</button></li>
           <li><button type="button" className="list-row" disabled={busy} onClick={()=>input.current?.click()}>选择文件</button></li>
         </ul>}
@@ -174,18 +174,18 @@ export default function PlanImportSheet({ mode = 'auto', weekday = 1, scheme, pr
               <p className="t-sub">{parsed.mode === 'week' ? `${training.length} 天训练 · ${training.reduce((sum,[,d])=>sum+groups(d),0)} 组` : `${days[0][1].moves.length} 个动作 · ${groups(days[0][1])} 组`}</p>
               <p className="t-sub">{parsed.mode==='week'?'原有计划将保留':`仅替换${DAY_NAMES[parsed.weekday]}的训练安排`}</p>
             </div>
-            {parsed.mode==='week' ? <ul className="list-group plan-preview-week">
+            {parsed.mode==='week' ? <ul className="list-group sheet-flat-list plan-preview-week">
               {days.map(([key, day]) => <li key={key} className="list-row list-row--passive">
-                <span>{DAY_NAMES[key]}</span><span className="list-main" style={{textAlign:'right'}}>{day.isFreeDay ? '自由日' : planTitle(day)}</span>
-                {!day.isFreeDay && <span className="t-sub">{day.moves.length} 个动作 · {groups(day)} 组</span>}
+                <span className="plan-preview-weekday">{DAY_NAMES[key]}</span><span className="list-main"><span>{day.isFreeDay ? '自由日' : planTitle(day)}</span>
+                {!day.isFreeDay && <span className="t-sub">{day.moves.length} 个动作 · {groups(day)} 组</span>}</span>
               </li>)}
-            </ul> : <ul className="list-group plan-preview-single">
+            </ul> : <ul className="list-group sheet-flat-list plan-preview-single">
               {days[0][1].moves.map(move=><li key={move.id||move.name} className="list-row list-row--passive"><span className="list-main">{showMoveName(move)}</span><span className="t-sub">{move.target}</span></li>)}
               {!days[0][1].moves.length&&<li className="list-row list-row--passive">自由日</li>}
             </ul>}
-            {parsed.mode==='week'&&days.some(([,day])=>day.moves.length>0)&&<details className="list-group plan-preview-detail">
-              <summary className="list-row">{newMoveCount > 0 ? `将新增 ${newMoveCount} 个动作` : '查看动作'}<Icon name="chevronDown" size={16}/></summary>
-              {days.filter(([,day])=>day.moves.length).map(([key,day])=><section key={key} style={{padding:'8px var(--pad)'}}>
+            {parsed.mode==='week'&&days.some(([,day])=>day.moves.length>0)&&<details className="more plan-preview-detail">
+              <summary>{newMoveCount > 0 ? `将新增 ${newMoveCount} 个动作` : '查看动作'}<Icon name="chevronDown" size={16}/></summary>
+              {days.filter(([,day])=>day.moves.length).map(([key,day])=><section key={key} className="plan-preview-section">
                 <p className="t-sub">{DAY_NAMES[key]}{day.isFreeDay?' · 自由日':''}</p>
                 <ul className="plan-preview-days">{day.moves.map(move=><li key={move.id||move.name}>{showMoveName(move)}<span className="t-sub">{move.target}</span></li>)}</ul>
               </section>)}

@@ -1,4 +1,4 @@
-.eq-guide-depth > summary { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: var(--tap); color: var(--ink-2); font-size: var(--fs-sub); cursor: pointer; list-style: none; touch-action: manipulation; }
+.eq-guide-depth > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-inline); min-height: var(--tap); color: var(--ink-2); font-size: var(--fs-sub); cursor: pointer; list-style: none; touch-action: manipulation; }
 .eq-guide-depth > summary::-webkit-details-marker, .eq-guide-depth > summary::marker { display: none; content: ''; }
-.eq-guide-depth > summary .icon { color: var(--ink-3); transform: none; }
-.eq-guide-depth[open] > summary .icon { transform: rotate(180deg); }
+.eq-guide-depth > summary > .icon { color: var(--ink-3); transform: none; }
+.eq-guide-depth[open] > summary > .icon { transform: rotate(180deg); }

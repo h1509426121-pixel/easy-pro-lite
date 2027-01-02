@@ -13,6 +13,7 @@ import {
   deleteHealthImportSource,
   finalizeHealthImport,
   loadProfileHealthBundle,
+  loadProfileRecoveryBundle,
   putHealthBatch,
   saveLocalDiscomfort,
   saveMovementMuscles,
@@ -61,7 +62,7 @@ function downloadTextFile(filename, content, mime = 'application/json;charset=ut
   }
 }
 
-export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOpenChart, onOpenSet }) {
+export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOpenChart, onOpenSet, openPicker }) {
   const { document, profile } = useStore()
   const [nowMs,setNowMs] = useState(Date.now)
   const today = localDate(new Date(nowMs))
@@ -88,7 +89,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOp
 
   const [loadedBundle, setBundle] = useState(null)
   const [refreshTick, setRefreshTick] = useState(0)
-  const scope=JSON.stringify([profile.id,today,refreshTick])
+  const scope=JSON.stringify([profile.id,today,refreshTick,mode])
   const bundle = loadedBundle?.scope === scope ? loadedBundle : null
   const [loadError,setLoadError]=useState(null)
   const [feedbackBusy,setFeedbackBusy]=useState(false)
@@ -153,7 +154,8 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOp
     let alive = true
     const requestedProfile = profile.id
     setLoadError(null)
-    loadProfileHealthBundle(requestedProfile)
+    const load = mode === 'recovery' ? loadProfileRecoveryBundle(requestedProfile,today) : loadProfileHealthBundle(requestedProfile)
+    load
       .then(data => {
         if (alive && activeProfileRef.current === requestedProfile) setBundle({ ...data, profileId:requestedProfile, scope })
       })
@@ -377,7 +379,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOp
           <MuscleReadiness key={profile.id} report={recovery} today={today} sets={mySets}
             movements={document.movements} overrides={bundle.movementMuscles}
             onOpenChart={onOpenChart} onEditRecord={onOpenSet?set=>onOpenSet({editId:set.id,profileId:profile.id}):undefined}
-            onMapMovement={mapMovement} onDiscomfort={recordDiscomfort} busy={feedbackBusy} feedbackError={feedbackError}
+            onMapMovement={mapMovement} openPicker={openPicker} onDiscomfort={recordDiscomfort} busy={feedbackBusy} feedbackError={feedbackError}
             trainingSummary={<dl className="mr-training-summary">
               <div><dt>近7天完整记录</dt><dd>{recovery.recorded7d} 组</dd></div>
               <div><dt>近7天纳入估算</dt><dd>{recovery.estimated7d} 组</dd></div>
@@ -530,7 +532,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOp
                   </div>
                   {summaryVisible && (
                     <>
-                      <textarea ref={summaryTextarea} className="health-export-preview" aria-label="分析摘要" rows={4}
+                      <textarea ref={summaryTextarea} className="input readonly-preview health-export-preview" aria-label="分析摘要" rows={4}
                         value={summaryPreview.text} readOnly />
                       <div className="health-summary-actions">
                         <button type="button" className="text-btn" onClick={() => {summaryTextarea.current?.focus();summaryTextarea.current?.select()}}>全选</button>

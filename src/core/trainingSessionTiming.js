@@ -31,7 +31,7 @@ export function trialSessionFresh(active, now = Date.now()) {
  * Resolve reliable performance timestamp for a set without fabricating midnight
  * times or treating later backfills as historical workout times.
  */
-export function setTimeInfo(set) {
+export function setTimeInfo(set, formatters) {
   if (set?.recordSource === 'backfill' && !validIsoInstant(set?.performedAt)) {
     return { iso: null, ms: null, accuracy: 'unknown', source: 'backfill' }
   }
@@ -44,7 +44,7 @@ export function setTimeInfo(set) {
     }
   }
   if (validIsoInstant(set?.createdAt)) {
-    const createdDay = calendarDayOfInstant(set.createdAt, set.timezone)
+    const createdDay = calendarDayOfInstant(set.createdAt, set.timezone, formatters)
     // Legacy createdAt counts as estimated only if it matches the recorded workout day.
     if (!set.day || createdDay === set.day) {
       return {
@@ -62,16 +62,22 @@ export function setTimeInfo(set) {
 // exercise time, not precise measurements. For old estimated/backfilled
 // dates, use the entire recorded local calendar day (including DST).
 const recordedDayBounds = new Map()
-export function recoveryTimeBounds(set, time, nowMs) {
+export function recoveryTimeBounds(set, time, nowMs, timezones = new Map(), formatters = new Map()) {
   if (time.accuracy === 'exact' && time.ms !== null)
     return {earliest:time.ms,latest:time.ms}
-  let tz = set.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
-  try {new Intl.DateTimeFormat('en',{timeZone:tz})} catch {tz=Intl.DateTimeFormat().resolvedOptions().timeZone}
+  // Validate each timezone once per analysis, not once per set. A scoped
+  // cache respects changes to the device timezone between analyses.
+  const supplied = set.timezone || ''
+  let tz = timezones.get(supplied)
+  if (!tz) {
+    tz = supplied || Intl.DateTimeFormat().resolvedOptions().timeZone
+    try {new Intl.DateTimeFormat('en',{timeZone:tz})} catch {tz=Intl.DateTimeFormat().resolvedOptions().timeZone}
+    timezones.set(supplied,tz)
+  }
   const cacheKey = JSON.stringify([set.day,tz])
   let bounds=recordedDayBounds.get(cacheKey)
   if (!bounds) {
     const base=Date.parse(set.day+'T00:00:00Z')
-    const formatters=new Map()
     const dayAt=ms=>calendarDayOfInstant(new Date(ms).toISOString(),tz,formatters)
     const first=after=>{
       let lo=base-36*3600000,hi=base+60*3600000
@@ -123,12 +129,12 @@ export function groupTrainingSessions(sets, {
   maxIntervalMs = DEFAULT_MAX_INTERVAL_MS,
   sessionOverrides = null,
 } = {}) {
-  const byProfile = new Map()
+  const byProfile = new Map(), formatters = new Map()
   for (const set of sets || []) {
     if (!set || !set.profileId || !set.day) continue
     if (profileId && set.profileId !== profileId) continue
     if (!byProfile.has(set.profileId)) byProfile.set(set.profileId, [])
-    byProfile.get(set.profileId).push({ set, time: setTimeInfo(set) })
+    byProfile.get(set.profileId).push({ set, time: setTimeInfo(set, formatters) })
   }
 
   const sessions = []

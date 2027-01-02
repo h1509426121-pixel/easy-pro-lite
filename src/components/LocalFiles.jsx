@@ -89,7 +89,7 @@ export function ExportDialog({data,profile,label,plan=false,open,onClose,layers,
       </ul>
       <p className="t-sub">{plan?'仅导出当前训练人的周计划。':'含所有训练人的记录，请仅分享给可信对象。'}</p>
       {message&&<p role="status" className="t-sub">{message}</p>}
-      {manual&&<textarea aria-label="手动复制" className="input" style={{width:'100%',maxHeight:144,resize:'vertical'}} rows={4} readOnly value={manual} onFocus={e=>e.target.select()}/>}
+      {manual&&<textarea aria-label="手动复制" className="input readonly-preview" rows={4} readOnly value={manual} onFocus={e=>e.target.select()}/>}
       {window.EasyProShell&&!window.EasyProShell.saveJson&&<p className="t-sub">旧版安卓可复制内容，在浏览器打开以下地址保存。<br/>{new URL('save-file.html',window.location.href.startsWith('https:')?window.location.href:'https://h1509426121-pixel.github.io/easy-pro-lite/').href}</p>}
     </div>
   </Sheet>

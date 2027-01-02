@@ -14,8 +14,8 @@ const expectDeclarations = (selector, declarations) => {
 describe('data presentation handoff', () => {
   it('updates the data panel spacing while preserving global reusable tokens', () => {
     expectDeclarations('.track .panel[data-screen="data"]', ['padding-top: 4px'])
-    expectDeclarations('.page-inner.data-page', ['gap: 14px'])
-    expectDeclarations('.data-page .data-summary-grid', ['gap: 14px'])
+    expectDeclarations('.page-inner.data-page', ['gap: var(--stack-gap)'])
+    expectDeclarations('.data-page .data-summary-grid', ['gap: var(--stack-gap)'])
     expectDeclarations('.data-page .data-summary-card', ['gap: 5px'])
   })
   it('uses the existing scalable 32px token for bold tabular summary values', () => {

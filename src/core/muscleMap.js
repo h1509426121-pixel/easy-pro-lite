@@ -339,6 +339,7 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
   let countedTotalSets = 0
   let confirmedWorkTotal = 0
   let unknownTypeTotal = 0
+  const formatters = new Map()
 
   for (const set of sets || []) {
     if (set?.profileId !== profileId || !set?.day || set.day > today) continue
@@ -353,7 +354,7 @@ export function summarizeMuscleLoad(sets, { profileId, today, overrides = null, 
 
     const info = musclesForMovement(set.movementId, { overrides, equipmentId: set.equipmentId, recordedName:set.movementName })
     if (!info.mapped) { unmappedSetCount += 1; continue }
-    const timeInfo = setTimeInfo(set)
+    const timeInfo = setTimeInfo(set,formatters)
     const hasMs = timeInfo.ms !== null
     const instantMs = timeInfo.ms
     const ageHours = hasMs ? Math.max(0, (nowMs - instantMs) / 3600000) : null

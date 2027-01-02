@@ -366,7 +366,7 @@ export default function SettingsDrawer({ open, onClose, layers, formalAccount, o
         <header className="sheet-head settings-head" data-sub={view !== 'main'} data-nav={nav || undefined}>
           {view !== 'main' && <button type="button" className="icon-btn is-back" disabled={authBusy} onClick={back} aria-label="返回"><Icon name="back" size={20} /></button>}
           <h2 className={view === 'main' ? 't-title' : 't-head'}><span key={view} className="settings-title">{view === 'main' ? '设置' : view==='auth'?authTitle:stage2Settings&&view==='feedback'?'帮助与反馈':view==='profiles'&&(autoSync||stage2Settings||accountProfileFromBackup)?'我的账号':VIEWS[view]}</span></h2>
-          <button type="button" className="icon-btn" disabled={authBusy} onClick={closeSettings} aria-label="关闭"><Icon name="close" size={20} /></button>
+          <button type="button" className="icon-btn" disabled={authBusy} onClick={closeSettings} aria-label="关闭"><Icon name="close" size={18} /></button>
         </header>
         {/* key={view}：只在真正切换子页时播方向转场；刚打开抽屉停在主页时不挂动画类，避免停稳后二次淡入闪屏。 */}
         <div key={view} data-settings-view={view} data-simple-sharing={simple?"true":undefined} className={['drawer-body stack', nav === 'forward' ? 'is-forward' : nav === 'back' ? 'is-back' : ''].filter(Boolean).join(' ')}>

@@ -8,8 +8,8 @@
    by both Recent Progress and All Progress. Keep page structure and typography
    tokens unchanged elsewhere. */
 .track .panel[data-screen="data"] { padding-top: 4px; }
-.page-inner.data-page { gap: 14px; }
-.data-page .data-summary-grid { gap: 14px; }
+.page-inner.data-page { gap: var(--stack-gap); }
+.data-page .data-summary-grid { gap: var(--stack-gap); }
 .data-page .data-summary-card { gap: 5px; }
 .data-page .data-summary-value { gap: 6px; font-variant-numeric: tabular-nums; flex-wrap: wrap; row-gap: 0; }
 .data-page .data-summary-value .t-display { font-size: var(--fs-display); font-weight: 700; letter-spacing: -0.025em; min-width: 0; overflow-wrap: anywhere; }

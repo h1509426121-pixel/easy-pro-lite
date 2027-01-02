@@ -381,7 +381,7 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
       {preview&&<div className="card stack" aria-live="polite">
         <p className="t-head">{preview.summary.profiles.length} 位训练人 · {preview.summary.sets} 组</p>
         <p className="t-sub" style={{overflowWrap:'anywhere'}}>{preview.summary.profiles.map(p=>p.name).join('、')}{preview.summary.movements>0&&` · ${preview.summary.movements} 个自定义动作`}</p>
-        <details><summary className="text-btn">查看文件名</summary><p className="t-sub" style={{overflowWrap:'anywhere'}}>{preview.name}</p></details>
+        <details className="more"><summary>查看文件名<Icon name="chevronDown" size={14}/></summary><p className="t-sub" style={{overflowWrap:'anywhere'}}>{preview.name}</p></details>
         <button type="button" className="btn btn-primary btn-lg block" disabled={busy} onClick={confirmRestore}>{busy?'正在恢复…':'确认恢复备份'}</button>
       </div>}
       {error&&<p role="alert" className="t-sub" style={{color:'var(--danger)'}}>{error}</p>}

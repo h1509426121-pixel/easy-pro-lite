@@ -117,6 +117,6 @@
 .mr-excluded>.text-btn { min-height:44px; }
 .mr-mapping-form { border-block:1px solid var(--line); padding:var(--space-inline) 0; margin:var(--space-inline) 0; }
 .mr-mapping-grid { display:grid; gap:4px; }
-.mr-mapping-grid label { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,55%); gap:var(--space-inline); align-items:center; min-height:var(--tap); }
-.mr-mapping-grid .inline-select { width: 100%; }
+.mr-mapping-grid .mr-mapping-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,55%); gap:var(--space-inline); align-items:center; min-height:var(--tap); }
+.mr-mapping-grid .inline-choice { width: 100%; }
 .mr-mapping-grid { max-height:35vh; overflow-y:auto; overscroll-behavior:contain; margin:8px 0; }

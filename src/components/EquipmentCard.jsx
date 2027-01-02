@@ -154,12 +154,12 @@ export default function EquipmentCard({ item, choiceLabel = '', day, pendingMove
         {!storage && (
           <details className="eq-guide" onToggle={e => { if (e.currentTarget.open) loadSpec() }}>
             <summary><span>器械参数</span><Icon name="chevronDown" size={14} /></summary>
-            <div className="stack" style={{ paddingTop: 6, gap: 6 }}>
-              <label className="field" style={{ marginTop: 0 }}>
+            <div className="stack eq-parameter-form">
+              <label className="field">
                 <span className="t-cap">空杆/起始阻力（kg，选填）</span>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div className="row eq-parameter-actions">
                   <input className="input" type="number" inputMode="decimal" min="0" step="0.5" value={specBar} onChange={e => { setSpecBar(e.target.value); setSpecSaved('') }} placeholder="不确定可留空" />
-                  <button type="button" className="btn btn-sm" onClick={saveSpec}>保存</button>
+                  <button type="button" className="btn btn-ghost" onClick={saveSpec}>保存</button>
                 </div>
               </label>
               {specSaved && <p className="t-cap" role="status">{specSaved}</p>}

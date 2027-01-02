@@ -119,12 +119,12 @@
 /* Replacement groups expose each physical station directly; avoid repeated
    action titles while retaining exact station labels and 44 px targets. */
 .movement-replace-body .replace-group { margin-top: 16px; min-width: 0; }
-.movement-replace-body .replace-group-heading { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; padding-inline: 4px; }
+.movement-replace-body .replace-group-heading { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; padding-inline: 0; }
 .movement-replace-body .replace-group-heading > h3 { min-width: 0; overflow-wrap: anywhere; }
 .movement-replace-body .replace-group-heading > span { flex: 0 1 auto; text-align: right; }
-.movement-replace-body .replace-options { gap: 0; margin-top: 4px; border-radius: var(--radius-btn); border: 1px solid var(--line); overflow: hidden; }
+.movement-replace-body .replace-options { gap: 0; margin-top: var(--space-tight); border:0; border-radius:0; overflow:visible; }
 .movement-replace-body .replace-options > li + li { border-top: 1px solid var(--line); }
-.movement-replace-body .replace-options .option { border: 0; border-radius: 0; min-height: 44px; justify-content: space-between; }
+.movement-replace-body .replace-options .option { border: 0; border-radius: 0; min-height: var(--tap); padding-inline:0; background:transparent; justify-content: space-between; }
 .movement-replace-body .replace-options .option > .icon { flex: none; color: var(--ink-3); }
 .movement-replace-body .replace-options .option-main { overflow-wrap: anywhere; }
 .picker-list .picker-inline-option { flex-direction: row; align-items: baseline; gap: 12px; }

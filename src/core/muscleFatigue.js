@@ -160,7 +160,7 @@ export function muscleFatigue(sets, {
   profileId, today, overrides, nowMs, sessionOverrides, excludedDays=[], excludedLocalDays, includeRecordDetails=false,
 }, {classifySetQuality, estimate1RM, halfLifeHours=model.halfLifeHours}) {
   const muscles = new Map(MUSCLE_GROUPS.map(name => [name,emptyMuscle(name)]))
-  const history = new Map(), work = [], formatters = new Map()
+  const history = new Map(), work = [], formatters = new Map(), timezones = new Map()
   const contextSets = [], sessionById = new Map(), uncertainDays = new Set(excludedDays)
   const cut7 = addDays(today,-6), cut28 = addDays(today,-27), cut90 = addDays(today,-89)
   const prev7 = addDays(cut7,-7), prev28 = addDays(cut28,-28), prev90 = addDays(cut90,-90)
@@ -180,7 +180,7 @@ export function muscleFatigue(sets, {
     const set = original.performedAt && calendarDayOfInstant(original.performedAt, original.timezone, formatters) !== original.day
       ? {...original, performedAt:null, recordSource:'backfill'} : original
     const quality = classifySetQuality(set)
-    const time = setTimeInfo(set)
+    const time = setTimeInfo(set,formatters)
     if (time.ms !== null && time.ms > nowMs) continue
     if (quality !== 'incomplete') {
       if (set.day >= cut7) recorded7d++
@@ -246,7 +246,7 @@ export function muscleFatigue(sets, {
     if (set.day >= cut90) work.push(set)
     // Calendar-only entries have ~12 h uncertainty. Noon is an integration
     // anchor, never presented as a recorded clock time.
-    const bounds = recoveryTimeBounds(set,time,nowMs)
+    const bounds = recoveryTimeBounds(set,time,nowMs,timezones,formatters)
     const instant = time.ms ?? (bounds.earliest+bounds.latest)/2
     const hours = Math.max(0,(nowMs - instant) / 3600000)
     const compound = info.primary.length > 1 || info.secondary.length >= 2

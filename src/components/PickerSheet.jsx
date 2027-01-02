@@ -151,7 +151,7 @@ export default function PickerSheet({ title, options = [], value, onPick, onClos
       }
       return <div key={category || 'all'}>
         {category && <p className="t-cap picker-group">{category}</p>}
-        <ul className="list-group picker-list">{main.map(renderFamily)}</ul>
+        <ul className="list-group picker-list sheet-flat-list">{main.map(renderFamily)}</ul>
       </div>
     })
   )

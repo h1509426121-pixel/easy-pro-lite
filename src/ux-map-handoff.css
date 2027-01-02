@@ -34,3 +34,9 @@
     margin-inline: calc((100vw - 384px) / 2);
   }
 }
+
+/* Keep the search query legible even when large text and map controls
+   compete for a narrow row. Wrap the controls instead of squeezing input. */
+.map-page .map-search-row { flex-wrap:wrap; }
+.map-page .map-search-row .search-box { flex:1 1 13rem; min-width:min(100%,13rem); }
+.map-page .map-search-row .map-buttons { margin-left:auto; }

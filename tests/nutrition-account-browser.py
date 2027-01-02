@@ -6,6 +6,7 @@ from os import environ
 from urllib.parse import urlparse
 from copy import deepcopy
 from playwright.sync_api import sync_playwright,expect
+from nutrition_ui import meal,pick_meal
 base=SourceFileLoader('account_fixture',str(Path(__file__).with_name('ux-account-sync-v4-browser.py'))).load_module()
 original=base.fulfill
 rows={};receipts={};calls=[];revision=0;lose_ack=True
@@ -35,7 +36,7 @@ def route_handler(route):
 base.fulfill=route_handler
 def open_nutrition(p):
  p.get_by_role('button',name='数据',exact=True).click();p.get_by_role('button',name='今日营养',exact=True).click()
- s=p.get_by_role('dialog',name='今日营养');expect(s.get_by_role('combobox',name='早餐')).to_be_visible()
+ s=p.get_by_role('dialog',name='今日营养');expect(meal(s,'早餐')).to_be_visible()
  return s
 def enable(s):
  s.get_by_text('备注与备份',exact=True).click();s.get_by_role('button',name='私人营养同步',exact=True).click()
@@ -48,7 +49,7 @@ try:
    a.clock.set_fixed_time('2027-01-02T18:00:00Z');a.goto(base.URL)
    base.enter_credentials(a,base.NAME,base.PASSWORD);a.get_by_role('button',name='开始使用',exact=True).click()
    a.get_by_role('button',name='自由训练',exact=True).click();base.check_account_ui(a)
-   sa=open_nutrition(a);sa.get_by_role('combobox',name='早餐').select_option('standard');sa.get_by_role('button',name='+500',exact=True).click();expect(sa.locator('.nutrition-water strong')).to_have_text('500')
+   sa=open_nutrition(a);pick_meal(sa,'早餐','standard');sa.get_by_role('button',name='+500',exact=True).click();expect(sa.locator('.nutrition-water strong')).to_have_text('500')
    assert not calls,'nutrition leaked before consent'
    enable(sa)
    base.wait_until(a,lambda:bool(rows) and list(rows.values())[0]['fields'].get('waterMl')==500,'initial upload')
@@ -56,14 +57,14 @@ try:
    a.wait_for_timeout(17000)
    assert list(rows.values())[0]['fields']['waterMl']==500
    cb,other=base.context_page(b,430,'dark');other.clock.set_fixed_time('2027-01-02T18:00:00Z');other.goto(base.URL);base.login(other);base.check_account_ui(other)
-   sb=open_nutrition(other);expect(sb.get_by_role('combobox',name='早餐')).to_have_value('')
-   enable(sb);expect(sb.get_by_role('combobox',name='早餐')).to_have_value('standard',timeout=30000);expect(sb.locator('.nutrition-water strong')).to_have_text('500')
+   sb=open_nutrition(other);expect(meal(sb,'早餐')).to_have_attribute('data-choice-value','')
+   enable(sb);expect(meal(sb,'早餐')).to_have_attribute('data-choice-value','standard',timeout=30000);expect(sb.locator('.nutrition-water strong')).to_have_text('500')
    ca.set_offline(True);cb.set_offline(True)
    sa.get_by_role('button',name='肌酸',exact=True).click();expect(sa.get_by_role('button',name='肌酸',exact=True)).to_have_attribute('aria-pressed','true')
-   sb.get_by_role('combobox',name='晚餐').select_option('chicken');sb.get_by_role('button',name='+500',exact=True).click();expect(sb.locator('.nutrition-water strong')).to_have_text('1000')
+   pick_meal(sb,'晚餐','chicken');sb.get_by_role('button',name='+500',exact=True).click();expect(sb.locator('.nutrition-water strong')).to_have_text('1000')
    ca.set_offline(False);cb.set_offline(False)
    base.wait_until(a,lambda:list(rows.values())[0]['fields'].get('meals.dinner')=='chicken' and list(rows.values())[0]['fields'].get('supplements.creatine') is True and list(rows.values())[0]['fields'].get('waterMl')==1000,'offline merge')
-   expect(sa.get_by_role('combobox',name='晚餐')).to_have_value('chicken',timeout=30000)
+   expect(meal(sa,'晚餐')).to_have_attribute('data-choice-value','chicken',timeout=30000)
    expect(sb.get_by_role('button',name='肌酸',exact=True)).to_have_attribute('aria-pressed','true',timeout=30000)
    assert not base.page_errors,base.page_errors
    assert not base.unknown,base.unknown

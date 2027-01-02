@@ -598,7 +598,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
           {!timed && !distance && <div className="set-meta-controls" role="group" aria-label="剩余次数（选填）">
             <div className="set-meta-line">
               <span className="set-meta-label">还能做几次</span>
-              <div className="set-inline-pills" role="group" aria-label="剩余次数">
+              <div className="segmented set-inline-pills" role="group" aria-label="剩余次数">
                 {RIR_OPTIONS.map(opt => (
                   <button
                     key={opt.value}

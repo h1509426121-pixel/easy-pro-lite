@@ -29,7 +29,7 @@
 .nutrition-label { min-width: 0; flex: 1; overflow-wrap: break-word; }
 .nutrition-label small { display: block; font-size: var(--fs-cap); color: var(--ink-2); margin-top: 2px; }
 .nutrition-meal-row > span:first-child { flex: none; }
-.nutrition-meal-row > .inline-select { flex: 0 1 12em; }
+.nutrition-meal-row > .inline-choice { flex: 0 1 12em; }
 .nutrition-toggle:disabled { cursor: default; color: var(--disabled-ink); }
 .nutrition-toggle:disabled .secondary-checkmark { border-color: var(--disabled-ink); }
 .nutrition-toggle:disabled[aria-pressed="true"] .secondary-checkmark { background: var(--disabled-bg); color: var(--disabled-ink); }

@@ -1474,7 +1474,7 @@ describe('强迫症级 UI 精修', () => {
     expect(rule('.metric-stepper .step-btn')).toContain('width: 48px')
     expect(rule('.metric-stepper .step-btn')).toContain('height: 48px')
     expect(rule('.metric-stepper .step-btn')).toContain('background: transparent')
-    expect(rule('.metric-input')).toContain('font-size: 28px')
+    expect(rule('.metric-input')).toContain('font-size: var(--fs-title)')
     expect(rule('.metric-input')).toContain('text-align: center')
     expect(rule('.metric-input')).toContain('min-width: 0')
     expect(rule('.metric-value')).toContain('justify-content: center')

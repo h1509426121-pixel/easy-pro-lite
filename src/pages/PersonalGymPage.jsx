@@ -40,7 +40,7 @@ function StationPicker({candidates,available,open,onClose,onSave,error}){
       {selected.some(({candidate}) => candidate.reference && !candidate.loadContext.startsWith('machine:')) && <p className="t-sub">新名称从下一组生效，旧记录不变。</p>}
     </div>
     <div className="sheet-body">
-      <div className="list-group personal-gym-choices">
+      <div className="list-group sheet-flat-list personal-gym-choices">
         {visible.map(({candidate:c})=>{
           const item=selected.find(item=>item.candidate.key===c.key)
           const editable=!c.loadContext.startsWith('machine:')
@@ -48,7 +48,7 @@ function StationPicker({candidates,available,open,onClose,onSave,error}){
             <button type="button" className="list-row" aria-label={'添加 '+c.label+' '+c.name} aria-pressed={Boolean(item)} disabled={!item&&selected.length>=available} onClick={()=>toggle(c)}>
               <span className="list-main"><span className="list-title">{c.label}</span>{c.label!==c.name&&<span className="t-sub">{c.name}</span>}</span>
               {c.recent&&<span className="tag">近期使用</span>}
-              {item?<Icon name="check" size={20} className="is-picked"/>:<span aria-hidden="true" className="personal-gym-plus">＋</span>}
+              {item?<Icon name="check" size={20} className="is-picked"/>:<Icon name="plus" size={18} className="personal-gym-plus"/>}
             </button>
             {item&&editable&&<div className="personal-gym-choice-name stack">
               {c.reference&&<p className="t-sub">未标器械的记录：{c.reference.day} · {describeSet(c.reference,{explicitTotal:true})}{c.reference.uncertain?' · 待确认':''}</p>}

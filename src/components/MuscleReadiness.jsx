@@ -1,4 +1,4 @@
-import {InlineSelect} from './InlineControl.jsx'
+import {ChoiceField} from './InlineControl.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
 import MuscleFigure from './MuscleFigure.jsx'
@@ -95,7 +95,7 @@ function Detail({item,onClose,today,legend,actions,records,onOpenChart,onEditRec
     </details>}
   </article>
 }
-function ExcludedRow({row,onEditRecord,onMapMovement}) {
+function ExcludedRow({row,onEditRecord,onMapMovement,openPicker}) {
   const set=row.set
   const [mapping,setMapping]=useState(false),[roles,setRoles]=useState({}),[saving,setSaving]=useState(false),[error,setError]=useState('')
   const save=async()=>{
@@ -116,16 +116,16 @@ function ExcludedRow({row,onEditRecord,onMapMovement}) {
     {row.reason==='未关联肌群'&&set?.movementId&&onMapMovement&&<button className="text-btn" aria-expanded={mapping} onClick={()=>setMapping(!mapping)}>关联肌群</button>}
     {mapping&&<div className="mr-mapping-form">
       <strong>选择主练或辅助肌群</strong>
-      <div className="mr-mapping-grid">{MUSCLE_GROUPS.filter(name=>name!=='其他').map(name=><label key={name}>{name}
-        <InlineSelect aria-label={name+'关联方式'} value={roles[name]||''} onChange={e=>setRoles({...roles,[name]:e.target.value})}><option value="">不选</option><option value="primary">主练</option><option value="secondary">辅助</option></InlineSelect>
-      </label>)}</div>
+      <div className="mr-mapping-grid">{MUSCLE_GROUPS.filter(name=>name!=='其他').map(name=><div className="mr-mapping-row" key={name}><span>{name}</span>
+        <ChoiceField label={name+'关联方式'} value={roles[name]||''} display={roles[name]==='primary'?'主练':roles[name]==='secondary'?'辅助':'不选'} onClick={()=>openPicker?.({title:name+'关联方式',value:roles[name]||'',options:[{value:'',label:'不选'},{value:'primary',label:'主练'},{value:'secondary',label:'辅助'}],onPick:value=>setRoles(prev=>({...prev,[name]:value}))})}/>
+      </div>)}</div>
       {error&&<p role="alert" className="error">{error}</p>}
       <button type="button" className="btn" disabled={saving||!Object.values(roles).some(Boolean)} onClick={save}>保存关联</button>
     </div>}
   </div>
 }
 
-export default function MuscleReadiness({report,today,trainingSummary,sets=[],movements,overrides,onOpenChart,onEditRecord,onMapMovement,onDiscomfort,busy=false,feedbackError=''}) {
+export default function MuscleReadiness({report,today,trainingSummary,sets=[],movements,overrides,onOpenChart,onEditRecord,onMapMovement,openPicker,onDiscomfort,busy=false,feedbackError=''}) {
   const [selected,select]=useState(null),[expanded,setExpanded]=useState(false),[feedbackOpen,setFeedbackOpen]=useState(false)
   const panel=useRef(null),opener=useRef(null),scroll=useRef(null)
   const hasCues=report.isIll||report.globalCues.length>0
@@ -185,7 +185,7 @@ export default function MuscleReadiness({report,today,trainingSummary,sets=[],mo
       {report.incompleteSets>0&&<p className="t-cap">近28天{report.incompleteSets}组缺项或待确认，未计入评估。</p>}
       {report.unmappedSets>0&&<p className="t-cap">近28天{report.unmappedSets}组动作未关联肌群，未计入评估。</p>}
       {excluded.length>0&&<details className="more"><summary>查看未纳入估算的记录<Icon name="chevronDown" size={14}/></summary>
-        {excluded.map(row=><ExcludedRow key={row.id} row={row} onEditRecord={onEditRecord} onMapMovement={onMapMovement}/>)}
+        {excluded.map(row=><ExcludedRow key={row.id} row={row} onEditRecord={onEditRecord} onMapMovement={onMapMovement} openPicker={openPicker}/>)}
       </details>}
     </div>}
     <details className="more mr-method"><summary>恢复与数据<Icon name="chevronDown" size={14}/></summary>

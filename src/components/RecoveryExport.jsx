@@ -1,3 +1,4 @@
+import Icon from './Icon.jsx'
 import { useState } from 'react'
 import { exportBackup } from '../core/schema.js'
 import { localDate } from '../core/date.js'
@@ -33,9 +34,9 @@ export function RecoveryRawActions({ text, label, primary = false, filename, mim
   return <>
     <button type="button" className={`btn btn-${primary ? 'primary' : 'ghost'}`} onClick={download}>{label}</button>
     {downloadError && <p className="error" role="status">无法下载，请手动复制。</p>}
-    <details onToggle={e => setShowRaw(e.currentTarget.open)}>
-      <summary>{copyLabel}</summary>
-      {showRaw && <textarea aria-label={rawLabel} style={{ width: '100%' }} rows={5} readOnly spellCheck={false}
+    <details className="more" onToggle={e => setShowRaw(e.currentTarget.open)}>
+      <summary>{copyLabel}<Icon name="chevronDown" size={14}/></summary>
+      {showRaw && <textarea className="input readonly-preview" aria-label={rawLabel} rows={5} readOnly spellCheck={false}
         value={text} onFocus={e => e.target.select()} />}
     </details>
   </>

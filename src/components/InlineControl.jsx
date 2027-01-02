@@ -1,15 +1,16 @@
 import Icon from './Icon.jsx'
 
-// Keep the native select for WebView, accessibility and the existing change
-// handler; align its presentation with the app's normal form fields.
-export function InlineSelect({ children, className = '', ...props }) {
-  return <span className={'inline-select ' + className}>
-    <select className="input" {...props}>{children}</select>
-    <Icon name="chevronDown" size={14} />
-  </span>
+// Present the same native-style field used by the existing training forms;
+// its choices go through App's shared modal stack, never a platform-specific menu.
+export function ChoiceField({ label, value, display, className = '', disabled, onClick }) {
+  return <button type="button" className={'picker-btn inline-choice '+className}
+    aria-label={label+'，'+display} aria-haspopup="dialog" data-choice-value={value??''}
+    disabled={disabled} onClick={onClick}>
+    <span className="picker-label">{display}</span>
+    <Icon name="chevronDown" size={14}/>
+  </button>
 }
 
-// Same visible check indicator for a row button and a native checkbox.
 export function Checkmark({ checked, className = '' }) {
   return <span className={'secondary-checkmark '+className} aria-hidden="true">
     {checked && <Icon name="check" size={16}/>}

@@ -769,10 +769,11 @@ function TrainingApp({buddyService, initialPlanIntent, nutritionAccount}) {
         onOpenSport={openSport}
         onOpenBody={openBody}
       />
-      {isMounted('nutrition') && <NutritionSheet open={isOpen('nutrition')} onClose={()=>close('nutrition')} account={nutritionAccount} openDate={openDate}/>}
+      {isMounted('nutrition') && <NutritionSheet open={isOpen('nutrition')} onClose={()=>close('nutrition')} account={nutritionAccount} openDate={openDate} openPicker={openPicker}/>}
       {isMounted('healthData') && (
         <HealthDataSheet
           mode={healthMode}
+          openPicker={openPicker}
           onOpenChart={openChart} onOpenSet={openSet}
           open={isOpen('healthData')}
           onClose={() => close('healthData')}

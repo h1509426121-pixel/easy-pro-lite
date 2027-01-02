@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Thread
 import os, sys, json
 from playwright.sync_api import sync_playwright, expect
+from nutrition_ui import meal,pick_meal
 from ux_first_launch import seed_legacy
 fixture=SourceFileLoader('recovery_fixture',str(Path(__file__).with_name('ux-muscle-readiness.py'))).load_module()
 dist,out=map(lambda x:Path(x).resolve(),sys.argv[1:3]);out.mkdir(parents=True,exist_ok=True)
@@ -55,15 +56,15 @@ def scene(b,w,h,theme,large):
     btn('数据').tap();snap('04-data')
     btn('记录').tap();s=p.get_by_role('dialog');expect(s).to_be_visible();snap('05-body-record',s);close_sheet(s)
     s=open_sheet('训练历史');snap('06-history',s);close_sheet(s)
-    s=open_sheet('今日营养');expect(s.get_by_role('combobox',name='早餐')).to_be_visible()
+    s=open_sheet('今日营养');expect(meal(s,'早餐')).to_be_visible()
     snap('07-nutrition-default',s)
     btn('训练日',s).tap();expect(btn('训练日',s)).to_have_attribute('aria-pressed','true')
-    lunch=s.get_by_role('combobox',name='午餐')
-    lunch.select_option('high_carb_low_protein')
-    expect(lunch).to_have_value('high_carb_low_protein')
-    fit=lunch.evaluate("""e=>{let c=getComputedStyle(e),ctx=document.createElement('canvas').getContext('2d');ctx.font=c.fontWeight+' '+c.fontSize+' '+c.fontFamily;return {text:ctx.measureText(e.selectedOptions[0].text).width,space:e.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight)}}""")
-    check(fit['text']<=fit['space']+1,tag+' longest native meal option fits',fit)
-    for name,value in [('早餐','standard'),('午餐','heavy_oil_sodium'),('晚餐','chicken')]:s.get_by_role('combobox',name=name).select_option(value)
+    lunch=meal(s,'午餐')
+    pick_meal(s,'午餐','high_carb_low_protein')
+    expect(lunch).to_have_attribute('data-choice-value','high_carb_low_protein')
+    fit=lunch.evaluate("""e=>{let x=e.querySelector('.picker-label');return {text:x.scrollWidth,space:x.clientWidth,display:x.textContent}}""")
+    check(fit['text']<=fit['space']+1,tag+' longest meal choice fits',fit)
+    for name,value in [('早餐','standard'),('午餐','heavy_oil_sodium'),('晚餐','chicken')]:pick_meal(s,name,value)
     btn('加餐',s).tap();expect(btn('加餐',s)).to_have_attribute('aria-pressed','true')
     s.locator('.nutrition-body').evaluate('e=>e.scrollTop=0')
     snap('08-nutrition-meals',s)
@@ -83,8 +84,8 @@ def scene(b,w,h,theme,large):
     # Measurements on actual controls, not a standalone mock.
     metrics=s.evaluate("""e=>{
       const style=x=>{const c=getComputedStyle(x);return {left:x.getBoundingClientRect().left,fs:c.fontSize,bg:c.backgroundColor,pad:c.paddingLeft,radius:c.borderTopLeftRadius,minHeight:c.minHeight,border:c.borderLeftWidth,gap:c.gap,width:x.getBoundingClientRect().width}}
-      let section=e.querySelector('.nutrition-section'),head=section.querySelector('h3'),row=section.querySelector('.nutrition-row'),selected=e.querySelector('.nutrition-seg[aria-pressed="true"]'),sel=e.querySelector('select'),check=e.querySelector('.nutrition-check'),disclose=e.querySelector('.nutrition-more summary');
-      return {section:style(section),head:style(head),row:style(row),selected:style(selected),select:style(sel),check:style(check),disclosure:style(disclose),directIcon:!!disclose.querySelector('.icon'),allSelects:[...e.querySelectorAll('.nutrition-meal-row select')].map(style),body:style(e.querySelector('.sheet-body'))}
+      let section=e.querySelector('.nutrition-section'),head=section.querySelector('h3'),row=section.querySelector('.nutrition-row'),selected=e.querySelector('.nutrition-seg[aria-pressed="true"]'),sel=e.querySelector('.nutrition-meal-row .inline-choice'),check=e.querySelector('.nutrition-check'),disclose=e.querySelector('.nutrition-more summary');
+      return {section:style(section),head:style(head),row:style(row),selected:style(selected),select:style(sel),check:style(check),disclosure:style(disclose),directIcon:!!disclose.querySelector('.icon'),allSelects:[...e.querySelectorAll('.nutrition-meal-row .inline-choice')].map(style),body:style(e.querySelector('.sheet-body'))}
     }""")
     results.append({'scene':tag+' nutrition-design','metrics':metrics})
     check(metrics['head']['left']==metrics['row']['left'],tag+' nutrition heading row alignment',metrics)

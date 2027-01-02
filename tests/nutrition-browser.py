@@ -6,6 +6,7 @@ from threading import Thread
 from pathlib import Path
 import os,sys,json
 from playwright.sync_api import sync_playwright,expect
+from nutrition_ui import meal,pick_meal
 from ux_first_launch import legacy_document,seed_legacy
 dist,out=map(lambda x:Path(x).resolve(),sys.argv[1:3]);out.mkdir(parents=True,exist_ok=True)
 class Quiet(SimpleHTTPRequestHandler):
@@ -18,7 +19,7 @@ def open_nutrition(p):
  p.get_by_role('button',name='今日营养',exact=True).click()
  s=p.get_by_role('dialog',name='今日营养')
 
- try: expect(s.get_by_role('combobox',name='早餐')).to_be_visible()
+ try: expect(meal(s,'早餐')).to_be_visible()
  except: print('PAGE',p.locator('body').inner_text()[:1000]);p.screenshot(path=str(out/'failure.png'));raise
  return s
 def check(w,h,dark,large,browser):
@@ -36,14 +37,14 @@ def check(w,h,dark,large,browser):
  expect(s.get_by_role('button',name='休息日',exact=True)).to_have_attribute('aria-pressed','true')
  s.get_by_role('button',name='训练日',exact=True).click()
  expect(s.get_by_role('button',name='练前香蕉',exact=True)).to_be_visible()
- s.get_by_role('combobox',name='早餐').select_option('standard')
- expect(s.get_by_role('combobox',name='早餐')).to_have_value('standard')
+ pick_meal(s,'早餐','standard')
+ expect(meal(s,'早餐')).to_have_attribute('data-choice-value','standard')
  s.get_by_role('button',name='加餐',exact=True).click()
  expect(s.get_by_role('button',name='加餐',exact=True)).to_have_attribute('aria-pressed','true')
- s.get_by_role('combobox',name='午餐').select_option('heavy_oil_sodium')
+ pick_meal(s,'午餐','heavy_oil_sodium')
  expect(s.locator('.nutrition-status [data-status=idle]')).to_have_count(3)
  expect(s.get_by_text('蛋白量待估')).to_be_visible()
- s.get_by_role('combobox',name='晚餐').select_option('chicken')
+ pick_meal(s,'晚餐','chicken')
  expect(s.get_by_text('晚餐少油少酱，鸡肉或虾仁可清淡做。')).to_be_visible()
  s.get_by_text('营养估算（选填）',exact=True).click()
  for label,val in [('食物蛋白（不含乳清，g）','100'),('每勺乳清蛋白（g）','24'),('已摄入钙（mg）','800'),('已摄入钠（mg）','2100')]:s.get_by_label(label,exact=True).fill(val)
@@ -101,17 +102,17 @@ def check(w,h,dark,large,browser):
   assert p.evaluate("localStorage.getItem('easy-pro-store-v1')")==before
   print('PASS offline write + storage denial + retry + real download and restore existing day')
  s.get_by_role('button',name='关闭',exact=True).click();p.wait_for_timeout(280);p.reload()
- s=open_nutrition(p);expect(s.get_by_role('combobox',name='早餐')).to_have_value('standard');expect(s.locator('.nutrition-water strong')).to_have_text('500')
+ s=open_nutrition(p);expect(meal(s,'早餐')).to_have_attribute('data-choice-value','standard');expect(s.locator('.nutrition-water strong')).to_have_text('500')
  # Date shift while sheet open. History date stays pinned; current logical day follows rollover.
  p.clock.set_fixed_time(datetime(2027,1,3,4,0,tzinfo=tz));p.evaluate("document.dispatchEvent(new Event('resume'))")
  expect(s.get_by_label('营养日期')).to_have_attribute('data-date','2027-01-03')
- expect(s.get_by_role('combobox',name='早餐')).to_have_value('')
- s.get_by_role('button',name='前一天',exact=True).click();expect(s.get_by_role('combobox',name='早餐')).to_have_value('standard')
+ expect(meal(s,'早餐')).to_have_attribute('data-choice-value','')
+ s.get_by_role('button',name='前一天',exact=True).click();expect(meal(s,'早餐')).to_have_attribute('data-choice-value','standard')
  p.clock.set_fixed_time(datetime(2027,1,4,4,0,tzinfo=tz));p.evaluate("document.dispatchEvent(new Event('resume'))")
  expect(s.get_by_label('营养日期')).to_have_attribute('data-date','2027-01-02')
  s.get_by_role('button',name='关闭',exact=True).click();p.wait_for_timeout(280)
  p.get_by_role('button',name='切换训练人，当前：合成何').click();expect(p.get_by_role('button',name='切换训练人，当前：合成玉')).to_be_visible()
- s=open_nutrition(p);s.get_by_label('营养日期').click();p.get_by_role('dialog',name='选择营养日期').get_by_role('button',name='1月2日',exact=False).click();expect(s.get_by_role('combobox',name='早餐')).to_have_value('')
+ s=open_nutrition(p);s.get_by_label('营养日期').click();p.get_by_role('dialog',name='选择营养日期').get_by_role('button',name='1月2日',exact=False).click();expect(meal(s,'早餐')).to_have_attribute('data-choice-value','')
  if w==390:
   s.get_by_text('备注与备份',exact=True).click();s.get_by_label('恢复营养备份').set_input_files(str(out/'synthetic-nutrition-backup.json'));expect(s.get_by_text('不是当前档案的营养备份',exact=True)).to_be_visible()
  assert not errors,errors

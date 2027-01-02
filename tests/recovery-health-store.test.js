@@ -1,10 +1,11 @@
 import {afterEach,describe,it,expect,vi} from 'vitest'
-import {loadProfileHealthBundle,putHealthBatch,listHealthRecords,resetMemoryHealthStore,saveDailyRecovery,listDailyRecovery,deleteHealthImportSource} from '../src/core/healthStore.js'
+import {loadProfileHealthBundle,loadProfileRecoveryBundle,putHealthBatch,listHealthRecords,resetMemoryHealthStore,saveDailyRecovery,listDailyRecovery,deleteHealthImportSource} from '../src/core/healthStore.js'
 afterEach(()=>{vi.unstubAllGlobals();resetMemoryHealthStore()})
 describe('round 4: real storage outcomes',()=>{
  it('does not silently fall back to memory when IndexedDB open fails',async()=>{
    vi.stubGlobal('indexedDB',{open(){throw new Error('disk denied')}})
    await expect(loadProfileHealthBundle('a')).rejects.toThrow('disk denied')
+   await expect(loadProfileRecoveryBundle('a','2026-12-29')).rejects.toThrow('disk denied')
    await expect(putHealthBatch('a',[{id:'a1',profileId:'a'}])).rejects.toThrow('disk denied')
    await expect(saveDailyRecovery('a','2026-12-29',{localDiscomfort:{胸大肌:true}})).rejects.toThrow('disk denied')
  })
@@ -39,4 +40,53 @@ it('concurrent updates to the same daily feedback do not erase illness or earlie
   saveDailyRecovery('a',day,{energy:2})
  ])
  expect((await listDailyRecovery('a'))[0]).toMatchObject({tags:['感冒/生病'],energy:2})
+})
+
+it('recovery reads only recent cue records, without changing full backup/export or cross-profile isolation',async()=>{
+ const today='2026-12-29', rows=[
+  {id:'sleep-in',profileId:'a',kind:'sleep',day:'2026-11-25'},
+  {id:'sleep-old',profileId:'a',kind:'sleep',day:'2026-11-24'},
+  {id:'hrv',profileId:'a',kind:'hrv',day:today},
+  {id:'rhr',profileId:'a',kind:'resting_heart_rate',day:today},
+  {id:'future',profileId:'a',kind:'sleep',day:'2026-12-30'},
+  {id:'hr',profileId:'a',kind:'heart_rate',day:today},
+  {id:'steps',profileId:'a',kind:'steps',day:today},
+  {id:'other',profileId:'b',kind:'sleep',day:today},
+ ]
+ await putHealthBatch('a',rows)
+ await putHealthBatch('b',rows)
+ await saveDailyRecovery('a',today,{tags:['感冒/生病']})
+ const bundle=await loadProfileRecoveryBundle('a',today)
+ expect(bundle.records.map(r=>r.id).sort()).toEqual(['hrv','rhr','sleep-in'])
+ expect(bundle.recovery[0].tags).toEqual(['感冒/生病'])
+ expect((await loadProfileRecoveryBundle('b',today)).records.map(r=>r.id)).toEqual(['other'])
+ expect((await loadProfileHealthBundle('a')).records).toHaveLength(7)
+})
+
+it('focused recovery loading preserves exact health cues with multiple HRV types, duplicate sources and old samples',async()=>{
+ const today='2026-12-29',profileId='a',sets=[]
+ const rows=[]
+ for(let i=0;i<50;i++){
+   const day=new Date(Date.UTC(2026,11,29-i)).toISOString().slice(0,10)
+   for(const [kind,metricType,normalizedValue] of [
+     ['sleep','',i<7?300:480],['resting_heart_rate','',i<7?78:68],
+     ['hrv','RMSSD',i<7?40:60],['hrv','SDNN',73],['steps','',6000],
+   ]) rows.push({id:kind+metricType+day,profileId,kind,metricType,day,normalizedValue,
+      dataSource:'mi_fitness_csv',source:'mi_fitness_csv',sourceDeviceId:'watch',
+      granularity:'daily',qualityFlags:[]})
+ }
+ await putHealthBatch(profileId,rows)
+ const options={profileId,today,days:28}
+ const {buildHealthBaselines}=await import('../src/core/healthDataSchema.js')
+ const {analyzeMuscleRecovery}=await import('../src/core/analyticsEngine.js')
+ const cueReport=records=>{
+    const baseline=buildHealthBaselines(records,options)
+    return analyzeMuscleRecovery(sets,{profileId,today,nowMs:Date.parse(today+'T12:00:00Z'),healthSummary:{
+      hrvByType:baseline.hrvByType,sleepDeltaMinutes:baseline.sleepDeltaMinutes,rhrDeltaBpm:baseline.restingHeartRate.delta7VsBaseline,
+    }})
+ }
+ const full=cueReport((await loadProfileHealthBundle(profileId)).records)
+ const focused=cueReport((await loadProfileRecoveryBundle(profileId,today)).records)
+ expect(full.globalCues.length).toBeGreaterThan(0)
+ expect(focused).toEqual(full)
 })

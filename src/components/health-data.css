@@ -19,9 +19,7 @@
 }
 .health-range-row .health-range-pill::after { inset: 0; }
 .health-export-preview {
-  max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-word;
-  padding: 10px 12px; border-radius: 10px; background: var(--surface);
-  border: 1px solid var(--line); font-size: var(--fs-cap); color: var(--ink-2);
+  overflow: auto; white-space: pre-wrap; word-break: break-word; color: var(--ink-2);
 }
 /* Extra quiet rows in DataPage. */
 .data-infra-card { padding-block: 4px; }
@@ -62,7 +60,7 @@
 .health-summary-actions { display: flex; justify-content: space-between; gap: 8px; }
 .health-export-preview {
   width: 100%; min-width: 0; box-sizing: border-box; max-height: none;
-  padding: 8px; line-height: 1.4; font: inherit; font-size: var(--fs-sub);
+  line-height: 1.5; font-size: var(--fs-sub);
   resize: none; overflow-y: auto; color: var(--ink); user-select: text; -webkit-user-select: text;
 }
 

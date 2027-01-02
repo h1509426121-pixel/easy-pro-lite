@@ -564,7 +564,7 @@ export function MappedGymPage({ day, focus, layers, pick = null, onCancelPick, o
           <button type="button" className="text-btn" onClick={onCancelPick}>取消</button>
         </div>
       )}
-      {/* 搜索与地图工具同一行：按钮处于地图视口之外，任何倍率都不遮挡器械，也不增加纵向占用。 */}
+      {/* 搜索与地图工具优先同一行，小屏或大字时自动换行，按钮始终在地图视口之外。 */}
       <div className="map-tools">
         <div className="map-search-row">
           <div className="search-box">
