@@ -90,3 +90,27 @@ it('focused recovery loading preserves exact health cues with multiple HRV types
  expect(full.globalCues.length).toBeGreaterThan(0)
  expect(focused).toEqual(full)
 })
+
+it('body and action analysis read only needed kinds with exact result and profile isolation',async()=>{
+ const profileId='a',today='2026-12-29'
+ const records=[
+  {id:'1',profileId,kind:'weight',day:'2026-12-28',normalizedValue:72,qualityFlags:[]},
+  {id:'2',profileId,kind:'body_comp',day:today,normalizedValue:73,meta:{bodyFatRate:19},qualityFlags:[]},
+  {id:'3',profileId,kind:'heart_rate',day:today,normalizedValue:65,qualityFlags:[]},
+  {id:'4',profileId,kind:'sleep',day:today,normalizedValue:480,qualityFlags:[]},
+  {id:'5',profileId:'b',kind:'weight',day:today,normalizedValue:99,qualityFlags:[]},
+ ]
+ await putHealthBatch('a',records);await putHealthBatch('b',records)
+ const {loadProfileAnalysisBundle,hasProfileHistoricalInputs}=await import('../src/core/healthStore.js')
+ expect(await hasProfileHistoricalInputs('a')).toBe(true)
+ expect(await hasProfileHistoricalInputs('c')).toBe(false)
+ const {analyzeBodyTrends}=await import('../src/core/analyticsEngine.js')
+ const all=await loadProfileHealthBundle(profileId)
+ const body=await loadProfileAnalysisBundle(profileId,'body')
+ const strength=await loadProfileAnalysisBundle(profileId,'strength')
+ expect(body.records.map(r=>r.id)).toEqual(['1','2'])
+ expect(strength.records.map(r=>r.id)).toEqual(['1','2','4'])
+ expect((await loadProfileAnalysisBundle('b','body')).records.map(r=>r.id)).toEqual(['5'])
+ expect(analyzeBodyTrends([],{profileId,today,healthRecords:body.records})).toEqual(analyzeBodyTrends([],{profileId,today,healthRecords:all.records}))
+ expect((await loadProfileAnalysisBundle('a','history')).records).toEqual(all.records)
+})

@@ -28,6 +28,16 @@ export function captureUpgradeEntries(store, listKeys) {
   return keys.map(key=>[key,store.getItem(key)]).filter(([,raw])=>raw!==null)
 }
 const encoded = value => JSON.stringify(value)
+// The allowlisted entries are pairs of strings. Pairwise byte equality is
+// equivalent to encoding the ordered pairs, without allocating multiple large
+// escaped copies. Keep the exact original SHA-256 encoding for every snapshot.
+const sameEntries=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((row,i)=>
+  Array.isArray(row)&&Array.isArray(b[i])&&row.length===2&&b[i].length===2&&row[0]===b[i][0]&&row[1]===b[i][1])
+const sameCheckpoint=(a,b)=>{
+  const keys=Object.keys(b)
+  return Object.keys(a).length===keys.length&&Object.keys(a).every((key,i)=>key===keys[i])&&
+    keys.every(key=>key==='entries'?sameEntries(a.entries,b.entries):a[key]===b[key])
+}
 async function digest(value) {
   const raw = new TextEncoder().encode(encoded(value))
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256',raw))
@@ -95,11 +105,11 @@ export async function ensureUpgradeSnapshot({store,listKeys,version,buildId,canW
     return {status:'existing',snapshot:existing}
   }
   const snapshot = {format:FORMAT,version,buildId,createdAt:new Date().toISOString(),entries,digest:await digest(entries)}
-  check(canWrite() && encoded(entries)===encoded(captureUpgradeEntries(store,listKeys)))
+  check(canWrite() && sameEntries(entries,captureUpgradeEntries(store,listKeys)))
   await storage.add(snapshot)
   const verified = await storage.read()
-  check(canWrite() && await validSnapshot(verified,version,buildId) && encoded(verified)===encoded(snapshot))
-  check(canWrite() && encoded(entries)===encoded(captureUpgradeEntries(store,listKeys)))
+  check(canWrite() && await validSnapshot(verified,version,buildId) && sameCheckpoint(verified,snapshot))
+  check(canWrite() && sameEntries(entries,captureUpgradeEntries(store,listKeys)))
   return {status:'created',snapshot:verified}
 }
 
@@ -174,7 +184,7 @@ export async function createUpgradeRescue({store,listKeys,version,buildId,canWri
     snapshots.push(derived)
     history.push({key,createdAt:snapshot.createdAt,groups:main.groups,raw:main.raw})
   }
-  check(canWrite() && ambiguousAccount===accountContext(listKeys) && encoded(allEntries)===encoded(captureUpgradeEntries(store,listKeys)))
+  check(canWrite() && ambiguousAccount===accountContext(listKeys) && sameEntries(allEntries,captureUpgradeEntries(store,listKeys)))
   history.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))
   return {raw:JSON.stringify({format:'easy-pro-upgrade-rescue-v1',version,buildId:validBuild(buildId)?buildId:null,current,
     snapshots,historyUnavailable,skippedSnapshots,accountDataExcluded,historyWithheld},null,2),readable:verifiedCurrent?.raw||null,

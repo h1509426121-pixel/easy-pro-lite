@@ -84,3 +84,7 @@
 .metric-latest { flex-wrap:wrap; row-gap:0; }
 .metric-latest .t-sub { margin-left:0; white-space:nowrap; }
 output.chart-scrub-value { display:block; text-align:center; overflow-wrap:anywhere; }
+
+/* Retain all history rows and focus/selection; let supporting browsers skip
+   layout/paint of rows outside the scrolling viewport. */
+.body-history-list > li { content-visibility:auto; contain-intrinsic-size:auto 56px; }

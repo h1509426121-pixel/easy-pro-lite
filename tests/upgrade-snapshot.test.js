@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { captureUpgradeEntries, ensureUpgradeSnapshot, createUpgradeRescue, upgradeSnapshotKey } from '../src/core/upgradeSnapshot.js'
 
 const legacy='easy-pro-store-v1', backup=legacy+'.bak', device='easy-pro-device-v1'
@@ -170,4 +170,18 @@ it('only exports historical checkpoints whose verified local profile IDs match; 
  expect(JSON.parse(damaged.raw).snapshots).toEqual([])
  expect(damaged.history).toEqual([])
  expect(JSON.parse(damaged.raw).current.entries).toEqual([[legacy,'corrupt primary text']])
+})
+
+
+it('compares exact checkpoint bytes without repeatedly serializing a large training archive',async()=>{
+ const raw=JSON.stringify({sets:Array.from({length:2000},(_,i)=>({id:String(i),note:'quoted "value"',weight:i}))})
+ const f=fixture({[legacy]:raw,[backup]:raw})
+ const stringify=vi.spyOn(JSON,'stringify')
+ try{
+  const r=await ensureUpgradeSnapshot({...f,version:'1.2.21',buildId:'1234567890abcdef',canWrite:()=>true})
+  expect(r.snapshot.entries).toEqual(captureUpgradeEntries(f.store,f.listKeys))
+  const serializedArchives=stringify.mock.calls.filter(([v])=>Array.isArray(v)&&v[0]?.[0]===legacy || v?.format==='easy-pro-pre-upgrade-v1')
+  // Exactly two JSON encodings remain: the new SHA-256 and the persisted readback SHA-256.
+  expect(serializedArchives.length).toBeLessThanOrEqual(2)
+ }finally{stringify.mockRestore()}
 })

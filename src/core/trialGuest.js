@@ -27,7 +27,9 @@ export function markTrialGuest(storage,doc){
 }
 export function isTrialGuest(storage){
  try{
-  const id=storage.getItem(TRIAL_GUEST_KEY),doc=JSON.parse(storage.getItem(STORE_KEY)||'null'),cloud=JSON.parse(storage.getItem(CLOUD_KEY)||'null'),origin=JSON.parse(storage.getItem(GUEST_ORIGIN_KEY)||'null')
+  const id=storage.getItem(TRIAL_GUEST_KEY)
+  if(!id)return false
+  const doc=JSON.parse(storage.getItem(STORE_KEY)||'null'),cloud=JSON.parse(storage.getItem(CLOUD_KEY)||'null'),origin=JSON.parse(storage.getItem(GUEST_ORIGIN_KEY)||'null')
   return Boolean(id&&origin?.profileId===id&&doc?.profiles?.length===1&&doc.profiles[0].id===id&&!cloud?.roomKey)
  }catch{return false}
 }

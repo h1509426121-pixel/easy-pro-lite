@@ -214,11 +214,11 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
 
   const metricLabel = bodyMetricFields.find((field) => field.key === metric).label
   const latest = currentBodyStats.find((stat) => Number.isFinite(stat[metric]))
-  const bodyPoints = currentBodyStats
+  const bodyPoints = useMemo(()=>currentBodyStats
     .filter((stat) => Number.isFinite(stat[metric]))
     .slice()
     .reverse()
-    .map((stat) => ({ day: stat.day, label: listDate(stat.day, today), value: stat[metric] }))
+     .map((stat) => ({ day: stat.day, label: listDate(stat.day, today), value: stat[metric] })),[currentBodyStats,metric,today])
 
   const timed = chart ? isTimed(chart.set.movementId) : false
   const canChartWeight = chartAllowsWeight(chart?.set)
@@ -306,7 +306,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
                 {bodyStats.map((stat) => (
                   <li key={stat.id}>
                     <button type="button" className="record body-history-row" data-confirm={confirmId === stat.id} onClick={() => onOpenBody({ id: stat.id, day: stat.day })}>
-                      <span>{listDate(stat.day)}{stat.day > today && <span className="tag">未来日期</span>}</span>
+                      <span>{listDate(stat.day,today)}{stat.day > today && <span className="tag">未来日期</span>}</span>
                       <span className="t-sub record-values">{Number.isFinite(stat[metric]) ? <strong>{displayNumber(stat[metric])} {unitOf(metricLabel)}</strong> : (() => {
                         const [fallback] = bodyParts(stat)
                         return fallback ? <span>{fallback[0]} <strong>{displayNumber(fallback[1])} {fallback[2]}</strong></span> : '未填数值'

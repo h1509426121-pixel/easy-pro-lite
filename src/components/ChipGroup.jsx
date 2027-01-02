@@ -20,6 +20,10 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
   const gesture = useRef(null)
   const frame = useRef(0)
   const ignoreClick = useRef(false)
+  // A parent render often constructs an equivalent items array. Only actual
+  // geometry changes should trigger forced layout. ResizeObserver still
+  // handles viewport/font changes.
+  const geometryKey=JSON.stringify(items.map(item=>[item.value,item.label,item.shortLabel,Boolean(item.variantMenu)]))
   const latest = useRef({ items, value, onPick })
   latest.current = { items, value, onPick }
 
@@ -51,7 +55,7 @@ export default function ChipGroup({ label, items, value, onPick, variant = 'wrap
   }
 
   // 首帧、选项变更、展开长列表及旋转屏幕都按真实按钮尺寸落位；不由 JS 猜字体宽度。
-  useLayoutEffect(sync, [items, value, variant])
+  useLayoutEffect(sync, [geometryKey, value, variant])
   useLayoutEffect(() => {
     const node = track.current
     if (!node || typeof ResizeObserver === 'undefined') return undefined

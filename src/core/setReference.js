@@ -15,11 +15,12 @@ export function orderedSets(sets) {
   const legacy = []
   const timed = []
   for (const set of sets) {
-    if (typeof set.createdAt === 'string' && Number.isFinite(Date.parse(set.createdAt))) timed.push(set)
+    const timestamp = typeof set.createdAt === 'string' ? Date.parse(set.createdAt) : NaN
+    if (Number.isFinite(timestamp)) timed.push({set,timestamp})
     else legacy.push(set)
   }
-  timed.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  return [...legacy, ...timed]
+  timed.sort((a, b) => a.timestamp - b.timestamp || (a.set.id < b.set.id ? -1 : a.set.id > b.set.id ? 1 : 0))
+  return [...legacy, ...timed.map(entry=>entry.set)]
 }
 
 const latestDay = (rows) => rows.reduce((latest, set) => (set.day > latest ? set.day : latest), '')
@@ -77,7 +78,9 @@ export function setReference(sets, ctx) {
   const { profileId, movementId, equipmentId = '', mode, perSide = false, day, excludeId = '' } = ctx
   const key = keyOf(ctx)
   const unconfirmed = !comparableLoad(ctx)
-  const scoped = sets.filter((set) => setKey(set) === key && set.id !== excludeId)
+  const target=canonicalMovementId(movementId)
+  const matches=set=>set.profileId===profileId && canonicalMovementId(set.movementId)===target && set.mode===mode && Boolean(set.perSide)===Boolean(perSide) && setKey(set)===key
+  const scoped = sets.filter((set) => matches(set) && set.id !== excludeId)
   const today = rowsOfDay(scoped, day)
   const prior = unconfirmed ? [] : scoped.filter((set) => set.day < day)
   const lastDay = latestDay(prior)
@@ -87,7 +90,7 @@ export function setReference(sets, ctx) {
   const own = excludeId ? sets.find((set) => set.id === excludeId) : null
   // patchSet preserves createdAt and the row's array position, even on another
   // day/equipment. Include it at that position before ordering, just like a save.
-  const ownIndex = own ? orderedSets(sets.filter(set => set === own || (set.day === day && setKey(set) === key))).indexOf(own) : -1
+  const ownIndex = own ? orderedSets(sets.filter(set => set === own || (set.day === day && matches(set)))).indexOf(own) : -1
   const ordinal = ownIndex >= 0 ? ownIndex + 1 : today.length + 1
   const aligned = rows[ordinal - 1] ?? rows[rows.length - 1] ?? null
   return {

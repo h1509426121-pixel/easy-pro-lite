@@ -256,10 +256,20 @@ export function buildHistoricalDaySummaries({
     ...Object.keys(confMap),
   ])
 
+  // Index once rather than rescanning a high-volume archive for every day.
+  const bucket=(index,day,row)=>{
+    let rows=index.get(day)
+    if(!rows)index.set(day,rows=[])
+    rows.push(row)
+  }
+  const healthByDay=new Map(), sportsByDay=new Map(), sessionsByDay=new Map()
+  for(const row of myHealth)bucket(healthByDay,row.day,row)
+  for(const row of mySports)bucket(sportsByDay,row.day,row)
+  for(const session of sessions)for(const day of new Set(session.days))bucket(sessionsByDay,day,session)
   const summaries = []
   for (const day of [...daySet].sort()) {
-    const daySessions = sessions.filter(s => s.days.includes(day))
-    const dayHealth = myHealth.filter(r => r.day === day)
+    const daySessions = sessionsByDay.get(day)||[]
+    const dayHealth = healthByDay.get(day)||[]
     const rhrAgg = aggregateDayRecords('resting_heart_rate', dayHealth)
     const stepsAgg = aggregateDayRecords('steps', dayHealth)
     const hrSamples = dayHealth
@@ -274,7 +284,7 @@ export function buildHistoricalDaySummaries({
         startMs: r.startTime ? Date.parse(r.startTime) : null,
         endMs: r.endTime ? Date.parse(r.endTime) : null,
       })),
-      ...mySports.filter(s => s.day === day).map(s => ({ metricType: s.sportName || 'cardio', startMs: null, endMs: null })),
+      ...(sportsByDay.get(day)||[]).map(s => ({ metricType: s.sportName || 'cardio', startMs: null, endMs: null })),
     ]
 
     summaries.push(estimateHistoricalTrainingDay({

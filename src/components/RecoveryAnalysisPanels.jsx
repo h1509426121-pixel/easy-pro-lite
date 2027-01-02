@@ -1,10 +1,10 @@
 // Presentation entry points migrated from the former recovery professional
 // data list. Local measurements remain owned by their original profile.
 // All numbers and recommendations come from the existing analytics engines.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../state/StoreContext.jsx'
 import { localDate } from '../core/date.js'
-import { loadProfileHealthBundle, saveDayConfirmation } from '../core/healthStore.js'
+import { hasProfileHistoricalInputs, loadProfileAnalysisBundle, saveDayConfirmation } from '../core/healthStore.js'
 import { buildHealthBaselines } from '../core/healthDataSchema.js'
 import { analyzeBodyTrends, analyzeMuscleRecovery, analyzeStrengthProgress, targetStrengthGap, buildDataQualityReport } from '../core/analyticsEngine.js'
 import { buildHistoricalDaySummaries } from '../core/historicalEstimator.js'
@@ -17,7 +17,7 @@ import Icon from './Icon.jsx'
 import { displayNumber, strengthBestText, recoveryTrendRows } from './recordPresentation.js'
 import './recovery-analysis-panels.css'
 
-function usePrivateAnalysis() {
+function usePrivateAnalysis(mode,enabled=true) {
   const { document, profile } = useStore()
   const owner = useRef(profile.id)
   owner.current = profile.id
@@ -26,16 +26,17 @@ function usePrivateAnalysis() {
   const mounted = useRef(false)
   const today = localDate()
   useEffect(() => {
+    if(!enabled)return
     mounted.current = true
     const profileId = profile.id
     const token = ++request.current
-    loadProfileHealthBundle(profileId).then(bundle => {
-      if (mounted.current && request.current===token && owner.current === profileId) setSnapshot({profileId,bundle})
+    loadProfileAnalysisBundle(profileId,mode).then(bundle => {
+      if (mounted.current && request.current===token && owner.current === profileId) startTransition(()=>setSnapshot({profileId,bundle}))
     }).catch(() => {
-      if (mounted.current && request.current===token && owner.current === profileId) setSnapshot({profileId,bundle:null})
+      if (mounted.current && request.current===token && owner.current === profileId) startTransition(()=>setSnapshot({profileId,bundle:null}))
     })
     return () => { mounted.current = false; ++request.current }
-  }, [profile.id])
+  }, [profile.id,mode,enabled])
   const bundle = snapshot?.profileId === profile.id ? snapshot.bundle : null
   const records = useMemo(() => (bundle?.records || []).filter(r=>r?.profileId===profile.id),[bundle?.records,profile.id])
   const sets = useMemo(() => (document.sets || []).filter(s=>s?.profileId===profile.id && s.day<=today),[document.sets,profile.id,today])
@@ -44,10 +45,10 @@ function usePrivateAnalysis() {
     const profileId = profile.id
     if (owner.current!==profileId || !mounted.current) return
     const token = ++request.current
-    const bundle = await loadProfileHealthBundle(profileId)
-    if (mounted.current && request.current===token && owner.current===profileId) setSnapshot({profileId,bundle})
+    const bundle = await loadProfileAnalysisBundle(profileId,mode)
+    if (mounted.current && request.current===token && owner.current===profileId) startTransition(()=>setSnapshot({profileId,bundle}))
   }
-  return {document,profile,owner,bundle,records,sets,sports,today,refresh}
+  return {document,profile,owner,bundle,records,sets,sports,today,refresh,loaded:snapshot?.profileId===profile.id}
 }
 
 // Keep the stream's original unit and context, not just the display name.
@@ -65,23 +66,41 @@ function StatRow({label,value}) {
 }
 
 export function HistoricalDayPanel() {
-  const {profile,owner,bundle,records,sets,sports,today,refresh} = usePrivateAnalysis()
+  const {profile}=useStore()
+  return <ProfileHistoryAnalysis key={profile.id}/>
+}
+function ProfileHistoryAnalysis() {
+  const [requested,setRequested]=useState(false)
+  const [opened,setOpened]=useState({})
+  const analysis=usePrivateAnalysis('history',requested)
+  const {profile,owner,bundle,records,sets,sports,today,refresh,loaded}=analysis
+  const [available,setAvailable]=useState(false)
+  useEffect(()=>{
+    let live=true
+    hasProfileHistoricalInputs(profile.id).then(value=>{if(live)setAvailable(value)}).catch(()=>{if(live)setAvailable(true)})
+    return()=>{live=false}
+  },[profile.id])
+  const toggle=kind=>event=>{
+    const open=event.currentTarget.open
+    setOpened(prev=>({...prev,[kind]:open}))
+    if(open)setRequested(true)
+  }
   const [pending,setPending] = useState(null)
   const pendingOwners = useRef(new Set())
   const [error,setError] = useState(null)
   const [expanded,setExpanded] = useState('')
-  const historical = useMemo(()=>buildHistoricalDaySummaries({
+  const historical = useMemo(()=>loaded?buildHistoricalDaySummaries({
     sets,sports,healthRecords:records,profileId:profile.id,today,
     dayConfirmations:bundle?.dayConfirmations || [],trainingPhases:bundle?.trainingPhases || [],
     sessionOverrides:bundle?.sessionOverrides,
-  }),[sets,sports,records,profile.id,today,bundle?.dayConfirmations,bundle?.trainingPhases,bundle?.sessionOverrides])
-  const quality = useMemo(()=>buildDataQualityReport(sets,{
-    profileId:profile.id,today,healthRecords:records,recoveryCount:bundle?.recovery?.length || 0,estimatedDays:historical.days
-  }),[sets,profile.id,today,records,bundle?.recovery?.length,historical.days])
-  const sessions = useMemo(()=>groupTrainingSessions(sets,{profileId:profile.id,sessionOverrides:bundle?.sessionOverrides}),[sets,profile.id,bundle?.sessionOverrides])
-  const timeSummary = useMemo(()=>summarizeTrainingTime(sessions,{today}),[sessions,today])
-  const candidates = historical.days.filter(d=>d.candidateStrengthTraining || d.manualConfirmation).reverse()
-  const totals = historical.totals
+  }):null,[loaded,sets,sports,records,profile.id,today,bundle?.dayConfirmations,bundle?.trainingPhases,bundle?.sessionOverrides])
+  const quality = useMemo(()=>loaded?buildDataQualityReport(sets,{
+    profileId:profile.id,today,healthRecords:records,recoveryCount:bundle?.recovery?.length || 0,estimatedDays:historical?.days
+  }):null,[loaded,sets,profile.id,today,records,bundle?.recovery?.length,historical?.days])
+  const sessions = useMemo(()=>loaded?groupTrainingSessions(sets,{profileId:profile.id,sessionOverrides:bundle?.sessionOverrides}):[],[loaded,sets,profile.id,bundle?.sessionOverrides])
+  const timeSummary = useMemo(()=>loaded?summarizeTrainingTime(sessions,{today}):{},[loaded,sessions,today])
+  const candidates = (historical?.days||[]).filter(d=>d.candidateStrengthTraining || d.manualConfirmation).reverse()
+  const totals = historical?.totals||{}
   const confirmed = totals.manualConfirmedStrengthDays
   const recorded = totals.recordedStrengthDays
   const flags = [
@@ -89,8 +108,8 @@ export function HistoricalDayPanel() {
     ['待确认',totals.strongCandidateDays+totals.weakCandidateDays],
     ['无法判断',totals.unknownDays+totals.insufficientDays],['步行',totals.walkingDays],['休息',totals.restDays],
   ].filter(([,n])=>n>0)
-  const unverified = quality.incompleteSets+quality.excludedSets
-  const suggestions = quality.suggestions.filter(msg=>!/余力\(RIR\)/.test(msg)).map(msg=>
+  const unverified = quality?quality.incompleteSets+quality.excludedSets:0
+  const suggestions = (quality?.suggestions||[]).filter(msg=>!/余力\(RIR\)/.test(msg)).map(msg=>
     msg.startsWith('尚未确认杠铃杆重') ? '起始重量未确认，不擅自估算杆重。' : msg)
   const hasDetails = Number.isFinite(timeSummary.avgSpanMinutes) || unverified>0 || suggestions.length>0
   // Do not show a second historical-day count when ordinary logged history is
@@ -115,11 +134,16 @@ export function HistoricalDayPanel() {
       setPending(prev=>prev?.profileId===profileId && prev.day===day ? null : prev)
     }
   }
-  if (!hasDayAnalysis && !hasDetails) return null
+  const showDays=available||sports.length>0||hasDayAnalysis||opened.days
+  const showStats=sets.length>0||available||hasDetails||opened.stats
+  if (!showDays && !showStats) return null
   return <section className="analysis-panel" aria-label="历史分析">
-    {hasDayAnalysis && <details className="more">
+    {showDays && <details className="more" onToggle={toggle('days')}>
       <summary>历史训练日{candidates.some(d=>d.candidateStrengthTraining) && <span className="t-cap">{totals.strongCandidateDays+totals.weakCandidateDays} 天待确认</span>}<Icon name="chevronDown" size={14}/></summary>
-      <dl className="analysis-stats">{flags.map(([label,n])=><StatRow key={label} label={label} value={n+' 天'}/>)}</dl>
+      {opened.days&&!loaded&&<p className="t-cap" role="status">正在分析</p>}
+      {opened.days&&loaded&&!bundle&&<p className="t-cap" role="status">健康记录读取失败，仅显示训练记录。</p>}
+      {opened.days&&loaded&&!hasDayAnalysis&&<p className="t-cap">暂无其他训练日信息</p>}
+      {opened.days&&loaded&&<><dl className="analysis-stats">{flags.map(([label,n])=><StatRow key={label} label={label} value={n+' 天'}/>)}</dl>
       {confirmed>0 && <p className="t-cap">力量训练中 {confirmed} 天由本人确认。</p>}
       {(expanded===profile.id ? candidates : candidates.slice(0,8)).map(d=><div className="analysis-candidate" key={d.day}>
         <div className="analysis-stat"><span>{d.day}</span><span className="t-sub">{d.classification}</span></div>
@@ -133,19 +157,22 @@ export function HistoricalDayPanel() {
         </div>
       </div>)}
       {candidates.length>8 && <button type="button" className="text-btn analysis-more-days" onClick={()=>setExpanded(expanded===profile.id?'':profile.id)}>{expanded===profile.id?'收起较早记录':'查看较早记录'}</button>}
-      {error?.profileId===profile.id && <p className="error" role="alert">{error.message}</p>}
+      {error?.profileId===profile.id && <p className="error" role="alert">{error.message}</p>}</>}
     </details>}
-    {hasDetails && <details className="more">
+    {showStats && <details className="more" onToggle={toggle('stats')}>
       <summary>训练统计<Icon name="chevronDown" size={14}/></summary>
-      {Number.isFinite(timeSummary.avgSpanMinutes) && <p className="t-sub">平均首末组间隔 {timeSummary.avgSpanMinutes} 分钟，非精确训练时长。</p>}
+      {opened.stats&&!loaded&&<p className="t-cap" role="status">正在分析</p>}
+      {opened.stats&&loaded&&!bundle&&<p className="t-cap" role="status">健康记录读取失败，仅显示训练记录。</p>}
+      {opened.stats&&loaded&&!hasDetails&&<p className="t-cap">暂无更多统计</p>}
+      {opened.stats&&loaded&&<>{Number.isFinite(timeSummary.avgSpanMinutes) && <p className="t-sub">平均首末组间隔 {timeSummary.avgSpanMinutes} 分钟，非精确训练时长。</p>}
       {unverified>0 && <p className="t-cap">{unverified} 组信息不全或待核对。</p>}
-      {suggestions.map(msg=><p className="t-cap" key={msg}>{msg}</p>)}
+      {suggestions.map(msg=><p className="t-cap" key={msg}>{msg}</p>)}</>}
     </details>}
   </section>
 }
 
 export function StrengthPerformancePanel({set,recoveryEntry=false}) {
-  const {document,profile,bundle,records,sets,today}=usePrivateAnalysis()
+  const {document,profile,bundle,records,sets,today}=usePrivateAnalysis('strength')
   const streams = useMemo(()=>analyzeStrengthProgress(recoveryEntry&&set?recoveryTrendRows(sets,set):sets,{
     profileId:profile.id,today,bodyStats:document.bodyStats,healthRecords:records,
     sessionOverrides:bundle?.sessionOverrides,movementMuscleOverrides:bundle?.movementMuscles,
@@ -195,7 +222,7 @@ export function StrengthPerformancePanel({set,recoveryEntry=false}) {
 }
 
 export function BodyAnalysisPanel() {
-  const {document,profile,bundle,records,today}=usePrivateAnalysis()
+  const {document,profile,bundle,records,today}=usePrivateAnalysis('body')
   const body=useMemo(()=>analyzeBodyTrends(document.bodyStats || [],{
     profileId:profile.id,today,healthRecords:records,goals:bundle?.goals,
   }),[document.bodyStats,profile.id,today,records,bundle?.goals])

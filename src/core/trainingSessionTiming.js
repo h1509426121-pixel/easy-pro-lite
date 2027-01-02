@@ -328,6 +328,7 @@ export function summarizeTrainingTime(sessions, { today = '' } = {}) {
 
   const todBuckets = { morning: 0, afternoon: 0, evening: 0, night: 0, unknown: 0 }
   const weekdayCounts = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0, '7': 0 }
+  const hourFormatters = new Map()
   for (const s of list) {
     const wd = new Date(Date.parse(s.day + 'T00:00:00Z')).getUTCDay()
     weekdayCounts[String(wd === 0 ? 7 : wd)] += 1
@@ -335,7 +336,11 @@ export function summarizeTrainingTime(sessions, { today = '' } = {}) {
     let hour = new Date(s.firstAt).getHours()
     try {
       if (s.timezone) {
-        const part = new Intl.DateTimeFormat('en-GB', { timeZone: s.timezone, hour: '2-digit', hour12: false }).formatToParts(new Date(s.firstAt)).find(p => p.type === 'hour')
+        if (!hourFormatters.has(s.timezone)) {
+          try { hourFormatters.set(s.timezone,new Intl.DateTimeFormat('en-GB', {timeZone:s.timezone,hour:'2-digit',hour12:false})) }
+          catch { hourFormatters.set(s.timezone,null) }
+        }
+        const part = hourFormatters.get(s.timezone)?.formatToParts(new Date(s.firstAt)).find(p => p.type === 'hour')
         if (part) hour = Number(part.value) % 24
       }
     } catch { /* fallback local hour */ }

@@ -427,6 +427,56 @@ export async function loadProfileRecoveryBundle(profileId, today) {
   return {records,recovery,movementMuscles,sessionOverrides}
 }
 
+/** Cheap existence check: do not deserialize the archive to render a
+ * collapsed history-analysis entry. Confirmations are tiny per-day rows. */
+export async function hasProfileHistoricalInputs(profileId){
+  if(!profileId)return false
+  const [count,confirmations]=await Promise.all([
+    withStore('records','readonly',(store,mem)=>{
+      if(!store)return [...mem.values()].some(r=>r.profileId===profileId)?1:0
+      if(!store.indexNames.contains('by_profile'))return getAllByProfile(store,mem,profileId).then(rows=>rows.length)
+      return new Promise((resolve,reject)=>{
+        const req=store.index('by_profile').count(profileId)
+        req.onsuccess=()=>resolve(req.result)
+        req.onerror=()=>reject(req.error)
+      })
+    }),listDayConfirmations(profileId)
+  ])
+  return count>0||confirmations.length>0
+}
+
+/** Read only the records and metadata actually consumed by each analysis.
+ * History needs the complete raw days (including heart-rate and step samples);
+ * body/strength do not. The original full export/import remains untouched.
+ */
+export async function loadProfileAnalysisBundle(profileId, mode) {
+  if (!profileId) return {records:[],recovery:[],movementMuscles:{},sessionOverrides:{},dayConfirmations:[],trainingPhases:[],goals:null}
+  if(mode==='history'){
+    const [records,recovery,sessionOverrides,dayConfirmations,trainingPhases]=await Promise.all([
+      listHealthRecords(profileId),listDailyRecovery(profileId),listSessionOverrides(profileId),listDayConfirmations(profileId),listTrainingPhases(profileId)])
+    return {records,recovery,sessionOverrides,dayConfirmations,trainingPhases}
+  }
+  const kinds=mode==='strength'?['weight','body_comp','sleep','resting_heart_rate','hrv']:['weight','body_comp']
+  const relevant=row=>row?.profileId===profileId&&kinds.includes(row.kind)
+  const recordsPromise=withStore('records','readonly',(store,mem)=>{
+    if(!store)return [...mem.values()].filter(relevant)
+    if(!store.indexNames.contains('by_profile_kind'))return getAllByProfile(store,mem,profileId).then(rows=>rows.filter(relevant))
+    const index=store.index('by_profile_kind')
+    return Promise.all(kinds.map(kind=>new Promise((resolve,reject)=>{
+      const req=index.getAll([profileId,kind])
+      req.onsuccess=()=>resolve((req.result||[]).filter(relevant))
+      req.onerror=()=>reject(req.error)
+    }))).then(groups=>groups.flat().sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0))
+  })
+  const [records,goals,recovery,movementMuscles,sessionOverrides]=await Promise.all([
+    recordsPromise,getProfileGoals(profileId),
+    mode==='strength'?listDailyRecovery(profileId):[],
+    mode==='strength'?listMovementMuscles(profileId):{},
+    mode==='strength'?listSessionOverrides(profileId):{},
+  ])
+  return {records,goals,recovery,movementMuscles,sessionOverrides}
+}
+
 /** Convenience snapshot loader strictly scoped to a single profileId. */
 export async function loadProfileHealthBundle(profileId) {
   if (!profileId) {
