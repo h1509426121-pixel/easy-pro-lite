@@ -14,7 +14,7 @@ import { canonicalMovementId } from '../core/movements.js'
 import { equipmentContextKey } from '../core/loadContext.js'
 import { normalizeWeightUnit } from '../core/trainingMetricsMeta.js'
 import Icon from './Icon.jsx'
-import { displayNumber, strengthBestText } from './recordPresentation.js'
+import { displayNumber, strengthBestText, recoveryTrendRows } from './recordPresentation.js'
 import './recovery-analysis-panels.css'
 
 function usePrivateAnalysis() {
@@ -144,12 +144,12 @@ export function HistoricalDayPanel() {
   </section>
 }
 
-export function StrengthPerformancePanel({set}) {
+export function StrengthPerformancePanel({set,recoveryEntry=false}) {
   const {document,profile,bundle,records,sets,today}=usePrivateAnalysis()
-  const streams = useMemo(()=>analyzeStrengthProgress(sets,{
+  const streams = useMemo(()=>analyzeStrengthProgress(recoveryEntry&&set?recoveryTrendRows(sets,set):sets,{
     profileId:profile.id,today,bodyStats:document.bodyStats,healthRecords:records,
     sessionOverrides:bundle?.sessionOverrides,movementMuscleOverrides:bundle?.movementMuscles,
-  }),[sets,profile.id,today,document.bodyStats,records,bundle?.sessionOverrides,bundle?.movementMuscles])
+  }),[sets,profile.id,today,document.bodyStats,records,bundle?.sessionOverrides,bundle?.movementMuscles,recoveryEntry,set])
   const stream = streamForRecordedSet(streams,set)
   const advice = useMemo(()=>{
     if (!stream || !bundle) return null

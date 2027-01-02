@@ -11,6 +11,7 @@ import { mentionsDeload, normalizeRir, normalizeSetType } from './trainingMetric
 import { groupTrainingSessions } from './trainingSessionTiming.js'
 import { MUSCLE_REGION, jointsForMuscle, musclesForJoint, musclesForMovement } from './muscleMap.js'
 import { muscleFatigue } from './muscleFatigue.js'
+import { recoveryTrial } from './recoveryTrial.js'
 import { buildUnifiedBodyMeasurements } from './bodyDataLayer.js'
 
 export const ANALYTICS_ALGORITHM_VERSION = 'analytics-v2'
@@ -81,7 +82,7 @@ export function analyzeStrengthProgress(sets, { profileId, today, bodyStats = []
   for (const set of sets || []) {
     if (set?.profileId !== profileId || !set?.day || set.day > today) continue
     if (isPendingTrainingSet(set) || typeof set.movementId !== 'string' || !set.movementId.trim()) continue
-    if (hasUncertainLoadNote(set)) continue
+    if (set.deleted || normalizeSetType(set) === 'warmup' || hasUncertainLoadNote(set)) continue
     if (isTimed(set.movementId) || isDistance(set.movementId)) continue
     if (!comparableLoad(set)) continue
 
@@ -333,12 +334,13 @@ export function analyzeMuscleRecovery(sets, {
   sessionOverrides = null,
   overrides = null,
   nowMs = Date.now(),
+  includeRecordDetails = false,
 } = {}) {
   const feedback = (dailyRecovery || []).filter(r => r?.profileId === profileId && r.day && r.day <= today)
   const excludedDays = new Set(), excludedLocalDays = new Map()
   for (const r of feedback) {
     if (r.tags?.includes?.('感冒/生病')) excludedDays.add(r.day)
-    const affected = new Set()
+    const affected = new Set(Object.keys(r.localDiscomfort||{}).filter(name=>r.localDiscomfort[name]===true && Object.hasOwn(MUSCLE_REGION,name)))
     for (const pain of Array.isArray(r.jointPain) ? r.jointPain : []) {
       if (pain?.score >= 6) for (const muscle of musclesForJoint(pain.joint)) affected.add(muscle)
     }
@@ -350,7 +352,7 @@ export function analyzeMuscleRecovery(sets, {
       excludedLocalDays.get(muscle).add(r.day)
     }
   }
-  const summary = muscleFatigue(sets, { profileId, today, overrides, nowMs, sessionOverrides, excludedDays, excludedLocalDays },
+  const summary = muscleFatigue(sets, { profileId, today, overrides, nowMs, sessionOverrides, excludedDays, excludedLocalDays, includeRecordDetails },
     { classifySetQuality, estimate1RM })
   const latestRecovery = feedback.sort((a, b) => b.day.localeCompare(a.day))[0] || null
   const isTodayRec = latestRecovery?.day === today
@@ -390,20 +392,15 @@ export function analyzeMuscleRecovery(sets, {
     const localJointPain = jointPainList.filter(j => joints.includes(j?.joint) && j.score > 0)
     const sorenessToday = sorenessMap[m.muscle] ?? sorenessMap[region] ?? null
     const localDecliningMovements = m.performances.filter(p => p.trend === '近期持续下降').map(p => p.name)
-    const pause = sorenessToday === 3 || localJointPain.some(j => j.score >= 6)
+    const reportedDiscomfort=latestRecovery?.day===today && latestRecovery.localDiscomfort?.[m.muscle]===true
+    const pause = reportedDiscomfort || sorenessToday === 3 || localJointPain.some(j => j.score >= 6)
     const cautious = sorenessToday === 2 || localJointPain.some(j => j.score >= 3)
-    const state = m.state === 'unknown' ? 'unknown' : pause ? 'high'
-      : cautious && m.state === 'ready' ? 'recovering' : m.state
+    const state = pause ? 'high' : cautious && ['ready','unknown'].includes(m.state) ? 'recovering' : m.state
     const status = pause ? '建议暂停相关高强度动作' : {
       high:'建议减少训练量', recovering:'建议先热身评估', ready:'可按计划尝试', unknown:'数据不足',
     }[state]
-    const advice = pause ? '局部不适明显，暂避相关高强度动作。疼痛持续或加重请咨询专业人员。'
-      : {
-          high:'今天建议减量，或改练其他部位，避免接近力竭。',
-          recovering:'先做一两组轻重量热身，动作顺畅、没有不适再继续。',
-          ready:'可按计划尝试。热身时若发力异常或疼痛，请及时减量或停止。',
-          unknown:'继续照常记录，暂时无法判断恢复情况。',
-        }[state]
+    const trial = recoveryTrial({...m,state,pause,cautious},{nowMs,isIll,hasCues:globalCues.length>0})
+    const advice = trial.text
     const evidence = []
     if (m.lastTraining) {
       const when = m.lastTraining.accuracy === 'unknown' ? m.lastTraining.day + '（仅日期）'
@@ -415,14 +412,15 @@ export function analyzeMuscleRecovery(sets, {
         evidence.push(`综合训练量与间隔，估计局部负荷${remaining}`)
       }
     }
+    if (reportedDiscomfort) evidence.push('今日已记录局部不适')
     if (sorenessToday !== null) evidence.push('今日酸痛' + ['不明显','轻微','明显','影响动作'][sorenessToday])
     if (localJointPain.length) evidence.push(localJointPain.map(j => j.joint + '不适 ' + j.score + '/10').join('、'))
     if (localDecliningMovements.length) evidence.push(localDecliningMovements.slice(0,2).join('、') + '近期持续下降')
     return {
       direct7d:0, secondary7d:0, direct28d:0, secondary28d:0, direct90d:0, secondary90d:0,
       direct24h:0, direct48h:0, direct72h:0, hoursSinceLast:null, hoursSinceSecondary:null,
-      ...m, region, joints, state, status, advice, evidence, sorenessToday, localJointPain,
-      localDecliningMovements, pause, cautious,
+      ...m, region, joints, state, status, advice, trial, evidence, sorenessToday, localJointPain,
+      localDecliningMovements, pause, cautious, reportedDiscomfort,
     }
   }).sort((a,b) => Number(b.pause) - Number(a.pause) || b.fatigue - a.fatigue || b.stimulus90d - a.stimulus90d)
 

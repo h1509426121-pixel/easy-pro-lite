@@ -117,12 +117,13 @@ describe('time-ordered recovery calibration',()=>{
       expect(muscle({...now,rows:p.rows.slice(0,-1)}).fatigue).toBeLessThanOrEqual(muscle(now).fatigue)
     }
   })
-  it('counts all valid groups in the last local session across midnight',()=>{
+  it('counts only estimated work in the last local session across midnight, keeping recorded warmup',()=>{
     const p=program({visits:2})
     const times=[0,1,2,3,4].map(i=>Date.parse('2026-01-10T23:54:00Z')+i*180000)
     p.rows.slice(-5).forEach((r,i)=>Object.assign(r,{performedAt:new Date(times[i]).toISOString(),day:day(times[i])}))
     p.rows.at(-1).setType='warmup'
     p.end=times.at(-1)
-    expect(muscle(p).lastSession).toMatchObject({direct:5,secondary:0})
+    expect(muscle(p).lastSession).toMatchObject({direct:4,secondary:0})
+    expect(muscle(p).warmup28d).toBe(1)
   })
 })

@@ -64,7 +64,7 @@ it('图上暂停标志与肌群列表一致，缺少有效组并不取消局部�
     dailyRecovery:[{profileId:'fixture',day:today,jointPain:[{joint:'肩关节',score:7}]}],
   })
   const chest=recovery.items.find(i=>i.muscle==='胸大肌')
-  expect(chest.state).toBe('unknown')
+  expect(chest.state).toBe('high')
   expect(chest.pause).toBe(true)
   const html=renderToStaticMarkup(h(MuscleReadiness,{report:recovery,today}))
   expect(html).toContain('aria-label="胸大肌，暂避高强度"')
@@ -76,4 +76,33 @@ it('没有近期肌群时只提示一次记录不足，仍可展开全部肌群'
   expect(html).toContain('数据不足，暂无法判断')
   expect(html).toContain('全部肌群')
   expect(html).not.toContain('可参考的记录还不够')
+})
+
+it('shows a summary of several recovering areas and uses a single cautious action label',()=>{
+ const sets=Array.from({length:10},(_,i)=>({...base,id:'bench-'+i,performedAt:today+'T09:00:00Z',timezone:'UTC',timeAccuracy:'exact'}))
+ const html=render(sets)
+ expect(html).not.toContain('可按计划尝试')
+ expect(html).toMatch(/建议减量|需留意/)
+})
+
+it('offers a lightweight private discomfort entry without requiring regular set logging metadata',()=>{
+ const html=renderToStaticMarkup(h(MuscleReadiness,{report:report([]),today,onDiscomfort:()=>{}}))
+ expect(html).toContain('今天不舒服')
+ expect(html).not.toContain('恢复百分比')
+})
+
+import {recoveryTrendGroups,recoveryTrendRows,recoveryMovementLabels} from '../src/components/recordPresentation.js'
+it('recovery list and drilldown keep different gym and frozen load conditions separate',()=>{
+ const specs=(bar,v)=>({equipmentCategory:'barbell',barWeightKg:bar,isPerSide:true,loadVerified:true,loadContextVersion:v})
+ const records=[
+  {...base,id:'original',gymId:'gym-one',mode:'plates',weight:10,loadSnapshot:specs(10,1)},
+  {...base,id:'changed',gymId:'gym-one',mode:'plates',weight:40,loadSnapshot:specs(20,2)},
+  {...base,id:'other-gym',gymId:'gym-two',mode:'plates',weight:20,loadSnapshot:specs(10,1)},
+  {...base,id:'old',gymId:'gym-one',mode:'plates',weight:15},
+  {...base,id:'deleted',gymId:'gym-one',mode:'plates',weight:999,loadSnapshot:specs(10,1),deleted:true}
+ ]
+ const entries=recoveryTrendGroups(records,'fixture',today)
+ expect(entries).toHaveLength(4)
+ expect(new Set(recoveryMovementLabels(entries,[]).map(x=>x.context)).size).toBe(4)
+ for (const entry of entries) expect(recoveryTrendRows(records,entry).map(x=>x.id)).toEqual([entry.id])
 })

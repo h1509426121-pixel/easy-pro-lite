@@ -135,6 +135,7 @@ export function localTimeline(rows, invalidDays, {halfLife,caution,nowMs,cut90})
   }
   const samples=[]
   let previous=null, recent=[], fatigue=0, baselineFatigue=0, lastSession=null, lastTraining=null
+  const contributions=[]
   let personalization=baseEstimate('暂无近期训练记录。')
   for (const group of groups) {
     const first=group[0], last=group.at(-1)
@@ -146,7 +147,9 @@ export function localTimeline(rows, invalidDays, {halfLife,caution,nowMs,cut90})
       const hours = Math.max(0,(nowMs-row.at)/HOUR)
       const base = row.stimulus * 2 ** (-hours/halfLife)
       baselineFatigue += base
-      fatigue += result.applied ? row.stimulus * 2 ** (-hours/(halfLife*result.multiplier)) : base
+      const decayHours=halfLife*(result.applied?result.multiplier:1)
+      fatigue += row.stimulus * 2 ** (-hours/decayHours)
+      contributions.push({stimulus:row.stimulus,decayHours,earliest:row.earliest ?? row.at,latest:row.latest ?? row.at})
       if (!lastTraining || row.at >= lastTraining.at) {
         lastTraining={day:row.day,at:row.at,hours:Math.round(hours*100)/100,accuracy:row.accuracy,
           role:row.primary?'主要':'辅助',calibration:result.multiplier}
@@ -170,5 +173,19 @@ export function localTimeline(rows, invalidDays, {halfLife,caution,nowMs,cut90})
     previous={key:first.key,day:last.day,end:last.at,dose,clean,count:group.length}
   }
   if (lastTraining) delete lastTraining.at
-  return {fatigue,baselineFatigue,lastSession,lastTraining,personalization}
+  const value=(at,edge)=>contributions.reduce((sum,row)=>sum+row.stimulus*2**(-Math.max(0,at-row[edge])/HOUR/row.decayHours),0)
+  const crossing=edge=>{
+    if (value(nowMs,edge)<caution) return nowMs
+    let lo=nowMs,hi=nowMs+cfg.projectionDays*DAY
+    if (value(hi,edge)>=caution) return null
+    while(hi-lo>60000) {
+      const mid=(lo+hi)/2
+      if (value(mid,edge)>=caution) lo=mid
+      else hi=mid
+    }
+    return hi
+  }
+  const forecast={lower:value(nowMs,'earliest'),upper:value(nowMs,'latest'),
+    earliestMs:crossing('earliest'),latestMs:crossing('latest')}
+  return {fatigue,baselineFatigue,lastSession,lastTraining,personalization,forecast}
 }

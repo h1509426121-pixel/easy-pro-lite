@@ -36,7 +36,12 @@ function hasIndexedDB() {
 }
 
 function openHealthDb() {
-  if (!hasIndexedDB()) return Promise.resolve(null)
+  if (!hasIndexedDB()) {
+    // Memory is deliberately a test/non-browser adapter, never a silent
+    // substitute for durable health storage on a user's phone.
+    return typeof globalThis.document==='undefined' ? Promise.resolve(null)
+      : Promise.reject(new Error('健康存储不可用'))
+  }
   return new Promise((resolve, reject) => {
     let request
     try {
@@ -61,22 +66,32 @@ function openHealthDb() {
         }
       }
     }
-    request.onsuccess = () => resolve(request.result)
+    let blocked=false
+    request.onblocked=()=>{blocked=true;reject(new Error('健康存储被占用'))}
+    request.onsuccess = () => {if(blocked)request.result.close();else resolve(request.result)}
     request.onerror = () => reject(request.error || new Error('无法打开健康数据库'))
   })
 }
 
 async function withStore(storeName, mode, run) {
-  const db = await openHealthDb().catch(() => null)
+  const db = await openHealthDb()
   if (!db) return run(null, memoryDb[storeName])
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, mode)
-    const store = tx.objectStore(storeName)
-    let result
-    Promise.resolve(run(store, null)).then(val => { result = val }).catch(reject)
-    tx.oncomplete = () => { db.close(); resolve(result) }
-    tx.onerror = () => { db.close(); reject(tx.error || new Error('健康数据库读写失败')) }
-    tx.onabort = () => { db.close(); reject(tx.error || new Error('健康数据库事务取消')) }
+    let tx
+    try {tx=db.transaction(storeName,mode)}
+    catch(error){db.close();reject(error);return}
+    const store=tx.objectStore(storeName)
+    let result,completed=false,finished=false
+    const settle=()=>{if(completed&&finished){db.close();resolve(result)}}
+    const fail=error=>{db.close();reject(error||new Error('健康数据库读写失败'))}
+    tx.oncomplete=()=>{completed=true;settle()}
+    tx.onerror=()=>fail(tx.error)
+    tx.onabort=()=>fail(tx.error||new Error('健康数据库事务取消'))
+    const abort=error=>{try{tx.abort()}catch{};fail(error)}
+    // Queue IndexedDB requests while the transaction is active; do not defer
+    // the initial operation to a microtask (notably fragile in WebKit).
+    try {Promise.resolve(run(store,null)).then(value=>{result=value;finished=true;settle()}).catch(abort)}
+    catch(error){abort(error)}
   })
 }
 
@@ -104,14 +119,34 @@ const deleteByKey = (store, mem, key) => {
 // ---------- Health records + streaming batch writes ----------
 
 /** Flush one streaming batch straight into IndexedDB (does NOT reload entire DB per batch!). */
-export async function putHealthBatch(profileId, batch) {
-  if (!profileId || !Array.isArray(batch) || !batch.length) return { written: 0 }
-  const mine = batch.filter(r => r && r.profileId === profileId && r.id)
-  if (!mine.length) return { written: 0 }
-  await withStore('records', 'readwrite', (store, mem) => {
-    for (const row of mine) putRow(store, mem, row, 'id')
+export async function putHealthBatch(profileId,batch,{preserveExisting=false}={}) {
+  if(!profileId||!Array.isArray(batch)||!batch.length)return {written:0}
+  const mine=batch.filter(r=>r&&r.profileId===profileId&&r.id)
+  if(!mine.length)return {written:0}
+  if(!preserveExisting) {
+    await withStore('records','readwrite',(store,mem)=>{for(const row of mine)putRow(store,mem,row,'id')})
+    return {written:mine.length}
+  }
+  // Each import owns a new source. Keep existing ids unchanged so a failed
+  // reimport can roll back only the current attempt, not the prior archive.
+  return withStore('records','readwrite',(store,mem)=>{
+    const unique=[...new Map(mine.map(row=>[row.id,row])).values()]
+    let written=0
+    if(!store) {
+      for(const row of unique)if(!mem.has(row.id)){mem.set(row.id,row);written++}
+      return {written,duplicate:mine.length-written}
+    }
+    return Promise.all(unique.map(row=>new Promise((resolve,reject)=>{
+      const req=store.get(row.id)
+      req.onerror=()=>reject(req.error)
+      req.onsuccess=()=>{
+        if(req.result){resolve();return}
+        const put=store.add(row)
+        put.onsuccess=()=>{written++;resolve()}
+        put.onerror=()=>reject(put.error)
+      }
+    }))).then(()=>({written,duplicate:mine.length-written}))
   })
-  return { written: mine.length }
 }
 
 /** Save import metadata and refresh cached daily aggregates for the profile. */
@@ -205,13 +240,43 @@ export async function listDailyAggregates(profileId) {
 
 // ---------- Subjective daily recovery check-ins ----------
 
-export async function saveDailyRecovery(profileId, day, patch) {
+// Read and merge in one readwrite transaction. Separate reads followed by
+// writes lose other feedback when two tabs update the same day concurrently.
+async function updateDailyRecovery(profileId, day, update) {
   if (!profileId || !day) return null
   const key = `${profileId}:${day}`
-  const existing = (await listDailyRecovery(profileId)).find(r => r.day === day) || {}
-  const row = { ...existing, ...patch, key, profileId, day, updatedAt: new Date().toISOString() }
-  await withStore('recovery', 'readwrite', (store, mem) => putRow(store, mem, row, 'key'))
-  return row
+  const makeRow = existing => ({ ...existing, ...update(existing || {}), key, profileId, day, updatedAt: new Date().toISOString() })
+  return withStore('recovery', 'readwrite', (store, mem) => {
+    if (!store) {
+      const row=makeRow(mem.get(key))
+      mem.set(key,row)
+      return row
+    }
+    return new Promise((resolve,reject)=>{
+      const request=store.get(key)
+      request.onerror=()=>reject(request.error)
+      request.onsuccess=()=>{
+        try {
+          const row=makeRow(request.result)
+          const put=store.put(row)
+          put.onsuccess=()=>resolve(row)
+          put.onerror=()=>reject(put.error)
+        } catch(error) {reject(error)}
+      }
+    })
+  })
+}
+export async function saveDailyRecovery(profileId, day, patch) {
+  return updateDailyRecovery(profileId,day,()=>patch)
+}
+// A single muscle toggle must merge the persisted map, not a stale UI snapshot.
+export async function saveLocalDiscomfort(profileId,day,muscle,value) {
+  return updateDailyRecovery(profileId,day,existing=>{
+    const localDiscomfort={...existing.localDiscomfort}
+    if(value) localDiscomfort[muscle]=true
+    else delete localDiscomfort[muscle]
+    return {localDiscomfort}
+  })
 }
 
 export async function listDailyRecovery(profileId) {

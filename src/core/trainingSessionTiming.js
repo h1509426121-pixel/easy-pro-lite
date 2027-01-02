@@ -58,6 +58,45 @@ export function setTimeInfo(set) {
   return { iso: null, ms: null, accuracy: 'unknown', source: 'missing' }
 }
 
+// Recovery only: timestamps captured during live logging are estimates of
+// exercise time, not precise measurements. For old estimated/backfilled
+// dates, use the entire recorded local calendar day (including DST).
+const recordedDayBounds = new Map()
+export function recoveryTimeBounds(set, time, nowMs) {
+  if (time.accuracy === 'exact' && time.ms !== null)
+    return {earliest:time.ms,latest:time.ms}
+  let tz = set.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone
+  try {new Intl.DateTimeFormat('en',{timeZone:tz})} catch {tz=Intl.DateTimeFormat().resolvedOptions().timeZone}
+  const cacheKey = JSON.stringify([set.day,tz])
+  let bounds=recordedDayBounds.get(cacheKey)
+  if (!bounds) {
+    const base=Date.parse(set.day+'T00:00:00Z')
+    const formatters=new Map()
+    const dayAt=ms=>calendarDayOfInstant(new Date(ms).toISOString(),tz,formatters)
+    const first=after=>{
+      let lo=base-36*3600000,hi=base+60*3600000
+      while(hi-lo>1000) {
+        const mid=Math.floor((lo+hi)/2)
+        const day=dayAt(mid)
+        if (day > set.day || (!after && day===set.day)) hi=mid
+        else lo=mid
+      }
+      return Math.ceil(hi/1000)*1000
+    }
+    bounds={earliest:first(false),latest:first(true)-1}
+    if (recordedDayBounds.size>=1024) recordedDayBounds.clear()
+    recordedDayBounds.set(cacheKey,bounds)
+  }
+  // Explicit performedAt from live logging is a more useful anchor than a
+  // historical createdAt. Allow an hour either side as a conservative product
+  // approximation, not a measured error bar; old saved timestamps get no such
+  // precision. Never place the latest possible training after now.
+  const live=time.ms!==null && time.source==='performedAt' && ['live','buddy'].includes(set.recordSource)
+  const earliest=live?Math.max(bounds.earliest,time.ms-3600000):bounds.earliest
+  const latest=live?Math.min(bounds.latest,time.ms+3600000):bounds.latest
+  return {earliest:Math.min(earliest,nowMs),latest:Math.min(latest,nowMs)}
+}
+
 function median(values) {
   if (!values.length) return null
   const sorted = [...values].sort((a, b) => a - b)

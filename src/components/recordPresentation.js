@@ -5,7 +5,7 @@ import { loadContextLabel, equipmentContextKey } from '../core/loadContext.js'
 import { orderedSetOrdinals } from '../core/setReference.js'
 import { groupTrainingSessions, setTimeInfo } from '../core/trainingSessionTiming.js'
 import { normalizeWeightUnit } from '../core/trainingMetricsMeta.js'
-import { movementHistoryGroups } from '../core/growth.js'
+import { growthKey, movementHistoryGroups } from '../core/growth.js'
 
 export const displayNumber = value => Number.isFinite(value) ? String(Number(value.toPrecision(12))) : '—'
 export function dayRangeText(min,max) {
@@ -118,3 +118,56 @@ export function trendHistoryGroups(rows, profileId, today) {
 }
 
 export const trendRowsForUnit = (rows,set) => rows.filter(row => recordWeightUnit(row) === recordWeightUnit(set))
+
+// Recovery comparisons must not combine raw-weight streams after the user
+// changes gyms or verifies a different bar/resistance/plate convention.
+// Keep the general DataPage/GrowthList grouping untouched.
+export function recoveryContextKey(set) {
+  const snap=set?.loadSnapshot
+  return JSON.stringify([growthKey(set),set.gymId||'',snap ? [
+    snap.equipmentCategory,snap.manufacturer,snap.model,snap.barWeightKg,snap.baseWeightKg,
+    snap.startingResistanceKg,snap.weightUnit,snap.isPerSide,!!snap.isAssisted,!!snap.loadVerified,snap.loadContextVersion
+  ] : null])
+}
+export function recoveryTrendGroups(rows,profileId,today) {
+  const buckets=new Map()
+  for (const row of rows) {
+    if(row.deleted)continue
+    const key=recoveryContextKey(row)
+    if(!buckets.has(key))buckets.set(key,[])
+    buckets.get(key).push(row)
+  }
+  return [...buckets.values()].flatMap(group=>movementHistoryGroups(group,profileId,today)).sort((a,b)=>b.day.localeCompare(a.day))
+}
+export function recoveryTrendRows(rows,set) {
+  const key=recoveryContextKey(set)
+  return rows.filter(row=>!row.deleted&&recoveryContextKey(row)===key)
+}
+export function recoveryMovementLabels(rows,movements) {
+  const labels=movementListLabels(rows,movements,{distinguishUnit:true})
+  const groups=new Map()
+  labels.forEach((entry,i)=>{
+    const key=JSON.stringify([entry.name,entry.context])
+    if(!groups.has(key))groups.set(key,[])
+    groups.get(key).push(i)
+  })
+  for(const indexes of groups.values()){
+    if(indexes.length<2)continue
+    const conditions=indexes.map(i=>{
+      const s=rows[i].loadSnapshot
+      if(!s)return '规格未记录'
+      return [
+        Number.isFinite(s.barWeightKg)?'杆重 '+displayNumber(s.barWeightKg)+' kg':'',
+        Number.isFinite(s.baseWeightKg)?'基础 '+displayNumber(s.baseWeightKg)+' kg':'',
+        Number.isFinite(s.startingResistanceKg)?'起始阻力 '+displayNumber(s.startingResistanceKg)+' kg':'',
+        s.model||'',typeof s.isPerSide==='boolean'?(s.isPerSide?'每侧挂片':'总挂片'):'',
+        !s.loadVerified?'规格未核实':''
+      ].filter(Boolean).join(' · ')||'器械规格'
+    })
+    indexes.forEach((i,j)=>{
+      const detail=conditions[j]+(conditions.filter(v=>v===conditions[j]).length>1?' · 条件 '+(j+1):'')
+      labels[i]={...labels[i],conditionLabel:detail,context:[labels[i].context,detail].filter(Boolean).join(' · ')}
+    })
+  }
+  return labels
+}

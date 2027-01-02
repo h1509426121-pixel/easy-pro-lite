@@ -12,6 +12,8 @@ import {
   finalizeHealthImport,
   loadProfileHealthBundle,
   putHealthBatch,
+  saveLocalDiscomfort,
+  saveMovementMuscles,
 } from '../core/healthStore.js'
 import { healthConnectBridgeStatus } from '../core/healthConnectBridge.js'
 import { importHealthFileChunked } from '../core/miFitnessImporter.js'
@@ -19,11 +21,11 @@ import { HEALTH_PARSER_VERSION, buildHealthBaselines, isAnomalyRecord } from '..
 import { exportHealthBackup, parseAndVerifyHealthBackup, restoreHealthBackup } from '../core/healthBackup.js'
 import {
   analyzeMuscleRecovery,
-  analyzeTrainingLoad,
 } from '../core/analyticsEngine.js'
 import { buildAiAnalysisSummary, buildAiExportJson, buildAiExportTables } from '../core/aiExport.js'
 import { useStore } from '../state/StoreContext.jsx'
 import Icon from './Icon.jsx'
+import { canonicalMovementId } from '../core/movements.js'
 import MuscleReadiness from './MuscleReadiness.jsx'
 import { Sheet } from './Sheet.jsx'
 import { showToast } from './toast.js'
@@ -57,23 +59,25 @@ function downloadTextFile(filename, content, mime = 'application/json;charset=ut
   }
 }
 
-export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
+export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOpenChart, onOpenSet }) {
   const { document, profile } = useStore()
   const [nowMs,setNowMs] = useState(Date.now)
   const today = localDate(new Date(nowMs))
   useEffect(() => {
     if (!open) return
     const update = () => setNowMs(Date.now())
+    const refresh = () => {update();setRefreshTick(t=>t+1)}
+    const visible = () => {if(globalThis.document.visibilityState==='visible') refresh()}
     update()
     const timer = setInterval(update, 60000)
-    window.addEventListener('focus', update)
-    globalThis.document.addEventListener('visibilitychange', update)
-    globalThis.document.addEventListener('resume', update)
+    window.addEventListener('focus', refresh)
+    globalThis.document.addEventListener('visibilitychange', visible)
+    globalThis.document.addEventListener('resume', refresh)
     return () => {
       clearInterval(timer)
-      window.removeEventListener('focus', update)
-      globalThis.document.removeEventListener('visibilitychange', update)
-      globalThis.document.removeEventListener('resume', update)
+      window.removeEventListener('focus', refresh)
+      globalThis.document.removeEventListener('visibilitychange', visible)
+      globalThis.document.removeEventListener('resume', refresh)
     }
   }, [open, document.sets, profile.id])
   const activeProfileRef = useRef(profile.id)
@@ -81,8 +85,13 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
   const importAbortRef = useRef(null)
 
   const [loadedBundle, setBundle] = useState(null)
-  const bundle = loadedBundle?.profileId === profile.id ? loadedBundle : null
   const [refreshTick, setRefreshTick] = useState(0)
+  const scope=JSON.stringify([profile.id,today,refreshTick])
+  const bundle = loadedBundle?.scope === scope ? loadedBundle : null
+  const [loadError,setLoadError]=useState(null)
+  const [feedbackBusy,setFeedbackBusy]=useState(false)
+  const [feedbackError,setFeedbackError]=useState('')
+  const feedbackRequest=useRef(0)
   const [importing, setImporting] = useState(false)
   const [progress, setProgress] = useState(null)
   const [importSummary, setImportSummary] = useState(null)
@@ -97,10 +106,10 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const summaryTextarea = useRef(null)
   const copyRequestRef = useRef(0)
-  const summaryScope = JSON.stringify([profile.id, range, anonymize, includeNotes])
+  const summaryScope = JSON.stringify([scope, mode, open, range, anonymize, includeNotes])
   const summaryScopeRef = useRef(summaryScope)
   summaryScopeRef.current = summaryScope
-  const summaryPreview = summaryResult?.scope === summaryScope ? summaryResult : null
+  const summaryPreview = bundle && summaryResult?.scope === summaryScope ? summaryResult : null
   const clearSummary = () => {
     copyRequestRef.current += 1
     setSummaryResult(null)
@@ -122,6 +131,11 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
       importAbortRef.current = null
     }
     setBundle(null)
+    setLoadError(null)
+    feedbackRequest.current++
+    setFeedbackBusy(false)
+    setFeedbackError('')
+    setImporting(false)
     setImportSummary(null)
     setImportError('')
     setProgress(null)
@@ -136,20 +150,21 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
     if (!open) return
     let alive = true
     const requestedProfile = profile.id
+    setLoadError(null)
     loadProfileHealthBundle(requestedProfile)
       .then(data => {
-        if (alive && activeProfileRef.current === requestedProfile) setBundle({ ...data, profileId:requestedProfile })
+        if (alive && activeProfileRef.current === requestedProfile) setBundle({ ...data, profileId:requestedProfile, scope })
       })
       .catch(() => {
-        if (alive && activeProfileRef.current === requestedProfile) setBundle(null)
+        if (alive && activeProfileRef.current === requestedProfile) {setBundle(null);setLoadError(scope)}
       })
     return () => { alive = false }
-  }, [open, profile.id, refreshTick])
+  }, [open, profile.id, scope])
 
+  useLayoutEffect(()=>{if(!open)setBundle(null)},[open])
   const hcStatus = useMemo(() => healthConnectBridgeStatus(), [open])
   const myRecords = useMemo(() => (bundle?.records || []).filter(r => r?.profileId === profile.id), [bundle?.records, profile.id])
   const mySets = useMemo(() => (document.sets || []).filter(s => s?.profileId === profile.id && s.day <= today), [document.sets, profile.id, today])
-  const load = useMemo(() => analyzeTrainingLoad(mySets, { profileId: profile.id, today, sessionOverrides: bundle?.sessionOverrides }), [mySets, profile.id, today, bundle?.sessionOverrides])
   const baselines = useMemo(() => buildHealthBaselines(myRecords, { profileId: profile.id, today, days: 28 }), [myRecords, profile.id, today])
   const referenceRows = useMemo(() => healthReferenceRows(baselines, today), [baselines, today])
   const unavailableHealthCount = useMemo(() => myRecords.filter(row =>
@@ -157,15 +172,35 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
     (['steps','weight','sleep','resting_heart_rate','hrv'].includes(row.kind) || row.kind === 'body_comp' && row.metricType === 'weight') &&
     (isAnomalyRecord(row) || !Number.isFinite(row.normalizedValue))
   ).length, [myRecords, baselines.startDay, baselines.endDay])
-  const recovery = useMemo(() => analyzeMuscleRecovery(mySets, {
+  const recovery = useMemo(() => bundle && mode === 'recovery' ? analyzeMuscleRecovery(mySets, {
     profileId: profile.id, today, nowMs, sessionOverrides: bundle?.sessionOverrides, dailyRecovery: bundle?.recovery || [],
     healthSummary: {
       hrvByType: baselines.hrvByType,
       sleepDeltaMinutes: baselines.sleepDeltaMinutes,
       rhrDeltaBpm: baselines.restingHeartRate?.delta7VsBaseline ?? null,
     },
-    overrides: bundle?.movementMuscles,
-  }), [mySets, profile.id, today, nowMs, bundle?.sessionOverrides, bundle?.recovery, baselines, bundle?.movementMuscles])
+    overrides: bundle?.movementMuscles, includeRecordDetails:true,
+  }) : null, [mySets, profile.id, today, nowMs, bundle, baselines, mode])
+  const recordDiscomfort=async(muscle,value)=>{
+    if (!bundle || feedbackBusy) return
+    const owner=profile.id, day=today, request=++feedbackRequest.current
+    setFeedbackBusy(true);setFeedbackError('')
+    try {
+      const saved=await saveLocalDiscomfort(owner,day,muscle,value)
+      if(activeProfileRef.current===owner && feedbackRequest.current===request)
+        setBundle(prev=>prev?.profileId===owner?{...prev,recovery:[saved,...prev.recovery.filter(r=>r.day!==day)]}:prev)
+    } catch {
+      if(activeProfileRef.current===owner && feedbackRequest.current===request)setFeedbackError('未能保存不适反馈，请重试。')
+    } finally {
+      if(activeProfileRef.current===owner && feedbackRequest.current===request)setFeedbackBusy(false)
+    }
+  }
+  const mapMovement=async(set,mapping)=>{
+    if(!bundle||set.profileId!==profile.id)throw Error('档案已切换')
+    const owner=profile.id,id=canonicalMovementId(set.movementId)
+    await saveMovementMuscles(owner,id,mapping)
+    if(activeProfileRef.current===owner)setBundle(prev=>prev?.profileId===owner?{...prev,movementMuscles:{...prev.movementMuscles,[id]:mapping}}:prev)
+  }
   const outdatedBatches = (bundle?.imports || []).filter(imp => imp.format?.startsWith('mi_') && imp.parserVersion !== HEALTH_PARSER_VERSION)
 
   const handleFile = async (event) => {
@@ -179,34 +214,37 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
     setImportSummary(null)
     setImporting(true)
     setProgress({ ratio: 0, rowsParsed: 0, records: 0 })
-    let batchSourceId = ''
+    let batchSourceId = 'import-attempt:'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random())
     let writtenTotal = 0
+    let duplicateTotal = 0
+    const current=()=>activeProfileRef.current===targetProfile && importAbortRef.current===ctrl && !ctrl.signal.aborted
     try {
       const parsed = await importHealthFileChunked(file, {
         profileId: targetProfile,
         signal: ctrl.signal,
         onProgress: info => {
-          if (activeProfileRef.current === targetProfile) setProgress(info)
+          if (current()) setProgress(info)
         },
         onBatch: async (batch) => {
-          if (activeProfileRef.current !== targetProfile || ctrl.signal.aborted) return
-          if (!batchSourceId && batch[0]?.sourceId) batchSourceId = batch[0].sourceId
-          const res = await putHealthBatch(targetProfile, batch)
+          if (!current()) throw Error('导入已取消')
+          const res = await putHealthBatch(targetProfile, batch.map(row=>({...row,sourceId:batchSourceId})), {preserveExisting:true})
           writtenTotal += res.written
+          duplicateTotal += res.duplicate||0
         },
       })
-      if (activeProfileRef.current !== targetProfile) {
-        if (batchSourceId) await deleteHealthImportSource(targetProfile, batchSourceId).catch(() => {})
+      if (!current()) {
+        if (writtenTotal) await deleteHealthImportSource(targetProfile, batchSourceId).catch(() => {})
+        if(activeProfileRef.current===targetProfile && importAbortRef.current===ctrl)setImportError('已取消导入。')
         return
       }
       if (!parsed.ok) {
-        if (batchSourceId) await deleteHealthImportSource(targetProfile, batchSourceId).catch(() => {})
-        setImportError(healthImportError(parsed))
-      } else if ((parsed.flushedCount || writtenTotal) === 0 && !parsed.records?.length) {
-        setImportError('没有可导入的健康记录，请检查文件内容。')
+        if (writtenTotal) await deleteHealthImportSource(targetProfile, batchSourceId).catch(() => {})
+        if(current())setImportError(healthImportError(parsed))
+      } else if (writtenTotal === 0) {
+        if(current())setImportError(duplicateTotal?'没有新增记录，原记录已保留。':'没有可导入的健康记录，请检查文件内容。')
       } else {
         await finalizeHealthImport(targetProfile, {
-          sourceId: parsed.sourceId,
+          sourceId: batchSourceId,
           fileName: parsed.fileName,
           format: parsed.format,
           parserVersion: parsed.parserVersion || HEALTH_PARSER_VERSION,
@@ -215,15 +253,19 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
           dateRange: parsed.dateRange,
           importedAt: new Date().toISOString(),
         })
-        setImportSummary({ ...parsed, writtenTotal: parsed.flushedCount || writtenTotal })
+        if(!current()) {
+          await deleteHealthImportSource(targetProfile,batchSourceId).catch(()=>{})
+          return
+        }
+        setImportSummary({ ...parsed, writtenTotal })
         setRefreshTick(t => t + 1)
       }
     } catch (error) {
-      if (batchSourceId) await deleteHealthImportSource(targetProfile, batchSourceId).catch(() => {})
-      if (activeProfileRef.current === targetProfile) setImportError('导入失败，请检查文件后重试。')
+      if (writtenTotal) await deleteHealthImportSource(targetProfile, batchSourceId).catch(() => {})
+      if (current()) setImportError('导入失败，未能完整保存，请重试。')
+      else if(activeProfileRef.current===targetProfile && importAbortRef.current===ctrl) setImportError('已取消导入。')
     } finally {
-      if (importAbortRef.current === ctrl) importAbortRef.current = null
-      if (activeProfileRef.current === targetProfile) setImporting(false)
+      if (importAbortRef.current === ctrl) {importAbortRef.current = null;if(activeProfileRef.current===targetProfile)setImporting(false)}
     }
   }
 
@@ -232,9 +274,15 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
   }
 
   const removeSource = async (sourceId) => {
-    const count = await deleteHealthImportSource(profile.id, sourceId)
-    showToast(`已移除该来源 ${count} 条数据`)
-    setRefreshTick(t => t + 1)
+    const targetProfile=profile.id
+    try {
+      const count = await deleteHealthImportSource(targetProfile, sourceId)
+      if(activeProfileRef.current!==targetProfile) return
+      showToast(`已移除该来源 ${count} 条数据`)
+      setRefreshTick(t => t + 1)
+    } catch {
+      if(activeProfileRef.current===targetProfile) showToast('移除失败，请重试')
+    }
   }
 
   const doExportHealthBackup = async () => {
@@ -284,6 +332,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
 
   const exportOpts = { document, profile, healthBundle: bundle, today, range, anonymize, includeNotes }
   const copySummary = async () => {
+    if(!bundle) return
     clearSummary()
     const requestId = copyRequestRef.current
     const text = buildAiAnalysisSummary(exportOpts)
@@ -297,12 +346,14 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
     setSummaryVisible(!copied)
   }
   const exportJson = (includeRaw = false) => {
+    if(!bundle) return
     const content = buildAiExportJson({ ...exportOpts, includeRaw })
     const name = `easy-pro-ai-${range}${includeRaw ? '-raw' : ''}-${today}.json`
     if (downloadTextFile(name, content)) showToast('已导出分析文件')
     else showToast('当前环境不支持直接下载文件')
   }
   const exportTables = () => {
+    if(!bundle) return
     const tables = buildAiExportTables({ ...exportOpts, includeRaw: false })
     const content = JSON.stringify({ format: 'easy-pro-ai-tables-v2', exportedAt: new Date().toISOString(), files: tables }, null, 2)
     const name = `easy-pro-ai-tables-${range}-${today}.json`
@@ -320,13 +371,20 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
       </header>
 
       <div className="sheet-body">
-        {mode === 'recovery' && (
-          <MuscleReadiness key={profile.id} report={recovery} today={today}
+        {mode === 'recovery' && (recovery ? (
+          <MuscleReadiness key={profile.id} report={recovery} today={today} sets={mySets}
+            movements={document.movements} overrides={bundle.movementMuscles}
+            onOpenChart={onOpenChart} onEditRecord={onOpenSet?set=>onOpenSet({editId:set.id,profileId:profile.id}):undefined}
+            onMapMovement={mapMovement} onDiscomfort={recordDiscomfort} busy={feedbackBusy} feedbackError={feedbackError}
             trainingSummary={<dl className="mr-training-summary">
-              <div><dt>近7天训练</dt><dd>{load.recordedSetsLast7d} 组</dd></div>
-              <div><dt>近28天周均</dt><dd>{load.weeklyAvgSets28d} 组</dd></div>
+              <div><dt>近7天完整记录</dt><dd>{recovery.recorded7d} 组</dd></div>
+              <div><dt>近7天纳入估算</dt><dd>{recovery.estimated7d} 组</dd></div>
+              <div><dt>近28天每周平均记录</dt><dd>{recovery.recorded28d/4} 组</dd></div>
+              <div><dt>近28天每周平均估算组</dt><dd>{recovery.estimated28d/4} 组</dd></div>
             </dl>}/>
-        )}
+        ) : loadError===scope? <section role="alert" className="health-section"><p>健康数据读取失败，暂不显示恢复建议。</p><button className="btn" onClick={()=>setRefreshTick(t=>t+1)}>重试</button></section>
+          : <p className="t-sub" role="status">正在读取健康数据…</p>)}
+        {mode !== 'recovery' && loadError===scope&&<p className="error" role="alert">健康数据读取失败，请重试。<button className="text-btn" onClick={()=>setRefreshTick(t=>t+1)}>重试</button></p>}
 
         {mode === 'import' && (
           <>
@@ -433,6 +491,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
 
         {mode === 'export' && (
           <>
+            {!bundle&&loadError!==scope&&<p className="t-sub" role="status">正在读取健康数据…</p>}
             <section className="health-section">
               <div className="health-range-row" role="group" aria-label="导出时间范围">
                 {RANGES.map(r => (
@@ -456,12 +515,12 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose }) {
 
             <section className="health-section">
               <div className="health-actions">
-                <button type="button" className="btn btn-primary" onClick={copySummary}>复制分析摘要</button>
-                <button type="button" className="btn btn-ghost" onClick={() => exportJson(false)}>导出分析文件</button>
+                <button type="button" className="btn btn-primary" disabled={!bundle} onClick={copySummary}>复制分析摘要</button>
+                <button type="button" className="btn btn-ghost" disabled={!bundle} onClick={() => exportJson(false)}>导出分析文件</button>
               </div>
               <details className="more"><summary>高级导出<Icon name="chevronDown" size={14}/></summary>
-                <div className="health-actions"><button type="button" className="btn btn-ghost" onClick={exportTables}>导出分表</button>
-                <button type="button" className="btn btn-ghost" onClick={() => exportJson(true)}>完整研究数据（含分时）</button></div>
+                <div className="health-actions"><button type="button" className="btn btn-ghost" disabled={!bundle} onClick={exportTables}>导出分表</button>
+                <button type="button" className="btn btn-ghost" disabled={!bundle} onClick={() => exportJson(true)}>完整研究数据（含分时）</button></div>
               </details>
               {summaryPreview && (
                 <div className="health-summary-result">

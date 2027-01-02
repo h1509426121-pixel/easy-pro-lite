@@ -23,7 +23,7 @@ import LineChart from './LineChart.jsx'
 import MascotIllustration from './MascotIllustration.jsx'
 import MonthCalendar, { MonthNavigation } from './MonthCalendar.jsx'
 import { Sheet } from './Sheet.jsx'
-import { movementContextText, movementListLabels, displayNumber, historyRecordRuns, historySetText, recordWeightUnit, rawWeightUnitLabel, trendRowsForUnit } from './recordPresentation.js'
+import { movementContextText, movementListLabels, displayNumber, historyRecordRuns, historySetText, recordWeightUnit, rawWeightUnitLabel, trendRowsForUnit, recoveryTrendRows, recoveryContextKey } from './recordPresentation.js'
 import { BodyAnalysisPanel, HistoricalDayPanel, StrengthPerformancePanel } from './RecoveryAnalysisPanels.jsx'
 
 const bodyParts = (stat) =>
@@ -232,13 +232,17 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const unknownLoad = Boolean(chart && !comparableLoad(chart.set))
   const displayChartName = chart ? (['自定义动作','未命名动作',''].includes(movementName(chart.set.movementId, document.movements)) ? chart.set.movementName || movementName(chart.set.movementId, document.movements) : movementName(chart.set.movementId, document.movements)) : ''
   const comparisonBasis = comparison ? chart.basis ?? null : null
+  const chartContextRows = chartShown ? (chart.recoveryEntry?recoveryTrendRows(sets,chart.set):trendRowsForUnit(sets,chart.set)).filter(set=>
+    canonicalMovementId(set.movementId)===canonicalMovementId(chart.set.movementId) &&
+    set.mode===chartMode && equipmentContextKey(set)===equipmentContextKey(chart.set) &&
+    Boolean(set.perSide)===Boolean(chart.set.perSide) && set.day<=today && !set.deleted) : []
   const allChartPoints = chartShown
-    ? movementSeries(trendRowsForUnit(sets,chart.set), { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey, equipmentId: chart.set.equipmentId || '', loadContext: loadContextOf(chart.set), perSide: Boolean(chart.set.perSide), basis: comparisonBasis, eligibleOnly: Boolean(comparison), end: today, timed }).map((point) => ({
+    ? movementSeries(chartContextRows, { profileId: profile.id, movementId: chart.set.movementId, mode: chartMode, metric: chartKey, equipmentId: chart.set.equipmentId || '', loadContext: loadContextOf(chart.set), perSide: Boolean(chart.set.perSide), basis: comparisonBasis, eligibleOnly: Boolean(comparison), end: today, timed }).map((point) => ({
         day: point.day,
         label: listDate(point.day, today),
         value: point.value,
         unmarked: point.unmarked,
-        uncertain:point.uncertain,
+        uncertain:point.uncertain, warmup:point.warmup,
       }))
     : []
   // Uncertain daily readings remain inspectable, but must not stretch the
@@ -248,7 +252,7 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
   const chartPoints = verifiedChartPoints.length ? verifiedChartPoints : allChartPoints
   const chartUnit = chartKey === 'weight' ? weightUnit(chartMode, chartRawUnit) : chart && isDistance(chart.set.movementId) ? ' 米' : timed ? ' 秒' : chart?.set.perSide ? ' 次/侧' : ' 次'
   const otherModeCount = chartShown
-    ? sets.filter((set) => set.day <= today && canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && (set.mode !== chartMode || equipmentContextKey(set) !== equipmentContextKey(chart.set) || Boolean(set.perSide) !== Boolean(chart.set.perSide) || recordWeightUnit(set) !== chartRawUnit)).length
+    ? sets.filter((set) => !set.deleted && set.day <= today && canonicalMovementId(set.movementId) === canonicalMovementId(chart.set.movementId) && (set.mode !== chartMode || equipmentContextKey(set) !== equipmentContextKey(chart.set) || Boolean(set.perSide) !== Boolean(chart.set.perSide) || recordWeightUnit(set) !== chartRawUnit || (chart.recoveryEntry&&recoveryContextKey(set)!==recoveryContextKey(chart.set)))).length
     : 0
 
   const removeBody = (id) => {
@@ -450,18 +454,24 @@ export default function DataSheets({ layers, chart, onCloseChart, onOpenChart, o
             <button type="button" className="icon-btn" onClick={onCloseChart} aria-label="关闭"><Icon name="close" size={18} /></button>
           </header>
           <div className="sheet-body">
-            <p className="t-sub chart-context">{movementContextText(chart.set,{compact:true})}</p>
+            <p className="t-sub chart-context">{[movementContextText(chart.set,{compact:true}),chart.recoveryContextLabel].filter(Boolean).join(' · ')}</p>
             {canChartWeight && (
               <ChipGroup label="趋势指标" variant="segmented" value={chartKey} onPick={setWeightMetric}
                 items={[{ value: 'weight', label: chartMode === 'assisted' ? '助力' : '重量' }, { value: 'reps', label: isDistance(chart.set.movementId) ? '距离' : '次数' }]} />
             )}
             <LineChart points={chartPoints} connectPoints={!unknownLoad} unit={chartUnit} emptyText="可绘制的记录不足" />
             {/* 图上真有空心点才解释它是什么，别在正常的图下面挂一句用不上的说明。 */}
-            {chartPoints.some(point => point.unmarked || point.uncertain) && <p className="t-sub">{unknownLoad ? '未区分机器，' : '空心点待核对，'}仅供参考，不参与进步判断。</p>}
-            {pendingChartPoints.length > 0 && <details className="more"><summary>待核对记录 {pendingChartPoints.length} 条<Icon name="chevronDown" size={14}/></summary><ul className="record-list">{pendingChartPoints.map(point=><li className="record" key={point.day}><span className="t-sub">{point.label}</span><strong>{displayNumber(point.value)}{chartUnit}</strong></li>)}</ul></details>}
+            {chartPoints.some(point => point.unmarked || point.uncertain) && <p className="t-sub">{unknownLoad ? '未区分机器，' : '空心点为热身或待核对，'}仅供参考，不参与进步判断。</p>}
+            {pendingChartPoints.length > 0 && <details className="more"><summary>{pendingChartPoints.some(point=>point.warmup)?'未参与进步判断':'待核对记录'} {pendingChartPoints.length} 条<Icon name="chevronDown" size={14}/></summary><ul className="record-list">{pendingChartPoints.map(point=><li className="record" key={point.day}><span className="t-sub">{point.label}{point.warmup?' · 热身':''}</span><strong>{displayNumber(point.value)}{chartUnit}</strong></li>)}</ul></details>}
             {comparisonBasis !== null ? <p className="t-cap">{chartKey === 'reps' ? `同重量 ${comparisonBasis}${weightUnit(chartMode, chartRawUnit)}` : `同次数 ${comparisonBasis}${chart.set.perSide ? ' 次/侧' : ' 次'}`}</p> : chartPoints.length > 0 && <p className="t-cap">{chartKey === 'weight' ? (chartMode === 'assisted' ? '每日最少助力' : '每日最高重量') : timed ? '每日最长时长' : isDistance(chart.set.movementId) ? '每日最远距离' : canChartWeight ? '每日最多次数（重量可能不同）' : '每日最多次数'}</p>}
             {otherModeCount > 0 && <p className="t-sub">另有 {otherModeCount} 组不同条件的记录。</p>}
-            <StrengthPerformancePanel set={chart.set}/>
+            <StrengthPerformancePanel set={chart.set} recoveryEntry={chart.recoveryEntry}/>
+            {chart.recoveryEntry&&chartContextRows.length>0&&<details className="more"><summary>训练记录<Icon name="chevronDown" size={14}/></summary>
+              <ul className="record-list">{chartContextRows.slice().sort((a,b)=>b.day.localeCompare(a.day)).map(set=><li key={set.id}>
+                <button className="record" onClick={()=>onOpenSet({editId:set.id,profileId:profile.id})} aria-label={`编辑 ${set.day} ${historySetText(set)}`}>
+                  <span>{set.day}{set.setType==='warmup'?' · 热身':''}</span><strong>{historySetText(set)}</strong><Icon name="chevron" size={16}/>
+                </button></li>)}</ul>
+            </details>}
           </div>
         </Sheet>
       )}

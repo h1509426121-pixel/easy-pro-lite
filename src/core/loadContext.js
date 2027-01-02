@@ -5,7 +5,24 @@ import { canonicalMovementId } from './movements.js'
 
 // The original note is retained verbatim. An explicitly uncertain measurement
 // is useful history, but cannot become a verified load in a new record.
-export const hasUncertainLoadNote = row => /待确认|待补|估计|待核|回忆/.test(row?.note || '')
+export function hasUncertainLoadNote(row) {
+  // Missing measurements are handled structurally by isPendingTrainingSet.
+  // Old archives sometimes contain a standalone uncertainty marker; retain it,
+  // but do not interpret a note about sleep, food or mood as a load warning.
+  const note = typeof row?.note === 'string' ? row.note.trim() : ''
+  if (!note) return false
+  if (/^(?:待确认|待补|待核(?:对)?|估计|回忆(?:为)?)[。！!？?\s]*$/.test(note)) return true
+  const uncertain = '(?:待确认|待补|待核(?:对)?|估计|回忆|不确定)'
+  const measurement = '(?:重量|负重|计重(?:口径)?|次数|助力|时长|距离|\\d+(?:[.点]\\d+)?\\s*(?:kg|lb|公斤|千克|斤))'
+  // When the note estimates sleep, time of day, or food rather than a
+  // measurement, require explicit adjacency to a training field.
+  return note.split(/[，。；！？,;!\n]/).some(clause => {
+    if (/(睡|饮食|早餐|晚餐|心情|饭|体感|体重|身高|体脂|腰围|蛋白|饮水)/.test(clause)) {
+      return new RegExp(uncertain + '\\s*(?:这次|本组|实际)?(?:重量|负重|计重|次数|助力|时长|距离)|(?:重量|负重|计重(?:口径)?|次数|助力|时长|距离)\\s*(?:为|是|还)?'+uncertain,'i').test(clause)
+    }
+    return new RegExp(uncertain + '[^，。；！？,;!\\n]{0,14}' + measurement + '|' + measurement + '[^，。；！？,;!\\n]{0,14}' + uncertain, 'i').test(clause)
+  })
+}
 
 export const FREE_WEIGHT_CONTEXT = 'standard-free-weight'
 const BARBELL = new Set(['bench-press','barbell-curl','barbell-row','barbell-overhead-press','deadlift','barbell-squat','barbell-incline-press','barbell-hip-thrust','barbell-romanian-deadlift','barbell-decline-press','barbell-close-grip-press','barbell-skull-crusher','sumo-deadlift'])

@@ -34,14 +34,14 @@ describe('muscle readiness', () => {
     expect(get(report,'股四头肌')).toMatchObject({state:'unknown', fatigue:0})
     expect(analyze([]).items.every(m=>m.state==='unknown')).toBe(true)
   })
-  it('includes all valid archived types but excludes uncertain, incomplete, duplicate and unrelated rows', () => {
+  it('retains unknown archived types but excludes warmup, uncertain, incomplete, duplicate and unrelated rows', () => {
     const valid = work('one')
     const values = [valid, {...valid}, work(2,0,{setType:'warmup'}),work(3,0,{weight:null}),
       work(4,0,{setType:undefined}),work(5,0,{profileId:'b'}),work(6,0,{note:'估计'}),
       work(7,-2),work(8,0,{movementId:'custom:missing'})]
     const result = analyze(values)
-    expect(get(result)).toMatchObject({direct7d:3,state:'recovering',confidence:'low'})
-    expect(get(result).fatigue).toBe(chest([valid,work(2),work(4)]).fatigue)
+    expect(get(result)).toMatchObject({direct7d:2,observedDirect7d:4,state:'recovering',confidence:'low'})
+    expect(get(result).fatigue).toBe(chest([valid,work(4)]).fatigue)
     expect(result.unmappedSets).toBe(1)
     expect(get(result).dataGaps.join()).toContain('无法判断刺激')
     expect(chest(batch(6,{setType:undefined})).fatigue).toBe(chest(batch(6)).fatigue)
@@ -60,7 +60,8 @@ describe('muscle readiness', () => {
     const sets=batch(3,{rir:2},120)
     const regular=analyze(sets)
     const sleep=analyze(sets,0,{healthSummary:{sleepDeltaMinutes:-120,rhrDeltaBpm:7}})
-    expect(sleep.items).toEqual(regular.items)
+    expect(sleep.items.map(({advice,trial,...m})=>m)).toEqual(regular.items.map(({advice,trial,...m})=>m))
+    expect(get(sleep).trial.text).toContain('先轻量热身')
     expect(sleep.globalCues.length).toBe(2)
     const feedback=analyze(sets,0,{dailyRecovery:[
       {profileId:'b',day:day(noon),soreness:{胸:3}},
@@ -130,7 +131,8 @@ describe('prior comparable performances', () => {
     for (const [movementId,name] of [['preset:plank','腹直肌'],['preset:farmers-walk','前臂']]) {
       const load = reps => get(analyze(batch(3,{mode:'body',weight:null,movementId,reps})),name)
       expect(load(3).fatigue).toBeGreaterThan(0)
-      expect(load(3).fatigue).toBe(load(60).fatigue)
+      if(movementId==='preset:plank') expect(load(3).fatigue).toBeLessThan(load(60).fatigue)
+      else expect(load(3).fatigue).toBe(load(60).fatigue)
     }
   })
 })

@@ -770,6 +770,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
       {isMounted('healthData') && (
         <HealthDataSheet
           mode={healthMode}
+          onOpenChart={openChart} onOpenSet={openSet}
           open={isOpen('healthData')}
           onClose={() => close('healthData')}
         />

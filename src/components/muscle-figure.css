@@ -35,7 +35,7 @@
 .muscle-figure__area:focus-visible,
 .muscle-figure__area:active {
   stroke: var(--ink);
-  stroke-width: 3;
+  stroke-width: 2;
 }
 .muscle-figure__texture { pointer-events: none; }
 .muscle-figure__line {

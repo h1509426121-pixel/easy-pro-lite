@@ -114,7 +114,7 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
     if (point.uncertain) return []
     return `${index && !points[index-1].uncertain ? 'L' : 'M'}${xs[index].toFixed(1)} ${ys[index].toFixed(1)}`
   }).join(' ')
-  const lastText = `${round(points[last].value)}${unit}${points[last].uncertain?' · 待确认':''}`
+  const lastText = `${round(points[last].value)}${unit}${points[last].warmup?' · 热身':points[last].uncertain?' · 待确认':''}`
   const baseline = labelBaseline(xs, ys, lastText, plotLeft)
   // 标签被挤到折线上沿、离终点很远时，用一条细引线把它和终点连起来，免得被读成旁边那个峰的值。
   const detached = Math.abs(baseline - ys[last]) > 24
@@ -160,7 +160,7 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
   const chartLabel = connectPoints && path.includes('L') ? '趋势折线图' : '历史记录散点图'
   return (
     <>
-    <svg ref={chartRef} className="chart" viewBox={`0 0 ${WIDTH} ${chartHeight}`} role="img" tabIndex={0} aria-label={active ? `${chartLabel}，${active.label}：${round(active.value)}${unit}${active.uncertain?' · 待确认':''}` : `${chartLabel}，可滑动或使用左右方向键查看数据`}
+    <svg ref={chartRef} className="chart" viewBox={`0 0 ${WIDTH} ${chartHeight}`} role="img" tabIndex={0} aria-label={active ? `${chartLabel}，${active.label}：${round(active.value)}${unit}${active.warmup?' · 热身':active.uncertain?' · 待确认':''}` : `${chartLabel}，可滑动或使用左右方向键查看数据`}
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)} onPointerLeave={event => { if (!gesture.current?.moving) finish(event, true) }} onKeyDown={key}>
       <line className="chart-axis" x1={plotLeft} x2={WIDTH - PAD.right} y1={PAD.top + plotH} y2={PAD.top + plotH} />
       <line className="chart-axis" x1={plotLeft} x2={plotLeft} y1={PAD.top} y2={PAD.top + plotH} />
@@ -189,7 +189,7 @@ export default function LineChart({ points = [], unit = '', emptyText = '暂无�
         <circle className="chart-scrub-point" cx={xs[selected]} cy={ys[selected]} r="5" />
       </g>}
     </svg>
-    {active && <output className="chart-scrub-value" aria-hidden="true">{active.label} · {round(active.value)}{unit}{active.uncertain ? ' · 待确认' : ''}</output>}
+    {active && <output className="chart-scrub-value" aria-hidden="true">{active.label} · {round(active.value)}{unit}{active.warmup ? ' · 热身' : active.uncertain ? ' · 待确认' : ''}</output>}
     </>
   )
 }

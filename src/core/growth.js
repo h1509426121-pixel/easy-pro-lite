@@ -13,7 +13,7 @@ const UNWEIGHTED = ['body','bar']
 export function growthEligible(set, { timed = false } = {}) {
   return Boolean(
     set?.profileId && !isDistance(set.movementId) &&
-      set.movementId &&
+      set.movementId && set.setType !== 'warmup' && !set.deleted &&
       comparableLoad(set) &&
       !hasUncertainLoadNote(set) &&
       Number.isInteger(set.reps) &&
@@ -134,7 +134,7 @@ export function movementSeries(sets, { profileId, movementId, mode = '', metric 
   const target = canonicalMovementId(movementId)
   const byDay = new Map()
   sets.forEach((set, index) => {
-    if (!isDataDay(set.day) || (end && set.day > end)) return
+    if (set.deleted || !isDataDay(set.day) || (end && set.day > end)) return
     if (set.profileId !== profileId || canonicalMovementId(set.movementId) !== target) return
     if (mode && set.mode !== mode) return
     if (equipmentId !== undefined && (set.equipmentId || '') !== equipmentId) return
@@ -146,7 +146,7 @@ export function movementSeries(sets, { profileId, movementId, mode = '', metric 
     const usable = metric === 'weight' ? Number.isFinite(value) && value >= 0 : Number.isInteger(value) && value > 0
     if (!usable) return
     const complete = Number.isInteger(set.reps) && set.reps > 0 && (WEIGHTED.includes(set.mode) ? Number.isFinite(set.weight) && set.weight >= 0 : UNWEIGHTED.includes(set.mode) && (set.weight == null || set.weight === 0))
-    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !comparableLoad(set), setId: set.id, ...(!complete || hasUncertainLoadNote(set) ? {uncertain:true} : {}) }
+    const point = { index, day: set.day, value, mode: set.mode, equipmentId: set.equipmentId || '', unmarked: !comparableLoad(set), setId: set.id, ...(!complete || hasUncertainLoadNote(set) || set.setType === 'warmup' ? {uncertain:true} : {}), ...(set.setType === 'warmup' ? {warmup:true} : {}) }
     const current = byDay.get(set.day)
     if (!current) {
       byDay.set(set.day, point)
