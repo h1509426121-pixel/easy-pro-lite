@@ -35,12 +35,18 @@ try:
       assert row.evaluate("e=>parseFloat(getComputedStyle(e,'::after').borderTopLeftRadius)>0")
       if out:p.screenshot(path=str(Path(out)/f'backup-keyboard-{w}-{theme}.png'),animations='disabled')
       p.get_by_role('button',name='返回',exact=True).click();p.get_by_role('button',name='关于 Easy Pro',exact=False).click()
-      info=p.locator('.settings-data-info');expect(info).to_be_visible();info.locator('summary').click()
-      privacy=info.locator('.settings-data-content')
-      assert len(privacy.inner_text().replace('\n',''))<=100
+      # v1.2.14+ deliberately keeps About to the product name/version; the
+      # removed privacy disclosure was not part of the file-focus contract.
+      # Keep the navigation, compactness and correct version assertions.
+      import json
+      version=json.loads((Path(__file__).resolve().parents[1]/'package.json').read_text())['version']
+      about=p.get_by_role('dialog',name='设置')
+      expect(about.get_by_role('heading',name='关于 Easy Pro')).to_be_visible()
+      expect(about.get_by_text('v'+version,exact=True)).to_be_visible()
+      expect(about.locator('.settings-data-info')).to_have_count(0)
       assert not p.evaluate("document.documentElement.scrollWidth>innerWidth")
       if out:p.screenshot(path=str(Path(out)/f'about-{w}-{theme}.png'),animations='disabled')
       assert p.evaluate('k=>localStorage.getItem(k)',DB_KEY)==original
-      ctx.close();print(f'PASS {w} {theme}: touch no ring, keyboard intact rounded ring, About disclosure, records unchanged',flush=True)
+      ctx.close();print(f'PASS {w} {theme}: touch no ring, keyboard intact rounded ring, compact About version, records unchanged',flush=True)
     b.close()
 finally:server.shutdown();server.server_close()

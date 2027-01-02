@@ -1,3 +1,4 @@
+import FilePickerLabel from './FilePickerLabel.jsx'
 // Secondary bottom sheet (v2) for:
 // - recovery: muscle/joint localized clues, strict vs lenient counts, quality check center,
 //             historical day estimation + confirm/reject/undo, explainable rule-based advice
@@ -399,11 +400,11 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOp
               {outdatedBatches.length > 0 && (
                 <p className="error" role="status">有 {outdatedBatches.length} 份旧版导入记录，建议移除后重新导入，修正体重和步数统计。</p>
               )}
-              <label className="health-file-label">
+              <FilePickerLabel className="health-file-label">
                 <Icon name="plus" size={16} />
                 <span>{importing ? '正在导入…' : '选择文件'}</span>
                 <input type="file" accept=".csv,.json,.xlsx,.xls,.zip" disabled={importing} onChange={handleFile} />
-              </label>
+              </FilePickerLabel>
               {importing && progress && (
                 <>
                   <div className="health-progress"><i style={{ width: `${Math.min(100, Math.round((progress.ratio || 0) * 100))}%` }} /></div>
@@ -447,10 +448,10 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOp
               <p className="t-cap">仅含当前档案的健康数据与相关设置，不与搭子共享。</p>
               <div className="health-actions">
                 <button type="button" className="btn btn-ghost" onClick={doExportHealthBackup}>导出健康备份</button>
-                <label className="health-file-label">
+                <FilePickerLabel className="health-file-label">
                   <span>导入健康备份</span>
                   <input type="file" accept=".json" onChange={handleHealthBackupFile} />
-                </label>
+                </FilePickerLabel>
               </div>
               {backupMsg && <p className="error" role="alert">{backupMsg}</p>}
               {backupPreview?.ownerId === profile.id && (

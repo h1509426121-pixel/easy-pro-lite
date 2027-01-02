@@ -1,3 +1,4 @@
+import FilePickerLabel from './FilePickerLabel.jsx'
 import {useEffect,useRef,useState} from 'react'
 import {Sheet} from './Sheet.jsx'
 import Icon from './Icon.jsx'
@@ -127,7 +128,7 @@ function NutritionContent({open,onClose,scope,profile,document,device,access,ope
     <section className="nutrition-section nutrition-more"><details><summary>备注与备份</summary>
      <label className="nutrition-note"><span className="t-sub">备注（选填）</span><textarea maxLength={300} value={note??log.note} onChange={e=>setNote(e.target.value)} rows={2} placeholder="例如外食内容"/></label>
      {note!==null&&note!==log.note&&<button type="button" className="btn btn-ghost" disabled={busy} onClick={async()=>{if(await edit({note}))setNote(null)}}>保存备注</button>}
-     <div className="nutrition-backup-actions"><button type="button" className="btn btn-ghost" disabled={backupBusy} onClick={exportFile}>导出备份</button><label className="btn btn-ghost nutrition-file">恢复备份<input aria-label="恢复营养备份" type="file" accept=".json,application/json" disabled={backupBusy} onChange={importFile}/></label></div>
+     <div className="nutrition-backup-actions"><button type="button" className="btn btn-ghost" disabled={backupBusy} onClick={exportFile}>导出备份</button><FilePickerLabel className="btn btn-ghost nutrition-file">恢复备份<input aria-label="恢复营养备份" type="file" accept=".json,application/json" disabled={backupBusy} onChange={importFile}/></FilePickerLabel></div>
      {preview&&<div><p className="t-sub">{preview.count} 天营养记录，仅补充缺失日期。</p><button className="btn btn-primary" type="button" disabled={backupBusy} onClick={restore}>确认补充</button><button className="btn btn-ghost" disabled={backupBusy} onClick={()=>setPreview(null)}>取消</button></div>}
      {backupMsg&&<p className="t-cap" role="status">{backupMsg}</p>}{copyText&&<label className="nutrition-note"><span>手动复制备份</span><textarea aria-label="备份内容" readOnly rows={4} value={copyText} onFocus={e=>e.target.select()}/></label>}
      {access?.available?<><p className="t-cap">开启后同步当前本人档案的营养记录，不共享给搭子。</p><Toggle label="私人营养同步" checked={loaded.meta.enabled} onClick={()=>enableSync(!loaded.meta.enabled)}/>{loaded.meta.enabled&&<p className="t-cap" role="status">{access.status||'等待同步'}</p>}</>:<p className="t-cap">营养仅保存在本机当前档案，不共享。</p>}

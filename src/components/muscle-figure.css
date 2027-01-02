@@ -32,8 +32,7 @@
 .muscle-figure__area[data-state='recovering'] { fill: var(--mr-recovering, var(--accent)); }
 .muscle-figure__area[data-state='high'] { fill: var(--mr-high, #e86751); }
 .muscle-figure__area[aria-pressed='true'],
-.muscle-figure__area:focus-visible,
-.muscle-figure__area:active {
+.muscle-figure__area:focus-visible {
   stroke: var(--ink);
   stroke-width: 2;
 }

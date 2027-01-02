@@ -1,3 +1,4 @@
+import FilePickerLabel from './FilePickerLabel.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { nicknameError, previewFreshBackup } from '../core/freshOnboarding.js'
 import Icon from './Icon.jsx'
@@ -373,10 +374,10 @@ export default function FreshOnboarding({ onSubmit, onRestore, onRegister, onLog
       <p className="t-sub">仅恢复到本机，不会自动开启云同步。</p>
     </div>
     <section className="stack">
-      <label className="btn btn-ghost file-btn restore-file-choice">
+      <FilePickerLabel className="btn btn-ghost file-btn restore-file-choice">
         <span>{preview?'重选备份文件':'选择备份文件'}</span>
         <input type="file" aria-label="训练备份文件（JSON）" accept=".json,application/json" disabled={busy} onChange={readBackup}/>
-      </label>
+      </FilePickerLabel>
       {preview&&<div className="card stack" aria-live="polite">
         <p className="t-head">{preview.summary.profiles.length} 位训练人 · {preview.summary.sets} 组</p>
         <p className="t-sub" style={{overflowWrap:'anywhere'}}>{preview.summary.profiles.map(p=>p.name).join('、')}{preview.summary.movements>0&&` · ${preview.summary.movements} 个自定义动作`}</p>

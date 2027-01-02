@@ -205,7 +205,7 @@ describe('训练页', () => {
   it('动作行排版：保留原版字号、加号热区，组数分栏与管理栏触控独立', () => {
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
     expect(css).not.toContain('.add-set:active, .move-title, .move-detail:active')
-    expect(css).toContain('.add-set:active, .move-title:active, .move-detail:active')
+    expect(css).toContain('.add-set:active:not(:disabled), .move-title:active:not(:disabled), .move-detail:active:not(:disabled)')
     expect(css).not.toContain('.move-pin')
     expect(css).not.toContain('.move-more')
     expect(css).toContain('.move-heading { display: flex; align-items: center; gap: 2px;')
@@ -1525,7 +1525,7 @@ describe('强迫症级 UI 精修', () => {
     expect(settings.match(/className="list-row list-row--passive"/g)).toHaveLength(11)
     expect(settings).toContain('{buddyService?.offlineOwner&&<li><div className="list-row list-row--passive">')
     expect(settings).toContain('{!simple && formalAccount && !autoSync && <li><div className="list-row list-row--passive">')
-    expect(css).toContain('transition-duration: 70ms')
+    expect(css).toContain('@keyframes list-press-feedback { from { opacity: .65; } }')
   })
 
   it('地图：停稳后容器是真实缩放尺寸且不带 CSS scale()，手势中才叠相对 scale', () => {
@@ -1838,7 +1838,8 @@ describe('WebView 表现层轻量清理', () => {
   })
   it('管理栏与历史参考折叠栏沿用轻压反馈，禁用态与减少动态效果仍保留', () => {
     expect(css).toContain('.move-actions > button, .today-manage-toggle, .ref-bar > summary { transition: opacity 140ms var(--ease-out); }')
-    expect(css).toContain('.move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active { opacity: 0.65; transition-duration: 70ms; }')
+    expect(css).toContain('.move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active,')
+    expect(css).toMatch(/\.move-actions > button:active[\s\S]*?\{ animation: list-press-feedback 180ms var\(--ease-out\); \}/)
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
     expect(css).toContain('animation: none !important; transition: none !important;')
   })
@@ -1986,7 +1987,7 @@ describe('低风险微交互：局部视觉反馈', () => {
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
     for (const rule of [
       '.today-view .today-extra-actions > button { transition: opacity 170ms',
-      'transition-duration: 65ms',
+      'animation: list-press-feedback 180ms var(--ease-out)',
       '.tab .icon { transition: color 180ms',
       'color 125ms var(--ease-out), border-color 155ms',
       '.cal-cell::before { transition: background-color 140ms',

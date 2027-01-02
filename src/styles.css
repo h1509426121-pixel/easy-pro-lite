@@ -180,10 +180,9 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .icon { display: block; flex: none; }
 .is-picked { color: var(--ok); }
 
-/* 苹果式轻压反馈：去掉 0ms 硬闪的遮罩与图层抖动的微缩动画，按钮只做柔和透明度渐变，列表行使用有限时长的透明度反馈。 */
+/* 控件视觉状态过渡。按压反馈统一为下方有限时长动画，不改变选中态。 */
 .btn, .icon-btn, .chip, .segmented button, .text-tabs button, .tab, .step-btn, .day-date, .text-btn, .picker-btn, .cal-cell, .switch-pill, .add-set, .move-title, .move-detail { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out); }
-.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .segmented button:active, .text-tabs button:active, .tab:active, .step-btn:active:not(:disabled), .day-date:active, .text-btn:active:not(:disabled), .picker-btn:active, .cal-cell:active, .switch-pill:active, .add-set:active, .move-title:active, .move-detail:active { opacity: 0.65; transition-duration: 70ms; }
-/* 列表与器械入口仅用一次轻压反馈，不填充背景。
+/* 所有常用按钮、列表、器械入口仅用一次轻压反馈，不填充背景、不缩放。
    Android WebView 偶尔保留 :active，有限动画结束后仍恢复原始外观；
    选中态、键盘焦点、禁用态及非交互排版行保持各自语义。 */
 @keyframes list-press-feedback { from { opacity: .65; } }
@@ -191,7 +190,20 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
   .record:active:not(:disabled), .list-row:not(.list-row--passive):active:not(:disabled),
   .option:active:not(:disabled), .week-day:active:not(:disabled), .entry-row:active:not(:disabled),
   .profile-card:active:not(:disabled), .more summary:active, .day summary:active,
-  .personal-gym-cell:active:not(:disabled) { animation: list-press-feedback 180ms var(--ease-out); }
+  .personal-gym-cell:active:not(:disabled),
+  .btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active:not(:disabled),
+  .segmented button:active:not(:disabled), .text-tabs button:active:not(:disabled),
+  .tab:active:not(:disabled), .step-btn:active:not(:disabled), .day-date:active:not(:disabled),
+  .text-btn:active:not(:disabled), .picker-btn:active:not(:disabled), .cal-cell:active:not(:disabled),
+  .switch-pill:active:not(:disabled), .add-set:active:not(:disabled), .move-title:active:not(:disabled), .move-detail:active:not(:disabled),
+  .welcome-choice:active:not(:disabled), .welcome-back:active:not(:disabled), .welcome-restore:active:not(:disabled),
+  .move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active,
+  .today-view .today-extra-actions > button:active:not(:disabled), .today-view .move-main-unified:active:not(:disabled),
+  .data-growth-all:active:not(:disabled), .cal-title-btn:active:not(:disabled), .history-month-option:active:not(:disabled),
+  .health-range-pill:active:not(:disabled), .nutrition-seg:active:not(:disabled), .nutrition-toggle:active:not(:disabled),
+  .nutrition-date-button:active:not(:disabled), .nutrition-scoops button:active:not(:disabled),
+  .mr-row:active:not(:disabled), .mr-feedback-chip:active:not(:disabled),
+  .muscle-figure__area:active { animation: list-press-feedback 180ms var(--ease-out); }
 }
 
 
@@ -237,7 +249,6 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .welcome-choice-primary .welcome-choice-copy > span { color: var(--accent-ink); }
 .welcome-choice > .icon { flex: none; }
 .welcome-choice:not(.welcome-choice-primary) > .icon { color: var(--ink-2); }
-.welcome-choice:active:not(:disabled), .welcome-back:active:not(:disabled), .welcome-restore:active:not(:disabled) { opacity: .65; }
 .welcome-choice:disabled { background: var(--disabled-bg); color: var(--disabled-ink); cursor: default; }
 .welcome-choice:disabled .welcome-choice-copy > span, .welcome-choice:disabled > .icon, .welcome-back:disabled, .welcome-restore:disabled { color: var(--disabled-ink); cursor: default; }
 @media (max-width: 350px) { .welcome-plan-nav { left: 10px; right: 20px; } }
@@ -504,7 +515,6 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .move-actions > button { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; border: 0; background: transparent; color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 1.3; overflow-wrap: anywhere; touch-action: manipulation; }
 .move-actions > button + button::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 12px; background: var(--line); transform: translateY(-50%); pointer-events: none; }
 .move-actions > button, .today-manage-toggle, .ref-bar > summary { transition: opacity 140ms var(--ease-out); }
-.move-actions > button:active:not(:disabled), .today-manage-toggle:active:not(:disabled), .ref-bar > summary:active { opacity: 0.65; transition-duration: 70ms; }
 /* 36px 黄色视觉块置于真实 48px 热区内；不靠重叠热区扩大点击范围。 */
 .add-set { position: relative; display: inline-grid; flex: none; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--accent-ink); }
 .add-set::before { content: ''; position: absolute; inset: 6px; border-radius: var(--radius-btn); background: var(--accent); }
@@ -525,7 +535,6 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .today-view .today-extra-actions { display: flex; align-items: center; justify-content: center; gap: 0; }
 .today-view .today-extra-actions > button { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 48px; min-width: 0; padding: 0 18px; border: 0; background: transparent; color: var(--ink-2); font-size: var(--fs-sub); font-weight: 400; line-height: 1.4; white-space: nowrap; touch-action: manipulation; }
 .today-view .today-extra-actions > button + button::before { content: ''; position: absolute; left: 0; top: 50%; width: 1px; height: 14px; background: var(--ink-3); opacity: .35; transform: translateY(-50%); pointer-events: none; }
-.today-view .today-extra-actions > button:active { opacity: .65; }
 .today-view .today-extras { padding-block: 4px; }
 .today-view .today-extra { padding-block: 10px; }
 .today-view .today-extra + .today-extra { border-top: 1px solid var(--line); }
@@ -766,6 +775,12 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .preview { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-btn); background: var(--surface-2); font-size: var(--fs-sub); }
 .file-btn { position: relative; overflow: hidden; cursor: pointer; }
 .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+/* File chooser return must not leave a pointer ring. The actual file input remains
+   keyboard-operable; draw its focus-visible ring on the visible label instead. */
+.file-focus-label:not([data-pointer-focus="true"]):has(input[type="file"]:focus-visible) {
+  outline: 2px solid var(--accent-text); outline-offset: 2px;
+}
+.file-focus-label input[type="file"]:focus-visible { outline: none; }
 /* 同步正常 = 成功绿圆点 + 文案；失败才用危险红。 */
 /* 同步状态是列表组里的第一行：和「立即同步」同属一张卡，不再悬在卡片外面贴着它。 */
 .sync-line { display: flex; align-items: center; gap: 8px; padding: 10px var(--pad); color: var(--ink-2); font-size: var(--fs-sub); }
@@ -859,7 +874,6 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .chips--tiles .tile-backdrop { position: absolute; z-index: -1; inset: 0; display: grid; grid-template-columns: repeat(var(--tile-cols), minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 7px; pointer-events: none; }
 .chips--tiles .tile-backdrop span { border-radius: 12px; background: var(--surface-3); }
 .chips--tiles .chip { min-height: var(--tap); gap: 6px; padding: 6px 8px; font-size: var(--fs-body); border-radius: 12px; transition: color 120ms ease, scale 140ms var(--ease-out); }
-.chips--tiles .chip:active { scale: .98; }
 .chips--tiles .chip::before { inset: 0; border-radius: 12px; }
 .chips--tiles .chip.is-active::before, .chips--tiles .choice-thumb { border-radius: 12px; background: var(--warn-bg); background: color-mix(in srgb, var(--surface) 86%, var(--accent) 14%); box-shadow: inset 0 0 0 1px var(--accent); }
 .chips--tiles .choice-thumb { transition-duration: 220ms, 180ms, 180ms, 120ms; }
@@ -984,7 +998,6 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .avatar { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 /* 微交互：仅颜色、透明度与固定指示线位移；不动画布局高度、手势轨道或保存流程。 */
 .today-view .today-extra-actions > button { transition: opacity 170ms var(--ease-out); }
-.today-view .today-extra-actions > button:active { opacity: .68; transition-duration: 65ms; }
 .tab { transition: opacity 140ms var(--ease-out), background-color 160ms var(--ease-out), color 130ms var(--ease-out); }
 .tab .icon { transition: color 180ms var(--ease-out); }
 .chip { transition: opacity 140ms var(--ease-out), background-color 155ms var(--ease-out), color 125ms var(--ease-out), border-color 155ms var(--ease-out); }
@@ -1055,7 +1068,6 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .data-growth-card .card-head { margin-bottom: 12px; }
 .data-growth-all { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: flex-end; gap: 3px; min-height: 28px; min-width: 44px; padding: 0; background: none; border: 0; color: var(--ink-3); font-size: var(--fs-sub); font-weight: 400; }
 .data-growth-all::after { content: ''; position: absolute; inset: -8px 0; }
-.data-growth-all:active { opacity: .65; transition-duration: 70ms; }
 .data-growth-card .data-growth-list, .growth-sheet-body .data-growth-list { border-top: 0; margin-top: 0; }
 .data-growth-list li { border-bottom: 1px solid var(--line); }
 .data-growth-list li:last-child { border-bottom: 0; }
@@ -1089,7 +1101,6 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .history-sheet-body { padding-top: 0; }
 .cal-title-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: var(--tap); padding: 0 8px; background: transparent; border: 0; border-radius: 10px; color: var(--ink); touch-action: manipulation; }
 .cal-title-btn .icon { color: var(--ink-3); }
-.cal-title-btn:active { opacity: .65; }
 .cal-title-btn[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .history-record-heading { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding: 12px 0 4px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: var(--fs-cap); font-variant-numeric: tabular-nums; }
 .history-sheet-body .day { margin-top: 0; }
@@ -1100,7 +1111,6 @@ body > :is(.sheet-backdrop, .drawer-backdrop):not(.is-leaving) ~ :is(.sheet-back
 .history-month-option { position: relative; min-height: calc(var(--tap) + 4px); padding: 6px 4px; border: 0; border-radius: var(--radius-btn); background: var(--surface-2); color: var(--ink); font-size: var(--fs-body); font-variant-numeric: tabular-nums; touch-action: manipulation; }
 .history-month-option.is-selected { background: var(--cal-selected-bg); color: var(--accent-text); font-weight: 600; }
 .history-month-option:disabled { color: var(--disabled-ink); background: var(--disabled-bg); cursor: default; }
-.history-month-option:active:not(:disabled) { opacity: .65; transition-duration: 70ms; }
 .history-month-dot { position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
 
 /* 关于页保留品牌卡片；版本反馈和手动更新是一张独立、紧凑的卡。 */
