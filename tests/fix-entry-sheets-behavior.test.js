@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { localDate } from '../src/core/date.js'
 import SetSheet from '../src/components/SetSheet.jsx'
+import { CheckRow } from '../src/components/InlineControl.jsx'
 import SportSheet from '../src/components/SportSheet.jsx'
 import BodySheet from '../src/components/BodySheet.jsx'
 
@@ -81,7 +82,14 @@ describe('set draft target changes', () => {
   const ctx = { day: fields.day, movementId: fields.movementId, equipmentId: fields.equipmentId }
   const pickDate = day => { find(render(SetSheet, ctx), p => p['aria-label'] === '日期').props.onClick(); env.date.onPick(day) }
   const pickMode = mode => { find(render(SetSheet, ctx), p => p['aria-label'] === '计重方式').props.onClick(); env.picker.onPick(mode) }
-  const pickSide = (checked, context = ctx) => find(render(SetSheet, context), p => p.type === 'checkbox').props.onChange({ target: { checked } })
+  const pickSide = (checked, context = ctx) => {
+    // The presentational CheckRow is stateless; expand it to exercise the
+    // original native checkbox callback, preserving the draft assertions.
+    const row = find(render(SetSheet, context), p => p.label === '每侧分别计数' && p.onChange)
+    expect(row.type).toBe(CheckRow)
+    const input = find(CheckRow(row.props), p => p.type === 'checkbox')
+    input.props.onChange({ target: { checked } })
+  }
   const metric = label => find(render(SetSheet, ctx), p => p.label === label && p.unit)
   const type = (label, value) => metric(label).props.onChange(value)
   const setHistory = (history) => { env.store.document.sets = history.map((row, i) => ({ ...fields, id: String(i), ...row })) }

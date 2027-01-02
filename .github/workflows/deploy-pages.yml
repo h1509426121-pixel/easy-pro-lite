@@ -118,6 +118,7 @@ jobs:
           python3 tests/interaction-state-browser.py dist /tmp/interaction-visual
           python3 tests/health-copy-browser.py dist /tmp/interaction-health
           python3 tests/ux-settings-160-focus.py
+          python3 tests/design-consistency-browser.py dist /tmp/secondary-design-visual
       - name: Candidate-only mobile browser matrices
         if: github.ref == 'refs/heads/release/v1.0.50-preflight'
         env:

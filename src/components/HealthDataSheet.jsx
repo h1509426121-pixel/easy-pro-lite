@@ -1,3 +1,4 @@
+import {CheckRow} from './InlineControl.jsx'
 import FilePickerLabel from './FilePickerLabel.jsx'
 // Secondary bottom sheet (v2) for:
 // - recovery: muscle/joint localized clues, strict vs lenient counts, quality check center,
@@ -400,7 +401,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOp
               {outdatedBatches.length > 0 && (
                 <p className="error" role="status">有 {outdatedBatches.length} 份旧版导入记录，建议移除后重新导入，修正体重和步数统计。</p>
               )}
-              <FilePickerLabel className="health-file-label">
+              <FilePickerLabel className="btn btn-primary health-file-label">
                 <Icon name="plus" size={16} />
                 <span>{importing ? '正在导入…' : '选择文件'}</span>
                 <input type="file" accept=".csv,.json,.xlsx,.xls,.zip" disabled={importing} onChange={handleFile} />
@@ -448,7 +449,7 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOp
               <p className="t-cap">仅含当前档案的健康数据与相关设置，不与搭子共享。</p>
               <div className="health-actions">
                 <button type="button" className="btn btn-ghost" onClick={doExportHealthBackup}>导出健康备份</button>
-                <FilePickerLabel className="health-file-label">
+                <FilePickerLabel className="btn btn-ghost health-file-label">
                   <span>导入健康备份</span>
                   <input type="file" accept=".json" onChange={handleHealthBackupFile} />
                 </FilePickerLabel>
@@ -494,23 +495,17 @@ export default function HealthDataSheet({ mode = 'recovery', open, onClose, onOp
           <>
             {!bundle&&loadError!==scope&&<p className="t-sub" role="status">正在读取健康数据…</p>}
             <section className="health-section">
-              <div className="health-range-row" role="group" aria-label="导出时间范围">
+              <div className="segmented health-range-row" role="group" aria-label="导出时间范围">
                 {RANGES.map(r => (
-                  <button key={r.key} type="button" className="health-range-pill" aria-pressed={range === r.key} onClick={() => { if (range !== r.key) clearSummary(); setRange(r.key) }}>{r.label}</button>
+                  <button key={r.key} type="button" className={'health-range-pill'+(range === r.key?' is-active':'')} aria-pressed={range === r.key} onClick={() => { if (range !== r.key) clearSummary(); setRange(r.key) }}>{r.label}</button>
                 ))}
               </div>
-              <label className="check">
-                <input type="checkbox" checked={anonymize} onChange={e => { clearSummary(); setIncludeNotes(false); setAnonymize(e.target.checked) }} />
-                匿名导出
-              </label>
+              <CheckRow label="匿名导出" checked={anonymize} onChange={e => { clearSummary(); setIncludeNotes(false); setAnonymize(e.target.checked) }} />
               {anonymize && (
                 <p className="t-cap">不含备注和地点；精确时间、动作及体重仍可能识别本人。</p>
               )}
               {!anonymize && (
-                <label className="check">
-                  <input type="checkbox" checked={includeNotes} onChange={e => { clearSummary(); setIncludeNotes(e.target.checked) }} />
-                  包含私人备注
-                </label>
+                <CheckRow label="包含私人备注" checked={includeNotes} onChange={e => { clearSummary(); setIncludeNotes(e.target.checked) }} />
               )}
             </section>
 

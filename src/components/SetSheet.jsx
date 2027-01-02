@@ -1,3 +1,4 @@
+import {CheckRow} from './InlineControl.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import '../ux-today.css'
 import './set-sheet.css'
@@ -647,10 +648,7 @@ function SetSheetForm({ ctx, open, openPicker, openDate, onClose, onReplace, onT
               </button>
             </div>
             {!timed && !distance && (
-              <label className="check">
-                <input type="checkbox" checked={draft.perSide} onChange={(event) => retarget({ perSide: event.target.checked })} />
-                每侧分别计数
-              </label>
+              <CheckRow label="每侧分别计数" checked={draft.perSide} onChange={(event) => retarget({ perSide: event.target.checked })} />
             )}
             <label className="field">
               <span>备注</span>

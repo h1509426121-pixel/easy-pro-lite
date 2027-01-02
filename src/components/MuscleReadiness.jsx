@@ -1,3 +1,4 @@
+import {InlineSelect} from './InlineControl.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
 import MuscleFigure from './MuscleFigure.jsx'
@@ -116,7 +117,7 @@ function ExcludedRow({row,onEditRecord,onMapMovement}) {
     {mapping&&<div className="mr-mapping-form">
       <strong>选择主练或辅助肌群</strong>
       <div className="mr-mapping-grid">{MUSCLE_GROUPS.filter(name=>name!=='其他').map(name=><label key={name}>{name}
-        <select aria-label={name+'关联方式'} value={roles[name]||''} onChange={e=>setRoles({...roles,[name]:e.target.value})}><option value="">不选</option><option value="primary">主练</option><option value="secondary">辅助</option></select>
+        <InlineSelect aria-label={name+'关联方式'} value={roles[name]||''} onChange={e=>setRoles({...roles,[name]:e.target.value})}><option value="">不选</option><option value="primary">主练</option><option value="secondary">辅助</option></InlineSelect>
       </label>)}</div>
       {error&&<p role="alert" className="error">{error}</p>}
       <button type="button" className="btn" disabled={saving||!Object.values(roles).some(Boolean)} onClick={save}>保存关联</button>

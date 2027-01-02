@@ -1,44 +1,33 @@
 /* Minimal, Apple-clean secondary styles for private recovery, health import, and AI export. */
-.health-sheet .sheet-body { display: flex; flex-direction: column; gap: 14px; }
-.health-section { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
+.health-sheet .sheet-body { display: flex; flex-direction: column; gap: var(--pad); }
 .health-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
 .health-row:first-child { border-top: 0; padding-top: 2px; }
 .health-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .health-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .health-actions .btn { flex: 1 1 130px; min-height: 44px; }
-.health-file-label {
-  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 44px; padding: 0 14px; border-radius: var(--radius-btn);
-  border: 1px dashed var(--line); background: var(--surface); color: var(--ink);
-  font-size: var(--fs-sub); cursor: pointer; touch-action: manipulation;
-}
+.health-file-label { position: relative; cursor: pointer; }
+.health-file-label:has(input:disabled) { background: var(--disabled-bg); color: var(--disabled-ink); cursor: default; }
 .health-file-label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .health-progress { width: 100%; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
 .health-progress > i { display: block; height: 100%; background: var(--accent); }
 .health-import-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
 .health-import-item:first-child { border-top: 0; }
-.health-range-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
-@media (min-width: 375px) { .health-range-row { grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; } }
-.health-range-pill {
-  min-height: 36px; padding: 0 2px; border-radius: 999px;
-  border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
-  font-size: var(--fs-cap); touch-action: manipulation;
+.segmented.health-range-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; }
+@media (min-width: 375px) { .segmented.health-range-row { grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; } }
+.health-range-row .health-range-pill {
+  min-height: var(--tap); min-width: 0; padding-inline: 2px; font-size: var(--fs-cap);
 }
-.health-range-pill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+.health-range-row .health-range-pill::after { inset: 0; }
 .health-export-preview {
   max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-word;
   padding: 10px 12px; border-radius: 10px; background: var(--surface);
   border: 1px solid var(--line); font-size: var(--fs-cap); color: var(--ink-2);
 }
 /* Extra quiet rows in DataPage. */
-.health-actions .btn-ghost { background: var(--surface); border: 1px solid var(--line); }
 .data-infra-card { padding-block: 4px; }
 .data-infra-card .entry-row { margin-top: 0; }
 .data-infra-card .entry-row + .entry-row { border-top: 1px solid var(--line); }
 /* Nested professional information remains reachable without a stack of cards. */
-.health-sheet .sheet-body { gap: 16px; }
-.health-section { padding: 8px 0 12px; border-radius:0; background:transparent; border-bottom:1px solid var(--line); }
-.health-section:last-child { border-bottom:0; }
 .health-row-top { flex-wrap:wrap; align-items:baseline; min-width:0; }
 .health-row-top > span { white-space:nowrap; flex:none; margin-left:auto; }
 .health-row-top > strong { min-width:0; overflow-wrap:break-word; }
@@ -46,7 +35,6 @@
 .health-import-item { flex-wrap:wrap; align-items:center; }
 .health-import-item > div:first-child { flex:1 1 150px; min-width:0; overflow-wrap:anywhere; }
 .health-import-item > button { flex:none; min-height:44px; }
-.health-range-pill { min-height:44px; }
 .health-actions .btn { min-width:0; white-space:normal; }
 .health-sheet details > summary { justify-content:space-between; }
 .strength-formulas > summary { flex-wrap:wrap; gap:4px 8px; }

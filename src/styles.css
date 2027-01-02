@@ -349,6 +349,50 @@ textarea.input { display: block; min-height: 0; padding: 10px 12px; line-height:
 .check { display: flex; align-items: center; gap: 8px; min-height: var(--tap); margin-top: 6px; color: var(--ink); }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 
+/* Secondary sheets use the same flat grouping: a single horizontal alignment
+   line, no nested card, shared controls and native keyboard semantics. */
+:where(.health-section, .nutrition-section) {
+  display: flex; flex-direction: column; gap: var(--space-inline); min-width: 0;
+  padding: var(--space-inline) 0 var(--stack-gap); background: transparent;
+  border: 0; border-bottom: 1px solid var(--line);
+}
+:where(.health-section, .nutrition-section):last-child { border-bottom: 0; }
+.inline-select {
+  display: block; position: relative; min-width: 0; max-width: 100%;
+  flex: 0 1 12em; width: 12em;
+}
+.inline-select > select.input {
+  appearance: none; -webkit-appearance: none; width: 100%; padding-inline: 12px 30px;
+  cursor: pointer; font-family: inherit; text-align: left;
+}
+.inline-select > .icon {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  pointer-events: none; color: var(--ink-3);
+}
+.inline-select > select:disabled { background: var(--disabled-bg); color: var(--disabled-ink); cursor: default; }
+.secondary-checkmark {
+  display: grid; flex: none; place-items: center; width: 24px; height: 24px;
+  border: 1px solid var(--ink-3); border-radius: 8px; color: var(--accent-ink); background: transparent;
+}
+[aria-pressed="true"] > .secondary-checkmark,
+.secondary-check-row input:checked + .secondary-checkmark {
+  background: var(--accent); border-color: var(--accent);
+}
+.secondary-check-row {
+  position: relative; justify-content: space-between; margin: 0;
+  min-height: var(--tap); padding: 0; cursor: pointer;
+}
+.secondary-check-row input {
+  position: absolute; right: 0; width: 24px; height: 24px; margin: 0; opacity: 0;
+}
+.secondary-check-row input:focus-visible + .secondary-checkmark {
+  outline: 2px solid var(--accent-text); outline-offset: 2px;
+}
+.secondary-check-row:has(input:disabled) { color: var(--disabled-ink); cursor: default; }
+.secondary-check-row input:disabled + .secondary-checkmark { border-color: var(--disabled-ink); }
+.secondary-check-row input:checked:disabled + .secondary-checkmark { background: var(--disabled-bg); color: var(--disabled-ink); }
+.more-options .secondary-check-row { margin-top: var(--space-tight); }
+
 .segmented { display: flex; gap: 2px; padding: 2px; background: var(--track); border-radius: var(--radius-btn); }
 .segmented button { position: relative; display: inline-flex; flex: 1; align-items: center; justify-content: center; min-height: 42px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); font-size: var(--fs-body); font-weight: 400; line-height: 1; white-space: nowrap; }
 /* 分段按钮的热区上下各补 2px，保证手指按下去的范围不小于 44px。 */

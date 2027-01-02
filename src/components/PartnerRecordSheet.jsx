@@ -1,3 +1,4 @@
+import {CheckRow} from './InlineControl.jsx'
 import './set-sheet.css'
 import { completeMeasurementError } from '../core/dataProgress.js'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -448,11 +449,11 @@ function PartnerRecordForm({ buddy, session, open, onClose, layers, initialConte
             <div className="field"><span>计重方式</span><button type="button" className="picker-btn" aria-label="计重方式" disabled={locked} onClick={chooseMode}><span className="picker-label">{modeLabel(draft.mode)}</span><Icon name="chevronDown" size={16} /></button></div>
             {trainingVersion===2&&draft.mode!=='body'&&!draft.equipmentId&&
               (standardFreeWeight(draft.movementId,draft.mode)
-                ? <label className="check"><input type="checkbox" checked={draft.loadContext===FREE_WEIGHT_CONTEXT} disabled={locked} onChange={event=>patch({loadContext:event.target.checked?FREE_WEIGHT_CONTEXT:'',weight:''})}/>自由重量</label>
+                ? <CheckRow label="自由重量" checked={draft.loadContext===FREE_WEIGHT_CONTEXT} disabled={locked} onChange={event=>patch({loadContext:event.target.checked?FREE_WEIGHT_CONTEXT:'',weight:''})}/>
                 : <label className="field"><span>器械名称（可不填）</span><input className="input" maxLength={40} disabled={locked}
                    value={typeof draft.loadContext==='string'&&draft.loadContext.startsWith('machine:')?draft.loadContext.slice(8):''}
                    placeholder="例如 A 区推肩机" onChange={event=>patch({loadContext:machineContext(event.target.value),weight:''})}/></label>)}
-            {!timed && !distance && <label className="check"><input type="checkbox" checked={draft.perSide} disabled={locked} onChange={event => { if (event.target.checked !== draft.perSide) patch({ perSide: event.target.checked, reps: '' }) }} />每侧分别计数</label>}
+            {!timed && !distance && <CheckRow label="每侧分别计数" checked={draft.perSide} disabled={locked} onChange={event => { if (event.target.checked !== draft.perSide) patch({ perSide: event.target.checked, reps: '' }) }} />}
             <label className="field"><span>备注</span><input className="input" placeholder="可不填" disabled={locked} maxLength={1000} value={draft.note} onChange={event => patch({ note: event.target.value })} /></label>
           </details>
         </>}
