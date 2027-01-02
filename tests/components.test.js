@@ -1509,10 +1509,15 @@ describe('强迫症级 UI 精修', () => {
     expect(source).not.toMatch(/appearance/)
   })
 
-  it('外观的父行不触发底色渐变，普通列表入口仍保留按压反馈', () => {
+  it('外观父行与禁用项不触发反馈，普通列表仅有有限时长的透明度反馈', () => {
     const css = readFileSync(join(SRC_DIR, 'styles.css'), 'utf8')
     expect(css).toContain('.list-row:not(.list-row--passive):active')
-    expect(css).toContain('.list-row:not(.list-row--passive), .option')
+    expect(css).toContain('.list-row:not(.list-row--passive):active:not(:disabled)')
+    const pressRule = css.match(/\.record:active:not\(:disabled\)[\s\S]*?\{([^}]+)\}/)?.[1]
+    expect(pressRule).toContain('animation: list-press-feedback 180ms var(--ease-out)')
+    expect(pressRule).not.toMatch(/background|forwards|infinite/)
+    expect(css).not.toMatch(/\.entry-row:active[^{}]*\{[^}]*background/)
+    expect(css).toContain('@media (prefers-reduced-motion: no-preference)')
     expect(css).not.toMatch(/\.list-row:active/)
     const settings = readFileSync(join(SRC_DIR, 'pages/SettingsDrawer.jsx'), 'utf8')
     // 外观、个人资料、同步状态、正式档案和离线说明行的父容器均不可点击。

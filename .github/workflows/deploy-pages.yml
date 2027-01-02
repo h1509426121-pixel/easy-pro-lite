@@ -114,6 +114,7 @@ jobs:
           python3 tests/ui-dedup-entry-browser.py
           python3 tests/eq35-rope-crunch-browser.py
           python3 tests/nutrition-browser.py dist /tmp/nutrition-visual
+          python3 tests/list-press-feedback-browser.py dist /tmp/list-press-visual
       - name: Candidate-only mobile browser matrices
         if: github.ref == 'refs/heads/release/v1.0.50-preflight'
         env:
