@@ -28,7 +28,7 @@ export default function DataPage({ active = true, ...actions }) {
   return <DataPageContent {...actions} {...snapshot} />
 }
 
-function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetail, onOpenHistory, onOpenGrowth, onOpenChart, onOpenHealth }) {
+function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetail, onOpenHistory, onOpenGrowth, onOpenChart, onOpenHealth, onOpenNutrition }) {
   const datedSets = useMemo(() => datedProfileRows(document.sets, profile.id), [document.sets, profile.id])
   const datedSports = useMemo(() => datedProfileRows(document.sports, profile.id), [document.sports, profile.id])
   const recorded = useMemo(() => ({ sets: datedSets.valid, sports: datedSports.valid }), [datedSets, datedSports])
@@ -119,6 +119,7 @@ function DataPageContent({ document, profile, today, onOpenBody, onOpenBodyDetai
           <span>肌群与恢复</span>
           <Icon name="chevron" size={16} />
         </button>
+        {onOpenNutrition && <button type="button" className="entry-row" onClick={onOpenNutrition}><span>今日营养</span><Icon name="chevron" size={16} /></button>}
         <button type="button" className="entry-row" onClick={() => onOpenHealth('import')}>
           <span>健康数据与导入</span>
           <Icon name="chevron" size={16} />

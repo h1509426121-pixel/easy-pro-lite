@@ -3,6 +3,8 @@ import {useStore} from '../state/StoreContext.jsx'
 import {prepareEmergencyAccountRestore,confirmEmergencyAccountRestore} from '../core/accountScope.js'
 import {createAccountAutoSync} from '../core/accountAutoSync.js'
 import App from '../App.jsx'
+import {createNutritionSync,NUTRITION_SYNC_AVAILABLE} from '../core/nutritionSync.js'
+import {nutritionStore} from '../core/nutritionStore.js'
 
 // Only mounted under a verified, account-scoped StoreProvider. All remote
 // application uses the provider's exact current-reference + disk CAS commit.
@@ -55,6 +57,30 @@ export default function AccountCloudBridge({scope,api,service,initialPlanIntent}
    const timer=setTimeout(()=>{if(autoSafe())void run().catch(()=>{})},800)
    return()=>clearTimeout(timer)
  },[trainingDocument,device.accountSyncPaused,run])
+ // Separate opt-in nutrition sync. Does not change or pause training sync.
+ const [nutritionStatus,setNutritionStatus]=useState('仅本机')
+ const nutritionEngine=useRef(null)
+ const runNutrition=useCallback(async()=>{
+   const current=nutritionEngine.current
+   if(!current||!scope.active)return
+   if(navigator.onLine===false){setNutritionStatus('等待联网');return}
+   if(document.visibilityState==='hidden')return
+   try{
+     const result=await current.run()
+     if(nutritionEngine.current===current&&scope.active)setNutritionStatus(result==='synced'?'已同步':result==='disabled'?'仅本机':'等待同步')
+   }catch{if(nutritionEngine.current===current&&scope.active)setNutritionStatus('未同步 · 本机已保留')}
+ },[scope])
+ useEffect(()=>{
+   if(!NUTRITION_SYNC_AVAILABLE||typeof api.pullNutrition!=='function'||typeof api.pushNutrition!=='function')return
+   let active=true
+   const local=createNutritionSync({store:nutritionStore,scope,api,isActive:()=>active&&scope.active})
+   nutritionEngine.current=local
+   const wake=()=>void runNutrition()
+   wake()
+   const timer=setInterval(wake,15000)
+   window.addEventListener('online',wake);document.addEventListener('visibilitychange',wake);document.addEventListener('resume',wake)
+   return()=>{active=false;nutritionEngine.current=null;clearInterval(timer);window.removeEventListener('online',wake);document.removeEventListener('visibilitychange',wake);document.removeEventListener('resume',wake)}
+ },[scope,api,runNutrition])
  const recoveryCall=async(method,...args)=>{
    const current=engine.current
    if(!current||!active.current||!scope.active||typeof current[method]!=='function')throw Error('恢复功能暂不可用。')
@@ -103,5 +129,5 @@ export default function AccountCloudBridge({scope,api,service,initialPlanIntent}
    }
    throw Error('还有记录未同步，请联网核对后再退出。')
  }
- return <App initialPlanIntent={initialPlanIntent} buddyService={{...service,autoSync:true,autoSyncStatus:status,autoSyncWarning:warning,autoSyncPaused:device.accountSyncPaused===true,onResumeAutoSync:resumeSync,onAutoSyncNow:()=>run({explicit:true}),onListRecoverable:typeof api.getAccountSyncRecoverable==='function'?after=>recoveryCall('listRecoverable',after):undefined,onRestoreDeleted:entry=>recoveryCall('restoreDeletedRow',entry),onListConflicts:()=>recoveryCall('listConflicts'),onReviewConflict:entry=>recoveryCall('reviewConflict',entry),onResolveConflict:(entry,choice)=>recoveryCall('resolveConflict',entry,choice),onPreviewAccountRestore:scope.ownerId===scope.profileId?previewAccountRestore:undefined,onRestoreAccountBackup:scope.ownerId===scope.profileId?applyAccountRestore:undefined,onLogout}}/>
+ return <App initialPlanIntent={initialPlanIntent} nutritionAccount={{ownerId:scope.ownerId,profileId:scope.profileId,available:NUTRITION_SYNC_AVAILABLE&&typeof api.pullNutrition==='function'&&typeof api.pushNutrition==='function',status:nutritionStatus,run:runNutrition}} buddyService={{...service,autoSync:true,autoSyncStatus:status,autoSyncWarning:warning,autoSyncPaused:device.accountSyncPaused===true,onResumeAutoSync:resumeSync,onAutoSyncNow:()=>run({explicit:true}),onListRecoverable:typeof api.getAccountSyncRecoverable==='function'?after=>recoveryCall('listRecoverable',after):undefined,onRestoreDeleted:entry=>recoveryCall('restoreDeletedRow',entry),onListConflicts:()=>recoveryCall('listConflicts'),onReviewConflict:entry=>recoveryCall('reviewConflict',entry),onResolveConflict:(entry,choice)=>recoveryCall('resolveConflict',entry,choice),onPreviewAccountRestore:scope.ownerId===scope.profileId?previewAccountRestore:undefined,onRestoreAccountBackup:scope.ownerId===scope.profileId?applyAccountRestore:undefined,onLogout}}/>
 }

@@ -13,6 +13,7 @@ import RecoveryExport, { ReadableBackupButton, RecoveryHistoryButton } from './c
 import MapErrorBoundary from './components/MapErrorBoundary.jsx'
 import DataSheets from './components/DataSheets.jsx'
 import HealthDataSheet from './components/HealthDataSheet.jsx'
+import NutritionSheet from './components/NutritionSheet.jsx'
 import DateSheet from './components/DateSheet.jsx'
 import PickerSheet from './components/PickerSheet.jsx'
 import PlanImportSheet from './components/PlanImportSheet.jsx'
@@ -184,7 +185,7 @@ function EmptyProfiles() {
   )
 }
 
-export default function App({buddyService, initialPlanIntent} = {}) {
+export default function App({buddyService, initialPlanIntent, nutritionAccount} = {}) {
   const { profile, device, recoveryRaw, document: trainingDocument } = useStore()
   // 网页首帧挂载完就告诉原生：带小人的系统开屏可以退场了（原生另有 1.5s 超时兜底，弱网也不会卡死）。
   useEffect(() => {
@@ -209,10 +210,10 @@ export default function App({buddyService, initialPlanIntent} = {}) {
 
   // Empty documents are valid (e.g. the last profile was deleted on another device).
   // Never render profile-dependent children or create records simply by viewing them.
-  return profile ? <TrainingApp buddyService={buddyService} initialPlanIntent={initialPlanIntent} /> : <EmptyProfiles />
+  return profile ? <TrainingApp buddyService={buddyService} initialPlanIntent={initialPlanIntent} nutritionAccount={nutritionAccount}/> : <EmptyProfiles />
 }
 
-function TrainingApp({buddyService, initialPlanIntent}) {
+function TrainingApp({buddyService, initialPlanIntent, nutritionAccount}) {
   const { document: trainingDocument, device, profile, updateDevice, switchProfile, cloud, commit, getCurrentDocument, disconnectCloud, runWhileCloudPaused, sync } = useStore()
   const layers = useLayerStack()
   useEffect(()=>{buddyService?.onLegacyScopeChanged?.()},[cloud.roomKey,buddyService?.onLegacyScopeChanged])
@@ -754,6 +755,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
             onOpenGrowth={() => open('growth')}
             onOpenChart={openChart}
             onOpenHealth={(mode) => { setHealthMode(mode); open('healthData') }}
+            onOpenNutrition={() => open('nutrition')}
           />
         </section>
       </div>
@@ -767,6 +769,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
         onOpenSport={openSport}
         onOpenBody={openBody}
       />
+      {isMounted('nutrition') && <NutritionSheet open={isOpen('nutrition')} onClose={()=>close('nutrition')} account={nutritionAccount} openDate={openDate}/>}
       {isMounted('healthData') && (
         <HealthDataSheet
           mode={healthMode}
@@ -797,7 +800,7 @@ function TrainingApp({buddyService, initialPlanIntent}) {
       )}
       {isMounted('picker') && picker && <PickerSheet key={picker.nonce} {...picker} open={isOpen('picker')} onClose={() => close('picker')} />}
       {isMounted('date') && dateCtx && (
-        <DateSheet key={dateCtx.nonce} value={dateCtx.value} onPick={dateCtx.onPick} open={isOpen('date')} onClose={() => close('date')} />
+        <DateSheet key={dateCtx.nonce} value={dateCtx.value} onPick={dateCtx.onPick} title={dateCtx.title} todayOverride={dateCtx.todayOverride} maxDay={dateCtx.maxDay} showTrainingMarks={dateCtx.showTrainingMarks} open={isOpen('date')} onClose={() => close('date')} />
       )}
       {isMounted('replace') && replaceCtx && <ReplaceSheet ctx={replaceCtx} open={isOpen('replace')} onClose={() => close('replace')} onPick={pickReplacement} onPickFromMap={pickFromMap} />}
       {isMounted('planImport') && planImport && (

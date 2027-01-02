@@ -118,7 +118,7 @@ function OfflineOwnerApp({scope,offlineStartup=false}){
  },[scope,offlineStartup])
 
  const service={friendTrialAccount:FRIEND_PRODUCT_STAGE1_ENABLED&&Boolean(scope.accountName),enabled:false,account:{userId:scope.ownerId,...(scope.accountName?{accountName:scope.accountName,loginName:scope.accountName}:{})},bindingRequired:false,offlineOwner:true,online,onReconnect:reconnect,onAccountBackup:()=>downloadPersonalAccountBackup(scope.exportBackup()),...(scope.accountName?{autoSync:true,autoSyncStatus:'等待联网'}:{})}
- return <StoreProvider storage={scope} accountSyncV4={Boolean(scope.accountName)}><App buddyService={service}/></StoreProvider>
+ return <StoreProvider storage={scope} accountSyncV4={Boolean(scope.accountName)}><App buddyService={service} nutritionAccount={{ownerId:scope.ownerId,profileId:scope.profileId}}/></StoreProvider>
 }
 function safeLegacyCloud(storage){
  // A corrupt/unknown old config is not proof the old room is disconnected.
@@ -400,5 +400,5 @@ friendTrialGuest:trialLocal,friendTrialAccount:FRIEND_PRODUCT_STAGE1_ENABLED&&Bo
  if(usernameAccount&&!autoSyncAvailable)return <main className="page-inner stack"><h1 className="t-title">账号暂不可用</h1><p className="t-sub">原记录保留，自动同步服务暂未验证。</p></main>
  return <StoreProvider key={scoped?.ownerId||'legacy-local'} storage={scoped||storage} accountSyncV4={Boolean(scoped&&usernameAccount)}>{scoped&&usernameAccount?
    <AccountCloudBridge scope={scoped} api={api} service={service} initialPlanIntent={entryPlanIntent}/>:
-   <App buddyService={service} initialPlanIntent={scoped?undefined:firstPlanIntent.current}/>}</StoreProvider>
+   <App buddyService={service} nutritionAccount={scoped?{ownerId:scoped.ownerId,profileId:scoped.profileId}:undefined} initialPlanIntent={scoped?undefined:firstPlanIntent.current}/>}</StoreProvider>
 }

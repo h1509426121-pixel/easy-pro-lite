@@ -444,6 +444,16 @@ export function createAccountPartnerV2({storage,fetchImpl,enabled=ACCOUNT_PARTNE
       const data=owned(take(await rpc(c,'easy_v3_lite_backup_put',{p_expected_revision:revision,p_operation_id:operation,p_document:document})),c.session.user_id)
       return data
     },
+    async pullNutrition(after='0',expectedOwner) {
+      assert(UID(expectedOwner)&&validCursor(after),'INVALID_INPUT')
+      const c=capture(expectedOwner)
+      return owned(take(await rpc(c,'easy_lite_nutrition_pull',{p_after:after})),c.session.user_id)
+    },
+    async pushNutrition(operation,expectedOwner) {
+      assert(UID(expectedOwner)&&MAP(operation)&&UID(operation.id)&&new TextEncoder().encode(JSON.stringify(operation)).length<=8192,'INVALID_INPUT')
+      const c=capture(expectedOwner)
+      return owned(take(await rpc(c,'easy_lite_nutrition_push',{p_operation:JSON.parse(JSON.stringify(operation))})),c.session.user_id)
+    },
     async getAccountSyncPage(after='0',head=null,expectedOwner) {
       const c=capture(expectedOwner)
       assert(validCursor(after)&&(head===null||validCursor(head)&&BigInt(head)>=BigInt(after)),'INVALID_INPUT')

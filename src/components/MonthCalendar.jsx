@@ -51,7 +51,7 @@ export function MonthNavigation({ month, onMonth, minMonth = '', maxMonth = '', 
  * 月历网格：周一起始的 7 列；所有有训练记录的日子统一一颗活力黄圆点。
  * value 传入时为选中态；今天与训练圆点彼此独立。onlyMarked 为真时只有打过卡的日子可点。
  */
-export default function MonthCalendar({ month, onMonth, value = '', onPick, marks = {}, today = localDate(), minMonth = '', maxMonth = '', onlyMarked = false, label = '打卡月历', showNavigation = true }) {
+export default function MonthCalendar({ month, onMonth, value = '', onPick, marks = {}, today = localDate(), minMonth = '', maxMonth = '', onlyMarked = false, maxDay, label = '打卡月历', showNavigation = true }) {
   const swipe = useRef(null)
   const start = (event) => {
     if (!onMonth || event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) return
@@ -105,7 +105,7 @@ export default function MonthCalendar({ month, onMonth, value = '', onPick, mark
           if (!onPick || (onlyMarked && !mark)) return <span key={day} className={classes} aria-current={current}><span className="cal-num">{text}</span>{kind && <i className="cal-dot" />}</span>
           const spoken = [listDate(day), kind === 'sets' ? `力量训练 ${mark.sets.length} 组` : kind === 'sports' ? '只有其他运动' : mark ? '有历史记录' : ''].filter(Boolean).join('，')
           return (
-            <button key={day} type="button" className={classes} onClick={() => onPick(day)} aria-label={spoken} aria-current={current} aria-pressed={value ? day === value : undefined}>
+            <button key={day} type="button" className={classes} disabled={Boolean(maxDay && day>maxDay)} onClick={() => onPick(day)} aria-label={spoken} aria-current={current} aria-pressed={value ? day === value : undefined}>
               <span className="cal-num">{text}</span>
               {kind && <i className="cal-dot" />}
             </button>

@@ -25,7 +25,7 @@ class Quiet(SimpleHTTPRequestHandler):
 
 
 ROOT = Path(__file__).resolve().parents[1]
-server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=str(ROOT / 'dist')))
+server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=environ.get('EASY_TEST_DIST',str(ROOT / 'dist'))))
 Thread(target=server.serve_forever, daemon=True).start()
 URL = f'http://127.0.0.1:{server.server_port}/'
 DB = 'easy-pro-store-v1'
@@ -402,14 +402,15 @@ def main(browser):
     print('PASS legacy synthetic pair exact bytes, one-tap switch, reload and zero account API calls', flush=True)
 
 
-try:
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=environ.get('CHROMIUM_PATH') or None,
-                                     args=['--no-sandbox', '--disable-dev-shm-usage'])
-        try:
-            main(browser)
-        finally:
-            browser.close()
-finally:
-    server.shutdown()
-    server.server_close()
+if __name__ == '__main__':
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=environ.get('CHROMIUM_PATH') or None,
+                                         args=['--no-sandbox', '--disable-dev-shm-usage'])
+            try:
+                main(browser)
+            finally:
+                browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()

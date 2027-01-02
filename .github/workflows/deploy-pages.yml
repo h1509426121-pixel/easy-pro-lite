@@ -59,6 +59,7 @@ jobs:
           VITE_EASY_ACCOUNT_USERNAME_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_ACCOUNT_SYNC_V4: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_FRIEND_RELEASE: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          VITE_EASY_NUTRITION_SYNC_V1: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_SIMPLE_SHARING_UI: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_DEVICE_RECOVERY_V6: ${{ github.ref == 'refs/heads/main' && 'true' || 'false' }}
           VITE_EASY_DEVICE_RECOVERY_ROSTER: 'ae4e57ea0b7685e66a878945d543c861f7c7b8cba3377d8891591e81cd65289f'
@@ -112,6 +113,7 @@ jobs:
           python3 tests/ui-single-record-entry-browser.py
           python3 tests/ui-dedup-entry-browser.py
           python3 tests/eq35-rope-crunch-browser.py
+          python3 tests/nutrition-browser.py dist /tmp/nutrition-visual
       - name: Candidate-only mobile browser matrices
         if: github.ref == 'refs/heads/release/v1.0.50-preflight'
         env:
@@ -138,6 +140,7 @@ jobs:
           node tests/lite-v4-username-db/permissions.mjs
           node tests/lite-v4-username-db/reset-permissions.mjs
           node tests/lite-v2-db/account-sync-permissions.mjs
+          node tests/lite-v2-db/nutrition-permissions.mjs
           PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/stage2-buddy-db/permissions.mjs
           PGLITE_PACKAGE="../lite-v2-db/node_modules/@electric-sql/pglite/dist/index.js" node tests/stage2-buddy-db/training-v2.mjs
       - name: Record OTA fingerprint
